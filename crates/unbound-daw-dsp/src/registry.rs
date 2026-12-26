@@ -56,6 +56,10 @@ impl DspNodeRegistry {
     pub fn contains(&self, kind: &NodeKindId) -> bool {
         self.inner.lookup(kind).is_some()
     }
+
+    pub fn iter_specs(&self) -> impl Iterator<Item = &NodeSpec> {
+        self.inner.iter_specs()
+    }
 }
 
 impl Default for DspNodeRegistry {

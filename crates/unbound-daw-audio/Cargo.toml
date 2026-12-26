@@ -17,6 +17,7 @@ thiserror.workspace = true
 triple_buffer.workspace = true
 unbound-daw-core = { path = "../unbound-daw-core" }
 unbound-daw-dsp = { path = "../unbound-daw-dsp" }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
 assert_no_alloc.workspace = true

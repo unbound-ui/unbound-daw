@@ -8,5 +8,7 @@ workspace = true
 
 [dependencies]
 hound.workspace = true
+serde.workspace = true
 thiserror.workspace = true
 unbound-daw-core = { path = "../unbound-daw-core" }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }

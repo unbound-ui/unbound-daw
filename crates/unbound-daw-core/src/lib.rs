@@ -8,16 +8,21 @@ pub mod preview;
 pub mod timebase;
 
 pub use bus::{
-    Actor, BusError, Command, CommitOutcome, HistoryConfig, Transaction, TransactionBus,
+    Actor, BusError, Command, CommitOutcome, HistoryConfig, HistoryEntrySummary, Transaction,
+    TransactionBus,
 };
-pub use diff::{EntityChange, ProjectDiff, compute_project_diff};
+pub use diff::{
+    DetailedProjectDiff, DiffSummary, EntityChange, FieldChange, ProjectDiff,
+    compute_detailed_project_diff, compute_project_diff,
+};
 pub use id::{
-    ClipId, IdAllocator, IdError, NoteId, PatchEdgeId, PatchNodeId, ProjectRevision, TrackId,
-    TransactionId,
+    BusId, ClipId, IdAllocator, IdError, NoteId, PatchEdgeId, PatchNodeId, PreviewSessionId,
+    ProjectRevision, SendId, TrackId, TransactionId,
 };
 pub use model::{
-    GainDb, MAX_TRACK_GAIN_DB, MAX_TRACK_PAN, MIN_TRACK_GAIN_DB, MIN_TRACK_PAN, MidiClip, MidiNote,
-    MidiPitch, MidiVelocity, ModelError, Pan, Project, Track,
+    BusKind, BusSend, BusTarget, GainDb, MAX_TRACK_COLOR_INDEX, MAX_TRACK_GAIN_DB, MAX_TRACK_PAN,
+    MIN_TRACK_GAIN_DB, MIN_TRACK_PAN, MidiClip, MidiNote, MidiPitch, MidiVelocity, MixerBus,
+    ModelError, Pan, Project, SendTap, Track,
 };
 pub use patch::{
     FiniteF64, NodeKindId, NodeRegistry, NodeSpec, NonEmptyString, ParamKey, ParamSpec, ParamValue,

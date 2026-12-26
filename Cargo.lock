@@ -2433,6 +2433,7 @@ dependencies = [
  "triple_buffer",
  "unbound-daw-core",
  "unbound-daw-dsp",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -2442,6 +2443,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.24",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -2449,8 +2451,22 @@ name = "unbound-daw-dsp"
 version = "0.1.0"
 dependencies = [
  "hound",
+ "serde",
  "thiserror 2.0.24",
  "unbound-daw-core",
+ "workspace-hack",
+]
+
+[[package]]
+name = "unbound-daw-mcp"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+ "unbound-daw-core",
+ "unbound-daw-dsp",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -3341,6 +3357,10 @@ checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
 ]
+
+[[package]]
+name = "workspace-hack"
+version = "0.1.0"
 
 [[package]]
 name = "x11rb"

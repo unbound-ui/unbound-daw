@@ -1,0 +1,14 @@
+hakari-package = "workspace-hack"
+resolver = "3"
+dep-format-version = "4"
+workspace-hack-line-style = "full"
+unify-target-host = "auto"
+output-single-feature = false
+
+[traversal-excludes]
+workspace-members = ["unbound-daw"]
+
+[final-excludes]
+third-party = [
+    { name = "cpal" },
+]
