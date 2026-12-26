@@ -80,6 +80,14 @@ impl IdAllocator {
         self.next_id
     }
 
+    pub fn ensure_above(&mut self, id: u64) -> Result<(), IdError> {
+        let required = id.checked_add(1).ok_or(IdError::Overflow)?;
+        if self.next_id < required {
+            self.next_id = required;
+        }
+        Ok(())
+    }
+
     fn allocate_raw(&mut self) -> Result<u64, IdError> {
         let current = self.next_id;
         let next = current.checked_add(1).ok_or(IdError::Overflow)?;
