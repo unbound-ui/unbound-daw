@@ -1,3 +1,8 @@
+mod acoustic_telemetry;
+mod preview_rollback;
+mod protocol;
+mod transactions;
+
 use unbound_daw_core::bus::{Actor, Command, HistoryConfig, Transaction, TransactionBus};
 use unbound_daw_core::diff::compute_detailed_project_diff;
 use unbound_daw_core::model::Project;
