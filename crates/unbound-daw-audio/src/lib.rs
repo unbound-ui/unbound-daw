@@ -1,7 +1,10 @@
 pub mod backend;
 pub mod bridge;
 pub mod command;
+#[cfg(feature = "cpal-backend")]
+pub mod cpal_backend;
 pub mod null_clock;
+pub mod ring_adapter;
 pub mod snapshot;
 
 pub use backend::{AudioBackend, AudioError};
@@ -10,5 +13,8 @@ pub use bridge::{
     create_audio_bridge,
 };
 pub use command::EngineCommand;
+#[cfg(feature = "cpal-backend")]
+pub use cpal_backend::CpalBackend;
 pub use null_clock::{NullClockBackend, NullClockMode};
+pub use ring_adapter::VariableBlockAdapter;
 pub use snapshot::EngineSnapshot;
