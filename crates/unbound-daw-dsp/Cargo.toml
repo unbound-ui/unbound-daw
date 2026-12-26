@@ -1,0 +1,12 @@
+[package]
+name = "unbound-daw-dsp"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hound.workspace = true
+thiserror.workspace = true
+unbound-daw-core = { path = "../unbound-daw-core" }

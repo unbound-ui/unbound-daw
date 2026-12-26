@@ -46,6 +46,16 @@ description = "零耦合核心工程模型、双时基与事务总线"
 packages = ["unbound-daw-core"]
 
 [[partition]]
+name = "dsp"
+description = "纯 Rust 确定性 DSP 渲染内核、白盒音源与无头声学门禁"
+packages = ["unbound-daw-dsp"]
+
+[[partition]]
+name = "audio"
+description = "三通道无锁实时音频桥接、NullClockBackend 与零分配门禁"
+packages = ["unbound-daw-audio"]
+
+[[partition]]
 name = "app"
 description = "桌面应用壳层"
 packages = ["unbound-daw"]

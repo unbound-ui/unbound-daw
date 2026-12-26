@@ -15,9 +15,14 @@ unused_dependencies = "allow"
 
 
 [workspace.dependencies]
+assert_no_alloc = "1.1"
+cpal = "0.18"
+hound = "3.5"
+rtrb = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+triple_buffer = "9"
 
 # 对齐 dev/test 编译档：工作区 crate 保持 opt-level = 0 与行号表（兼顾极速增量编译与完整 panic 堆栈）；第三方依赖在 dev 与 test 下统一采用 opt-level = 2、debug = 0，确保 Cargo 100% 复用同一份已编译依赖且消除巨型 PDB。
 [profile.dev]
