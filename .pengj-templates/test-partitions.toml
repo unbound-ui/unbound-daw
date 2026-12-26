@@ -26,13 +26,14 @@
 # PENGJ_TEMPLATE_END
 
 # 从 nextest 中排除的包（例如零测试示例二进制或仅需预构建的 cdylib）
-exclude_from_tests = []
+exclude_from_tests = ["workspace-hack"]
 
 # 改动命中以下路径时强制全量跑完所有分区
 full_run_paths = [
     "Cargo.toml",
     "Cargo.lock",
     ".cargo/",
+    ".config/hakari.toml",
     ".config/nextest.toml",
     ".pengj-templates/test-partitions.toml",
     ".github/workflows/ci.yml",
@@ -54,6 +55,11 @@ packages = ["unbound-daw-dsp"]
 name = "audio"
 description = "三通道无锁实时音频桥接、NullClockBackend 与零分配门禁"
 packages = ["unbound-daw-audio"]
+
+[[partition]]
+name = "mcp"
+description = "零耦合 Agent MCP 控制面协议与安全回滚/声学遥测"
+packages = ["unbound-daw-mcp"]
 
 [[partition]]
 name = "app"

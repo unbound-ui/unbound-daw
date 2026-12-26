@@ -234,6 +234,10 @@ impl StaticNodeRegistry {
     pub fn register(&mut self, spec: NodeSpec) {
         self.specs.insert(spec.kind.clone(), spec);
     }
+
+    pub fn iter_specs(&self) -> impl Iterator<Item = &NodeSpec> {
+        self.specs.values()
+    }
 }
 
 impl NodeRegistry for StaticNodeRegistry {

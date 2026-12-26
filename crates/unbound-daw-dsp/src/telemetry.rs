@@ -1,5 +1,7 @@
 use std::f64::consts::PI;
 
+use serde::{Deserialize, Serialize};
+
 use unbound_daw_core::timebase::SampleRate;
 
 pub const SILENCE_DBFS: f64 = -144.0;
@@ -7,14 +9,14 @@ pub const SILENCE_DBFS: f64 = -144.0;
 const LOW_CROSSOVER_HZ: f64 = 200.0;
 const HIGH_CROSSOVER_HZ: f64 = 4000.0;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct BandEnergies {
     pub low_dbfs: f64,
     pub mid_dbfs: f64,
     pub high_dbfs: f64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct AcousticReport {
     pub frame_count: usize,
     pub peak_abs: f64,

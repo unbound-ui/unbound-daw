@@ -1,0 +1,15 @@
+[package]
+name = "unbound-daw-mcp"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+unbound-daw-core = { path = "../unbound-daw-core" }
+unbound-daw-dsp = { path = "../unbound-daw-dsp" }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }

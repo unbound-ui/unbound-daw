@@ -37,6 +37,9 @@ define_id!(NoteId);
 define_id!(PatchNodeId);
 define_id!(PatchEdgeId);
 define_id!(TransactionId);
+define_id!(BusId);
+define_id!(SendId);
+define_id!(PreviewSessionId);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -117,6 +120,18 @@ impl IdAllocator {
 
     pub fn allocate_transaction(&mut self) -> Result<TransactionId, IdError> {
         self.allocate_raw().map(TransactionId)
+    }
+
+    pub fn allocate_bus(&mut self) -> Result<BusId, IdError> {
+        self.allocate_raw().map(BusId)
+    }
+
+    pub fn allocate_send(&mut self) -> Result<SendId, IdError> {
+        self.allocate_raw().map(SendId)
+    }
+
+    pub fn allocate_preview_session(&mut self) -> Result<PreviewSessionId, IdError> {
+        self.allocate_raw().map(PreviewSessionId)
     }
 }
 
