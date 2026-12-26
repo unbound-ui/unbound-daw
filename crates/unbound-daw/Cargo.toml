@@ -5,3 +5,20 @@ edition.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+default = []
+cpal-backend = ["unbound-daw-audio/cpal-backend"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+unbound-daw-audio = { path = "../unbound-daw-audio" }
+unbound-daw-core = { path = "../unbound-daw-core" }
+unbound-daw-dsp = { path = "../unbound-daw-dsp" }
+unbound-ui = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "7355db3ba0d38213b6e514397d5b7660a78e7fe3", default-features = false, features = ["control-plane", "offscreen", "surfaces"] }
+unbound-app = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "7355db3ba0d38213b6e514397d5b7660a78e7fe3", default-features = false, features = ["control-plane", "offscreen"] }
+
+[dev-dependencies]
+unbound-app = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "7355db3ba0d38213b6e514397d5b7660a78e7fe3", default-features = false, features = ["control-plane", "offscreen-test"] }

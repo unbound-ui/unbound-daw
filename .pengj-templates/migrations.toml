@@ -27,6 +27,15 @@
 # 模板更新会逐字节保留你的条目，仅刷新上方受管说明块。
 # PENGJ_TEMPLATE_END
 
+[[upstream]]
+name = "unbound-ui"
+repo = "unbound-ui/unbound-ui"
+kind = "cargo-git"
+manifest_path = "crates/unbound-daw/Cargo.toml"
+last_migrated_ref = "7355db3ba0d38213b6e514397d5b7660a78e7fe3"
+applied_ids = []
+dismissed_ids = []
+
 
 # 取消下方注释并按实际依赖改写，即可纳入迁移水位线追踪：
 #

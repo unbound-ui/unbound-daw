@@ -27,78 +27,60 @@
 # 顶部受管说明块随 `pengj-templates-cli update` 刷新；下方配置值归本项目所有（已列入 update_ignore）。
 # PENGJ_TEMPLATE_END
 
-# schema_version = 2
+schema_version = 2
 
-# 显式目标平台列表（不写死双平台，可按需扩展 macos、android、web 等）。
-# platforms = ["windows", "linux"]
-# Optional dual-theme capture list (e.g. ["light", "dark"]) for apps supporting Light/Dark themes.
-# themes = ["light", "dark"]
+platforms = ["windows", "linux"]
+themes = ["dark", "light"]
 
-# 触发服务端 PR 视觉证据门禁的路径模式（POSIX glob，支持 `**` 跨目录匹配）。
-# ui_paths = [
-#   "src/ui/**",
-#   "crates/*-ui/**",
-#   "assets/**",
-# ]
+ui_paths = [
+  "crates/unbound-daw/src/**",
+  ".github/visual-scenarios/**",
+]
 
-# [capture]
-# 免编译实况采集 CI 消费的预编译产物来源（"release" 或 "workflow-artifact"）。
-# artifact_source = "release"
-# 可选产物文件名匹配模式（留空时按默认命名匹配）。
-# artifact_pattern = ""
-# 可选采图驱动入口脚本或命令（框架无关，由项目按输入/输出契约自备）。
-# driver = ""
-# 可选界面覆盖对账钩子（由 gate check-visual 执行，校验新增页面是否均已登记到画廊）。
-# coverage_check_cmd = ""
-# 软光栅首帧/重绘收敛等待上限（毫秒）。
-# settle_timeout_ms = 8000
+[capture]
+artifact_source = "workflow-artifact"
+artifact_pattern = "unbound-daw-*"
+driver = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs"
+coverage_check_cmd = "node .github/visual-scenarios/check-visual-coverage.mjs"
+settle_timeout_ms = 8000
 
-# [defaults]
-# viewport = "1920x1080"
-# 可选本地/热机交互验收启动命令（免编译 CI 采集直接消费预编译安装包）。
-# launch_cmd = "cargo run --bin unbound-daw"
-# settle_timeout_ms = 8000
+[defaults]
+viewport = "1920x1080"
+launch_cmd = "cargo run --bin unbound-daw -- --export-dir .visual-artifacts/exports"
+settle_timeout_ms = 8000
 
-# [overlay]
-# 热机侧 Pillow 通用叠加：自动绘制鼠标点击点、拖拽轨迹与视口标尺（零应用侵入）。
-# bridge_input_trace = true
-# 可选应用侧调试环境变量：开启后渲染控件内部几何热区/安全区框，配合热机侧输出“干净成品图 + 调试诊断图”双帧对照。
-# app_debug_env = ""
+[overlay]
+bridge_input_trace = true
+app_debug_env = ""
 
-# [visual_status]
-# 仓库置顶视觉总览 Issue 标题前缀。
-# issue_title = "[Visual Status]"
-# 可选 Issue 编号覆盖（建议留空，由隐藏锚点自动发现）。
-# issue_number = 0
-# 画廊模式："single-board"（单板）或 "hub-and-boards"（目录+多画廊；缺省按是否配置 [[visual_boards]] 自动推断）。
-# mode = "hub-and-boards"
-# 常驻视觉画廊 Issue 使用的标签名。
-# label = "visual-board"
-# 仓库唯一视觉回归追踪 Issue 标题。
-# regression_issue_title = "[Visual Regression]"
-# 可选回归追踪 Issue 编号覆盖（建议留空，由 <!-- visual-regression-tracker --> 锚点自动发现）。
-# regression_issue_number = 0
-# 视觉回归追踪 Issue 使用的标签名。
-# regression_label = "visual-regression"
+[visual_status]
+issue_title = "[Visual Status]"
+issue_number = 0
+mode = "hub-and-boards"
+label = "visual-board"
+regression_issue_title = "[Visual Regression]"
+regression_issue_number = 0
+regression_label = "visual-regression"
 
-# 第一级：模块画廊声明（issue_number 可选；CI 通过 <!-- visual-board-id: <id> --> 锚点幂等自发现或自动建单）。
-# [[visual_boards]]
-# id = "core-workspace"
-# name = "核心工作区"
-# watch_paths = ["src/ui/**", "crates/*-ui/**"]
-# issue_number = 0
+[[visual_boards]]
+id = "epoch1-shell"
+name = "Epoch 1 最小可演奏桌面壳"
+watch_paths = ["crates/unbound-daw/src/**", ".github/visual-scenarios/**"]
+issue_number = 0
 
-# 第二/三级：界面 -> 多状态 WebP 截图（`states`）与交互 H.264 MP4 录屏（`flows`）。每个条目必须绑定非空可执行脚本，硬禁空壳。
-# [[surfaces]]
-# id = "main-overview"
-# board = "core-workspace"
-# name = "主界面总览"
-# description = "1080p 默认启动主界面终态"
-# viewport = "1920x1080"
-# overlay = false
-# states = [
-#   { id = "default", description = "默认启动主视图", media = "webp", script = "scripts/visual/capture-main-overview.mjs" },
-# ]
-# flows = [
-  # { id = "primary-interaction", description = "核心交互操作录屏", media = "mp4", script = "scripts/visual/record-primary-interaction.mjs" },
-# ]
+[[surfaces]]
+id = "daw-shell"
+board = "epoch1-shell"
+name = "DAW 主工作区壳层"
+description = "Epoch 1 最小可演奏 DAW 桌面壳（传输控制、音轨与音符预览、白盒合成器、立体声电平表与状态栏）"
+viewport = "1920x1080"
+overlay = false
+states = [
+  { id = "idle", description = "冷启动空闲态（深色与浅色双主题）", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch1-shell.json --only idle --themes dark,light" },
+  { id = "playing_snapshot", description = "播放中动态时间码与立体声电平表快照", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch1-shell.json --only playing_snapshot" },
+  { id = "export_done", description = "完成立体声 WAV 导出后的状态反馈", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch1-shell.json --only export_done" },
+]
+flows = [
+  { id = "transport_meter_live", description = "播放与循环切换、参数调节与电平表实时跳动录屏", media = "mp4", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch1-shell.json --only transport_meter_live" },
+  { id = "wav_export_e2e", description = "端到端触发 WAV 导出并确认状态栏回执录屏", media = "mp4", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch1-shell.json --only wav_export_e2e" },
+]

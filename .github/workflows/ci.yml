@@ -36,6 +36,7 @@ jobs:
       project_slug: unbound-daw
       rust_toolchain: ""
       submodules: false
+      extra_apt_packages: "libasound2-dev"
       jobs: ${{ inputs.jobs || '' }}
       test_filter: ${{ inputs.test_filter || '' }}
       partition_timeouts: ${{ inputs.partition_timeouts || '' }}
