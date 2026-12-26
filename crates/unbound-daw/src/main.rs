@@ -56,8 +56,11 @@ fn main() -> ExitCode {
         ..Default::default()
     };
 
+    let host_capabilities = HostProfile::DesktopApp
+        .capabilities()
+        .with_desktop_startup_warmup(false);
     let mut applied_theme = None;
-    let options = WindowedRunOptions::new(HostProfile::DesktopApp, window_config, app)
+    let options = WindowedRunOptions::with_capabilities(host_capabilities, window_config, app)
         .with_control_plane_config(ControlPlaneConfig::default())
         .with_frame_callback(move |runtime| {
             let desired = runtime.state().theme;
