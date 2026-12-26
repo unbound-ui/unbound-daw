@@ -1,5 +1,7 @@
+pub mod demo;
 pub mod kernel;
 pub mod nodes;
+pub mod offline;
 pub mod plan;
 pub mod registry;
 pub mod telemetry;
@@ -10,11 +12,15 @@ use unbound_daw_core::model::ModelError;
 use unbound_daw_core::patch::{PatchError, ValueError};
 use unbound_daw_core::timebase::TimebaseError;
 
+pub use demo::{DEMO_BARS, DEMO_TOTAL_TICKS, build_demo_project};
 pub use kernel::{BlockOutput, KernelEvent, LoopRegion, RenderKernel, SEEK_HARD_FADE_FRAMES};
 pub use nodes::{
     DrumKit, DrumKitParams, NodeProcessor, NoteSource, POLY_MAX_VOICES, SoftLimiter,
     SoftLimiterParams, SvfFilter, SvfMode, SvfParams, SynthBass, SynthBassParams, SynthPoly,
     SynthPolyParams, Waveform,
+};
+pub use offline::{
+    OfflineRenderConfig, OfflineRenderer, RenderedStereoBuffer, WavFormat, read_wav_stereo,
 };
 pub use plan::{
     CompiledNode, CompiledRenderPlan, CompiledTrack, MasterDcBlocker, MidiEventKind,
