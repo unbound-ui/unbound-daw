@@ -77,3 +77,5 @@ commit.max_header = 100
 commit.types = ["feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert"]
 commit.scopes = ["*"]
 prepush.commands = []
+test_layout.forbid_scattered_dirs = ["crates/unbound-daw-core/tests"]
+test_layout.allowed_top_level_files = ["main.rs", "integration.rs", "common.rs"]
