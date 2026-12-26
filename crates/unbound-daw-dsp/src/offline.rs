@@ -274,7 +274,7 @@ fn write_wav_file(
 }
 
 fn sync_file(path: &Path) -> Result<(), DspError> {
-    let file = File::open(path)?;
+    let file = fs::OpenOptions::new().write(true).open(path)?;
     file.sync_all()?;
     Ok(())
 }
