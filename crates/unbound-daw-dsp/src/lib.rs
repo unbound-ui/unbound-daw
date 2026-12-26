@@ -1,3 +1,6 @@
+pub mod kernel;
+pub mod nodes;
+pub mod plan;
 pub mod registry;
 pub mod telemetry;
 
@@ -7,6 +10,16 @@ use unbound_daw_core::model::ModelError;
 use unbound_daw_core::patch::{PatchError, ValueError};
 use unbound_daw_core::timebase::TimebaseError;
 
+pub use kernel::{BlockOutput, KernelEvent, LoopRegion, RenderKernel, SEEK_HARD_FADE_FRAMES};
+pub use nodes::{
+    DrumKit, DrumKitParams, NodeProcessor, NoteSource, POLY_MAX_VOICES, SoftLimiter,
+    SoftLimiterParams, SvfFilter, SvfMode, SvfParams, SynthBass, SynthBassParams, SynthPoly,
+    SynthPolyParams, Waveform,
+};
+pub use plan::{
+    CompiledNode, CompiledRenderPlan, CompiledTrack, MasterDcBlocker, MidiEventKind,
+    ScheduledMidiEvent, equal_power_pan_gains,
+};
 pub use registry::{
     DspNodeRegistry, NODE_KIND_DRUM_KIT, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_SVF_FILTER,
     NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_POLY, PORT_AUDIO_IN, PORT_AUDIO_OUT,
