@@ -1,16 +1,35 @@
+pub mod compressor;
 pub mod drum_kit;
+pub mod parametric_eq;
+pub mod reverb;
 pub mod soft_limiter;
+pub mod stereo_delay;
 pub mod svf_filter;
 pub mod synth_bass;
+pub mod synth_lead;
+pub mod synth_pad;
+pub mod synth_pluck;
 pub mod synth_poly;
 
 use crate::BLOCK_FRAMES;
+use crate::smoother::{ParamSmoother, param_key_hash};
 
+pub use compressor::{Compressor, CompressorParams};
 pub use drum_kit::{DrumKit, DrumKitParams};
+pub use parametric_eq::{ParametricEq, ParametricEqParams};
+pub use reverb::{Reverb, ReverbParams};
 pub use soft_limiter::{SoftLimiter, SoftLimiterParams};
+pub use stereo_delay::{StereoDelay, StereoDelayParams};
 pub use svf_filter::{SvfFilter, SvfMode, SvfParams};
 pub use synth_bass::{SynthBass, SynthBassParams};
+pub use synth_lead::{LEAD_MAX_VOICES, SynthLead, SynthLeadParams};
+pub use synth_pad::{PAD_MAX_VOICES, SynthPad, SynthPadParams};
+pub use synth_pluck::{PLUCK_MAX_VOICES, SynthPluck, SynthPluckParams};
 pub use synth_poly::{POLY_MAX_VOICES, SynthPoly, SynthPolyParams, Waveform};
+
+pub const BYPASS_CROSSFADE_FRAMES: usize = 64;
+
+const HASH_GAIN_DB: u64 = param_key_hash("gain_db");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoteSource {
@@ -20,21 +39,74 @@ pub enum NoteSource {
 
 #[derive(Debug, Clone)]
 pub enum NodeProcessor {
-    Output { gain_linear: f64 },
+    Output { gain_smoother: ParamSmoother },
     SynthPoly(Box<SynthPoly>),
     SynthBass(Box<SynthBass>),
     DrumKit(Box<DrumKit>),
+    SynthLead(Box<SynthLead>),
+    SynthPad(Box<SynthPad>),
+    SynthPluck(Box<SynthPluck>),
+    ParametricEq(Box<ParametricEq>),
     SvfFilter(SvfFilter),
+    Compressor(Box<Compressor>),
     SoftLimiter(SoftLimiter),
+    StereoDelay(Box<StereoDelay>),
+    Reverb(Box<Reverb>),
 }
 
 impl NodeProcessor {
+    pub fn is_fx(&self) -> bool {
+        matches!(
+            self,
+            Self::ParametricEq(_)
+                | Self::SvfFilter(_)
+                | Self::Compressor(_)
+                | Self::SoftLimiter(_)
+                | Self::StereoDelay(_)
+                | Self::Reverb(_)
+        )
+    }
+
+    pub fn set_float_param_by_hash(&mut self, param_hash: u64, value: f64) -> bool {
+        match self {
+            Self::Output { gain_smoother } => {
+                if param_hash == HASH_GAIN_DB && value.is_finite() {
+                    gain_smoother.set_target(db_to_linear(value.clamp(-96.0, 12.0)));
+                    true
+                } else {
+                    false
+                }
+            }
+            Self::SynthPoly(_) => false,
+            Self::SynthBass(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::DrumKit(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::SynthLead(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::SynthPad(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::SynthPluck(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::ParametricEq(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::SvfFilter(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::Compressor(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::SoftLimiter(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::StereoDelay(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::Reverb(node) => node.set_float_param_by_hash(param_hash, value),
+        }
+    }
+
     pub fn note_on(&mut self, pitch: u8, velocity: u8, source: NoteSource) {
         match self {
             Self::SynthPoly(node) => node.note_on(pitch, velocity, source),
             Self::SynthBass(node) => node.note_on(pitch, velocity, source),
             Self::DrumKit(node) => node.note_on(pitch, velocity, source),
-            Self::Output { .. } | Self::SvfFilter(_) | Self::SoftLimiter(_) => {}
+            Self::SynthLead(node) => node.note_on(pitch, velocity, source),
+            Self::SynthPad(node) => node.note_on(pitch, velocity, source),
+            Self::SynthPluck(node) => node.note_on(pitch, velocity, source),
+            Self::Output { .. }
+            | Self::ParametricEq(_)
+            | Self::SvfFilter(_)
+            | Self::Compressor(_)
+            | Self::SoftLimiter(_)
+            | Self::StereoDelay(_)
+            | Self::Reverb(_) => {}
         }
     }
 
@@ -42,7 +114,17 @@ impl NodeProcessor {
         match self {
             Self::SynthPoly(node) => node.note_off(pitch, source),
             Self::SynthBass(node) => node.note_off(pitch, source),
-            Self::DrumKit(_) | Self::Output { .. } | Self::SvfFilter(_) | Self::SoftLimiter(_) => {}
+            Self::SynthLead(node) => node.note_off(pitch, source),
+            Self::SynthPad(node) => node.note_off(pitch, source),
+            Self::SynthPluck(node) => node.note_off(pitch, source),
+            Self::DrumKit(_)
+            | Self::Output { .. }
+            | Self::ParametricEq(_)
+            | Self::SvfFilter(_)
+            | Self::Compressor(_)
+            | Self::SoftLimiter(_)
+            | Self::StereoDelay(_)
+            | Self::Reverb(_) => {}
         }
     }
 
@@ -50,7 +132,17 @@ impl NodeProcessor {
         match self {
             Self::SynthPoly(node) => node.release_sequence_notes(),
             Self::SynthBass(node) => node.release_sequence_notes(),
-            Self::DrumKit(_) | Self::Output { .. } | Self::SvfFilter(_) | Self::SoftLimiter(_) => {}
+            Self::SynthLead(node) => node.release_sequence_notes(),
+            Self::SynthPad(node) => node.release_sequence_notes(),
+            Self::SynthPluck(node) => node.release_sequence_notes(),
+            Self::DrumKit(_)
+            | Self::Output { .. }
+            | Self::ParametricEq(_)
+            | Self::SvfFilter(_)
+            | Self::Compressor(_)
+            | Self::SoftLimiter(_)
+            | Self::StereoDelay(_)
+            | Self::Reverb(_) => {}
         }
     }
 
@@ -59,7 +151,16 @@ impl NodeProcessor {
             Self::SynthPoly(node) => node.all_notes_off(),
             Self::SynthBass(node) => node.all_notes_off(),
             Self::DrumKit(node) => node.all_notes_off(),
-            Self::Output { .. } | Self::SvfFilter(_) | Self::SoftLimiter(_) => {}
+            Self::SynthLead(node) => node.all_notes_off(),
+            Self::SynthPad(node) => node.all_notes_off(),
+            Self::SynthPluck(node) => node.all_notes_off(),
+            Self::Output { .. }
+            | Self::ParametricEq(_)
+            | Self::SvfFilter(_)
+            | Self::Compressor(_)
+            | Self::SoftLimiter(_)
+            | Self::StereoDelay(_)
+            | Self::Reverb(_) => {}
         }
     }
 
@@ -68,7 +169,16 @@ impl NodeProcessor {
             Self::SynthPoly(node) => node.hard_fade(fade_frames),
             Self::SynthBass(node) => node.hard_fade(fade_frames),
             Self::DrumKit(node) => node.hard_fade(fade_frames),
-            Self::Output { .. } | Self::SvfFilter(_) | Self::SoftLimiter(_) => {}
+            Self::SynthLead(node) => node.hard_fade(fade_frames),
+            Self::SynthPad(node) => node.hard_fade(fade_frames),
+            Self::SynthPluck(node) => node.hard_fade(fade_frames),
+            Self::Output { .. }
+            | Self::ParametricEq(_)
+            | Self::SvfFilter(_)
+            | Self::Compressor(_)
+            | Self::SoftLimiter(_)
+            | Self::StereoDelay(_)
+            | Self::Reverb(_) => {}
         }
     }
 
@@ -89,17 +199,25 @@ impl NodeProcessor {
             return;
         }
         match self {
-            Self::Output { gain_linear } => {
+            Self::Output { gain_smoother } => {
                 for i in start..end {
-                    out_l[i] = in_l[i] * *gain_linear;
-                    out_r[i] = in_r[i] * *gain_linear;
+                    let g = gain_smoother.next();
+                    out_l[i] = in_l[i] * g;
+                    out_r[i] = in_r[i] * g;
                 }
             }
             Self::SynthPoly(node) => node.render_range(out_l, out_r, start, end),
             Self::SynthBass(node) => node.render_range(out_l, out_r, start, end),
             Self::DrumKit(node) => node.render_range(out_l, out_r, start, end),
+            Self::SynthLead(node) => node.render_range(out_l, out_r, start, end),
+            Self::SynthPad(node) => node.render_range(out_l, out_r, start, end),
+            Self::SynthPluck(node) => node.render_range(out_l, out_r, start, end),
+            Self::ParametricEq(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::SvfFilter(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
+            Self::Compressor(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::SoftLimiter(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
+            Self::StereoDelay(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
+            Self::Reverb(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
         }
     }
 }

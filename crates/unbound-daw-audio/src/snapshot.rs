@@ -1,5 +1,37 @@
 use unbound_daw_dsp::SILENCE_DBFS;
 
+pub const MAX_METER_TRACKS: usize = 32;
+pub const MAX_METER_BUSES: usize = 16;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChannelMeterSnapshot {
+    pub id: u64,
+    pub peak_dbfs_l: f32,
+    pub peak_dbfs_r: f32,
+    pub rms_dbfs_l: f32,
+    pub rms_dbfs_r: f32,
+    pub clipped: bool,
+}
+
+impl ChannelMeterSnapshot {
+    pub const fn silent() -> Self {
+        Self {
+            id: 0,
+            peak_dbfs_l: SILENCE_DBFS as f32,
+            peak_dbfs_r: SILENCE_DBFS as f32,
+            rms_dbfs_l: SILENCE_DBFS as f32,
+            rms_dbfs_r: SILENCE_DBFS as f32,
+            clipped: false,
+        }
+    }
+}
+
+impl Default for ChannelMeterSnapshot {
+    fn default() -> Self {
+        Self::silent()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EngineSnapshot {
     pub playhead_frame: u64,
@@ -10,6 +42,10 @@ pub struct EngineSnapshot {
     pub peak_r: f32,
     pub rms_l: f32,
     pub rms_r: f32,
+    pub master_peak_dbfs_l: f32,
+    pub master_peak_dbfs_r: f32,
+    pub master_rms_dbfs_l: f32,
+    pub master_rms_dbfs_r: f32,
     pub clip_count: u64,
     pub nan_inf_count: u64,
     pub xrun_count: u64,
@@ -18,7 +54,18 @@ pub struct EngineSnapshot {
     pub low_energy_dbfs: f32,
     pub mid_energy_dbfs: f32,
     pub high_energy_dbfs: f32,
+    pub track_meter_count: u8,
+    pub track_meters: [ChannelMeterSnapshot; MAX_METER_TRACKS],
+    pub bus_meter_count: u8,
+    pub bus_meters: [ChannelMeterSnapshot; MAX_METER_BUSES],
+    pub cpu_load_ratio: f32,
+    pub cpu_load_peak_ratio: f32,
+    pub last_callback_frames: u32,
+    pub callback_frame_min: u32,
+    pub callback_frame_max: u32,
 }
+
+pub type AudioEngineSnapshot = EngineSnapshot;
 
 impl EngineSnapshot {
     pub const fn initial() -> Self {
@@ -31,6 +78,10 @@ impl EngineSnapshot {
             peak_r: 0.0,
             rms_l: 0.0,
             rms_r: 0.0,
+            master_peak_dbfs_l: SILENCE_DBFS as f32,
+            master_peak_dbfs_r: SILENCE_DBFS as f32,
+            master_rms_dbfs_l: SILENCE_DBFS as f32,
+            master_rms_dbfs_r: SILENCE_DBFS as f32,
             clip_count: 0,
             nan_inf_count: 0,
             xrun_count: 0,
@@ -39,6 +90,15 @@ impl EngineSnapshot {
             low_energy_dbfs: SILENCE_DBFS as f32,
             mid_energy_dbfs: SILENCE_DBFS as f32,
             high_energy_dbfs: SILENCE_DBFS as f32,
+            track_meter_count: 0,
+            track_meters: [ChannelMeterSnapshot::silent(); MAX_METER_TRACKS],
+            bus_meter_count: 0,
+            bus_meters: [ChannelMeterSnapshot::silent(); MAX_METER_BUSES],
+            cpu_load_ratio: 0.0,
+            cpu_load_peak_ratio: 0.0,
+            last_callback_frames: 0,
+            callback_frame_min: 0,
+            callback_frame_max: 0,
         }
     }
 }

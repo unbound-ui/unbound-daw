@@ -84,7 +84,7 @@ impl AudioBackend for CpalBackend {
                 for _ in 0..xruns {
                     processor.record_xrun();
                 }
-                adapter.fill_interleaved_stereo(&mut processor, data);
+                adapter.fill_interleaved_stereo_timed(&mut processor, data);
             },
             move |_err| {
                 err_xruns.fetch_add(1, Ordering::AcqRel);

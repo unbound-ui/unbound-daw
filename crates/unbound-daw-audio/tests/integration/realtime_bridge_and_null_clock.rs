@@ -4,14 +4,15 @@ use std::time::Duration;
 
 use assert_no_alloc::assert_no_alloc;
 use unbound_daw_audio::{
-    AudioBackend, BridgeConfig, EngineCommand, NullClockBackend, NullClockMode, create_audio_bridge,
+    AudioBackend, AudioEngineSnapshot, BridgeConfig, EngineCommand, NullClockBackend,
+    NullClockMode, create_audio_bridge,
 };
-use unbound_daw_core::id::ProjectRevision;
+use unbound_daw_core::id::{BusId, PatchNodeId, ProjectRevision};
 use unbound_daw_core::model::{MidiPitch, MidiVelocity};
 use unbound_daw_core::timebase::{RoundingMode, SampleFrame, SampleRate, Tick};
 use unbound_daw_dsp::{
     BLOCK_FRAMES, BlockOutput, CompiledRenderPlan, DEMO_TOTAL_TICKS, DspNodeRegistry,
-    OfflineRenderer, RenderSeed, build_demo_project,
+    OfflineRenderer, RenderSeed, build_demo_project, param_key_hash,
 };
 
 #[test]
@@ -56,11 +57,15 @@ fn manual_step_null_clock_matches_offline_renderer_bit_for_bit() {
     }
     assert_eq!(max_abs_diff, 0.0);
 
-    let snap = controller.latest_snapshot();
+    let snap: AudioEngineSnapshot = controller.latest_snapshot();
     assert!(snap.is_playing);
     assert!(snap.block_counter > 0);
     assert_eq!(snap.nan_inf_count, 0);
     assert_eq!(snap.clip_count, 0);
+    assert_eq!(snap.track_meter_count, 5);
+    assert_eq!(snap.bus_meter_count, 3);
+    assert_eq!(snap.cpu_load_ratio, 0.0);
+    assert_eq!(snap.cpu_load_peak_ratio, 0.0);
     backend.stop().unwrap();
 }
 
@@ -71,6 +76,17 @@ fn realtime_callback_zero_alloc_over_1000_blocks_with_plan_swaps_deferral_and_li
     let sr = SampleRate::new(48_000).unwrap();
     let seed = RenderSeed::new(999);
     let first_track_id = *base_project.tracks.keys().next().unwrap();
+    let first_bus_id = *base_project.buses.keys().next().unwrap();
+    let first_node_id = *base_project
+        .tracks
+        .values()
+        .next()
+        .unwrap()
+        .patch
+        .nodes
+        .keys()
+        .next()
+        .unwrap();
 
     let mut precompiled_plans = Vec::with_capacity(6);
     for rev in 1_u64..=6 {
@@ -99,6 +115,7 @@ fn realtime_callback_zero_alloc_over_1000_blocks_with_plan_swaps_deferral_and_li
     let mut block = BlockOutput::zeroed();
     let pitch = MidiPitch::new(64).unwrap();
     let velocity = MidiVelocity::new(110).unwrap();
+    let hash_kick = param_key_hash("kick_pitch_hz");
 
     let mut opt_rev2 = Some(plan_rev2);
     let mut opt_rev3 = Some(plan_rev3);
@@ -123,6 +140,27 @@ fn realtime_callback_zero_alloc_over_1000_blocks_with_plan_swaps_deferral_and_li
             {
                 let _ = controller.push_plan_without_drain(p);
             }
+            if idx == 300 {
+                let _ = controller.send_command(EngineCommand::SetTrackGainPan {
+                    track_id: first_track_id,
+                    gain_db: -3.0,
+                    pan: 0.15,
+                });
+                let _ = controller.send_command(EngineCommand::SetBusGainPan {
+                    bus_id: first_bus_id,
+                    gain_db: -2.0,
+                    pan: -0.1,
+                });
+                let _ = controller.send_command(EngineCommand::SetNodeFloatParam {
+                    node_id: first_node_id,
+                    param_hash: hash_kick,
+                    value: 56.0,
+                });
+                let _ = controller.send_command(EngineCommand::SetNodeBypass {
+                    node_id: PatchNodeId::new(9001),
+                    bypass: true,
+                });
+            }
             if idx == 400 {
                 let _ = controller.send_command(EngineCommand::LiveNoteOn {
                     track_id: first_track_id,
@@ -134,6 +172,12 @@ fn realtime_callback_zero_alloc_over_1000_blocks_with_plan_swaps_deferral_and_li
                 let _ = controller.send_command(EngineCommand::LiveNoteOff {
                     track_id: first_track_id,
                     pitch,
+                });
+            }
+            if idx == 500 {
+                let _ = controller.send_command(EngineCommand::SetNodeBypass {
+                    node_id: PatchNodeId::new(9001),
+                    bypass: false,
                 });
             }
             if idx == 700
@@ -158,6 +202,9 @@ fn realtime_callback_zero_alloc_over_1000_blocks_with_plan_swaps_deferral_and_li
         "expected swap_deferred_count > 0 when retired queue capacity is 1 without draining"
     );
     assert_eq!(snap_before_drain.nan_inf_count, 0);
+    assert_eq!(snap_before_drain.track_meter_count, 5);
+    assert_eq!(snap_before_drain.bus_meter_count, 3);
+    assert_eq!(snap_before_drain.bus_meters[0].id, BusId::new(1).get());
 
     let drained = controller.drain_retired_plans();
     assert!(drained >= 1);
@@ -195,6 +242,8 @@ fn wall_clock_null_backend_drives_real_process_block_and_updates_snapshot() {
     assert!(snap.peak_l > 0.0 || snap.peak_r > 0.0);
     assert_eq!(snap.nan_inf_count, 0);
     assert_eq!(snap.clip_count, 0);
+    assert_eq!(snap.track_meter_count, 5);
+    assert_eq!(snap.bus_meter_count, 3);
 
     backend.stop().unwrap();
     assert!(!backend.is_running());
