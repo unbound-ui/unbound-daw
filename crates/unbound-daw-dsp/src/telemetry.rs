@@ -63,6 +63,11 @@ pub struct AcousticReport {
     pub band_energies: BandEnergies,
     pub approx_lufs: f64,
     pub max_step_delta: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct DetailedAcousticReport {
+    pub core: AcousticReport,
     pub integrated_lufs: f64,
     pub lufs_gated: bool,
     pub true_peak_abs: f64,
@@ -103,27 +108,28 @@ impl AcousticGatePolicy {
         }
     }
 
-    pub fn evaluate(&self, report: &AcousticReport) -> AcousticGateResult {
+    pub fn evaluate(&self, report: &DetailedAcousticReport) -> AcousticGateResult {
+        let core = &report.core;
         let mut violations = Vec::new();
-        if report.frame_count == 0 {
+        if core.frame_count == 0 {
             violations.push("empty audio buffer".to_owned());
         }
-        if report.nan_inf_count > self.max_nan_inf {
+        if core.nan_inf_count > self.max_nan_inf {
             violations.push(format!(
                 "nan_inf_count {} exceeds {}",
-                report.nan_inf_count, self.max_nan_inf
+                core.nan_inf_count, self.max_nan_inf
             ));
         }
-        if report.clip_sample_count > self.max_clip_samples {
+        if core.clip_sample_count > self.max_clip_samples {
             violations.push(format!(
                 "clip_sample_count {} exceeds {}",
-                report.clip_sample_count, self.max_clip_samples
+                core.clip_sample_count, self.max_clip_samples
             ));
         }
-        if report.rms_dbfs < self.min_rms_dbfs {
+        if core.rms_dbfs < self.min_rms_dbfs {
             violations.push(format!(
                 "rms_dbfs {:.2} below minimum {:.2}",
-                report.rms_dbfs, self.min_rms_dbfs
+                core.rms_dbfs, self.min_rms_dbfs
             ));
         }
         if report.true_peak_dbtp > self.max_true_peak_dbtp {
@@ -132,24 +138,24 @@ impl AcousticGatePolicy {
                 report.true_peak_dbtp, self.max_true_peak_dbtp
             ));
         }
-        if report.dc_offset_l.abs() > self.max_dc_offset {
+        if core.dc_offset_l.abs() > self.max_dc_offset {
             violations.push(format!(
                 "dc_offset_l {:.5} exceeds {:.5}",
-                report.dc_offset_l, self.max_dc_offset
+                core.dc_offset_l, self.max_dc_offset
             ));
         }
-        if report.dc_offset_r.abs() > self.max_dc_offset {
+        if core.dc_offset_r.abs() > self.max_dc_offset {
             violations.push(format!(
                 "dc_offset_r {:.5} exceeds {:.5}",
-                report.dc_offset_r, self.max_dc_offset
+                core.dc_offset_r, self.max_dc_offset
             ));
         }
         if let Some(limit) = self.max_step_delta
-            && report.max_step_delta > limit
+            && core.max_step_delta > limit
         {
             violations.push(format!(
                 "max_step_delta {:.5} exceeds {:.5}",
-                report.max_step_delta, limit
+                core.max_step_delta, limit
             ));
         }
         AcousticGateResult {
@@ -427,6 +433,13 @@ impl TruePeakDetector {
 }
 
 pub fn analyze_interleaved_stereo(samples: &[f32], sample_rate: SampleRate) -> AcousticReport {
+    analyze_interleaved_stereo_detailed(samples, sample_rate).core
+}
+
+pub fn analyze_interleaved_stereo_detailed(
+    samples: &[f32],
+    sample_rate: SampleRate,
+) -> DetailedAcousticReport {
     let frame_count = samples.len() / 2;
     let mut left = Vec::with_capacity(frame_count);
     let mut right = Vec::with_capacity(frame_count);
@@ -434,7 +447,7 @@ pub fn analyze_interleaved_stereo(samples: &[f32], sample_rate: SampleRate) -> A
         left.push(l);
         right.push(r);
     }
-    analyze_stereo_slices(&left, &right, sample_rate)
+    analyze_stereo_slices_detailed(&left, &right, sample_rate)
 }
 
 pub fn analyze_stereo_slices(
@@ -442,25 +455,35 @@ pub fn analyze_stereo_slices(
     right: &[f32],
     sample_rate: SampleRate,
 ) -> AcousticReport {
+    analyze_stereo_slices_detailed(left, right, sample_rate).core
+}
+
+pub fn analyze_stereo_slices_detailed(
+    left: &[f32],
+    right: &[f32],
+    sample_rate: SampleRate,
+) -> DetailedAcousticReport {
     let frame_count = left.len().min(right.len());
     if frame_count == 0 {
-        return AcousticReport {
-            frame_count: 0,
-            peak_abs: 0.0,
-            peak_dbfs: SILENCE_DBFS,
-            rms_abs: 0.0,
-            rms_dbfs: SILENCE_DBFS,
-            dc_offset_l: 0.0,
-            dc_offset_r: 0.0,
-            clip_sample_count: 0,
-            nan_inf_count: 0,
-            band_energies: BandEnergies {
-                low_dbfs: SILENCE_DBFS,
-                mid_dbfs: SILENCE_DBFS,
-                high_dbfs: SILENCE_DBFS,
+        return DetailedAcousticReport {
+            core: AcousticReport {
+                frame_count: 0,
+                peak_abs: 0.0,
+                peak_dbfs: SILENCE_DBFS,
+                rms_abs: 0.0,
+                rms_dbfs: SILENCE_DBFS,
+                dc_offset_l: 0.0,
+                dc_offset_r: 0.0,
+                clip_sample_count: 0,
+                nan_inf_count: 0,
+                band_energies: BandEnergies {
+                    low_dbfs: SILENCE_DBFS,
+                    mid_dbfs: SILENCE_DBFS,
+                    high_dbfs: SILENCE_DBFS,
+                },
+                approx_lufs: SILENCE_DBFS,
+                max_step_delta: 0.0,
             },
-            approx_lufs: SILENCE_DBFS,
-            max_step_delta: 0.0,
             integrated_lufs: SILENCE_DBFS,
             lufs_gated: false,
             true_peak_abs: 0.0,
@@ -609,23 +632,25 @@ pub fn analyze_stereo_slices(
     let (integrated_lufs, lufs_gated) =
         compute_bs1770_4_integrated_lufs(&kw_prefix, frame_count, sample_rate);
 
-    AcousticReport {
-        frame_count,
-        peak_abs,
-        peak_dbfs: linear_to_dbfs(peak_abs),
-        rms_abs,
-        rms_dbfs: linear_to_dbfs(rms_abs),
-        dc_offset_l,
-        dc_offset_r,
-        clip_sample_count,
-        nan_inf_count,
-        band_energies: BandEnergies {
-            low_dbfs: linear_to_dbfs(low_rms),
-            mid_dbfs: linear_to_dbfs(mid_rms),
-            high_dbfs: linear_to_dbfs(high_rms),
+    DetailedAcousticReport {
+        core: AcousticReport {
+            frame_count,
+            peak_abs,
+            peak_dbfs: linear_to_dbfs(peak_abs),
+            rms_abs,
+            rms_dbfs: linear_to_dbfs(rms_abs),
+            dc_offset_l,
+            dc_offset_r,
+            clip_sample_count,
+            nan_inf_count,
+            band_energies: BandEnergies {
+                low_dbfs: linear_to_dbfs(low_rms),
+                mid_dbfs: linear_to_dbfs(mid_rms),
+                high_dbfs: linear_to_dbfs(high_rms),
+            },
+            approx_lufs: integrated_lufs,
+            max_step_delta,
         },
-        approx_lufs: integrated_lufs,
-        max_step_delta,
         integrated_lufs,
         lufs_gated,
         true_peak_abs,

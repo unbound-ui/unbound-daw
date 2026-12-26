@@ -4,7 +4,7 @@ use std::fs;
 use unbound_daw_core::timebase::{RoundingMode, SampleFrame, SampleRate, Tick};
 use unbound_daw_dsp::{
     AcousticGatePolicy, DEMO_TOTAL_TICKS, DspError, DspNodeRegistry, OfflineRenderConfig,
-    OfflineRenderer, RenderSeed, WavFormat, analyze_stereo_slices, build_demo_project,
+    OfflineRenderer, RenderSeed, WavFormat, analyze_stereo_slices_detailed, build_demo_project,
     read_wav_stereo,
 };
 
@@ -50,7 +50,7 @@ fn demo_project_passes_headless_acoustic_gate_and_bit_exact_repeatability() {
     assert_eq!(left_a.len() as u64, end_frame.get());
     assert_eq!(right_a.len() as u64, end_frame.get());
 
-    let disk_report = analyze_stereo_slices(&left_a, &right_a, sr);
+    let disk_report = analyze_stereo_slices_detailed(&left_a, &right_a, sr);
     let gate_res = AcousticGatePolicy::clean_mix().evaluate(&disk_report);
     assert!(
         gate_res.passed,
@@ -59,37 +59,37 @@ fn demo_project_passes_headless_acoustic_gate_and_bit_exact_repeatability() {
         disk_report.integrated_lufs,
         disk_report.lufs_gated,
         disk_report.true_peak_dbtp,
-        disk_report.rms_dbfs,
-        disk_report.dc_offset_l,
-        disk_report.dc_offset_r
+        disk_report.core.rms_dbfs,
+        disk_report.core.dc_offset_l,
+        disk_report.core.dc_offset_r
     );
-    assert_eq!(disk_report.nan_inf_count, 0);
-    assert_eq!(disk_report.clip_sample_count, 0);
+    assert_eq!(disk_report.core.nan_inf_count, 0);
+    assert_eq!(disk_report.core.clip_sample_count, 0);
     assert!(
-        (-36.0..=-6.0).contains(&disk_report.rms_dbfs),
+        (-36.0..=-6.0).contains(&disk_report.core.rms_dbfs),
         "rms_dbfs out of range: {}",
-        disk_report.rms_dbfs
+        disk_report.core.rms_dbfs
     );
     assert!(
-        disk_report.band_energies.low_dbfs > -60.0,
+        disk_report.core.band_energies.low_dbfs > -60.0,
         "low band too quiet: {}",
-        disk_report.band_energies.low_dbfs
+        disk_report.core.band_energies.low_dbfs
     );
     assert!(
-        disk_report.band_energies.mid_dbfs > -60.0,
+        disk_report.core.band_energies.mid_dbfs > -60.0,
         "mid band too quiet: {}",
-        disk_report.band_energies.mid_dbfs
+        disk_report.core.band_energies.mid_dbfs
     );
     assert!(
-        disk_report.band_energies.high_dbfs > -60.0,
+        disk_report.core.band_energies.high_dbfs > -60.0,
         "high band too quiet: {}",
-        disk_report.band_energies.high_dbfs
+        disk_report.core.band_energies.high_dbfs
     );
-    assert!(disk_report.approx_lufs.is_finite());
+    assert!(disk_report.core.approx_lufs.is_finite());
     assert!(disk_report.integrated_lufs.is_finite());
     assert!(disk_report.lufs_gated);
     assert!(disk_report.true_peak_dbtp < -0.05);
-    assert_eq!(disk_report.frame_count, report_a.frame_count);
+    assert_eq!(disk_report.core.frame_count, report_a.frame_count);
 
     let buf_b =
         OfflineRenderer::render_buffer(&project, sr, seed, SampleFrame::ZERO, end_frame, &registry)

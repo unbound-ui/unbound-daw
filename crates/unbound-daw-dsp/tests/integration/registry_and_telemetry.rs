@@ -13,7 +13,7 @@ use unbound_daw_dsp::{
     NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_SVF_FILTER,
     NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD,
     NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY, PORT_AUDIO_IN, PORT_AUDIO_OUT, RenderSeed,
-    SILENCE_DBFS, analyze_interleaved_stereo, analyze_stereo_slices,
+    SILENCE_DBFS, analyze_interleaved_stereo_detailed, analyze_stereo_slices_detailed,
 };
 
 fn assert_serde<T: serde::Serialize + serde::de::DeserializeOwned>() {}
@@ -224,17 +224,17 @@ fn telemetry_measures_lufs_true_peak_six_bands_and_gate_policies() {
     let sr = SampleRate::new(48_000).unwrap();
 
     let silence = vec![0.0_f32; 4800 * 2];
-    let silent_report = analyze_interleaved_stereo(&silence, sr);
-    assert_eq!(silent_report.frame_count, 4800);
-    assert_eq!(silent_report.peak_abs, 0.0);
-    assert_eq!(silent_report.peak_dbfs, SILENCE_DBFS);
-    assert_eq!(silent_report.rms_dbfs, SILENCE_DBFS);
-    assert_eq!(silent_report.approx_lufs, SILENCE_DBFS);
+    let silent_report = analyze_interleaved_stereo_detailed(&silence, sr);
+    assert_eq!(silent_report.core.frame_count, 4800);
+    assert_eq!(silent_report.core.peak_abs, 0.0);
+    assert_eq!(silent_report.core.peak_dbfs, SILENCE_DBFS);
+    assert_eq!(silent_report.core.rms_dbfs, SILENCE_DBFS);
+    assert_eq!(silent_report.core.approx_lufs, SILENCE_DBFS);
     assert_eq!(silent_report.integrated_lufs, SILENCE_DBFS);
     assert!(!silent_report.lufs_gated);
     assert_eq!(silent_report.true_peak_dbtp, SILENCE_DBFS);
-    assert_eq!(silent_report.clip_sample_count, 0);
-    assert_eq!(silent_report.nan_inf_count, 0);
+    assert_eq!(silent_report.core.clip_sample_count, 0);
+    assert_eq!(silent_report.core.nan_inf_count, 0);
 
     let frames = 96_000;
     let amp_m18 = 10.0_f64.powf(-18.0 / 20.0);
@@ -243,7 +243,7 @@ fn telemetry_measures_lufs_true_peak_six_bands_and_gate_policies() {
         let t = (i as f64) / 48_000.0;
         sine_1k.push((amp_m18 * (TAU * 1000.0 * t).sin()) as f32);
     }
-    let sine_rep = analyze_stereo_slices(&sine_1k, &sine_1k, sr);
+    let sine_rep = analyze_stereo_slices_detailed(&sine_1k, &sine_1k, sr);
     assert!(sine_rep.lufs_gated);
     assert!(
         (sine_rep.true_peak_dbtp - (-18.0)).abs() <= 0.3,
@@ -259,7 +259,7 @@ fn telemetry_measures_lufs_true_peak_six_bands_and_gate_policies() {
 
     let mut padded = vec![0.0_f32; frames];
     padded.extend_from_slice(&sine_1k);
-    let padded_rep = analyze_stereo_slices(&padded, &padded, sr);
+    let padded_rep = analyze_stereo_slices_detailed(&padded, &padded, sr);
     assert!(padded_rep.lufs_gated);
     assert!(
         (padded_rep.integrated_lufs - expected_lufs).abs() <= 0.5,
@@ -277,35 +277,35 @@ fn telemetry_measures_lufs_true_peak_six_bands_and_gate_policies() {
         high_l.push((0.5 * (TAU * 8000.0 * t).sin()) as f32);
     }
 
-    let low_rep = analyze_stereo_slices(&low_l, &low_l, sr);
-    assert!((low_rep.peak_abs - 0.5).abs() < 1e-3);
-    assert!((low_rep.rms_abs - (0.5 / std::f64::consts::SQRT_2)).abs() < 1e-3);
-    assert!(low_rep.band_energies.low_dbfs > low_rep.band_energies.mid_dbfs + 15.0);
-    assert!(low_rep.band_energies.low_dbfs > low_rep.band_energies.high_dbfs + 30.0);
+    let low_rep = analyze_stereo_slices_detailed(&low_l, &low_l, sr);
+    assert!((low_rep.core.peak_abs - 0.5).abs() < 1e-3);
+    assert!((low_rep.core.rms_abs - (0.5 / std::f64::consts::SQRT_2)).abs() < 1e-3);
+    assert!(low_rep.core.band_energies.low_dbfs > low_rep.core.band_energies.mid_dbfs + 15.0);
+    assert!(low_rep.core.band_energies.low_dbfs > low_rep.core.band_energies.high_dbfs + 30.0);
     assert!(low_rep.spectral_bands.bass_dbfs > low_rep.spectral_bands.brilliance_dbfs + 20.0);
 
-    let mid_rep = analyze_stereo_slices(&mid_l, &mid_l, sr);
-    assert!(mid_rep.band_energies.mid_dbfs > mid_rep.band_energies.low_dbfs + 15.0);
-    assert!(mid_rep.band_energies.mid_dbfs > mid_rep.band_energies.high_dbfs + 15.0);
+    let mid_rep = analyze_stereo_slices_detailed(&mid_l, &mid_l, sr);
+    assert!(mid_rep.core.band_energies.mid_dbfs > mid_rep.core.band_energies.low_dbfs + 15.0);
+    assert!(mid_rep.core.band_energies.mid_dbfs > mid_rep.core.band_energies.high_dbfs + 15.0);
     assert!(mid_rep.spectral_bands.high_mid_dbfs > mid_rep.spectral_bands.sub_bass_dbfs + 20.0);
 
-    let high_rep = analyze_stereo_slices(&high_l, &high_l, sr);
-    assert!(high_rep.band_energies.high_dbfs > high_rep.band_energies.mid_dbfs + 10.0);
-    assert!(high_rep.band_energies.high_dbfs > high_rep.band_energies.low_dbfs + 30.0);
+    let high_rep = analyze_stereo_slices_detailed(&high_l, &high_l, sr);
+    assert!(high_rep.core.band_energies.high_dbfs > high_rep.core.band_energies.mid_dbfs + 10.0);
+    assert!(high_rep.core.band_energies.high_dbfs > high_rep.core.band_energies.low_dbfs + 30.0);
     assert!(high_rep.spectral_bands.brilliance_dbfs > high_rep.spectral_bands.sub_bass_dbfs + 20.0);
 
     let dc_l = vec![0.25_f32; 256];
     let dc_r = vec![-0.125_f32; 256];
-    let dc_rep = analyze_stereo_slices(&dc_l, &dc_r, sr);
-    assert!((dc_rep.dc_offset_l - 0.25).abs() < 1e-6);
-    assert!((dc_rep.dc_offset_r + 0.125).abs() < 1e-6);
+    let dc_rep = analyze_stereo_slices_detailed(&dc_l, &dc_r, sr);
+    assert!((dc_rep.core.dc_offset_l - 0.25).abs() < 1e-6);
+    assert!((dc_rep.core.dc_offset_r + 0.125).abs() < 1e-6);
 
     let anom_l = vec![0.0_f32, 1.25, -1.1, f32::NAN, 0.5];
     let anom_r = vec![0.0_f32, 0.5, f32::INFINITY, -0.5, 0.5];
-    let anom_rep = analyze_stereo_slices(&anom_l, &anom_r, sr);
-    assert_eq!(anom_rep.clip_sample_count, 2);
-    assert_eq!(anom_rep.nan_inf_count, 2);
-    assert!(anom_rep.max_step_delta >= 2.3);
+    let anom_rep = analyze_stereo_slices_detailed(&anom_l, &anom_r, sr);
+    assert_eq!(anom_rep.core.clip_sample_count, 2);
+    assert_eq!(anom_rep.core.nan_inf_count, 2);
+    assert!(anom_rep.core.max_step_delta >= 2.3);
 
     let clean_gate = AcousticGatePolicy::clean_mix().evaluate(&anom_rep);
     assert!(!clean_gate.passed);

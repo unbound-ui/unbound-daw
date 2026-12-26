@@ -244,7 +244,7 @@ fn add_delay_return_bus(project: &mut Project) -> Result<BusId, DspError> {
 
 fn build_master_fx(project: &mut Project) -> Result<PatchGraph, DspError> {
     let eq_id = allocate_node(project)?;
-    let lim_id = allocate_node(project)?;
+    let comp_id = allocate_node(project)?;
     let out_id = allocate_node(project)?;
     let edge_a = allocate_edge(project)?;
     let edge_b = allocate_edge(project)?;
@@ -267,18 +267,26 @@ fn build_master_fx(project: &mut Project) -> Result<PatchGraph, DspError> {
         ParamValue::Float(FiniteF64::new(1.0)?),
     );
 
-    let mut lim_params = BTreeMap::new();
-    lim_params.insert(
+    let mut comp_params = BTreeMap::new();
+    comp_params.insert(
         ParamKey::new("threshold_db")?,
-        ParamValue::Float(FiniteF64::new(-2.0)?),
+        ParamValue::Float(FiniteF64::new(-12.0)?),
     );
-    lim_params.insert(
-        ParamKey::new("drive_db")?,
-        ParamValue::Float(FiniteF64::new(0.5)?),
+    comp_params.insert(
+        ParamKey::new("ratio")?,
+        ParamValue::Float(FiniteF64::new(2.0)?),
     );
-    lim_params.insert(
-        ParamKey::new("output_gain_db")?,
-        ParamValue::Float(FiniteF64::new(-0.5)?),
+    comp_params.insert(
+        ParamKey::new("attack_ms")?,
+        ParamValue::Float(FiniteF64::new(15.0)?),
+    );
+    comp_params.insert(
+        ParamKey::new("release_ms")?,
+        ParamValue::Float(FiniteF64::new(120.0)?),
+    );
+    comp_params.insert(
+        ParamKey::new("makeup_gain_db")?,
+        ParamValue::Float(FiniteF64::new(0.0)?),
     );
 
     let mut graph = PatchGraph::new(make_node(out_id, NODE_KIND_OUTPUT, BTreeMap::new())?);
@@ -287,15 +295,15 @@ fn build_master_fx(project: &mut Project) -> Result<PatchGraph, DspError> {
         make_node(eq_id, NODE_KIND_FX_PARAMETRIC_EQ, eq_params)?,
     );
     graph.nodes.insert(
-        lim_id,
-        make_node(lim_id, NODE_KIND_FX_SOFT_LIMITER, lim_params)?,
+        comp_id,
+        make_node(comp_id, NODE_KIND_FX_COMPRESSOR, comp_params)?,
     );
     graph
         .edges
-        .insert(edge_a, make_audio_edge(edge_a, eq_id, lim_id)?);
+        .insert(edge_a, make_audio_edge(edge_a, eq_id, comp_id)?);
     graph
         .edges
-        .insert(edge_b, make_audio_edge(edge_b, lim_id, out_id)?);
+        .insert(edge_b, make_audio_edge(edge_b, comp_id, out_id)?);
     Ok(graph)
 }
 

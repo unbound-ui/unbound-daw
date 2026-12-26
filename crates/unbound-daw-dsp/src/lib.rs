@@ -40,9 +40,10 @@ pub use registry::{
 };
 pub use smoother::{DENORMAL_FLUSH_THRESHOLD, ParamSmoother, flush_denormal, param_key_hash};
 pub use telemetry::{
-    AcousticGatePolicy, AcousticGateResult, AcousticReport, BandEnergies, KWeightingFilter,
-    SILENCE_DBFS, SixBandCrossover, SpectralBandProfile, ThreeBandCrossover,
-    analyze_interleaved_stereo, analyze_stereo_slices, linear_to_dbfs,
+    AcousticGatePolicy, AcousticGateResult, AcousticReport, BandEnergies, DetailedAcousticReport,
+    KWeightingFilter, SILENCE_DBFS, SixBandCrossover, SpectralBandProfile, ThreeBandCrossover,
+    analyze_interleaved_stereo, analyze_interleaved_stereo_detailed, analyze_stereo_slices,
+    analyze_stereo_slices_detailed, linear_to_dbfs,
 };
 
 pub const BLOCK_FRAMES: usize = 128;
