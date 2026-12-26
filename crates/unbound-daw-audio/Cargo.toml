@@ -1,0 +1,20 @@
+[package]
+name = "unbound-daw-audio"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+
+[dependencies]
+rtrb.workspace = true
+thiserror.workspace = true
+triple_buffer.workspace = true
+unbound-daw-core = { path = "../unbound-daw-core" }
+unbound-daw-dsp = { path = "../unbound-daw-dsp" }
+
+[dev-dependencies]
+assert_no_alloc.workspace = true
