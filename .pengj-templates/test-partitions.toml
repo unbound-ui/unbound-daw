@@ -38,17 +38,14 @@ full_run_paths = [
     ".github/workflows/ci.yml",
 ]
 
-# 工作区扩大后，按需取消注释并拆分为多个 [[partition]]：
-# fallback_partition = "core"
-#
-# [[partition]]
-# name = "core"
-# packages = ["my-core"]
-#
-# [[partition]]
-# name = "app"
-# packages = ["my-app"]
-# features = []
-# apt_packages = []
-# [partition.env]
-# RUST_LOG = "info"
+fallback_partition = "core"
+
+[[partition]]
+name = "core"
+description = "零耦合核心工程模型、双时基与事务总线"
+packages = ["unbound-daw-core"]
+
+[[partition]]
+name = "app"
+description = "桌面应用壳层"
+packages = ["unbound-daw"]
