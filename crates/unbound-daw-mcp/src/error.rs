@@ -1,0 +1,256 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use thiserror::Error;
+use unbound_daw_core::bus::BusError;
+use unbound_daw_core::id::ProjectRevision;
+use unbound_daw_core::model::ModelError;
+use unbound_daw_core::patch::{PatchError, ValueError};
+use unbound_daw_core::timebase::TimebaseError;
+use unbound_daw_dsp::DspError;
+
+pub const JSONRPC_PARSE_ERROR: i64 = -32700;
+pub const JSONRPC_INVALID_REQUEST: i64 = -32600;
+pub const JSONRPC_METHOD_NOT_FOUND: i64 = -32601;
+pub const JSONRPC_INVALID_PARAMS: i64 = -32602;
+pub const JSONRPC_INTERNAL_ERROR: i64 = -32603;
+
+pub const ERR_BASE_REVISION_CONFLICT: i64 = -32001;
+pub const ERR_ENTITY_OR_ID: i64 = -32002;
+pub const ERR_MODEL_OR_PATCH_INVARIANT: i64 = -32003;
+pub const ERR_PREVIEW_SESSION_CONFLICT: i64 = -32004;
+pub const ERR_TELEMETRY_RENDER_INVALID: i64 = -32005;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RpcError {
+    pub code: i64,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<Value>,
+}
+
+impl RpcError {
+    pub fn new(code: i64, message: impl Into<String>, data: Option<Value>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            data,
+        }
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum McpError {
+    #[error("json parse error: {0}")]
+    ParseError(String),
+    #[error("invalid json-rpc request: {0}")]
+    InvalidRequest(String),
+    #[error("method not found: {0}")]
+    MethodNotFound(String),
+    #[error("invalid request parameters: {message}")]
+    InvalidParams {
+        message: String,
+        field: Option<String>,
+    },
+    #[error("resource not found: {0}")]
+    ResourceNotFound(String),
+    #[error("entity not found: {0}")]
+    EntityNotFound(String),
+    #[error("base revision conflict: expected {}, actual {}", expected.get(), actual.get())]
+    BaseRevisionConflict {
+        expected: ProjectRevision,
+        actual: ProjectRevision,
+    },
+    #[error("preview session conflict: {0}")]
+    PreviewSessionConflict(String),
+    #[error("no active preview session")]
+    PreviewSessionMissing,
+    #[error("invalid telemetry render parameters: {0}")]
+    TelemetryInvalid(String),
+    #[error("bus error: {0}")]
+    Bus(#[from] BusError),
+    #[error("dsp error: {0}")]
+    Dsp(#[from] DspError),
+    #[error("model error: {0}")]
+    Model(#[from] ModelError),
+    #[error("patch error: {0}")]
+    Patch(#[from] PatchError),
+    #[error("value error: {0}")]
+    Value(#[from] ValueError),
+    #[error("timebase error: {0}")]
+    Timebase(#[from] TimebaseError),
+    #[error("serialization error: {0}")]
+    Serde(#[from] serde_json::Error),
+    #[error("internal error: {0}")]
+    Internal(String),
+}
+
+impl McpError {
+    pub fn invalid_params(message: impl Into<String>) -> Self {
+        Self::InvalidParams {
+            message: message.into(),
+            field: None,
+        }
+    }
+
+    pub fn invalid_field(field: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::InvalidParams {
+            message: message.into(),
+            field: Some(field.into()),
+        }
+    }
+
+    pub fn rpc_code(&self) -> i64 {
+        match self {
+            Self::ParseError(_) => JSONRPC_PARSE_ERROR,
+            Self::InvalidRequest(_) => JSONRPC_INVALID_REQUEST,
+            Self::MethodNotFound(_) => JSONRPC_METHOD_NOT_FOUND,
+            Self::InvalidParams { .. } | Self::Serde(_) => JSONRPC_INVALID_PARAMS,
+            Self::BaseRevisionConflict { .. } => ERR_BASE_REVISION_CONFLICT,
+            Self::ResourceNotFound(_) | Self::EntityNotFound(_) => ERR_ENTITY_OR_ID,
+            Self::PreviewSessionConflict(_) | Self::PreviewSessionMissing => {
+                ERR_PREVIEW_SESSION_CONFLICT
+            }
+            Self::TelemetryInvalid(_) | Self::Timebase(_) => ERR_TELEMETRY_RENDER_INVALID,
+            Self::Model(_) | Self::Patch(_) | Self::Value(_) => ERR_MODEL_OR_PATCH_INVARIANT,
+            Self::Bus(bus_err) => bus_error_rpc_code(bus_err),
+            Self::Dsp(dsp_err) => dsp_error_rpc_code(dsp_err),
+            Self::Internal(_) => JSONRPC_INTERNAL_ERROR,
+        }
+    }
+
+    pub fn machine_code(&self) -> &'static str {
+        match self {
+            Self::ParseError(_) => "parse_error",
+            Self::InvalidRequest(_) => "invalid_request",
+            Self::MethodNotFound(_) => "method_not_found",
+            Self::InvalidParams { .. } | Self::Serde(_) => "invalid_params",
+            Self::ResourceNotFound(_) => "resource_not_found",
+            Self::EntityNotFound(_) => "entity_not_found",
+            Self::BaseRevisionConflict { .. } => "base_revision_conflict",
+            Self::PreviewSessionConflict(_) => "preview_session_conflict",
+            Self::PreviewSessionMissing => "preview_session_missing",
+            Self::TelemetryInvalid(_) => "telemetry_invalid",
+            Self::Model(_) => "model_invariant_violation",
+            Self::Patch(_) => "patch_invariant_violation",
+            Self::Value(_) => "invalid_value",
+            Self::Timebase(_) => "timebase_error",
+            Self::Bus(bus_err) => bus_error_machine_code(bus_err),
+            Self::Dsp(dsp_err) => dsp_error_machine_code(dsp_err),
+            Self::Internal(_) => "internal_error",
+        }
+    }
+
+    pub fn to_rpc_error(&self) -> RpcError {
+        let mut data = serde_json::Map::new();
+        data.insert("code".to_string(), json!(self.machine_code()));
+        match self {
+            Self::InvalidParams {
+                field: Some(field), ..
+            } => {
+                data.insert("field".to_string(), json!(field));
+            }
+            Self::BaseRevisionConflict { expected, actual } => {
+                data.insert("expected_revision".to_string(), json!(expected.get()));
+                data.insert("actual_revision".to_string(), json!(actual.get()));
+            }
+            Self::Bus(BusError::BaseRevisionConflict { expected, actual }) => {
+                data.insert("expected_revision".to_string(), json!(expected.get()));
+                data.insert("actual_revision".to_string(), json!(actual.get()));
+            }
+            Self::Bus(BusError::RevisionNotFound(rev)) => {
+                data.insert("target_revision".to_string(), json!(rev.get()));
+            }
+            _ => {}
+        }
+        RpcError::new(self.rpc_code(), self.to_string(), Some(Value::Object(data)))
+    }
+}
+
+fn bus_error_rpc_code(err: &BusError) -> i64 {
+    match err {
+        BusError::BaseRevisionConflict { .. } => ERR_BASE_REVISION_CONFLICT,
+        BusError::TrackNotFound(_)
+        | BusError::DuplicateTrackId(_)
+        | BusError::ClipNotFound { .. }
+        | BusError::DuplicateClipId { .. }
+        | BusError::NoteNotFound { .. }
+        | BusError::DuplicateNoteId { .. }
+        | BusError::PatchNodeNotFound { .. }
+        | BusError::BusNotFound(_)
+        | BusError::DuplicateBusId(_)
+        | BusError::BusInUse(_)
+        | BusError::SendNotFound { .. }
+        | BusError::BusPatchNodeNotFound { .. }
+        | BusError::MasterFxNotSet
+        | BusError::MasterFxNodeNotFound(_)
+        | BusError::NothingToUndo
+        | BusError::NothingToRedo
+        | BusError::RevisionNotFound(_)
+        | BusError::Id(_) => ERR_ENTITY_OR_ID,
+        BusError::EmptyTransaction
+        | BusError::ZeroHistoryCapacity
+        | BusError::InvalidClipSplitPoint { .. }
+        | BusError::MissingSplitNoteId { .. }
+        | BusError::MissingDuplicateNoteId { .. }
+        | BusError::Model(_) => ERR_MODEL_OR_PATCH_INVARIANT,
+    }
+}
+
+fn bus_error_machine_code(err: &BusError) -> &'static str {
+    match err {
+        BusError::BaseRevisionConflict { .. } => "base_revision_conflict",
+        BusError::TrackNotFound(_) => "track_not_found",
+        BusError::DuplicateTrackId(_) => "duplicate_track_id",
+        BusError::ClipNotFound { .. } => "clip_not_found",
+        BusError::DuplicateClipId { .. } => "duplicate_clip_id",
+        BusError::NoteNotFound { .. } => "note_not_found",
+        BusError::DuplicateNoteId { .. } => "duplicate_note_id",
+        BusError::PatchNodeNotFound { .. } => "patch_node_not_found",
+        BusError::BusNotFound(_) => "bus_not_found",
+        BusError::DuplicateBusId(_) => "duplicate_bus_id",
+        BusError::BusInUse(_) => "bus_in_use",
+        BusError::SendNotFound { .. } => "send_not_found",
+        BusError::BusPatchNodeNotFound { .. } => "bus_patch_node_not_found",
+        BusError::MasterFxNotSet => "master_fx_not_set",
+        BusError::MasterFxNodeNotFound(_) => "master_fx_node_not_found",
+        BusError::NothingToUndo => "nothing_to_undo",
+        BusError::NothingToRedo => "nothing_to_redo",
+        BusError::RevisionNotFound(_) => "revision_not_found",
+        BusError::Id(_) => "id_allocator_error",
+        BusError::EmptyTransaction => "empty_transaction",
+        BusError::ZeroHistoryCapacity => "zero_history_capacity",
+        BusError::InvalidClipSplitPoint { .. } => "invalid_clip_split_point",
+        BusError::MissingSplitNoteId { .. } => "missing_split_note_id",
+        BusError::MissingDuplicateNoteId { .. } => "missing_duplicate_note_id",
+        BusError::Model(_) => "model_invariant_violation",
+    }
+}
+
+fn dsp_error_rpc_code(err: &DspError) -> i64 {
+    match err {
+        DspError::Model(_)
+        | DspError::Patch(_)
+        | DspError::UnsupportedNodeKind(_)
+        | DspError::InvalidParamValue { .. } => ERR_MODEL_OR_PATCH_INVARIANT,
+        DspError::InvalidLoopRange { .. }
+        | DspError::InvalidRenderRange { .. }
+        | DspError::Timebase(_)
+        | DspError::Value(_) => ERR_TELEMETRY_RENDER_INVALID,
+        DspError::Io(_) | DspError::Wav(_) => JSONRPC_INTERNAL_ERROR,
+    }
+}
+
+fn dsp_error_machine_code(err: &DspError) -> &'static str {
+    match err {
+        DspError::Model(_) => "dsp_model_error",
+        DspError::Patch(_) => "dsp_patch_error",
+        DspError::UnsupportedNodeKind(_) => "unsupported_node_kind",
+        DspError::InvalidParamValue { .. } => "invalid_param_value",
+        DspError::InvalidLoopRange { .. } => "invalid_loop_range",
+        DspError::InvalidRenderRange { .. } => "invalid_render_range",
+        DspError::Timebase(_) => "dsp_timebase_error",
+        DspError::Value(_) => "dsp_value_error",
+        DspError::Io(_) => "dsp_io_error",
+        DspError::Wav(_) => "dsp_wav_error",
+    }
+}

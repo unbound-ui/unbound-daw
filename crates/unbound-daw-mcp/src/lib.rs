@@ -1,37 +1,40 @@
-use serde::{Deserialize, Serialize};
-use thiserror::Error;
-use unbound_daw_core::bus::BusError;
-use unbound_daw_dsp::DspError;
+pub mod error;
+pub mod protocol;
+pub mod resources;
+pub mod service;
+pub mod telemetry_gate;
+pub mod tools;
+pub mod transport;
 
 pub const MCP_PROTOCOL_VERSION: &str = "2025-03-26";
 pub const SERVER_NAME: &str = "unbound-daw-mcp";
 pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ServerInfo {
-    pub name: String,
-    pub version: String,
-    pub protocol_version: String,
-}
-
-impl ServerInfo {
-    pub fn current() -> Self {
-        Self {
-            name: SERVER_NAME.to_string(),
-            version: SERVER_VERSION.to_string(),
-            protocol_version: MCP_PROTOCOL_VERSION.to_string(),
-        }
-    }
-}
-
-#[derive(Debug, Error)]
-pub enum McpError {
-    #[error("invalid request parameters: {0}")]
-    InvalidParams(String),
-    #[error("bus error: {0}")]
-    Bus(#[from] BusError),
-    #[error("dsp error: {0}")]
-    Dsp(#[from] DspError),
-    #[error("serialization error: {0}")]
-    Serde(#[from] serde_json::Error),
-}
+pub use error::{
+    ERR_BASE_REVISION_CONFLICT, ERR_ENTITY_OR_ID, ERR_MODEL_OR_PATCH_INVARIANT,
+    ERR_PREVIEW_SESSION_CONFLICT, ERR_TELEMETRY_RENDER_INVALID, JSONRPC_INTERNAL_ERROR,
+    JSONRPC_INVALID_PARAMS, JSONRPC_INVALID_REQUEST, JSONRPC_METHOD_NOT_FOUND, JSONRPC_PARSE_ERROR,
+    McpError, RpcError,
+};
+pub use protocol::schema::{
+    RESOURCE_DSP_REGISTRY, RESOURCE_PREVIEW_STATUS, RESOURCE_PROJECT_HISTORY,
+    RESOURCE_PROJECT_SNAPSHOT, RESOURCE_PROJECT_TRACKS, RESOURCE_TELEMETRY_LAST_REPORT,
+    all_resource_descriptors, all_tool_descriptors,
+};
+pub use protocol::{
+    ClientInfo, InitializeParams, InitializeResult, JSONRPC_VERSION, JsonRpcId, JsonRpcRequest,
+    JsonRpcResponse, ResourceContent, ResourceDescriptor, ResourceReadParams, ResourceReadResult,
+    ServerCapabilities, ServerInfo, ToolCallParams, ToolCallResult, ToolContent, ToolDescriptor,
+    decode_request_line, encode_response_line,
+};
+pub use resources::{HistorySnapshotView, PreviewStatusSummary, TrackSummary};
+pub use service::McpSessionHost;
+pub use telemetry_gate::{
+    AcousticDelta, AcousticGatePolicy, AcousticGateProfile, AcousticGateVerdict, BandAssertion,
+    BandAssertions, BandEnergyDeltas, DEFAULT_MAX_RENDER_DURATION_SECS, ExtendedAcousticReport,
+    GateFinding, GateFindingSeverity, GateVerdictStatus, PreviewAcousticComparison,
+    TelemetryRenderOutcome, compute_acoustic_delta, evaluate_acoustic_gate,
+};
+pub use tools::ExecutionMode;
+pub use tools::telemetry::{DEFAULT_SAMPLE_RATE_HZ, RenderTarget};
+pub use transport::run_stdio_loop;
