@@ -83,6 +83,16 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
             params_schema: json!({ "type": "object", "properties": {} }),
         },
         ControlCommandSpec {
+            name: "daw.transport.seek".to_string(),
+            description: "定位播放头到指定音乐刻度".to_string(),
+            risk: CommandRisk::Mutating,
+            params_schema: json!({
+                "type": "object",
+                "required": ["tick"],
+                "properties": { "tick": { "type": "integer", "minimum": 0 } }
+            }),
+        },
+        ControlCommandSpec {
             name: "daw.transport.loop".to_string(),
             description: "设置或切换循环播放开关".to_string(),
             risk: CommandRisk::Mutating,
@@ -111,6 +121,33 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
                 "properties": {
                     "key": { "type": "string" },
                     "value": { "type": "number" }
+                }
+            }),
+        },
+        ControlCommandSpec {
+            name: "daw.live.note_on".to_string(),
+            description: "触发实时试奏音符".to_string(),
+            risk: CommandRisk::Mutating,
+            params_schema: json!({
+                "type": "object",
+                "required": ["pitch"],
+                "properties": {
+                    "track_index": { "type": "integer", "minimum": 0 },
+                    "pitch": { "type": "integer", "minimum": 0, "maximum": 127 },
+                    "velocity": { "type": "integer", "minimum": 1, "maximum": 127 }
+                }
+            }),
+        },
+        ControlCommandSpec {
+            name: "daw.live.note_off".to_string(),
+            description: "释放实时试奏音符".to_string(),
+            risk: CommandRisk::Mutating,
+            params_schema: json!({
+                "type": "object",
+                "required": ["pitch"],
+                "properties": {
+                    "track_index": { "type": "integer", "minimum": 0 },
+                    "pitch": { "type": "integer", "minimum": 0, "maximum": 127 }
                 }
             }),
         },
@@ -165,6 +202,13 @@ pub fn execute_control_action(
     let snapshot = match name {
         "daw.transport.play" => bridge.dispatch(UiEngineCommand::Play)?,
         "daw.transport.stop" => bridge.dispatch(UiEngineCommand::Stop)?,
+        "daw.transport.seek" => {
+            let tick = params
+                .get("tick")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| BridgeError::InvalidParam("缺少有效的 tick 位置".to_string()))?;
+            bridge.dispatch(UiEngineCommand::SeekTick(tick))?
+        }
         "daw.transport.loop" => {
             if let Some(enabled) = params.get("enabled").and_then(Value::as_bool) {
                 bridge.dispatch(UiEngineCommand::SetLoop(enabled))?
@@ -199,6 +243,39 @@ pub fn execute_control_action(
                 value,
                 actor: Actor::Agent,
             })?
+        }
+        "daw.live.note_on" => {
+            let track_index = params
+                .get("track_index")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as usize;
+            let pitch = params
+                .get("pitch")
+                .and_then(Value::as_u64)
+                .and_then(|v| u8::try_from(v).ok())
+                .ok_or_else(|| BridgeError::InvalidParam("缺少有效的 pitch 值".to_string()))?;
+            let velocity = params
+                .get("velocity")
+                .and_then(Value::as_u64)
+                .and_then(|v| u8::try_from(v).ok())
+                .unwrap_or(100);
+            bridge.dispatch(UiEngineCommand::LiveNoteOn {
+                track_index,
+                pitch,
+                velocity,
+            })?
+        }
+        "daw.live.note_off" => {
+            let track_index = params
+                .get("track_index")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as usize;
+            let pitch = params
+                .get("pitch")
+                .and_then(Value::as_u64)
+                .and_then(|v| u8::try_from(v).ok())
+                .ok_or_else(|| BridgeError::InvalidParam("缺少有效的 pitch 值".to_string()))?;
+            bridge.dispatch(UiEngineCommand::LiveNoteOff { track_index, pitch })?
         }
         "daw.history.undo" => bridge.dispatch(UiEngineCommand::Undo)?,
         "daw.history.redo" => bridge.dispatch(UiEngineCommand::Redo)?,

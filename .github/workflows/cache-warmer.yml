@@ -24,4 +24,5 @@ jobs:
     with:
       project_slug: unbound-daw
       submodules: "false"
+      extra_apt_packages: "libasound2-dev"
       release_tag: cache-base

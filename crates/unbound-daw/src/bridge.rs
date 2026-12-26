@@ -1,20 +1,30 @@
 use std::collections::BTreeMap;
-use std::f64::consts::TAU;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+#[cfg(feature = "cpal-backend")]
+use unbound_daw_audio::CpalBackend;
+use unbound_daw_audio::{
+    AudioBackend, AudioEngineController, AudioError, BridgeConfig, EngineCommand,
+    EngineSnapshot as AudioEngineSnapshot, NullClockBackend, NullClockMode, create_audio_bridge,
+};
 use unbound_daw_core::bus::{Actor, BusError, Command, HistoryConfig, Transaction, TransactionBus};
 use unbound_daw_core::id::{ClipId, IdAllocator, NoteId, PatchNodeId, TrackId};
 use unbound_daw_core::model::{GainDb, MidiNote, MidiPitch, MidiVelocity, Pan, Project};
 use unbound_daw_core::patch::{
-    FiniteF64, NodeKindId, NodeSpec, NonEmptyString, ParamKey, ParamSpec, ParamValue, PatchGraph,
-    PatchNode, PortDirection, PortKind, PortName, PortSpec, StaticNodeRegistry,
+    FiniteF64, NodeKindId, NonEmptyString, ParamKey, ParamValue, PatchEdge, PatchGraph, PatchNode,
+    PortName, PortRef,
 };
 use unbound_daw_core::timebase::{
-    BarBeatTick, BeatUnit, BpmMilli, MAX_BPM_MILLI, MIN_BPM_MILLI, PPQ, Tick, TickDuration,
-    TimeSignature, Timebase,
+    BarBeatTick, BeatUnit, BpmMilli, MAX_BPM_MILLI, MIN_BPM_MILLI, PPQ, RoundingMode, SampleFrame,
+    SampleRate, Tick, TickDuration, TimeSignature, Timebase,
+};
+use unbound_daw_dsp::{
+    AcousticReport, BLOCK_FRAMES, BlockOutput, CompiledRenderPlan, DspError, DspNodeRegistry,
+    LoopRegion, NODE_KIND_FX_SVF_FILTER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_POLY,
+    OfflineRenderConfig, OfflineRenderer, PORT_AUDIO_IN, PORT_AUDIO_OUT, RenderSeed, WavFormat,
 };
 
 pub const LOOP_LENGTH_BARS: u64 = 4;
@@ -22,6 +32,9 @@ pub const LOOP_LENGTH_TICKS: u64 = LOOP_LENGTH_BARS * 4 * PPQ;
 pub const DEFAULT_SAMPLE_RATE_HZ: u32 = 48_000;
 pub const DEFAULT_BPM_MILLI: u32 = 120_000;
 pub const EXPORT_DURATION_SECS: f64 = 2.0;
+pub const DEFAULT_RENDER_SEED: RenderSeed = RenderSeed::new(0xDA00_2026_0001);
+
+const MAX_MANUAL_STEPS_PER_POLL: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -76,6 +89,21 @@ impl SynthParamKey {
         }
     }
 
+    pub const fn dsp_param_key(self) -> &'static str {
+        match self {
+            Self::CutoffHz => "cutoff_hz",
+            Self::Resonance => "q",
+            Self::AttackMs => "attack_ms",
+            Self::DecayMs => "decay_ms",
+            Self::Sustain => "sustain",
+            Self::ReleaseMs => "release_ms",
+        }
+    }
+
+    pub const fn is_filter_param(self) -> bool {
+        matches!(self, Self::CutoffHz | Self::Resonance)
+    }
+
     pub const fn range(self) -> (f64, f64) {
         match self {
             Self::CutoffHz => (120.0, 12_000.0),
@@ -90,7 +118,7 @@ impl SynthParamKey {
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim() {
             "cutoff_hz" => Some(Self::CutoffHz),
-            "resonance" => Some(Self::Resonance),
+            "resonance" | "q" => Some(Self::Resonance),
             "attack_ms" => Some(Self::AttackMs),
             "decay_ms" => Some(Self::DecayMs),
             "sustain" => Some(Self::Sustain),
@@ -186,6 +214,7 @@ pub enum UiEngineCommand {
     Play,
     Stop,
     TogglePlay,
+    SeekTick(u64),
     SetLoop(bool),
     ToggleLoop,
     SetBpmMilli {
@@ -216,6 +245,15 @@ pub enum UiEngineCommand {
         value: f64,
         actor: Actor,
     },
+    LiveNoteOn {
+        track_index: usize,
+        pitch: u8,
+        velocity: u8,
+    },
+    LiveNoteOff {
+        track_index: usize,
+        pitch: u8,
+    },
     Undo,
     Redo,
     ExportWav {
@@ -229,6 +267,10 @@ pub enum UiEngineCommand {
 pub enum BridgeError {
     #[error("状态总线错误：{0}")]
     Bus(#[from] BusError),
+    #[error("音频引擎错误：{0}")]
+    Audio(#[from] AudioError),
+    #[error("渲染内核错误：{0}")]
+    Dsp(#[from] DspError),
     #[error("无效参数：{0}")]
     InvalidParam(String),
     #[error("导出音频失败：{0}")]
@@ -243,25 +285,76 @@ pub trait UiEngineBridge: Send {
     fn poll(&mut self, dt_secs: f32) -> EngineSnapshot;
 }
 
+#[derive(Debug, Clone, Copy)]
+struct TrackDspNodes {
+    track_id: TrackId,
+    synth_node_id: PatchNodeId,
+    filter_node_id: PatchNodeId,
+}
+
+enum ActiveAudioBackend {
+    NullManual {
+        backend: NullClockBackend,
+        block_scratch: Box<BlockOutput>,
+        fractional_frames: f64,
+    },
+    #[cfg(feature = "cpal-backend")]
+    Cpal(CpalBackend),
+}
+
+impl Drop for ActiveAudioBackend {
+    fn drop(&mut self) {
+        match self {
+            Self::NullManual { backend, .. } => {
+                let _ = backend.stop();
+            }
+            #[cfg(feature = "cpal-backend")]
+            Self::Cpal(backend) => {
+                let _ = backend.stop();
+            }
+        }
+    }
+}
+
 pub struct ShellEngineBridge {
     bus: TransactionBus,
-    registry: StaticNodeRegistry,
+    registry: DspNodeRegistry,
     allocator: IdAllocator,
-    synth_node_ids: Vec<(TrackId, PatchNodeId)>,
-    sample_rate_hz: u32,
-    transport: TransportState,
+    track_nodes: Vec<TrackDspNodes>,
+    sample_rate: SampleRate,
+    controller: AudioEngineController,
+    backend: ActiveAudioBackend,
+    last_audio_snapshot: AudioEngineSnapshot,
     loop_enabled: bool,
-    playhead_tick_f64: f64,
-    meters: MeterLevels,
     status: EngineStatus,
     active_track_index: usize,
     export_state: ExportState,
+    last_export_report: Option<AcousticReport>,
     last_actor: Option<Actor>,
 }
 
 impl ShellEngineBridge {
     pub fn new() -> Result<Self, BridgeError> {
-        let registry = build_node_registry()?;
+        Self::build_with_backend(false)
+    }
+
+    #[cfg(feature = "cpal-backend")]
+    pub fn new_cpal() -> Result<Self, BridgeError> {
+        Self::build_with_backend(true)
+    }
+
+    pub fn last_export_report(&self) -> Option<AcousticReport> {
+        self.last_export_report
+    }
+
+    pub fn audio_snapshot(&self) -> AudioEngineSnapshot {
+        self.last_audio_snapshot
+    }
+
+    fn build_with_backend(use_cpal: bool) -> Result<Self, BridgeError> {
+        let registry = DspNodeRegistry::new();
+        let sample_rate = SampleRate::new(DEFAULT_SAMPLE_RATE_HZ)
+            .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
         let mut allocator = IdAllocator::new();
         let bpm = BpmMilli::new(DEFAULT_BPM_MILLI)
             .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
@@ -274,12 +367,12 @@ impl ShellEngineBridge {
         let history = HistoryConfig::new(128)?;
         let mut bus = TransactionBus::new(project, history, &registry)?;
 
-        let mut synth_node_ids = Vec::new();
+        let mut track_nodes = Vec::new();
         let lead_track_id = allocator
             .allocate_track()
             .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-        let (lead_patch, lead_node_id) =
-            build_synth_patch(&mut allocator, SynthParamsSnapshot::default())?;
+        let (lead_patch, lead_synth_id, lead_filter_id) =
+            build_poly_filter_patch(&mut allocator, "saw", SynthParamsSnapshot::default())?;
         let lead_clip_id = allocator
             .allocate_clip()
             .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
@@ -287,8 +380,9 @@ impl ShellEngineBridge {
         let bass_track_id = allocator
             .allocate_track()
             .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-        let (bass_patch, bass_node_id) = build_synth_patch(
+        let (bass_patch, bass_synth_id, bass_filter_id) = build_poly_filter_patch(
             &mut allocator,
+            "square",
             SynthParamsSnapshot {
                 cutoff_hz: 960.0,
                 resonance: 0.25,
@@ -354,42 +448,136 @@ impl ShellEngineBridge {
             commands,
         };
         let _ = bus.dispatch(init_tx, &registry)?;
-        synth_node_ids.push((lead_track_id, lead_node_id));
-        synth_node_ids.push((bass_track_id, bass_node_id));
+        track_nodes.push(TrackDspNodes {
+            track_id: lead_track_id,
+            synth_node_id: lead_synth_id,
+            filter_node_id: lead_filter_id,
+        });
+        track_nodes.push(TrackDspNodes {
+            track_id: bass_track_id,
+            synth_node_id: bass_synth_id,
+            filter_node_id: bass_filter_id,
+        });
 
         let initialized_project = (*bus.snapshot()).clone();
         let clean_bus = TransactionBus::new(initialized_project, history, &registry)?;
 
-        Ok(Self {
+        let (controller, processor) = create_audio_bridge(sample_rate, BridgeConfig::standard());
+        let backend = Self::init_backend(use_cpal, sample_rate, processor)?;
+
+        let mut bridge = Self {
             bus: clean_bus,
             registry,
             allocator,
-            synth_node_ids,
-            sample_rate_hz: DEFAULT_SAMPLE_RATE_HZ,
-            transport: TransportState::Stopped,
+            track_nodes,
+            sample_rate,
+            controller,
+            backend,
+            last_audio_snapshot: AudioEngineSnapshot::initial(),
             loop_enabled: true,
-            playhead_tick_f64: 0.0,
-            meters: MeterLevels::default(),
             status: EngineStatus::Ready,
             active_track_index: 0,
             export_state: ExportState::Idle,
+            last_export_report: None,
             last_actor: None,
+        };
+        bridge.sync_compiled_plan()?;
+        bridge.sync_loop_region()?;
+        bridge.step_manual_blocks(1);
+        bridge.refresh_audio_snapshot();
+        Ok(bridge)
+    }
+
+    fn init_backend(
+        use_cpal: bool,
+        sample_rate: SampleRate,
+        processor: unbound_daw_audio::AudioRenderProcessor,
+    ) -> Result<ActiveAudioBackend, BridgeError> {
+        #[cfg(feature = "cpal-backend")]
+        if use_cpal {
+            let mut cpal = CpalBackend::new(processor);
+            cpal.start()?;
+            return Ok(ActiveAudioBackend::Cpal(cpal));
+        }
+        let _ = (use_cpal, sample_rate);
+        let mut null_backend = NullClockBackend::new(NullClockMode::ManualStep, processor);
+        null_backend.start()?;
+        Ok(ActiveAudioBackend::NullManual {
+            backend: null_backend,
+            block_scratch: Box::new(BlockOutput::zeroed()),
+            fractional_frames: 0.0,
         })
+    }
+
+    fn loop_end_frame(&self) -> Result<SampleFrame, BridgeError> {
+        let timebase = self.bus.snapshot().timebase;
+        timebase
+            .tick_to_sample(
+                Tick::new(LOOP_LENGTH_TICKS),
+                self.sample_rate,
+                RoundingMode::Ceil,
+            )
+            .map_err(|err| BridgeError::InvalidParam(err.to_string()))
+    }
+
+    fn sync_compiled_plan(&mut self) -> Result<(), BridgeError> {
+        let plan = CompiledRenderPlan::compile(
+            &self.bus.snapshot(),
+            self.sample_rate,
+            DEFAULT_RENDER_SEED,
+            &self.registry,
+        )?;
+        self.controller.push_plan(Box::new(plan))?;
+        self.controller.drain_retired_plans();
+        Ok(())
+    }
+
+    fn sync_loop_region(&mut self) -> Result<(), BridgeError> {
+        let region = if self.loop_enabled {
+            let end_frame = self.loop_end_frame()?;
+            Some(LoopRegion::new(SampleFrame::ZERO, end_frame)?)
+        } else {
+            None
+        };
+        self.controller
+            .send_command(EngineCommand::SetLoop(region))?;
+        Ok(())
+    }
+
+    fn step_manual_blocks(&mut self, blocks: usize) {
+        match &mut self.backend {
+            ActiveAudioBackend::NullManual {
+                backend,
+                block_scratch,
+                ..
+            } => {
+                for _ in 0..blocks {
+                    let _ = backend.step_block(block_scratch);
+                }
+            }
+            #[cfg(feature = "cpal-backend")]
+            ActiveAudioBackend::Cpal(_) => {}
+        }
+    }
+
+    fn refresh_audio_snapshot(&mut self) {
+        self.controller.drain_retired_plans();
+        self.last_audio_snapshot = self.controller.latest_snapshot();
     }
 
     fn current_synth_params(&self, track_index: usize) -> SynthParamsSnapshot {
         let project = self.bus.snapshot();
-        let Some((track_id, node_id)) = self.synth_node_ids.get(track_index) else {
+        let Some(nodes) = self.track_nodes.get(track_index) else {
             return SynthParamsSnapshot::default();
         };
-        let Some(track) = project.tracks.get(track_id) else {
+        let Some(track) = project.tracks.get(&nodes.track_id) else {
             return SynthParamsSnapshot::default();
         };
-        let Some(node) = track.patch.nodes.get(node_id) else {
-            return SynthParamsSnapshot::default();
-        };
-        let read_float = |key: SynthParamKey, fallback: f64| -> f64 {
-            let Ok(param_key) = ParamKey::new(key.as_param_key()) else {
+        let read_float = |node_id: PatchNodeId, key: SynthParamKey, fallback: f64| -> f64 {
+            let Some(node) = track.patch.nodes.get(&node_id) else {
+                return fallback;
+            };
+            let Ok(param_key) = ParamKey::new(key.dsp_param_key()) else {
                 return fallback;
             };
             match node.params.get(&param_key) {
@@ -399,70 +587,36 @@ impl ShellEngineBridge {
         };
         let defaults = SynthParamsSnapshot::default();
         SynthParamsSnapshot {
-            cutoff_hz: read_float(SynthParamKey::CutoffHz, defaults.cutoff_hz),
-            resonance: read_float(SynthParamKey::Resonance, defaults.resonance),
-            attack_ms: read_float(SynthParamKey::AttackMs, defaults.attack_ms),
-            decay_ms: read_float(SynthParamKey::DecayMs, defaults.decay_ms),
-            sustain: read_float(SynthParamKey::Sustain, defaults.sustain),
-            release_ms: read_float(SynthParamKey::ReleaseMs, defaults.release_ms),
-        }
-    }
-
-    fn compute_meters(&self) -> MeterLevels {
-        if self.transport != TransportState::Playing || self.status != EngineStatus::Ready {
-            return MeterLevels::default();
-        }
-        let project = self.bus.snapshot();
-        let any_solo = project.tracks.values().any(|t| t.solo);
-        let tick = self.playhead_tick_f64 as u64;
-        let synth = self.current_synth_params(self.active_track_index);
-        let brightness = ((synth.cutoff_hz - 120.0) / (12_000.0 - 120.0)).clamp(0.15, 1.0);
-
-        let mut left_acc = 0.0_f64;
-        let mut right_acc = 0.0_f64;
-
-        for track in project.tracks.values() {
-            if track.mute || (any_solo && !track.solo) {
-                continue;
-            }
-            let linear_gain = 10.0_f64.powf(track.gain_db.get() / 20.0).clamp(0.0, 2.0);
-            let pan = track.pan.get().clamp(-1.0, 1.0);
-            let left_weight = ((1.0 - pan) * 0.5).sqrt();
-            let right_weight = ((1.0 + pan) * 0.5).sqrt();
-
-            for clip in track.clips.values() {
-                if tick < clip.start.get() {
-                    continue;
-                }
-                let local_tick = tick - clip.start.get();
-                if local_tick >= clip.duration.get() {
-                    continue;
-                }
-                for note in clip.notes.values() {
-                    let note_start = note.start_offset.get();
-                    let note_end = note_start + note.duration.get();
-                    if local_tick >= note_start && local_tick < note_end {
-                        let progress =
-                            (local_tick - note_start) as f64 / note.duration.get() as f64;
-                        let env = (1.0 - progress * 0.55).clamp(0.25, 1.0);
-                        let vel = f64::from(note.velocity.get()) / 127.0;
-                        let level = vel * env * linear_gain * (0.45 + 0.55 * brightness);
-                        left_acc += level * left_weight;
-                        right_acc += level * right_weight;
-                    }
-                }
-            }
-        }
-
-        let phase = (self.playhead_tick_f64 / PPQ as f64) * TAU;
-        let pulse = 0.82 + 0.18 * phase.sin().abs();
-        let left_peak = (left_acc * pulse).clamp(0.0, 0.98) as f32;
-        let right_peak = (right_acc * (0.85 + 0.15 * phase.cos().abs())).clamp(0.0, 0.98) as f32;
-        MeterLevels {
-            left_peak,
-            right_peak,
-            left_rms: (left_peak * 0.74).clamp(0.0, 0.95),
-            right_rms: (right_peak * 0.74).clamp(0.0, 0.95),
+            cutoff_hz: read_float(
+                nodes.filter_node_id,
+                SynthParamKey::CutoffHz,
+                defaults.cutoff_hz,
+            ),
+            resonance: read_float(
+                nodes.filter_node_id,
+                SynthParamKey::Resonance,
+                defaults.resonance,
+            ),
+            attack_ms: read_float(
+                nodes.synth_node_id,
+                SynthParamKey::AttackMs,
+                defaults.attack_ms,
+            ),
+            decay_ms: read_float(
+                nodes.synth_node_id,
+                SynthParamKey::DecayMs,
+                defaults.decay_ms,
+            ),
+            sustain: read_float(
+                nodes.synth_node_id,
+                SynthParamKey::Sustain,
+                defaults.sustain,
+            ),
+            release_ms: read_float(
+                nodes.synth_node_id,
+                SynthParamKey::ReleaseMs,
+                defaults.release_ms,
+            ),
         }
     }
 
@@ -470,7 +624,7 @@ impl ShellEngineBridge {
         &self,
         output_dir: &Path,
         file_name: &str,
-    ) -> Result<(PathBuf, u64), BridgeError> {
+    ) -> Result<(PathBuf, u64, AcousticReport), BridgeError> {
         fs::create_dir_all(output_dir)
             .map_err(|err| BridgeError::ExportIo(format!("创建导出目录失败：{err}")))?;
 
@@ -483,91 +637,47 @@ impl ShellEngineBridge {
         };
         let target_path = output_dir.join(sanitized_name);
 
-        let project = self.bus.snapshot();
-        let sample_rate = self.sample_rate_hz;
-        let bpm = f64::from(project.timebase.bpm_milli().get()) / 1_000.0;
-        let ticks_per_sec = (bpm / 60.0) * PPQ as f64;
-        let total_frames = (f64::from(sample_rate) * EXPORT_DURATION_SECS) as usize;
-        let synth = self.current_synth_params(self.active_track_index);
-        let cutoff_alpha = ((TAU * synth.cutoff_hz)
-            / (TAU * synth.cutoff_hz + f64::from(sample_rate)))
-        .clamp(0.01, 0.99);
-        let any_solo = project.tracks.values().any(|t| t.solo);
-
-        let mut lp_left = 0.0_f64;
-        let mut lp_right = 0.0_f64;
-        let mut pcm_bytes = Vec::with_capacity(total_frames * 4);
-
-        for frame_idx in 0..total_frames {
-            let t = frame_idx as f64 / f64::from(sample_rate);
-            let tick = ((t * ticks_per_sec) as u64) % LOOP_LENGTH_TICKS;
-            let mut sample_l = 0.0_f64;
-            let mut sample_r = 0.0_f64;
-
-            for track in project.tracks.values() {
-                if track.mute || (any_solo && !track.solo) {
-                    continue;
-                }
-                let linear_gain = 10.0_f64.powf(track.gain_db.get() / 20.0).clamp(0.0, 2.0);
-                let pan = track.pan.get().clamp(-1.0, 1.0);
-                let gain_l = ((1.0 - pan) * 0.5).sqrt() * linear_gain;
-                let gain_r = ((1.0 + pan) * 0.5).sqrt() * linear_gain;
-
-                for clip in track.clips.values() {
-                    if tick < clip.start.get() {
-                        continue;
-                    }
-                    let local_tick = tick - clip.start.get();
-                    if local_tick >= clip.duration.get() {
-                        continue;
-                    }
-                    for note in clip.notes.values() {
-                        let start = note.start_offset.get();
-                        let end = start + note.duration.get();
-                        if local_tick >= start && local_tick < end {
-                            let freq =
-                                440.0 * 2.0_f64.powf((f64::from(note.pitch.get()) - 69.0) / 12.0);
-                            let note_age = (local_tick - start) as f64 / ticks_per_sec;
-                            let note_len = note.duration.get() as f64 / ticks_per_sec;
-                            let attack_s = (synth.attack_ms / 1_000.0).max(0.001);
-                            let env = if note_age < attack_s {
-                                note_age / attack_s
-                            } else {
-                                let rem = (note_len - note_age).max(0.0);
-                                let release_s = (synth.release_ms / 1_000.0).max(0.01);
-                                (rem / release_s).min(1.0) * synth.sustain.clamp(0.1, 1.0)
-                            };
-                            let osc =
-                                (TAU * freq * t).sin() * 0.65 + (TAU * freq * 2.0 * t).sin() * 0.25;
-                            let amp = (f64::from(note.velocity.get()) / 127.0) * env * 0.35;
-                            sample_l += osc * amp * gain_l;
-                            sample_r += osc * amp * gain_r;
-                        }
-                    }
-                }
-            }
-
-            lp_left += cutoff_alpha * (sample_l - lp_left);
-            lp_right += cutoff_alpha * (sample_r - lp_right);
-            let out_l = (lp_left.clamp(-0.98, 0.98) * f64::from(i16::MAX)) as i16;
-            let out_r = (lp_right.clamp(-0.98, 0.98) * f64::from(i16::MAX)) as i16;
-            pcm_bytes.extend_from_slice(&out_l.to_le_bytes());
-            pcm_bytes.extend_from_slice(&out_r.to_le_bytes());
+        let total_frames =
+            (f64::from(self.sample_rate.get()) * EXPORT_DURATION_SECS).round() as u64;
+        let config = OfflineRenderConfig {
+            sample_rate: self.sample_rate,
+            seed: DEFAULT_RENDER_SEED,
+            start: SampleFrame::ZERO,
+            end: SampleFrame::new(total_frames),
+            format: WavFormat::Pcm16,
+        };
+        let report = OfflineRenderer::render_to_wav(
+            &self.bus.snapshot(),
+            config,
+            &target_path,
+            &self.registry,
+        )?;
+        if report.nan_inf_count > 0 {
+            return Err(BridgeError::ExportIo(format!(
+                "离线渲染检测到异常采样值（nan_inf_count={}）",
+                report.nan_inf_count
+            )));
         }
+        if report.clip_sample_count > 0 {
+            return Err(BridgeError::ExportIo(format!(
+                "离线渲染检测到削波采样（clip_sample_count={}）",
+                report.clip_sample_count
+            )));
+        }
+        let bytes = fs::metadata(&target_path)
+            .map_err(|err| BridgeError::ExportIo(format!("读取导出文件元信息失败：{err}")))?
+            .len();
 
-        let wav = encode_pcm16_stereo_wav(sample_rate, &pcm_bytes);
-        let temp_path = target_path.with_extension("wav.tmp");
-        fs::write(&temp_path, &wav)
-            .map_err(|err| BridgeError::ExportIo(format!("写入临时音频文件失败：{err}")))?;
-        fs::rename(&temp_path, &target_path)
-            .map_err(|err| BridgeError::ExportIo(format!("提交导出文件失败：{err}")))?;
-
-        Ok((target_path, wav.len() as u64))
+        Ok((target_path, bytes, report))
     }
 
     fn build_snapshot(&self) -> EngineSnapshot {
         let project = self.bus.snapshot();
-        let tick = Tick::new(self.playhead_tick_f64 as u64);
+        let playhead_frame = SampleFrame::new(self.last_audio_snapshot.playhead_frame);
+        let tick = project
+            .timebase
+            .sample_to_tick(playhead_frame, self.sample_rate, RoundingMode::Floor)
+            .unwrap_or(Tick::ZERO);
         let BarBeatTick {
             bar,
             beat,
@@ -577,9 +687,9 @@ impl ShellEngineBridge {
             .time_signature()
             .tick_to_bar_beat_tick(tick);
 
-        let mut tracks = Vec::with_capacity(self.synth_node_ids.len());
-        for (track_id, _) in &self.synth_node_ids {
-            if let Some(track) = project.tracks.get(track_id) {
+        let mut tracks = Vec::with_capacity(self.track_nodes.len());
+        for nodes in &self.track_nodes {
+            if let Some(track) = project.tracks.get(&nodes.track_id) {
                 let mut notes = Vec::new();
                 for clip in track.clips.values() {
                     for note in clip.notes.values() {
@@ -604,18 +714,36 @@ impl ShellEngineBridge {
             }
         }
 
+        let transport = if self.status == EngineStatus::Ready && self.last_audio_snapshot.is_playing
+        {
+            TransportState::Playing
+        } else {
+            TransportState::Stopped
+        };
+
+        let meters = if self.status == EngineStatus::Ready {
+            MeterLevels {
+                left_peak: self.last_audio_snapshot.peak_l.clamp(0.0, 1.0),
+                right_peak: self.last_audio_snapshot.peak_r.clamp(0.0, 1.0),
+                left_rms: self.last_audio_snapshot.rms_l.clamp(0.0, 1.0),
+                right_rms: self.last_audio_snapshot.rms_r.clamp(0.0, 1.0),
+            }
+        } else {
+            MeterLevels::default()
+        };
+
         EngineSnapshot {
             project_name: project.name.as_str().to_string(),
             project_revision: self.bus.revision().get(),
-            transport: self.transport,
+            transport,
             loop_enabled: self.loop_enabled,
             bpm_milli: project.timebase.bpm_milli().get(),
             playhead_tick: tick.get(),
             bar: bar as u32,
             beat,
             tick_in_beat,
-            sample_rate_hz: self.sample_rate_hz,
-            meters: self.meters,
+            sample_rate_hz: self.sample_rate.get(),
+            meters,
             can_undo: self.bus.can_undo(),
             can_redo: self.bus.can_redo(),
             undo_depth: self.bus.undo_depth(),
@@ -636,32 +764,42 @@ impl UiEngineBridge for ShellEngineBridge {
     }
 
     fn dispatch(&mut self, command: UiEngineCommand) -> Result<EngineSnapshot, BridgeError> {
+        let mut needs_plan_sync = false;
+        let mut needs_loop_sync = false;
+
         match command {
             UiEngineCommand::Play => {
                 if self.status == EngineStatus::Ready {
-                    self.transport = TransportState::Playing;
-                    self.meters = self.compute_meters();
+                    self.controller.send_command(EngineCommand::Play)?;
                 }
             }
             UiEngineCommand::Stop => {
-                self.transport = TransportState::Stopped;
-                self.playhead_tick_f64 = 0.0;
-                self.meters = MeterLevels::default();
+                self.controller.send_command(EngineCommand::Stop)?;
             }
             UiEngineCommand::TogglePlay => {
-                if self.transport == TransportState::Playing {
-                    self.transport = TransportState::Stopped;
-                    self.meters = MeterLevels::default();
+                if self.last_audio_snapshot.is_playing {
+                    self.controller.send_command(EngineCommand::Pause)?;
                 } else if self.status == EngineStatus::Ready {
-                    self.transport = TransportState::Playing;
-                    self.meters = self.compute_meters();
+                    self.controller.send_command(EngineCommand::Play)?;
                 }
+            }
+            UiEngineCommand::SeekTick(tick) => {
+                let target_frame = self
+                    .bus
+                    .snapshot()
+                    .timebase
+                    .tick_to_sample(Tick::new(tick), self.sample_rate, RoundingMode::Floor)
+                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+                self.controller
+                    .send_command(EngineCommand::SeekFrame(target_frame))?;
             }
             UiEngineCommand::SetLoop(enabled) => {
                 self.loop_enabled = enabled;
+                needs_loop_sync = true;
             }
             UiEngineCommand::ToggleLoop => {
                 self.loop_enabled = !self.loop_enabled;
+                needs_loop_sync = true;
             }
             UiEngineCommand::SetBpmMilli { bpm_milli, actor } => {
                 let clamped = bpm_milli.clamp(MIN_BPM_MILLI, MAX_BPM_MILLI);
@@ -683,9 +821,11 @@ impl UiEngineBridge for ShellEngineBridge {
                 };
                 let _ = self.bus.dispatch(tx, &self.registry)?;
                 self.last_actor = Some(actor);
+                needs_plan_sync = true;
+                needs_loop_sync = true;
             }
             UiEngineCommand::SelectTrack(index) => {
-                if index >= self.synth_node_ids.len() {
+                if index >= self.track_nodes.len() {
                     return Err(BridgeError::TrackIndexOutOfRange(index));
                 }
                 self.active_track_index = index;
@@ -695,8 +835,8 @@ impl UiEngineBridge for ShellEngineBridge {
                 gain_db,
                 actor,
             } => {
-                let (track_id, _) = self
-                    .synth_node_ids
+                let nodes = self
+                    .track_nodes
                     .get(track_index)
                     .copied()
                     .ok_or(BridgeError::TrackIndexOutOfRange(track_index))?;
@@ -711,7 +851,7 @@ impl UiEngineBridge for ShellEngineBridge {
                     label: NonEmptyString::new("调整轨道增益")
                         .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
                     commands: vec![Command::SetTrackParams {
-                        track_id,
+                        track_id: nodes.track_id,
                         name: None,
                         mute: None,
                         solo: None,
@@ -721,14 +861,15 @@ impl UiEngineBridge for ShellEngineBridge {
                 };
                 let _ = self.bus.dispatch(tx, &self.registry)?;
                 self.last_actor = Some(actor);
+                needs_plan_sync = true;
             }
             UiEngineCommand::SetTrackPan {
                 track_index,
                 pan,
                 actor,
             } => {
-                let (track_id, _) = self
-                    .synth_node_ids
+                let nodes = self
+                    .track_nodes
                     .get(track_index)
                     .copied()
                     .ok_or(BridgeError::TrackIndexOutOfRange(track_index))?;
@@ -743,7 +884,7 @@ impl UiEngineBridge for ShellEngineBridge {
                     label: NonEmptyString::new("调整声像")
                         .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
                     commands: vec![Command::SetTrackParams {
-                        track_id,
+                        track_id: nodes.track_id,
                         name: None,
                         mute: None,
                         solo: None,
@@ -753,10 +894,11 @@ impl UiEngineBridge for ShellEngineBridge {
                 };
                 let _ = self.bus.dispatch(tx, &self.registry)?;
                 self.last_actor = Some(actor);
+                needs_plan_sync = true;
             }
             UiEngineCommand::ToggleTrackMute { track_index, actor } => {
-                let (track_id, _) = self
-                    .synth_node_ids
+                let nodes = self
+                    .track_nodes
                     .get(track_index)
                     .copied()
                     .ok_or(BridgeError::TrackIndexOutOfRange(track_index))?;
@@ -764,7 +906,7 @@ impl UiEngineBridge for ShellEngineBridge {
                     .bus
                     .snapshot()
                     .tracks
-                    .get(&track_id)
+                    .get(&nodes.track_id)
                     .map(|t| t.mute)
                     .unwrap_or(false);
                 let tx = Transaction {
@@ -776,7 +918,7 @@ impl UiEngineBridge for ShellEngineBridge {
                     label: NonEmptyString::new("切换轨道静音")
                         .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
                     commands: vec![Command::SetTrackParams {
-                        track_id,
+                        track_id: nodes.track_id,
                         name: None,
                         mute: Some(!current_mute),
                         solo: None,
@@ -786,10 +928,11 @@ impl UiEngineBridge for ShellEngineBridge {
                 };
                 let _ = self.bus.dispatch(tx, &self.registry)?;
                 self.last_actor = Some(actor);
+                needs_plan_sync = true;
             }
             UiEngineCommand::ToggleTrackSolo { track_index, actor } => {
-                let (track_id, _) = self
-                    .synth_node_ids
+                let nodes = self
+                    .track_nodes
                     .get(track_index)
                     .copied()
                     .ok_or(BridgeError::TrackIndexOutOfRange(track_index))?;
@@ -797,7 +940,7 @@ impl UiEngineBridge for ShellEngineBridge {
                     .bus
                     .snapshot()
                     .tracks
-                    .get(&track_id)
+                    .get(&nodes.track_id)
                     .map(|t| t.solo)
                     .unwrap_or(false);
                 let tx = Transaction {
@@ -809,7 +952,7 @@ impl UiEngineBridge for ShellEngineBridge {
                     label: NonEmptyString::new("切换轨道独奏")
                         .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
                     commands: vec![Command::SetTrackParams {
-                        track_id,
+                        track_id: nodes.track_id,
                         name: None,
                         mute: None,
                         solo: Some(!current_solo),
@@ -819,10 +962,11 @@ impl UiEngineBridge for ShellEngineBridge {
                 };
                 let _ = self.bus.dispatch(tx, &self.registry)?;
                 self.last_actor = Some(actor);
+                needs_plan_sync = true;
             }
             UiEngineCommand::SetSynthParam { key, value, actor } => {
-                let (track_id, node_id) = self
-                    .synth_node_ids
+                let nodes = self
+                    .track_nodes
                     .get(self.active_track_index)
                     .copied()
                     .ok_or(BridgeError::TrackIndexOutOfRange(self.active_track_index))?;
@@ -830,8 +974,13 @@ impl UiEngineBridge for ShellEngineBridge {
                 let clamped = value.clamp(min, max);
                 let finite = FiniteF64::new(clamped)
                     .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-                let param_key = ParamKey::new(key.as_param_key())
+                let param_key = ParamKey::new(key.dsp_param_key())
                     .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+                let target_node_id = if key.is_filter_param() {
+                    nodes.filter_node_id
+                } else {
+                    nodes.synth_node_id
+                };
                 let tx = Transaction {
                     id: self
                         .allocator
@@ -841,26 +990,67 @@ impl UiEngineBridge for ShellEngineBridge {
                     label: NonEmptyString::new("调节合成器参数")
                         .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
                     commands: vec![Command::SetPatchNodeParam {
-                        track_id,
-                        node_id,
+                        track_id: nodes.track_id,
+                        node_id: target_node_id,
                         key: param_key,
                         value: ParamValue::Float(finite),
                     }],
                 };
                 let _ = self.bus.dispatch(tx, &self.registry)?;
                 self.last_actor = Some(actor);
+                needs_plan_sync = true;
+            }
+            UiEngineCommand::LiveNoteOn {
+                track_index,
+                pitch,
+                velocity,
+            } => {
+                let nodes = self
+                    .track_nodes
+                    .get(track_index)
+                    .copied()
+                    .ok_or(BridgeError::TrackIndexOutOfRange(track_index))?;
+                let midi_pitch = MidiPitch::new(pitch)
+                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+                let midi_velocity = MidiVelocity::new(velocity)
+                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+                if self.status == EngineStatus::Ready {
+                    self.controller.send_command(EngineCommand::LiveNoteOn {
+                        track_id: nodes.track_id,
+                        pitch: midi_pitch,
+                        velocity: midi_velocity,
+                    })?;
+                }
+            }
+            UiEngineCommand::LiveNoteOff { track_index, pitch } => {
+                let nodes = self
+                    .track_nodes
+                    .get(track_index)
+                    .copied()
+                    .ok_or(BridgeError::TrackIndexOutOfRange(track_index))?;
+                let midi_pitch = MidiPitch::new(pitch)
+                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+                self.controller.send_command(EngineCommand::LiveNoteOff {
+                    track_id: nodes.track_id,
+                    pitch: midi_pitch,
+                })?;
             }
             UiEngineCommand::Undo => {
                 let _ = self.bus.undo()?;
+                needs_plan_sync = true;
+                needs_loop_sync = true;
             }
             UiEngineCommand::Redo => {
                 let _ = self.bus.redo()?;
+                needs_plan_sync = true;
+                needs_loop_sync = true;
             }
             UiEngineCommand::ExportWav {
                 output_dir,
                 file_name,
             } => match self.export_wav_file(&output_dir, &file_name) {
-                Ok((path, bytes)) => {
+                Ok((path, bytes, report)) => {
+                    self.last_export_report = Some(report);
                     self.export_state = ExportState::Completed { path, bytes };
                 }
                 Err(err) => {
@@ -873,16 +1063,21 @@ impl UiEngineBridge for ShellEngineBridge {
             UiEngineCommand::SetOffline(offline) => {
                 if offline {
                     self.status = EngineStatus::Offline;
-                    self.transport = TransportState::Stopped;
-                    self.meters = MeterLevels::default();
+                    self.controller.send_command(EngineCommand::Pause)?;
                 } else {
                     self.status = EngineStatus::Ready;
                 }
             }
         }
-        if self.transport == TransportState::Playing {
-            self.meters = self.compute_meters();
+
+        if needs_plan_sync {
+            self.sync_compiled_plan()?;
         }
+        if needs_loop_sync {
+            self.sync_loop_region()?;
+        }
+        self.step_manual_blocks(1);
+        self.refresh_audio_snapshot();
         Ok(self.build_snapshot())
     }
 
@@ -893,31 +1088,39 @@ impl UiEngineBridge for ShellEngineBridge {
             0.0
         };
 
-        if self.transport == TransportState::Playing && self.status == EngineStatus::Ready {
-            let bpm = f64::from(self.bus.snapshot().timebase.bpm_milli().get()) / 1_000.0;
-            let ticks_per_sec = (bpm / 60.0) * PPQ as f64;
-            self.playhead_tick_f64 += ticks_per_sec * clamped_dt;
-            if self.loop_enabled {
-                self.playhead_tick_f64 %= LOOP_LENGTH_TICKS as f64;
-            } else if self.playhead_tick_f64 >= LOOP_LENGTH_TICKS as f64 {
-                self.playhead_tick_f64 = 0.0;
-                self.transport = TransportState::Stopped;
+        if self.status == EngineStatus::Ready {
+            match &mut self.backend {
+                ActiveAudioBackend::NullManual {
+                    backend,
+                    block_scratch,
+                    fractional_frames,
+                } => {
+                    *fractional_frames += clamped_dt * f64::from(self.sample_rate.get());
+                    let blocks = ((*fractional_frames / BLOCK_FRAMES as f64).floor() as usize)
+                        .min(MAX_MANUAL_STEPS_PER_POLL);
+                    if blocks > 0 {
+                        *fractional_frames -= (blocks * BLOCK_FRAMES) as f64;
+                        for _ in 0..blocks {
+                            let _ = backend.step_block(block_scratch);
+                        }
+                    }
+                }
+                #[cfg(feature = "cpal-backend")]
+                ActiveAudioBackend::Cpal(_) => {}
             }
-            self.meters = self.compute_meters();
+            self.refresh_audio_snapshot();
+
+            if !self.loop_enabled
+                && self.last_audio_snapshot.is_playing
+                && let Ok(end_frame) = self.loop_end_frame()
+                && self.last_audio_snapshot.playhead_frame >= end_frame.get()
+            {
+                let _ = self.controller.send_command(EngineCommand::Stop);
+                self.step_manual_blocks(1);
+                self.refresh_audio_snapshot();
+            }
         } else {
-            let decay = (1.0 - clamped_dt * 8.0).clamp(0.0, 1.0) as f32;
-            self.meters.left_peak *= decay;
-            self.meters.right_peak *= decay;
-            self.meters.left_rms *= decay;
-            self.meters.right_rms *= decay;
-            if self.meters.left_peak < 0.002 {
-                self.meters.left_peak = 0.0;
-                self.meters.left_rms = 0.0;
-            }
-            if self.meters.right_peak < 0.002 {
-                self.meters.right_peak = 0.0;
-                self.meters.right_rms = 0.0;
-            }
+            self.refresh_audio_snapshot();
         }
 
         self.build_snapshot()
@@ -931,83 +1134,138 @@ fn actor_label(actor: Actor) -> String {
     }
 }
 
-fn build_node_registry() -> Result<StaticNodeRegistry, BridgeError> {
-    let mut params = BTreeMap::new();
-    for key in [
-        SynthParamKey::CutoffHz,
-        SynthParamKey::Resonance,
-        SynthParamKey::AttackMs,
-        SynthParamKey::DecayMs,
-        SynthParamKey::Sustain,
-        SynthParamKey::ReleaseMs,
+fn build_poly_filter_patch(
+    allocator: &mut IdAllocator,
+    waveform: &str,
+    initial: SynthParamsSnapshot,
+) -> Result<(PatchGraph, PatchNodeId, PatchNodeId), BridgeError> {
+    let out_id = allocator
+        .allocate_patch_node()
+        .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+    let synth_id = allocator
+        .allocate_patch_node()
+        .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+    let filter_id = allocator
+        .allocate_patch_node()
+        .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+    let edge_a = allocator
+        .allocate_patch_edge()
+        .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+    let edge_b = allocator
+        .allocate_patch_edge()
+        .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+
+    let mut synth_params = BTreeMap::new();
+    synth_params.insert(
+        ParamKey::new("waveform").map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+        ParamValue::Enum(
+            NonEmptyString::new(waveform)
+                .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+        ),
+    );
+    for (key, value) in [
+        ("attack_ms", initial.attack_ms),
+        ("decay_ms", initial.decay_ms),
+        ("sustain", initial.sustain),
+        ("release_ms", initial.release_ms),
+        ("detune_cents", 8.0),
+        ("gain", 0.85),
     ] {
-        let (min, max) = key.range();
-        let param_key = ParamKey::new(key.as_param_key())
-            .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-        let min_f =
-            FiniteF64::new(min).map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-        let max_f =
-            FiniteF64::new(max).map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-        params.insert(
-            param_key,
-            ParamSpec::Float {
-                min: min_f,
-                max: max_f,
-                required: true,
-            },
+        synth_params.insert(
+            ParamKey::new(key).map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+            ParamValue::Float(
+                FiniteF64::new(value).map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+            ),
         );
     }
 
-    let spec = NodeSpec {
-        kind: NodeKindId::new("whitebox_synth")
-            .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
-        ports: vec![PortSpec {
-            name: PortName::new("out").map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
-            kind: PortKind::Audio,
-            direction: PortDirection::Output,
-        }],
-        params,
-    };
-
-    let mut registry = StaticNodeRegistry::new();
-    registry.register(spec);
-    Ok(registry)
-}
-
-fn build_synth_patch(
-    allocator: &mut IdAllocator,
-    initial: SynthParamsSnapshot,
-) -> Result<(PatchGraph, PatchNodeId), BridgeError> {
-    let node_id = allocator
-        .allocate_patch_node()
-        .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-    let mut params = BTreeMap::new();
-    let entries = [
-        (SynthParamKey::CutoffHz, initial.cutoff_hz),
-        (SynthParamKey::Resonance, initial.resonance),
-        (SynthParamKey::AttackMs, initial.attack_ms),
-        (SynthParamKey::DecayMs, initial.decay_ms),
-        (SynthParamKey::Sustain, initial.sustain),
-        (SynthParamKey::ReleaseMs, initial.release_ms),
-    ];
-    for (key, value) in entries {
-        let param_key = ParamKey::new(key.as_param_key())
-            .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-        let finite =
-            FiniteF64::new(value).map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-        params.insert(param_key, ParamValue::Float(finite));
+    let mut filter_params = BTreeMap::new();
+    filter_params.insert(
+        ParamKey::new("mode").map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+        ParamValue::Enum(
+            NonEmptyString::new("lowpass")
+                .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+        ),
+    );
+    for (key, value) in [
+        ("cutoff_hz", initial.cutoff_hz),
+        ("q", initial.resonance),
+        ("mix", 1.0),
+    ] {
+        filter_params.insert(
+            ParamKey::new(key).map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+            ParamValue::Float(
+                FiniteF64::new(value).map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+            ),
+        );
     }
 
-    let node = PatchNode {
-        id: node_id,
-        kind: NodeKindId::new("whitebox_synth")
+    let mut graph = PatchGraph::new(PatchNode {
+        id: out_id,
+        kind: NodeKindId::new(NODE_KIND_OUTPUT)
             .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
         bypass: false,
-        params,
+        params: BTreeMap::new(),
         extra_fields: BTreeMap::new(),
-    };
+    });
+    graph.nodes.insert(
+        synth_id,
+        PatchNode {
+            id: synth_id,
+            kind: NodeKindId::new(NODE_KIND_SYNTH_POLY)
+                .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+            bypass: false,
+            params: synth_params,
+            extra_fields: BTreeMap::new(),
+        },
+    );
+    graph.nodes.insert(
+        filter_id,
+        PatchNode {
+            id: filter_id,
+            kind: NodeKindId::new(NODE_KIND_FX_SVF_FILTER)
+                .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+            bypass: false,
+            params: filter_params,
+            extra_fields: BTreeMap::new(),
+        },
+    );
+    graph.edges.insert(
+        edge_a,
+        PatchEdge {
+            id: edge_a,
+            from: PortRef {
+                node_id: synth_id,
+                port: PortName::new(PORT_AUDIO_OUT)
+                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+            },
+            to: PortRef {
+                node_id: filter_id,
+                port: PortName::new(PORT_AUDIO_IN)
+                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+            },
+            extra_fields: BTreeMap::new(),
+        },
+    );
+    graph.edges.insert(
+        edge_b,
+        PatchEdge {
+            id: edge_b,
+            from: PortRef {
+                node_id: filter_id,
+                port: PortName::new(PORT_AUDIO_OUT)
+                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+            },
+            to: PortRef {
+                node_id: out_id,
+                port: PortName::new(PORT_AUDIO_IN)
+                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+            },
+            extra_fields: BTreeMap::new(),
+        },
+    );
 
-    Ok((PatchGraph::new(node), node_id))
+    Ok((graph, synth_id, filter_id))
 }
 
 fn append_lead_notes(
@@ -1084,30 +1342,4 @@ fn append_bass_notes(
         });
     }
     Ok(())
-}
-
-fn encode_pcm16_stereo_wav(sample_rate: u32, pcm_data: &[u8]) -> Vec<u8> {
-    let channels: u16 = 2;
-    let bits_per_sample: u16 = 16;
-    let block_align: u16 = channels * (bits_per_sample / 8);
-    let byte_rate: u32 = sample_rate * u32::from(block_align);
-    let data_size: u32 = pcm_data.len() as u32;
-    let riff_size: u32 = 36 + data_size;
-
-    let mut out = Vec::with_capacity(44 + pcm_data.len());
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&riff_size.to_le_bytes());
-    out.extend_from_slice(b"WAVE");
-    out.extend_from_slice(b"fmt ");
-    out.extend_from_slice(&16_u32.to_le_bytes());
-    out.extend_from_slice(&1_u16.to_le_bytes());
-    out.extend_from_slice(&channels.to_le_bytes());
-    out.extend_from_slice(&sample_rate.to_le_bytes());
-    out.extend_from_slice(&byte_rate.to_le_bytes());
-    out.extend_from_slice(&block_align.to_le_bytes());
-    out.extend_from_slice(&bits_per_sample.to_le_bytes());
-    out.extend_from_slice(b"data");
-    out.extend_from_slice(&data_size.to_le_bytes());
-    out.extend_from_slice(pcm_data);
-    out
 }

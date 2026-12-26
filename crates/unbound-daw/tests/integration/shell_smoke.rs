@@ -10,6 +10,7 @@ use unbound_daw::views::{
     DawAction, KEY_BPM_UP_BTN, KEY_EXPORT_BTN, KEY_PLAY_BTN, KEY_STATUS_BAR, KEY_STOP_BTN,
     KEY_UNDO_BTN, KEY_WORKSPACE_ROW,
 };
+use unbound_daw_dsp::{analyze_stereo_slices, read_wav_stereo};
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::ThemeKind;
 
@@ -86,6 +87,12 @@ fn headless_cold_start_playback_meters_and_export_wav() {
     assert!(runtime.state().snapshot.meters.left_peak > 0.0);
     assert!(runtime.state().snapshot.meters.right_peak > 0.0);
 
+    let (app_ref, state_ref) = runtime.application_and_state_mut();
+    app_ref
+        .dispatch_bridge(state_ref, UiEngineCommand::SeekTick(1920))
+        .expect("seek tick");
+    assert!(state_ref.snapshot.playhead_tick >= 1920);
+
     let _ = runtime.dispatch(AppEvent::Key {
         key: AppKey::Space,
         pressed: true,
@@ -93,6 +100,32 @@ fn headless_cold_start_playback_meters_and_export_wav() {
     });
     let _ = runtime.frame(1.0 / 60.0);
     assert_eq!(runtime.state().snapshot.transport, TransportState::Stopped);
+
+    let (app_ref, state_ref) = runtime.application_and_state_mut();
+    app_ref
+        .dispatch_bridge(
+            state_ref,
+            UiEngineCommand::LiveNoteOn {
+                track_index: 0,
+                pitch: 64,
+                velocity: 112,
+            },
+        )
+        .expect("live note on");
+    let _ = runtime.dispatch(AppEvent::Tick { dt: 1.0 / 30.0 });
+    let _ = runtime.frame(1.0 / 30.0);
+    assert!(runtime.state().snapshot.meters.left_peak > 0.0);
+
+    let (app_ref, state_ref) = runtime.application_and_state_mut();
+    app_ref
+        .dispatch_bridge(
+            state_ref,
+            UiEngineCommand::LiveNoteOff {
+                track_index: 0,
+                pitch: 64,
+            },
+        )
+        .expect("live note off");
 
     let (app_ref, state_ref) = runtime.application_and_state_mut();
     let _ = app_ref.apply_action(state_ref, DawAction::ExportWav);
@@ -105,6 +138,12 @@ fn headless_cold_start_playback_meters_and_export_wav() {
             assert_eq!(&raw[0..4], b"RIFF");
             assert_eq!(&raw[8..12], b"WAVE");
             assert_eq!(raw.len() as u64, *bytes);
+
+            let (sr, left, right) = read_wav_stereo(path).expect("decode exported wav");
+            let acoustic = analyze_stereo_slices(&left, &right, sr);
+            assert!(acoustic.peak_abs > 0.01, "exported wav must be non-silent");
+            assert_eq!(acoustic.nan_inf_count, 0);
+            assert_eq!(acoustic.clip_sample_count, 0);
         }
         other => panic!("expected completed wav export, got {other:?}"),
     }

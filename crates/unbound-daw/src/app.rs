@@ -157,7 +157,9 @@ impl Application for DawApp {
         event: AppEvent,
         ctx: &mut AppContext,
     ) -> EventOutcome {
-        if let Some(action) = event.action::<DawAction>(ctx) {
+        if matches!(event, AppEvent::Click { .. })
+            && let Some(action) = event.action::<DawAction>(ctx)
+        {
             let dirty = self.apply_action(state, action);
             return EventOutcome::new(dirty);
         }
