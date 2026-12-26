@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 2,
+  "board": "epoch1-shell",
+  "surface": "daw-shell",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "themes": ["dark", "light"],
+  "exportDir": ".visual-artifacts/exports",
+  "states": [
+    {
+      "id": "idle",
+      "media": "webp",
+      "themes": ["dark", "light"],
+      "settleMs": 800,
+      "steps": [
+        { "action": "wait_ready" }
+      ]
+    },
+    {
+      "id": "playing_snapshot",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 1200,
+      "steps": [
+        { "action": "click", "label": "播放" },
+        { "action": "wait_ms", "ms": 900 }
+      ]
+    },
+    {
+      "id": "export_done",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 800,
+      "steps": [
+        { "action": "click", "label": "导出 WAV" },
+        { "action": "wait_ms", "ms": 600 }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "transport_meter_live",
+      "media": "mp4",
+      "fps": 18,
+      "maxDurationSec": 20,
+      "crf": 28,
+      "steps": [
+        { "action": "click", "label": "播放" },
+        { "action": "wait_ms", "ms": 1500 },
+        { "action": "click", "label": "+5" },
+        { "action": "wait_ms", "ms": 1200 },
+        { "action": "click", "label": "撤销" },
+        { "action": "wait_ms", "ms": 800 },
+        { "action": "click", "label": "停止" }
+      ]
+    },
+    {
+      "id": "wav_export_e2e",
+      "media": "mp4",
+      "fps": 18,
+      "maxDurationSec": 20,
+      "crf": 28,
+      "steps": [
+        { "action": "click", "label": "导出 WAV" },
+        { "action": "wait_ms", "ms": 1200 }
+      ]
+    }
+  ]
+}
