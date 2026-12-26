@@ -1,0 +1,69 @@
+pub mod preview;
+pub mod query;
+pub mod telemetry;
+pub mod transaction;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::error::McpError;
+use crate::service::McpSessionHost;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExecutionMode {
+    #[default]
+    Commit,
+    Preview,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmptyArgs {}
+
+pub fn parse_args<T: DeserializeOwned>(arguments: Value) -> Result<T, McpError> {
+    let normalized = match arguments {
+        Value::Null => Value::Object(serde_json::Map::new()),
+        other => other,
+    };
+    serde_json::from_value(normalized).map_err(|err| McpError::invalid_params(err.to_string()))
+}
+
+pub fn dispatch_tool(
+    host: &mut McpSessionHost,
+    name: &str,
+    arguments: Value,
+) -> Result<Value, McpError> {
+    match name {
+        "daw_get_project_snapshot" => query::get_project_snapshot(host, arguments),
+        "daw_list_tracks" => query::list_tracks(host, arguments),
+        "daw_get_track_detail" => query::get_track_detail(host, arguments),
+        "daw_list_dsp_nodes" => query::list_dsp_nodes(host, arguments),
+        "daw_get_history" => query::get_history(host, arguments),
+        "daw_apply_transaction" => transaction::apply_transaction(host, arguments),
+        "daw_upsert_track" => transaction::upsert_track(host, arguments),
+        "daw_remove_track" => transaction::remove_track(host, arguments),
+        "daw_set_track_mix" => transaction::set_track_mix(host, arguments),
+        "daw_upsert_midi_clip" => transaction::upsert_midi_clip(host, arguments),
+        "daw_remove_midi_clip" => transaction::remove_midi_clip(host, arguments),
+        "daw_edit_midi_notes" => transaction::edit_midi_notes(host, arguments),
+        "daw_set_patch_param" => transaction::set_patch_param(host, arguments),
+        "daw_set_patch_bypass" => transaction::set_patch_bypass(host, arguments),
+        "daw_replace_track_patch" => transaction::replace_track_patch(host, arguments),
+        "daw_preview_begin" => preview::preview_begin(host, arguments),
+        "daw_preview_apply" => preview::preview_apply(host, arguments),
+        "daw_preview_switch_slot" => preview::preview_switch_slot(host, arguments),
+        "daw_preview_diff" => preview::preview_diff(host, arguments),
+        "daw_preview_commit" => preview::preview_commit(host, arguments),
+        "daw_preview_discard" => preview::preview_discard(host, arguments),
+        "daw_history_undo" => preview::history_undo(host, arguments),
+        "daw_history_redo" => preview::history_redo(host, arguments),
+        "daw_history_rollback_to_revision" => {
+            preview::history_rollback_to_revision(host, arguments)
+        }
+        "daw_render_telemetry" => telemetry::render_telemetry(host, arguments),
+        "daw_compare_preview_acoustics" => telemetry::compare_preview_acoustics(host, arguments),
+        _ => Err(McpError::MethodNotFound(format!("unknown tool '{name}'"))),
+    }
+}
