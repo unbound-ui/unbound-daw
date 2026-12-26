@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
-    # 在此处添加工作区成员 crate，例如 "crates/*" 或具体子目录
+    "crates/*",
 ]
 
 [workspace.package]
