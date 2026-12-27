@@ -1,7 +1,7 @@
-use unbound_app::{Edges, ViewBuilder};
 use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, SegmentedDesc, TextStyle, ui_key,
 };
+use unbound_app::{Edges, ViewBuilder};
 use unbound_daw_core::diff::DiffOverlaySnapshot;
 use unbound_daw_core::preview::PreviewSlot;
 use unbound_ui::math::{Rect, Vec2};
@@ -394,7 +394,10 @@ pub fn build_collab_strip_with_diff(
                 Some(PreviewSlot::CandidateB) => "差异幽灵层 · 候选 B",
                 None => "差异幽灵层 · 已开启",
             };
-            row.badge(ui_key!("daw_collab_ghost_badge"), BadgeDesc::label(slot_label));
+            row.badge(
+                ui_key!("daw_collab_ghost_badge"),
+                BadgeDesc::label(slot_label),
+            );
         }
     });
 }

@@ -25,7 +25,11 @@ pub fn format_bpm_diff_badge(before_milli: u32, after_milli: u32) -> String {
             format!("{:.1}", f64::from(milli) / 1_000.0)
         }
     };
-    format!("{} → {} BPM", format_one(before_milli), format_one(after_milli))
+    format!(
+        "{} → {} BPM",
+        format_one(before_milli),
+        format_one(after_milli)
+    )
 }
 
 pub fn build_title_and_transport(state: &DawAppState, view: &mut ViewBuilder<'_>) {

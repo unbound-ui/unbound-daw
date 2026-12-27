@@ -1,8 +1,8 @@
 use serde_json::Value;
-use unbound_app::{Edges, ViewBuilder};
 use unbound_app::prelude::{
     BadgeDesc, CardDesc, Dim, DividerDesc, RawNodeDesc, SliderDesc, TextStyle, ui_key,
 };
+use unbound_app::{Edges, ViewBuilder};
 use unbound_daw_core::diff::DiffOverlaySnapshot;
 use unbound_daw_core::id::TrackId;
 use unbound_ui::math::{Rect, Vec2};
@@ -279,7 +279,12 @@ pub fn build_whitebox_drawer_panel_with_diff(
     let wrap_desc = RawNodeDesc::container()
         .width(Dim::percent(100.0))
         .height(Dim::percent(100.0))
-        .padding(Edges::ltrb(8.0, 4.0, 8.0, WHITEBOX_DRAWER_PADDING_BOTTOM_PX))
+        .padding(Edges::ltrb(
+            8.0,
+            4.0,
+            8.0,
+            WHITEBOX_DRAWER_PADDING_BOTTOM_PX,
+        ))
         .gap(6.0);
     view.container(ui_key!("daw_whitebox_drawer"), wrap_desc, |wrap| {
         wrap.text(
@@ -299,27 +304,24 @@ pub fn build_whitebox_drawer_panel_with_diff(
                     KEY_SYNTH_CUTOFF ^ 0x10,
                     params.cutoff_hz,
                     SynthParamKey::CutoffHz,
-                    diff_overlay.and_then(|d| {
-                        find_synth_param_diff(d, track_id, SynthParamKey::CutoffHz)
-                    }),
+                    diff_overlay
+                        .and_then(|d| find_synth_param_diff(d, track_id, SynthParamKey::CutoffHz)),
                 );
                 build_workspace_param_slider(
                     col,
                     KEY_SYNTH_RESONANCE ^ 0x10,
                     params.resonance,
                     SynthParamKey::Resonance,
-                    diff_overlay.and_then(|d| {
-                        find_synth_param_diff(d, track_id, SynthParamKey::Resonance)
-                    }),
+                    diff_overlay
+                        .and_then(|d| find_synth_param_diff(d, track_id, SynthParamKey::Resonance)),
                 );
                 build_workspace_param_slider(
                     col,
                     KEY_SYNTH_ATTACK ^ 0x10,
                     params.attack_ms,
                     SynthParamKey::AttackMs,
-                    diff_overlay.and_then(|d| {
-                        find_synth_param_diff(d, track_id, SynthParamKey::AttackMs)
-                    }),
+                    diff_overlay
+                        .and_then(|d| find_synth_param_diff(d, track_id, SynthParamKey::AttackMs)),
                 );
             });
             let right_desc = RawNodeDesc::container().flex_grow(1.0).gap(4.0);
@@ -329,27 +331,24 @@ pub fn build_whitebox_drawer_panel_with_diff(
                     KEY_SYNTH_DECAY ^ 0x10,
                     params.decay_ms,
                     SynthParamKey::DecayMs,
-                    diff_overlay.and_then(|d| {
-                        find_synth_param_diff(d, track_id, SynthParamKey::DecayMs)
-                    }),
+                    diff_overlay
+                        .and_then(|d| find_synth_param_diff(d, track_id, SynthParamKey::DecayMs)),
                 );
                 build_workspace_param_slider(
                     col,
                     KEY_SYNTH_SUSTAIN ^ 0x10,
                     params.sustain,
                     SynthParamKey::Sustain,
-                    diff_overlay.and_then(|d| {
-                        find_synth_param_diff(d, track_id, SynthParamKey::Sustain)
-                    }),
+                    diff_overlay
+                        .and_then(|d| find_synth_param_diff(d, track_id, SynthParamKey::Sustain)),
                 );
                 build_workspace_param_slider(
                     col,
                     KEY_SYNTH_RELEASE ^ 0x10,
                     params.release_ms,
                     SynthParamKey::ReleaseMs,
-                    diff_overlay.and_then(|d| {
-                        find_synth_param_diff(d, track_id, SynthParamKey::ReleaseMs)
-                    }),
+                    diff_overlay
+                        .and_then(|d| find_synth_param_diff(d, track_id, SynthParamKey::ReleaseMs)),
                 );
             });
         });

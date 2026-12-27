@@ -635,7 +635,11 @@ pub fn hit_test_loop_brace(
     let (ls, le) = view_state
         .loop_drag_preview
         .map(|p| (p.start_tick, p.end_tick))
-        .or_else(|| project.loop_region.map(|r| (r.start().get(), r.end().get())))?;
+        .or_else(|| {
+            project
+                .loop_region
+                .map(|r| (r.start().get(), r.end().get()))
+        })?;
     let x0 = view_state.tick_to_x(ls);
     let x1 = view_state.tick_to_x(le);
     if pointer_x < x0 - 2.0 || pointer_x > x1 + 2.0 {

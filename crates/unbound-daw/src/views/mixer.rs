@@ -159,14 +159,7 @@ pub fn build_mixer_panel(
     master_peak_r: f32,
     view: &mut ViewBuilder<'_>,
 ) {
-    build_mixer_panel_with_diff(
-        project,
-        telemetry,
-        master_peak_l,
-        master_peak_r,
-        None,
-        view,
-    );
+    build_mixer_panel_with_diff(project, telemetry, master_peak_l, master_peak_r, None, view);
 }
 
 pub fn build_mixer_panel_with_diff(

@@ -560,8 +560,9 @@ fn push_note_ghost_overlays(
                             if let Some(after) = &ghost.after {
                                 let ax0 = (grid_x + view_state.tick_to_x(after.start_offset.get()))
                                     .clamp(grid_x + 1.0, canvas_w - 1.0);
-                                let ay = (view_state.pitch_to_y(after.pitch.get()) + 1.0 + bh * 0.5)
-                                    .clamp(1.0, grid_h - 1.0);
+                                let ay =
+                                    (view_state.pitch_to_y(after.pitch.get()) + 1.0 + bh * 0.5)
+                                        .clamp(1.0, grid_h - 1.0);
                                 cmds.push(Draw2dCommand::Line {
                                     start: Vec2::new(bx0 + bw * 0.5, by + bh * 0.5),
                                     end: Vec2::new(ax0, ay),

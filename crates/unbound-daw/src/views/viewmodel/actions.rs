@@ -8,15 +8,16 @@ use unbound_daw_core::timebase::{Tick, TickDuration, TickRange};
 use unbound_daw_dsp::NODE_KIND_OUTPUT;
 
 pub use crate::views::viewmodel::WorkspaceAction;
-use crate::views::viewmodel::{
-    MAX_TRACK_COLOR_INDEX, ViewModelError, check_clip_overlap,
-};
+use crate::views::viewmodel::{MAX_TRACK_COLOR_INDEX, ViewModelError, check_clip_overlap};
 
 fn get_track<'a>(
     project: &'a Project,
     track_id: &TrackId,
 ) -> Result<&'a unbound_daw_core::model::Track, ViewModelError> {
-    project.tracks.get(track_id).ok_or(ViewModelError::TrackNotFound)
+    project
+        .tracks
+        .get(track_id)
+        .ok_or(ViewModelError::TrackNotFound)
 }
 
 fn make_transaction(

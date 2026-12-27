@@ -215,8 +215,15 @@ fn mixer_log_fader_pan_send_fx_slots_and_bypass_compile() {
     )
     .expect("compile send gain")
     .expect("tx");
-    let _ = bus.dispatch(tx_gain, &registry).expect("dispatch send gain");
-    assert_eq!(bus.snapshot().tracks[&track_id].sends[&send_id].gain_db.get(), -6.0);
+    let _ = bus
+        .dispatch(tx_gain, &registry)
+        .expect("dispatch send gain");
+    assert_eq!(
+        bus.snapshot().tracks[&track_id].sends[&send_id]
+            .gain_db
+            .get(),
+        -6.0
+    );
 
     let tx_toggle = compile_workspace_action(
         &bus.snapshot(),
@@ -308,12 +315,8 @@ fn diff_ghost_overlay_renders_within_budget_and_formats_badges() {
     let clip_id = *before.tracks[&track_id].clips.keys().next().expect("clip");
     after.tracks.get_mut(&track_id).expect("track").gain_db = GainDb::new(-2.5).expect("gain");
 
-    let mut overlay = build_diff_overlay_snapshot(
-        &before,
-        &after,
-        None,
-        Some(PreviewSlot::CandidateB),
-    );
+    let mut overlay =
+        build_diff_overlay_snapshot(&before, &after, None, Some(PreviewSlot::CandidateB));
     overlay.clip_overlays.push(GhostClipOverlay {
         track_id,
         clip_id,
