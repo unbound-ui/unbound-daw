@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use crate::id::{AudioAssetId, AudioClipId};
 use crate::model::{GainDb, ModelError};
 use crate::patch::NonEmptyString;
-use crate::timebase::{Tick, TickDuration, TickRange};
+use crate::tempo_map::{AudioStretchMode, StretchRatioMilli};
+use crate::timebase::{BpmMilli, Tick, TickDuration, TickRange};
 
 pub const MIN_AUDIO_ASSET_SAMPLE_RATE_HZ: u32 = 8_000;
 pub const MAX_AUDIO_ASSET_SAMPLE_RATE_HZ: u32 = 192_000;
@@ -89,6 +90,12 @@ pub struct AudioClip {
     pub fade_curve: AudioFadeCurve,
     #[serde(default)]
     pub muted: bool,
+    #[serde(default)]
+    pub stretch_mode: AudioStretchMode,
+    #[serde(default)]
+    pub stretch_ratio_milli: StretchRatioMilli,
+    #[serde(default)]
+    pub source_bpm_milli: Option<BpmMilli>,
     #[serde(flatten)]
     pub extra_fields: BTreeMap<String, serde_json::Value>,
 }

@@ -230,6 +230,9 @@ fn realtime_zero_alloc_gate_for_audio_clips_and_midi_recorder_tap_over_1024_bloc
             fade_out_ticks: 240,
             fade_curve: AudioFadeCurve::EqualPower,
             muted: false,
+            stretch_mode: Default::default(),
+            stretch_ratio_milli: Default::default(),
+            source_bpm_milli: None,
             extra_fields: BTreeMap::new(),
         },
     );

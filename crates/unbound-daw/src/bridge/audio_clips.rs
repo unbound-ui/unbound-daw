@@ -100,6 +100,9 @@ impl ShellEngineBridge {
             fade_out_ticks: 0,
             fade_curve: AudioFadeCurve::Linear,
             muted: false,
+            stretch_mode: Default::default(),
+            stretch_ratio_milli: Default::default(),
+            source_bpm_milli: None,
             extra_fields: BTreeMap::new(),
         };
 

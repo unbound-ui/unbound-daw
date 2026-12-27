@@ -347,6 +347,9 @@ fn waveform_pyramid_fade_envelope_and_audio_clip_hit_test() {
         fade_out_ticks: PPQ,
         fade_curve: AudioFadeCurve::EqualPower,
         muted: false,
+        stretch_mode: Default::default(),
+        stretch_ratio_milli: Default::default(),
+        source_bpm_milli: None,
         extra_fields: BTreeMap::new(),
     };
     project

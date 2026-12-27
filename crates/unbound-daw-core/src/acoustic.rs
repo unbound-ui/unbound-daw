@@ -645,6 +645,59 @@ pub fn compute_acoustic_delta(
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ExportAcousticSummary {
+    pub sample_rate_hz: u32,
+    pub frame_count: usize,
+    pub integrated_lufs: f64,
+    pub lufs_gated: bool,
+    pub true_peak_dbtp: f64,
+    pub sample_peak_dbfs: f64,
+    pub rms_dbfs: f64,
+    pub clip_sample_count: u64,
+    pub nan_inf_count: u64,
+    pub gate_status: GateVerdictStatus,
+}
+
+impl ExportAcousticSummary {
+    pub fn from_detailed_report(
+        report: &DetailedAcousticReport,
+        verdict: &AcousticGateVerdict,
+    ) -> Self {
+        Self {
+            sample_rate_hz: report.sample_rate_hz,
+            frame_count: report.core.frame_count,
+            integrated_lufs: report.integrated_lufs,
+            lufs_gated: report.lufs_gated,
+            true_peak_dbtp: report.true_peak_dbtp,
+            sample_peak_dbfs: report.core.peak_dbfs,
+            rms_dbfs: report.core.rms_dbfs,
+            clip_sample_count: report.core.clip_sample_count,
+            nan_inf_count: report.core.nan_inf_count,
+            gate_status: verdict.status,
+        }
+    }
+
+    pub fn from_detailed_report_with_policy(
+        report: &DetailedAcousticReport,
+        policy: &AcousticGatePolicy,
+    ) -> Self {
+        let verdict = policy.evaluate(report);
+        Self::from_detailed_report(report, &verdict)
+    }
+
+    pub fn format_compact_loudness(&self) -> String {
+        if !self.lufs_gated || self.integrated_lufs <= SILENCE_DBFS + 0.5 {
+            format!("-∞ LUFS · {:.1} dBTP", self.true_peak_dbtp)
+        } else {
+            format!(
+                "{:.1} LUFS · {:.1} dBTP",
+                self.integrated_lufs, self.true_peak_dbtp
+            )
+        }
+    }
+}
+
 fn check_opt_finite(field: &'static str, value: Option<f64>) -> Result<(), AcousticPolicyError> {
     if let Some(v) = value
         && !v.is_finite()
