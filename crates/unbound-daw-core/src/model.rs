@@ -3,8 +3,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Deserializer, Serialize};
 use thiserror::Error;
 
-use crate::id::{BusId, ClipId, IdAllocator, NoteId, ProjectRevision, SendId, TrackId};
-use crate::patch::{FiniteF64, NodeRegistry, NonEmptyString, PatchError, PatchGraph, ValueError};
+use crate::automation::{
+    AutomationCurve, AutomationLane, AutomationTarget, MAX_AUTOMATION_TENSION,
+    MAX_MODULATION_DEPTH, MIN_AUTOMATION_TENSION, MIN_MODULATION_DEPTH, ModSourceSpec,
+    ModulationRoute, Modulator,
+};
+use crate::id::{
+    AutomationLaneId, AutomationPointId, BusId, ClipId, IdAllocator, ModulationRouteId,
+    ModulatorId, NoteId, ProjectRevision, SendId, TrackId,
+};
+use crate::patch::{
+    FiniteF64, NodeRegistry, NonEmptyString, ParamSpec, PatchError, PatchGraph, ValueError,
+};
 use crate::timebase::{Tick, TickDuration, TickRange, Timebase, TimebaseError};
 
 pub const MIN_TRACK_GAIN_DB: f64 = -96.0;
@@ -83,6 +93,63 @@ pub enum ModelError {
         "id allocator next_id {next_id} is not strictly greater than max existing id {max_existing_id}"
     )]
     IdAllocatorOutOfSync { next_id: u64, max_existing_id: u64 },
+    #[error("automation lane map key {} does not match lane id {}", key.get(), lane_id.get())]
+    AutomationLaneIdMismatch {
+        key: AutomationLaneId,
+        lane_id: AutomationLaneId,
+    },
+    #[error("automation point map key {} does not match point id {} in lane {}", key.get(), point_id.get(), lane_id.get())]
+    AutomationPointIdMismatch {
+        lane_id: AutomationLaneId,
+        key: AutomationPointId,
+        point_id: AutomationPointId,
+    },
+    #[error("duplicate enabled automation lane for the same target: {} and {}", first_lane_id.get(), second_lane_id.get())]
+    DuplicateEnabledAutomationTarget {
+        first_lane_id: AutomationLaneId,
+        second_lane_id: AutomationLaneId,
+    },
+    #[error("invalid automation target: {reason}")]
+    InvalidAutomationTarget { reason: String },
+    #[error("automation point {} in lane {} has value {} outside allowed range {}..={}", point_id.get(), lane_id.get(), value.get(), min.get(), max.get())]
+    InvalidAutomationPointValue {
+        lane_id: AutomationLaneId,
+        point_id: AutomationPointId,
+        value: FiniteF64,
+        min: FiniteF64,
+        max: FiniteF64,
+    },
+    #[error("automation point {} in lane {} has tension {} outside allowed range -1.0..=1.0", point_id.get(), lane_id.get(), tension.get())]
+    InvalidAutomationTension {
+        lane_id: AutomationLaneId,
+        point_id: AutomationPointId,
+        tension: FiniteF64,
+    },
+    #[error("modulator map key {} does not match modulator id {}", key.get(), modulator_id.get())]
+    ModulatorIdMismatch {
+        key: ModulatorId,
+        modulator_id: ModulatorId,
+    },
+    #[error("modulator {} has invalid source configuration: {reason}", modulator_id.get())]
+    InvalidModulatorSource {
+        modulator_id: ModulatorId,
+        reason: String,
+    },
+    #[error("modulation route map key {} does not match route id {}", key.get(), route_id.get())]
+    ModulationRouteIdMismatch {
+        key: ModulationRouteId,
+        route_id: ModulationRouteId,
+    },
+    #[error("modulation route {} references missing modulator {}", route_id.get(), source_id.get())]
+    DanglingModulationSource {
+        route_id: ModulationRouteId,
+        source_id: ModulatorId,
+    },
+    #[error("modulation route {} has depth {} outside allowed range -1.0..=1.0", route_id.get(), depth.get())]
+    InvalidModulationDepth {
+        route_id: ModulationRouteId,
+        depth: FiniteF64,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
@@ -404,6 +471,12 @@ pub struct Project {
     pub buses: BTreeMap<BusId, MixerBus>,
     #[serde(default)]
     pub master_fx: Option<PatchGraph>,
+    #[serde(default)]
+    pub automation_lanes: BTreeMap<AutomationLaneId, AutomationLane>,
+    #[serde(default)]
+    pub modulators: BTreeMap<ModulatorId, Modulator>,
+    #[serde(default)]
+    pub modulation_routes: BTreeMap<ModulationRouteId, ModulationRoute>,
     #[serde(flatten)]
     pub extra_fields: BTreeMap<String, serde_json::Value>,
 }
@@ -420,6 +493,9 @@ impl Project {
             tracks: BTreeMap::new(),
             buses: BTreeMap::new(),
             master_fx: None,
+            automation_lanes: BTreeMap::new(),
+            modulators: BTreeMap::new(),
+            modulation_routes: BTreeMap::new(),
             extra_fields: BTreeMap::new(),
         }
     }
@@ -516,6 +592,90 @@ impl Project {
             }
         }
 
+        let mut enabled_targets: BTreeMap<&AutomationTarget, AutomationLaneId> = BTreeMap::new();
+        for (&key, lane) in &self.automation_lanes {
+            if key != lane.id {
+                return Err(ModelError::AutomationLaneIdMismatch {
+                    key,
+                    lane_id: lane.id,
+                });
+            }
+            max_id = max_id.max(lane.id.get());
+            let (min_val, max_val) =
+                self.resolve_automation_target_bounds(&lane.target, registry)?;
+            if lane.enabled {
+                if let Some(&first_lane_id) = enabled_targets.get(&lane.target) {
+                    return Err(ModelError::DuplicateEnabledAutomationTarget {
+                        first_lane_id,
+                        second_lane_id: lane.id,
+                    });
+                }
+                enabled_targets.insert(&lane.target, lane.id);
+            }
+            for (&point_key, point) in &lane.points {
+                if point_key != point.id {
+                    return Err(ModelError::AutomationPointIdMismatch {
+                        lane_id: lane.id,
+                        key: point_key,
+                        point_id: point.id,
+                    });
+                }
+                max_id = max_id.max(point.id.get());
+                if !(min_val..=max_val).contains(&point.value.get()) {
+                    return Err(ModelError::InvalidAutomationPointValue {
+                        lane_id: lane.id,
+                        point_id: point.id,
+                        value: point.value,
+                        min: FiniteF64::new(min_val)?,
+                        max: FiniteF64::new(max_val)?,
+                    });
+                }
+                if let AutomationCurve::Exponential { tension } = point.curve
+                    && !(MIN_AUTOMATION_TENSION..=MAX_AUTOMATION_TENSION).contains(&tension.get())
+                {
+                    return Err(ModelError::InvalidAutomationTension {
+                        lane_id: lane.id,
+                        point_id: point.id,
+                        tension,
+                    });
+                }
+            }
+        }
+
+        for (&key, modulator) in &self.modulators {
+            if key != modulator.id {
+                return Err(ModelError::ModulatorIdMismatch {
+                    key,
+                    modulator_id: modulator.id,
+                });
+            }
+            max_id = max_id.max(modulator.id.get());
+            self.validate_modulator_source(modulator)?;
+        }
+
+        for (&key, route) in &self.modulation_routes {
+            if key != route.id {
+                return Err(ModelError::ModulationRouteIdMismatch {
+                    key,
+                    route_id: route.id,
+                });
+            }
+            max_id = max_id.max(route.id.get());
+            if !self.modulators.contains_key(&route.source_id) {
+                return Err(ModelError::DanglingModulationSource {
+                    route_id: route.id,
+                    source_id: route.source_id,
+                });
+            }
+            let _ = self.resolve_automation_target_bounds(&route.target, registry)?;
+            if !(MIN_MODULATION_DEPTH..=MAX_MODULATION_DEPTH).contains(&route.depth.get()) {
+                return Err(ModelError::InvalidModulationDepth {
+                    route_id: route.id,
+                    depth: route.depth,
+                });
+            }
+        }
+
         if self.id_allocator.peek_next() <= max_id {
             return Err(ModelError::IdAllocatorOutOfSync {
                 next_id: self.id_allocator.peek_next(),
@@ -524,6 +684,226 @@ impl Project {
         }
 
         Ok(())
+    }
+
+    fn resolve_automation_target_bounds(
+        &self,
+        target: &AutomationTarget,
+        registry: &dyn NodeRegistry,
+    ) -> Result<(f64, f64), ModelError> {
+        match target {
+            AutomationTarget::TrackGainDb { track_id } => {
+                if !self.tracks.contains_key(track_id) {
+                    return Err(ModelError::InvalidAutomationTarget {
+                        reason: format!("track {} does not exist", track_id.get()),
+                    });
+                }
+                Ok((MIN_TRACK_GAIN_DB, MAX_TRACK_GAIN_DB))
+            }
+            AutomationTarget::TrackPan { track_id } => {
+                if !self.tracks.contains_key(track_id) {
+                    return Err(ModelError::InvalidAutomationTarget {
+                        reason: format!("track {} does not exist", track_id.get()),
+                    });
+                }
+                Ok((MIN_TRACK_PAN, MAX_TRACK_PAN))
+            }
+            AutomationTarget::TrackSendGainDb { track_id, send_id } => {
+                let track = self.tracks.get(track_id).ok_or_else(|| {
+                    ModelError::InvalidAutomationTarget {
+                        reason: format!("track {} does not exist", track_id.get()),
+                    }
+                })?;
+                if !track.sends.contains_key(send_id) {
+                    return Err(ModelError::InvalidAutomationTarget {
+                        reason: format!(
+                            "send {} does not exist on track {}",
+                            send_id.get(),
+                            track_id.get()
+                        ),
+                    });
+                }
+                Ok((MIN_TRACK_GAIN_DB, MAX_TRACK_GAIN_DB))
+            }
+            AutomationTarget::TrackNodeParam {
+                track_id,
+                node_id,
+                param_key,
+            } => {
+                let track = self.tracks.get(track_id).ok_or_else(|| {
+                    ModelError::InvalidAutomationTarget {
+                        reason: format!("track {} does not exist", track_id.get()),
+                    }
+                })?;
+                resolve_patch_float_param_bounds(&track.patch, *node_id, param_key, registry)
+            }
+            AutomationTarget::BusGainDb { bus_id } => {
+                if !self.buses.contains_key(bus_id) {
+                    return Err(ModelError::InvalidAutomationTarget {
+                        reason: format!("bus {} does not exist", bus_id.get()),
+                    });
+                }
+                Ok((MIN_TRACK_GAIN_DB, MAX_TRACK_GAIN_DB))
+            }
+            AutomationTarget::BusPan { bus_id } => {
+                if !self.buses.contains_key(bus_id) {
+                    return Err(ModelError::InvalidAutomationTarget {
+                        reason: format!("bus {} does not exist", bus_id.get()),
+                    });
+                }
+                Ok((MIN_TRACK_PAN, MAX_TRACK_PAN))
+            }
+            AutomationTarget::BusNodeParam {
+                bus_id,
+                node_id,
+                param_key,
+            } => {
+                let bus =
+                    self.buses
+                        .get(bus_id)
+                        .ok_or_else(|| ModelError::InvalidAutomationTarget {
+                            reason: format!("bus {} does not exist", bus_id.get()),
+                        })?;
+                resolve_patch_float_param_bounds(&bus.fx_chain, *node_id, param_key, registry)
+            }
+            AutomationTarget::MasterNodeParam { node_id, param_key } => {
+                let master_fx =
+                    self.master_fx
+                        .as_ref()
+                        .ok_or_else(|| ModelError::InvalidAutomationTarget {
+                            reason: "master_fx is not configured".to_string(),
+                        })?;
+                resolve_patch_float_param_bounds(master_fx, *node_id, param_key, registry)
+            }
+        }
+    }
+
+    fn validate_modulator_source(&self, modulator: &Modulator) -> Result<(), ModelError> {
+        match &modulator.source {
+            ModSourceSpec::Lfo {
+                rate_hz,
+                phase_offset,
+                sync_bpm,
+                sync_beats,
+                ..
+            } => {
+                if rate_hz.get() <= 0.0 {
+                    return Err(ModelError::InvalidModulatorSource {
+                        modulator_id: modulator.id,
+                        reason: "lfo rate_hz must be strictly positive".to_string(),
+                    });
+                }
+                if !(0.0..=1.0).contains(&phase_offset.get()) {
+                    return Err(ModelError::InvalidModulatorSource {
+                        modulator_id: modulator.id,
+                        reason: "lfo phase_offset must be within 0.0..=1.0".to_string(),
+                    });
+                }
+                if *sync_bpm {
+                    match sync_beats {
+                        Some(beats) if beats.get() > 0.0 => {}
+                        _ => {
+                            return Err(ModelError::InvalidModulatorSource {
+                                modulator_id: modulator.id,
+                                reason: "lfo sync_beats must be present and positive when sync_bpm is true".to_string(),
+                            });
+                        }
+                    }
+                } else if let Some(beats) = sync_beats
+                    && beats.get() <= 0.0
+                {
+                    return Err(ModelError::InvalidModulatorSource {
+                        modulator_id: modulator.id,
+                        reason: "lfo sync_beats must be strictly positive".to_string(),
+                    });
+                }
+            }
+            ModSourceSpec::EnvelopeFollower {
+                source_track_id,
+                attack_ms,
+                release_ms,
+                gain,
+            } => {
+                if !self.tracks.contains_key(source_track_id) {
+                    return Err(ModelError::InvalidModulatorSource {
+                        modulator_id: modulator.id,
+                        reason: format!(
+                            "envelope follower source track {} does not exist",
+                            source_track_id.get()
+                        ),
+                    });
+                }
+                if attack_ms.get() < 0.0 || release_ms.get() < 0.0 || gain.get() < 0.0 {
+                    return Err(ModelError::InvalidModulatorSource {
+                        modulator_id: modulator.id,
+                        reason:
+                            "envelope follower attack_ms, release_ms, and gain must be non-negative"
+                                .to_string(),
+                    });
+                }
+            }
+            ModSourceSpec::AdsrMod {
+                track_id,
+                attack_ms,
+                decay_ms,
+                sustain,
+                release_ms,
+            } => {
+                if !self.tracks.contains_key(track_id) {
+                    return Err(ModelError::InvalidModulatorSource {
+                        modulator_id: modulator.id,
+                        reason: format!("adsr_mod track {} does not exist", track_id.get()),
+                    });
+                }
+                if attack_ms.get() < 0.0
+                    || decay_ms.get() < 0.0
+                    || release_ms.get() < 0.0
+                    || !(0.0..=1.0).contains(&sustain.get())
+                {
+                    return Err(ModelError::InvalidModulatorSource {
+                        modulator_id: modulator.id,
+                        reason: "adsr_mod times must be non-negative and sustain must be within 0.0..=1.0".to_string(),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn resolve_patch_float_param_bounds(
+    patch: &PatchGraph,
+    node_id: crate::id::PatchNodeId,
+    param_key: &crate::patch::ParamKey,
+    registry: &dyn NodeRegistry,
+) -> Result<(f64, f64), ModelError> {
+    let node = patch
+        .nodes
+        .get(&node_id)
+        .ok_or_else(|| ModelError::InvalidAutomationTarget {
+            reason: format!("patch node {} does not exist", node_id.get()),
+        })?;
+    let spec = registry
+        .lookup(&node.kind)
+        .ok_or_else(|| ModelError::InvalidAutomationTarget {
+            reason: format!("unknown node kind '{}'", node.kind.as_str()),
+        })?;
+    match spec.params.get(param_key) {
+        Some(ParamSpec::Float { min, max, .. }) => Ok((min.get(), max.get())),
+        Some(_) => Err(ModelError::InvalidAutomationTarget {
+            reason: format!(
+                "parameter '{}' on node {} is not a float parameter",
+                param_key.as_str(),
+                node_id.get()
+            ),
+        }),
+        None => Err(ModelError::InvalidAutomationTarget {
+            reason: format!(
+                "unknown parameter '{}' on node {}",
+                param_key.as_str(),
+                node_id.get()
+            ),
+        }),
     }
 }
 
