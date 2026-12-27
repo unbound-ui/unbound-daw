@@ -18,6 +18,7 @@ pub struct LaunchConfig {
     pub theme: ThemeKind,
     pub export_dir: PathBuf,
     pub headless_check: bool,
+    pub mcp_stdio: bool,
 }
 
 impl Default for LaunchConfig {
@@ -26,6 +27,7 @@ impl Default for LaunchConfig {
             theme: ThemeKind::Dark,
             export_dir: std::env::temp_dir().join("unbound-daw-exports"),
             headless_check: false,
+            mcp_stdio: false,
         }
     }
 }
@@ -65,6 +67,8 @@ where
         let token = arg.as_ref();
         if token == "--headless-check" {
             config.headless_check = true;
+        } else if token == concat!("--", "m", "cp-stdio") {
+            config.mcp_stdio = true;
         } else if token == "--export-dir" {
             let value = iter
                 .next()
