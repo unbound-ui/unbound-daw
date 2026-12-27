@@ -5,6 +5,7 @@ use unbound_app::prelude::{
     AppContext, AppEvent, AppKey, Application, DirtyFlags, EventOutcome, LayoutQuery, ViewBuilder,
 };
 use unbound_daw_core::bus::{Actor, Command};
+use unbound_daw_core::model::{GainDb, Project};
 use unbound_daw_core::preview::PreviewSlot;
 use unbound_daw_core::timebase::{BpmMilli, MAX_BPM_MILLI, MIN_BPM_MILLI, Timebase};
 use unbound_ui::math::Vec2;
@@ -12,11 +13,11 @@ use unbound_ui::theme::ThemeKind;
 
 use crate::bridge::{
     BridgeError, EngineSnapshot, ExportState, ShellEngineBridge, TransportState, UiEngineBridge,
-    UiEngineCommand,
+    UiEngineCommand, format_export_toast_detail,
 };
 use crate::config::{DEFAULT_EXPORT_FILE_NAME, LaunchConfig};
 use crate::control::{ControlInspectSummary, execute_workspace_control_action};
-use crate::views::layout::ToastNotice;
+use crate::views::layout::{BottomDrawerTab, ToastNotice};
 use crate::views::viewmodel::{WorkspaceAction, compile_workspace_action};
 use crate::views::whitebox::default_synth_param;
 use crate::views::{
@@ -28,6 +29,7 @@ pub struct DawApp {
     config: LaunchConfig,
     workspace: WorkspaceViewState,
     viewport: Vec2,
+    diff_ghost_hidden: bool,
 }
 
 impl DawApp {
@@ -47,11 +49,13 @@ impl DawApp {
         let collab = bridge.collab_status();
         workspace.pending_collab_changes = collab.pending_changes;
         workspace.collab_ab_preview_active = collab.preview_active;
+        workspace.diff_overlay = bridge.diff_overlay_snapshot();
         Self {
             bridge,
             config,
             workspace,
             viewport: Vec2::new(1280.0, 800.0),
+            diff_ghost_hidden: false,
         }
     }
 
@@ -68,17 +72,18 @@ impl DawApp {
     }
 
     pub fn inspect_summary(&self, state: &DawAppState) -> ControlInspectSummary {
+        let project = self.bridge.active_project();
         let telemetry = self.bridge.workspace_telemetry();
         let collab = self.bridge.collab_status();
         let detailed = self.bridge.last_detailed_export_report();
         ControlInspectSummary::from_workspace(
             &state.snapshot,
+            &project,
             state.theme,
             &self.workspace,
             &telemetry,
             &collab,
-            detailed.map(|r| r.integrated_lufs),
-            detailed.map(|r| r.true_peak_dbtp),
+            detailed.as_ref(),
         )
     }
 
@@ -87,6 +92,14 @@ impl DawApp {
         let collab = self.bridge.collab_status();
         self.workspace.pending_collab_changes = collab.pending_changes;
         self.workspace.collab_ab_preview_active = collab.preview_active;
+        if !collab.preview_active {
+            self.diff_ghost_hidden = false;
+        }
+        self.workspace.diff_overlay = if self.diff_ghost_hidden {
+            None
+        } else {
+            self.bridge.diff_overlay_snapshot()
+        };
 
         let project = self.bridge.active_project();
         let track_valid = self
@@ -132,6 +145,11 @@ impl DawApp {
         )?;
         state.snapshot = outcome.snapshot;
         state.theme = outcome.theme;
+        if name == "daw.collab.diff_ghost" {
+            self.diff_ghost_hidden = self.workspace.diff_overlay.is_none();
+        } else if matches!(name, "daw.collab.preview_begin" | "daw.collab.preview_slot") {
+            self.diff_ghost_hidden = false;
+        }
         self.sync_workspace_from_bridge();
         Ok(self.inspect_summary(state))
     }
@@ -213,16 +231,8 @@ impl DawApp {
                         .file_name()
                         .and_then(|n| n.to_str())
                         .unwrap_or(DEFAULT_EXPORT_FILE_NAME);
-                    let detail = if let Some(report) = self.bridge.last_detailed_export_report() {
-                        format!(
-                            "{} KB · {:.1} LUFS · {:.1} dB",
-                            bytes / 1024,
-                            report.integrated_lufs,
-                            report.true_peak_dbtp
-                        )
-                    } else {
-                        format!("{} KB", bytes / 1024)
-                    };
+                    let detailed = self.bridge.last_detailed_export_report();
+                    let detail = format_export_toast_detail(*bytes, detailed.as_ref());
                     self.workspace.layout.toast_notice = Some(ToastNotice {
                         message: format!("导出完成：{file_name}"),
                         detail: Some(detail),
@@ -331,9 +341,27 @@ impl DawApp {
                 let value = default_synth_param(key);
                 self.apply_action(state, DawAction::SetSynthParam { key, value })
             }
+            WorkspaceAction::InspectFxNode { track_id, .. } => {
+                self.workspace.timeline.selected_track_id = Some(track_id);
+                let project = self.bridge.active_project();
+                if let Some(idx) = project.tracks.keys().position(|id| *id == track_id) {
+                    let _ = self.dispatch_bridge(state, UiEngineCommand::SelectTrack(idx));
+                }
+                self.workspace
+                    .layout
+                    .select_bottom_tab(BottomDrawerTab::Whitebox);
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
+            WorkspaceAction::ToggleDiffGhostOverlay => {
+                self.diff_ghost_hidden = !self.diff_ghost_hidden;
+                self.sync_workspace_from_bridge();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::OpenCollabDiff => {
+                self.diff_ghost_hidden = false;
                 let status = self.bridge.collab_status();
                 if status.preview_active {
+                    self.sync_workspace_from_bridge();
                     self.workspace.layout.toast_notice = Some(ToastNotice {
                         message: "变更对比".to_string(),
                         detail: Some(status.diff_summary_text),
@@ -341,14 +369,9 @@ impl DawApp {
                     });
                 } else {
                     let project = self.bridge.active_project();
-                    let next_bpm_milli = (project.timebase.bpm_milli().get() + 4_000)
-                        .clamp(MIN_BPM_MILLI, MAX_BPM_MILLI);
-                    if let Ok(bpm) = BpmMilli::new(next_bpm_milli) {
-                        let next_tb = Timebase::new(bpm, project.timebase.time_signature());
-                        match self.bridge.collab_begin_preview(
-                            "智能协同编曲建议",
-                            vec![Command::SetTimebase { timebase: next_tb }],
-                        ) {
+                    let commands = build_collab_preview_commands(&project);
+                    if !commands.is_empty() {
+                        match self.bridge.collab_begin_preview("智能协同编曲建议", commands) {
                             Ok(next_status) => {
                                 state.snapshot = self.bridge.snapshot();
                                 self.sync_workspace_from_bridge();
@@ -371,20 +394,16 @@ impl DawApp {
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
             WorkspaceAction::ToggleCollabAbPreview => {
+                self.diff_ghost_hidden = false;
                 let current = self.bridge.collab_status();
                 let res = if !current.preview_active {
                     let project = self.bridge.active_project();
-                    let next_bpm_milli = (project.timebase.bpm_milli().get() + 4_000)
-                        .clamp(MIN_BPM_MILLI, MAX_BPM_MILLI);
-                    match BpmMilli::new(next_bpm_milli) {
-                        Ok(bpm) => {
-                            let next_tb = Timebase::new(bpm, project.timebase.time_signature());
-                            self.bridge.collab_begin_preview(
-                                "智能协同 A/B 试听",
-                                vec![Command::SetTimebase { timebase: next_tb }],
-                            )
-                        }
-                        Err(err) => Err(BridgeError::InvalidParam(err.to_string())),
+                    let commands = build_collab_preview_commands(&project);
+                    if commands.is_empty() {
+                        Err(BridgeError::InvalidParam("无法构建候选变更".to_string()))
+                    } else {
+                        self.bridge
+                            .collab_begin_preview("智能协同 A/B 试听", commands)
                     }
                 } else {
                     let next_slot = match current.active_slot {
@@ -601,4 +620,28 @@ impl Application for DawApp {
         };
         build_workspace_shell(&ctx, view);
     }
+}
+
+fn build_collab_preview_commands(project: &Project) -> Vec<Command> {
+    let mut commands = Vec::new();
+    let next_bpm_milli =
+        (project.timebase.bpm_milli().get() + 4_000).clamp(MIN_BPM_MILLI, MAX_BPM_MILLI);
+    if let Ok(bpm) = BpmMilli::new(next_bpm_milli) {
+        let next_tb = Timebase::new(bpm, project.timebase.time_signature());
+        commands.push(Command::SetTimebase { timebase: next_tb });
+    }
+    if let Some((&track_id, track)) = project.tracks.iter().next() {
+        let next_gain = (track.gain_db.get() - 1.5).clamp(-60.0, 6.0);
+        if let Ok(gain_db) = GainDb::new(next_gain) {
+            commands.push(Command::SetTrackParams {
+                track_id,
+                name: None,
+                mute: None,
+                solo: None,
+                gain_db: Some(gain_db),
+                pan: None,
+            });
+        }
+    }
+    commands
 }

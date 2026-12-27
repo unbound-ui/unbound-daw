@@ -8,7 +8,8 @@ use unbound_daw_core::id::{PatchNodeId, TrackId};
 use unbound_daw_core::model::{Project, Track};
 use unbound_daw_dsp::{
     NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_REVERB,
-    NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_SVF_FILTER,
+    NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY,
+    NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER,
 };
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::Token;
@@ -106,6 +107,8 @@ pub fn is_fx_node_kind(kind_id: &str) -> bool {
             | NODE_KIND_FX_REVERB
             | NODE_KIND_FX_SVF_FILTER
             | NODE_KIND_FX_SOFT_LIMITER
+            | NODE_KIND_FX_STEREO_CHORUS
+            | NODE_KIND_FX_STEREO_IMAGER
     )
 }
 
@@ -117,6 +120,8 @@ pub fn fx_node_short_label(kind_id: &str) -> &'static str {
         NODE_KIND_FX_REVERB => "混响",
         NODE_KIND_FX_SVF_FILTER => "滤波",
         NODE_KIND_FX_SOFT_LIMITER => "限幅",
+        NODE_KIND_FX_STEREO_CHORUS => "合唱",
+        NODE_KIND_FX_STEREO_IMAGER => "声场",
         _ => "效果",
     }
 }

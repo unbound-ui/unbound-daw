@@ -8,7 +8,7 @@ const MIN_WAV_BYTES = 45;
 
 const REPO_ROOT = process.cwd();
 const MANIFEST_PATH = path.join(REPO_ROOT, ".github", "visual-manifest.toml");
-const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "epoch2-workspace.json");
+const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "epoch3-workspace.json");
 
 function extractInlineEntries(tomlText, key) {
   const blockMatch = tomlText.match(new RegExp(`${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`, "m"));
@@ -163,6 +163,24 @@ export function verifyArtifactBundle(artifactsDir, scenarioPath = SCENARIO_PATH)
         errors.push("exported wav missing valid RIFF/WAVE header");
       }
     }
+    const acousticPath = path.join(exportDir, "acoustic-report.json");
+    if (!fs.existsSync(acousticPath)) {
+      errors.push("missing exports/acoustic-report.json");
+    } else {
+      const report = JSON.parse(fs.readFileSync(acousticPath, "utf8"));
+      if (typeof report.integrated_lufs !== "number" || !Number.isFinite(report.integrated_lufs)) {
+        errors.push("acoustic-report.json invalid integrated_lufs");
+      }
+      if (typeof report.peak_dbfs !== "number" || !Number.isFinite(report.peak_dbfs)) {
+        errors.push("acoustic-report.json invalid peak_dbfs");
+      }
+      if (report.clip_sample_count !== 0) {
+        errors.push(`acoustic-report.json clip_sample_count=${report.clip_sample_count}`);
+      }
+      if (report.nan_inf_count !== 0) {
+        errors.push(`acoustic-report.json nan_inf_count=${report.nan_inf_count}`);
+      }
+    }
   }
 
   return errors;
@@ -175,16 +193,16 @@ function createValidFixture(baseDir) {
     JSON.stringify({ ok: true, errors: [], skippedActions: 0 }),
   );
   for (const name of [
-    "timeline_pianoroll-dark.webp",
-    "timeline_pianoroll-light.webp",
-    "mixer_meters-dark.webp",
-    "whitebox_params-dark.webp",
-    "collab_diff_ab-dark.webp",
-    "export_done-dark.webp",
+    "timeline_ruler_loop-dark.webp",
+    "timeline_ruler_loop-light.webp",
+    "mixer_console_live-dark.webp",
+    "whitebox_phys_fx-dark.webp",
+    "collab_diff_ghost-dark.webp",
+    "export_unified_lufs-dark.webp",
   ]) {
     fs.writeFileSync(path.join(baseDir, name), Buffer.alloc(1024, 0x57));
   }
-  for (const name of ["transport_mixer_live.mp4", "wav_export_e2e.mp4"]) {
+  for (const name of ["daw_e3_interactive_flow.mp4", "wav_export_e2e_v3.mp4"]) {
     fs.writeFileSync(path.join(baseDir, name), Buffer.alloc(4096, 0x4d));
   }
   const wav = Buffer.alloc(128, 0);
@@ -192,6 +210,19 @@ function createValidFixture(baseDir) {
   wav.writeUInt32LE(120, 4);
   wav.write("WAVE", 8, "ascii");
   fs.writeFileSync(path.join(baseDir, "exports", "unbound-daw-mixdown.wav"), wav);
+  fs.writeFileSync(
+    path.join(baseDir, "exports", "acoustic-report.json"),
+    JSON.stringify({
+      wav_file_name: "unbound-daw-mixdown.wav",
+      wav_bytes: 128,
+      sample_rate_hz: 48000,
+      integrated_lufs: -14.2,
+      peak_dbfs: -1.8,
+      true_peak_dbtp: -1.6,
+      clip_sample_count: 0,
+      nan_inf_count: 0,
+    }),
+  );
 }
 
 function runSelfTest() {
@@ -231,7 +262,7 @@ function runSelfTest() {
 
     const emptyMediaDir = path.join(tmpRoot, "empty-media");
     createValidFixture(emptyMediaDir);
-    fs.writeFileSync(path.join(emptyMediaDir, "timeline_pianoroll-dark.webp"), Buffer.alloc(0));
+    fs.writeFileSync(path.join(emptyMediaDir, "timeline_ruler_loop-dark.webp"), Buffer.alloc(0));
     if (verifyArtifactBundle(emptyMediaDir).length === 0) {
       throw new Error("expected empty media file to fail");
     }
