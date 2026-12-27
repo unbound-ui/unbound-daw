@@ -44,7 +44,8 @@
       "settleMs": 600,
       "steps": [
         { "action": "control", "name": "daw.midi.record.toggle", "params": { "track_index": 0 } },
-        { "action": "control", "name": "daw.automix.start", "params": { "target_lufs": -14.0, "max_iterations": 4, "run_immediately": true } },
+        { "action": "control", "name": "daw.automix.start", "params": { "target_lufs": -14.0, "max_iterations": 1, "run_immediately": false } },
+        { "action": "automix_step_until_ready" },
         { "action": "control", "name": "daw.automix.preview", "params": { "slot": "candidate_b" } },
         { "action": "control", "name": "daw.drawer.height", "params": { "height_px": 330.0 } },
         { "action": "wait_ms", "ms": 400 }
@@ -81,7 +82,8 @@
         { "action": "control", "name": "daw.midi.loopback.inject", "params": { "track_index": 0, "pitch": 72, "velocity": 112, "start_tick": 1440, "duration_ticks": 480 } },
         { "action": "wait_ms", "ms": 250 },
         { "action": "control", "name": "daw.midi.record.toggle", "params": { "track_index": 0 } },
-        { "action": "control", "name": "daw.automix.start", "params": { "target_lufs": -14.0, "max_iterations": 4, "run_immediately": true } },
+        { "action": "control", "name": "daw.automix.start", "params": { "target_lufs": -14.0, "max_iterations": 1, "run_immediately": false } },
+        { "action": "automix_step_until_ready" },
         { "action": "wait_ms", "ms": 300 },
         { "action": "control", "name": "daw.automix.preview", "params": { "slot": "candidate_b" } },
         { "action": "wait_ms", "ms": 250 },

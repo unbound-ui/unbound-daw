@@ -234,9 +234,24 @@ async function executeStep(baseUrl, step) {
     await sleep(Number(step.ms || 200));
     return;
   }
+  if (step.action === "automix_step_until_ready") {
+    for (let i = 0; i < 12; i += 1) {
+      const res = await httpRequestJson(baseUrl, "POST", "/ext", {
+        method: "app.daw.automix.step",
+        params: { max_steps: 1 },
+        settle: true,
+      });
+      const stage = res?.result?.automix_stage ?? res?.automix_stage ?? "";
+      if (stage === "ready_for_review" || stage === "previewing_candidate") {
+        return;
+      }
+    }
+    throw new Error("automix did not reach ready_for_review within 12 steps");
+  }
   if (step.action === "control") {
+    const method = step.name.startsWith("app.") ? step.name : `app.${step.name}`;
     await httpRequestJson(baseUrl, "POST", "/ext", {
-      method: step.name,
+      method,
       params: step.params ?? {},
       settle: true,
     });
@@ -424,15 +439,15 @@ async function runCapture(opts) {
     const states = (scenario.states ?? []).filter((s) => !opts.only || s.id === opts.only);
     for (const state of states) {
       const themes = state.themes ?? ["dark"];
+      for (const step of state.steps ?? []) {
+        await executeStep(baseUrl, step);
+      }
       for (const theme of themes) {
         await httpRequestJson(baseUrl, "POST", "/ext", {
-          method: "daw.theme.set",
+          method: "app.daw.theme.set",
           params: { theme },
           settle: true,
         });
-        for (const step of state.steps ?? []) {
-          await executeStep(baseUrl, step);
-        }
         await sleep(Number(state.settleMs || 400));
         const pngPath = path.join(tmpDir, `${state.id}-${theme}.png`);
         const webpPath = path.join(opts.outputDir, `${state.id}-${theme}.webp`);
