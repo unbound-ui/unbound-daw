@@ -17,6 +17,7 @@ use crate::midi_record::TrackRecordArm;
 use crate::patch::{
     FiniteF64, NodeRegistry, NonEmptyString, ParamSpec, PatchError, PatchGraph, ValueError,
 };
+use crate::tempo_map::{TempoMap, TempoMapError};
 use crate::timebase::{Tick, TickDuration, TickRange, Timebase, TimebaseError};
 
 pub const MIN_TRACK_GAIN_DB: f64 = -96.0;
@@ -43,6 +44,8 @@ pub enum ModelError {
     Value(#[from] ValueError),
     #[error(transparent)]
     Timebase(#[from] TimebaseError),
+    #[error(transparent)]
+    TempoMap(#[from] TempoMapError),
     #[error("track {} patch error: {source}", track_id.get())]
     Patch {
         track_id: TrackId,
@@ -540,6 +543,8 @@ pub struct Project {
     pub revision: ProjectRevision,
     pub timebase: Timebase,
     #[serde(default)]
+    pub tempo_map: Option<TempoMap>,
+    #[serde(default)]
     pub loop_enabled: bool,
     #[serde(default)]
     pub loop_region: Option<TickRange>,
@@ -567,6 +572,7 @@ impl Project {
             name,
             revision: ProjectRevision::INITIAL,
             timebase,
+            tempo_map: None,
             loop_enabled: false,
             loop_region: None,
             id_allocator: IdAllocator::new(),
@@ -581,7 +587,16 @@ impl Project {
         }
     }
 
+    pub fn effective_tempo_map(&self) -> TempoMap {
+        self.tempo_map
+            .clone()
+            .unwrap_or_else(|| TempoMap::constant(self.timebase))
+    }
+
     pub fn validate(&self, registry: &dyn NodeRegistry) -> Result<(), ModelError> {
+        if let Some(tempo_map) = &self.tempo_map {
+            tempo_map.validate()?;
+        }
         if let Some(range) = self.loop_region
             && range.start() >= range.end()
         {

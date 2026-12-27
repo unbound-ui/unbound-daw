@@ -120,6 +120,9 @@ pub(super) fn compile_audio_midi_action(
                 fade_out_ticks: *fade_out_ticks,
                 fade_curve: *fade_curve,
                 muted: false,
+                stretch_mode: Default::default(),
+                stretch_ratio_milli: Default::default(),
+                source_bpm_milli: None,
                 extra_fields: BTreeMap::new(),
             };
             clip.validate(asset)

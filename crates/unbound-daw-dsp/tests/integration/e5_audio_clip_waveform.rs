@@ -191,6 +191,9 @@ fn audio_clip_resampling_offline_realtime_parity_and_wav_determinism() {
             fade_out_ticks: 120,
             fade_curve: AudioFadeCurve::EqualPower,
             muted: false,
+            stretch_mode: Default::default(),
+            stretch_ratio_milli: Default::default(),
+            source_bpm_milli: None,
             extra_fields: BTreeMap::new(),
         },
     );

@@ -124,6 +124,9 @@ fn audio_clip_validation_persistence_and_transaction_undo_redo() {
         fade_out_ticks: 480,
         fade_curve: AudioFadeCurve::EqualPower,
         muted: false,
+        stretch_mode: Default::default(),
+        stretch_ratio_milli: Default::default(),
+        source_bpm_milli: None,
         extra_fields: clip_extra,
     };
 

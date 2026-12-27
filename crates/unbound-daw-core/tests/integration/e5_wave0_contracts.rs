@@ -288,6 +288,9 @@ fn audio_clip_waveform_peaks_and_validation() {
         fade_out_ticks: 480,
         fade_curve: AudioFadeCurve::EqualPower,
         muted: false,
+        stretch_mode: Default::default(),
+        stretch_ratio_milli: Default::default(),
+        source_bpm_milli: None,
         extra_fields: BTreeMap::new(),
     };
     assert!(clip.validate(&asset).is_ok());
@@ -645,6 +648,9 @@ fn e5_commands_undo_redo_schema_v1_compat_and_extra_fields() {
         fade_out_ticks: 240,
         fade_curve: AudioFadeCurve::Linear,
         muted: false,
+        stretch_mode: Default::default(),
+        stretch_ratio_milli: Default::default(),
+        source_bpm_milli: None,
         extra_fields: clip_extra,
     };
     bus.dispatch(

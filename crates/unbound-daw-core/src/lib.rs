@@ -1,9 +1,11 @@
 pub mod acoustic;
 pub mod audio_clip;
+pub mod audio_record;
 pub mod audio_to_patch;
 pub mod automation;
 pub mod automix;
 pub mod autosave;
+pub mod bundle;
 pub mod bus;
 pub mod diff;
 pub mod id;
@@ -13,6 +15,7 @@ pub mod patch;
 pub mod persistence;
 pub mod preview;
 pub mod smf;
+pub mod tempo_map;
 pub mod timebase;
 
 pub use acoustic::{
@@ -20,14 +23,20 @@ pub use acoustic::{
     AcousticPolicyError, AcousticReport, BandAssertion, BandAssertions, BandEnergies,
     BandEnergyDeltas, CLEAN_MIX_MAX_LUFS, CLEAN_MIX_MAX_TRUE_PEAK_DBTP, CLEAN_MIX_MIN_LUFS,
     DEFAULT_MAX_DC_OFFSET, DEFAULT_MIN_RMS_DBFS, DetailedAcousticReport, EnvelopeProfile,
-    ExtendedAcousticFeatures, GateFinding, GateFindingSeverity, GateVerdictStatus, PitchEstimate,
-    SATURATED_MAX_CLIP_RATIO, SATURATED_MAX_LUFS, SATURATED_MAX_TRUE_PEAK_DBTP, SATURATED_MIN_LUFS,
-    SILENCE_DBFS, SpectralBandProfile, compute_acoustic_delta,
+    ExportAcousticSummary, ExtendedAcousticFeatures, GateFinding, GateFindingSeverity,
+    GateVerdictStatus, PitchEstimate, SATURATED_MAX_CLIP_RATIO, SATURATED_MAX_LUFS,
+    SATURATED_MAX_TRUE_PEAK_DBTP, SATURATED_MIN_LUFS, SILENCE_DBFS, SpectralBandProfile,
+    compute_acoustic_delta,
 };
 pub use audio_clip::{
     AudioAssetRef, AudioClip, AudioFadeCurve, MAX_AUDIO_ASSET_CHANNELS,
     MAX_AUDIO_ASSET_SAMPLE_RATE_HZ, MIN_AUDIO_ASSET_CHANNELS, MIN_AUDIO_ASSET_SAMPLE_RATE_HZ,
     WAVEFORM_PYRAMID_BUCKET_SIZES, WaveformPeakBucket, WaveformPeakLevel, WaveformPeaks,
+};
+pub use audio_record::{
+    AudioCaptureTake, AudioInputDeviceInfo, AudioRecordError, AudioRecordState,
+    DEFAULT_AUDIO_CAPTURE_CHANNELS, DEFAULT_AUDIO_CAPTURE_SAMPLE_RATE_HZ,
+    MAX_AUDIO_CAPTURE_CHANNELS, MidiHotplugEvent,
 };
 pub use audio_to_patch::{
     AudioToPatchCandidateView, AudioToPatchParamDelta, AudioToPatchPreviewMode,
@@ -54,6 +63,12 @@ pub use autosave::{
     AutosaveSlotEntry, DEFAULT_AUTOSAVE_MAX_SLOTS, MAX_AUTOSAVE_SLOTS, RecoveryAction,
     RecoveryCandidate, RecoveryOutcome, apply_recovery_action, detect_recovery_candidate, fnv1a_64,
     mark_clean_shutdown, write_autosave_slot,
+};
+pub use bundle::{
+    BUNDLE_ASSETS_DIR, BUNDLE_FORMAT_VERSION_V1, BUNDLE_MANIFEST_FILE, BUNDLE_PROJECT_FILE,
+    BundleError, BundledAssetEntry, LoadedProjectBundle, MissingBundledAsset,
+    ProjectBundleManifest, load_project_bundle, load_project_bundle_lenient, save_project_bundle,
+    sha256_hex,
 };
 pub use bus::{
     Actor, BusError, Command, CommitOutcome, ConflictEntityRef, HistoryConfig, HistoryEntrySummary,
@@ -94,6 +109,11 @@ pub use smf::{
     DEFAULT_SMF_MAX_BYTES, DEFAULT_SMF_MAX_EVENTS_PER_TRACK, DEFAULT_SMF_MAX_TRACKS, SmfError,
     SmfExportOptions, SmfFormat, SmfImportOptions, SmfImportOutput, SmfImportReport,
     SmfImportWarning, SmfTrackSplitMode, UnclosedNotePolicy, export_smf_bytes, import_smf_bytes,
+};
+pub use tempo_map::{
+    AudioStretchMode, DEFAULT_AUDIO_STRETCH_RATIO_MILLI, MAX_AUDIO_STRETCH_RATIO,
+    MAX_AUDIO_STRETCH_RATIO_MILLI, MIN_AUDIO_STRETCH_RATIO, MIN_AUDIO_STRETCH_RATIO_MILLI,
+    StretchRatioMilli, TempoCurve, TempoMap, TempoMapError, TempoPoint, TimeSignaturePoint,
 };
 pub use timebase::{
     BarBeatTick, BeatUnit, BpmMilli, MAX_BPM_MILLI, MIN_BPM_MILLI, PPQ, RoundingMode, SampleFrame,
