@@ -1,14 +1,22 @@
+mod automation_apply;
+
 use unbound_daw_core::id::TrackId;
 use unbound_daw_core::model::{MidiPitch, MidiVelocity, SendTap};
 use unbound_daw_core::timebase::SampleFrame;
 
-use crate::automation::{CompiledAutomationMatrix, CompiledParamTarget};
+use crate::automation::CompiledParamTarget;
 use crate::nodes::db_to_linear;
 use crate::plan::{ChannelBlockMeter, CompiledRenderPlan, equal_power_pan_gains};
 use crate::{BLOCK_FRAMES, DspError};
 
 pub const SEEK_HARD_FADE_FRAMES: usize = 64;
 const AUTO_SUBBLOCK_FRAMES: usize = 8;
+
+use automation_apply::{
+    apply_bus_node_params, apply_master_node_params, has_bus_node_targets, has_master_node_targets,
+    measure_block_meter, render_tracks_paused_with_automation,
+    render_tracks_playing_with_automation,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LoopRegion {
@@ -157,8 +165,12 @@ impl RenderKernel {
                 is_playing,
             );
             let sr_hz = f64::from(plan.sample_rate().get());
-            plan.automation
-                .prepare_modulators(&plan.tracks, sr_hz, is_playing);
+            plan.automation.prepare_modulators_with_tempo(
+                &plan.tracks,
+                sr_hz,
+                is_playing,
+                &plan.tempo_integrator,
+            );
         }
 
         if !is_playing {
@@ -481,197 +493,5 @@ fn fill_block_frames(
         if let Some(loop_start) = wrapped_to {
             playhead = loop_start;
         }
-    }
-}
-
-fn has_track_node_targets(automation: &CompiledAutomationMatrix, track_idx: usize) -> bool {
-    automation.targets.iter().any(|t| {
-        matches!(
-            t.target,
-            CompiledParamTarget::TrackNodeParam { track_idx: ti, .. } if ti == track_idx
-        )
-    })
-}
-
-fn has_bus_node_targets(automation: &CompiledAutomationMatrix, bus_idx: usize) -> bool {
-    automation.targets.iter().any(|t| {
-        matches!(
-            t.target,
-            CompiledParamTarget::BusNodeParam { bus_idx: bi, .. } if bi == bus_idx
-        )
-    })
-}
-
-fn has_master_node_targets(automation: &CompiledAutomationMatrix) -> bool {
-    automation
-        .targets
-        .iter()
-        .any(|t| matches!(t.target, CompiledParamTarget::MasterNodeParam { .. }))
-}
-
-fn apply_track_node_params(
-    automation: &mut CompiledAutomationMatrix,
-    track_idx: usize,
-    track: &mut crate::plan::CompiledTrack,
-    sample_idx: usize,
-) {
-    let target_count = automation.targets.len();
-    for t_idx in 0..target_count {
-        if let CompiledParamTarget::TrackNodeParam {
-            track_idx: ti,
-            node_idx,
-            param_hash,
-        } = automation.targets[t_idx].target
-            && ti == track_idx
-            && let Some(val) = automation.evaluate_target_at(t_idx, sample_idx)
-        {
-            track.nodes[node_idx]
-                .processor
-                .set_float_param_by_hash(param_hash, val);
-        }
-    }
-}
-
-fn apply_bus_node_params(
-    automation: &mut CompiledAutomationMatrix,
-    bus_idx: usize,
-    bus: &mut crate::plan::CompiledBus,
-    sample_idx: usize,
-) {
-    let target_count = automation.targets.len();
-    for t_idx in 0..target_count {
-        if let CompiledParamTarget::BusNodeParam {
-            bus_idx: bi,
-            node_idx,
-            param_hash,
-        } = automation.targets[t_idx].target
-            && bi == bus_idx
-            && let Some(val) = automation.evaluate_target_at(t_idx, sample_idx)
-        {
-            bus.nodes[node_idx]
-                .processor
-                .set_float_param_by_hash(param_hash, val);
-        }
-    }
-}
-
-fn apply_master_node_params(
-    automation: &mut CompiledAutomationMatrix,
-    master_fx: &mut crate::plan::CompiledFxChain,
-    sample_idx: usize,
-) {
-    let target_count = automation.targets.len();
-    for t_idx in 0..target_count {
-        if let CompiledParamTarget::MasterNodeParam {
-            node_idx,
-            param_hash,
-        } = automation.targets[t_idx].target
-            && let Some(val) = automation.evaluate_target_at(t_idx, sample_idx)
-        {
-            master_fx.nodes[node_idx]
-                .processor
-                .set_float_param_by_hash(param_hash, val);
-        }
-    }
-}
-
-fn render_tracks_paused_with_automation(plan: &mut CompiledRenderPlan) {
-    let track_count = plan.tracks.len();
-    for track_idx in 0..track_count {
-        if has_track_node_targets(&plan.automation, track_idx) {
-            let mut offset = 0usize;
-            while offset < BLOCK_FRAMES {
-                let sub_end = (offset + AUTO_SUBBLOCK_FRAMES).min(BLOCK_FRAMES);
-                apply_track_node_params(
-                    &mut plan.automation,
-                    track_idx,
-                    &mut plan.tracks[track_idx],
-                    offset,
-                );
-                plan.tracks[track_idx].render_tail_only(offset, sub_end - offset);
-                offset = sub_end;
-            }
-        } else {
-            plan.tracks[track_idx].render_tail_only(0, BLOCK_FRAMES);
-        }
-    }
-}
-
-fn render_tracks_playing_with_automation(
-    plan: &mut CompiledRenderPlan,
-    seg_start_frame: u64,
-    block_offset: usize,
-    seg_len: usize,
-) {
-    let track_count = plan.tracks.len();
-    for track_idx in 0..track_count {
-        if has_track_node_targets(&plan.automation, track_idx) {
-            let mut local = 0usize;
-            while local < seg_len {
-                let sub_len = (seg_len - local).min(AUTO_SUBBLOCK_FRAMES);
-                let sample_idx = block_offset + local;
-                apply_track_node_params(
-                    &mut plan.automation,
-                    track_idx,
-                    &mut plan.tracks[track_idx],
-                    sample_idx,
-                );
-                plan.tracks[track_idx].render_segment(
-                    seg_start_frame.saturating_add(local as u64),
-                    sample_idx,
-                    sub_len,
-                );
-                local += sub_len;
-            }
-        } else {
-            plan.tracks[track_idx].render_segment(seg_start_frame, block_offset, seg_len);
-        }
-    }
-}
-
-fn measure_block_meter(
-    id: u64,
-    left: &[f64; BLOCK_FRAMES],
-    right: &[f64; BLOCK_FRAMES],
-) -> ChannelBlockMeter {
-    let mut peak_l = 0.0_f64;
-    let mut peak_r = 0.0_f64;
-    let mut sq_l = 0.0_f64;
-    let mut sq_r = 0.0_f64;
-    let mut clipped = false;
-
-    for i in 0..BLOCK_FRAMES {
-        let l = left[i];
-        let r = right[i];
-        if l.is_finite() {
-            let a = l.abs();
-            if a > peak_l {
-                peak_l = a;
-            }
-            if a >= 1.0 {
-                clipped = true;
-            }
-            sq_l += l * l;
-        }
-        if r.is_finite() {
-            let a = r.abs();
-            if a > peak_r {
-                peak_r = a;
-            }
-            if a >= 1.0 {
-                clipped = true;
-            }
-            sq_r += r * r;
-        }
-    }
-
-    let inv_n = 1.0 / (BLOCK_FRAMES as f64);
-    ChannelBlockMeter {
-        id,
-        peak_l: peak_l as f32,
-        peak_r: peak_r as f32,
-        rms_l: (sq_l * inv_n).sqrt() as f32,
-        rms_r: (sq_r * inv_n).sqrt() as f32,
-        clipped,
     }
 }

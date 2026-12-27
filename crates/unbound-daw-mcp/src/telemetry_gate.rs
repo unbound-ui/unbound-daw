@@ -7,9 +7,10 @@ pub use unbound_daw_core::acoustic::{
     AcousticPolicyError, AcousticReport, BandAssertion, BandAssertions, BandEnergies,
     BandEnergyDeltas, CLEAN_MIX_MAX_LUFS, CLEAN_MIX_MAX_TRUE_PEAK_DBTP, CLEAN_MIX_MIN_LUFS,
     DEFAULT_MAX_DC_OFFSET, DEFAULT_MIN_RMS_DBFS, DetailedAcousticReport, EnvelopeProfile,
-    ExtendedAcousticFeatures, GateFinding, GateFindingSeverity, GateVerdictStatus, PitchEstimate,
-    SATURATED_MAX_CLIP_RATIO, SATURATED_MAX_LUFS, SATURATED_MAX_TRUE_PEAK_DBTP, SATURATED_MIN_LUFS,
-    SILENCE_DBFS, SpectralBandProfile, compute_acoustic_delta,
+    ExportAcousticSummary, ExtendedAcousticFeatures, GateFinding, GateFindingSeverity,
+    GateVerdictStatus, PitchEstimate, SATURATED_MAX_CLIP_RATIO, SATURATED_MAX_LUFS,
+    SATURATED_MAX_TRUE_PEAK_DBTP, SATURATED_MIN_LUFS, SILENCE_DBFS, SpectralBandProfile,
+    compute_acoustic_delta,
 };
 
 pub const DEFAULT_MAX_RENDER_DURATION_SECS: f64 = 60.0;
@@ -23,6 +24,34 @@ pub struct TelemetryRenderOutcome {
     pub end_tick: u64,
     pub report: DetailedAcousticReport,
     pub verdict: AcousticGateVerdict,
+    pub export_summary: ExportAcousticSummary,
+    pub compact_loudness: String,
+}
+
+impl TelemetryRenderOutcome {
+    pub fn new(
+        target: impl Into<String>,
+        sample_rate_hz: u32,
+        seed: u64,
+        start_tick: u64,
+        end_tick: u64,
+        report: DetailedAcousticReport,
+        verdict: AcousticGateVerdict,
+    ) -> Self {
+        let export_summary = ExportAcousticSummary::from_detailed_report(&report, &verdict);
+        let compact_loudness = export_summary.format_compact_loudness();
+        Self {
+            target: target.into(),
+            sample_rate_hz,
+            seed,
+            start_tick,
+            end_tick,
+            report,
+            verdict,
+            export_summary,
+            compact_loudness,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -33,8 +62,10 @@ pub struct PreviewAcousticComparison {
     pub end_tick: u64,
     pub baseline_a: DetailedAcousticReport,
     pub baseline_verdict: AcousticGateVerdict,
+    pub baseline_export_summary: ExportAcousticSummary,
     pub candidate_b: DetailedAcousticReport,
     pub candidate_verdict: AcousticGateVerdict,
+    pub candidate_export_summary: ExportAcousticSummary,
     pub delta: AcousticDelta,
 }
 
@@ -43,6 +74,13 @@ pub fn evaluate_acoustic_gate(
     policy: &AcousticGatePolicy,
 ) -> AcousticGateVerdict {
     policy.evaluate(report)
+}
+
+pub fn build_export_acoustic_summary(
+    report: &DetailedAcousticReport,
+    verdict: &AcousticGateVerdict,
+) -> ExportAcousticSummary {
+    ExportAcousticSummary::from_detailed_report(report, verdict)
 }
 
 pub fn analyze_stereo_detailed_report(

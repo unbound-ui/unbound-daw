@@ -1,7 +1,11 @@
 mod dsp_kernel;
-mod e3_automation_phys_telemetry;
+mod e3_automation_mod;
+mod e3_phys_telemetry;
 mod e4_wav_import;
 mod e5_audio_clip_waveform;
+mod e6_dsp_modular_parity;
+mod e6_tempo_map;
+mod e6_wsola;
 mod mixer_bus_routing;
 mod offline_wav_gate;
 mod registry_and_telemetry;

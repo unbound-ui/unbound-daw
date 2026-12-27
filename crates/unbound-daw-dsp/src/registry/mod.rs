@@ -1,0 +1,287 @@
+mod fx;
+mod fx_spatial;
+mod instruments;
+mod instruments_ext;
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use unbound_daw_core::patch::{
+    FiniteF64, NodeKindId, NodeRegistry, NodeSpec, NonEmptyString, ParamKey, ParamSpec, ParamValue,
+    PortDirection, PortKind, PortName, PortSpec, StaticNodeRegistry,
+};
+
+pub const NODE_KIND_OUTPUT: &str = "output";
+pub const NODE_KIND_SYNTH_POLY: &str = "synth.poly";
+pub const NODE_KIND_SYNTH_BASS: &str = "synth.bass";
+pub const NODE_KIND_DRUM_KIT: &str = "drum.kit";
+pub const NODE_KIND_SYNTH_LEAD: &str = "synth.lead";
+pub const NODE_KIND_SYNTH_PAD: &str = "synth.pad";
+pub const NODE_KIND_SYNTH_PLUCK: &str = "synth.pluck";
+pub const NODE_KIND_SYNTH_WIND: &str = "synth.wind";
+pub const NODE_KIND_FX_PARAMETRIC_EQ: &str = "fx.parametric_eq";
+pub const NODE_KIND_FX_SVF_FILTER: &str = "fx.svf_filter";
+pub const NODE_KIND_FX_COMPRESSOR: &str = "fx.compressor";
+pub const NODE_KIND_FX_SOFT_LIMITER: &str = "fx.soft_limiter";
+pub const NODE_KIND_FX_STEREO_DELAY: &str = "fx.stereo_delay";
+pub const NODE_KIND_FX_STEREO_CHORUS: &str = "fx.stereo_chorus";
+pub const NODE_KIND_FX_STEREO_IMAGER: &str = "fx.stereo_imager";
+pub const NODE_KIND_FX_REVERB: &str = "fx.reverb";
+
+pub const PORT_AUDIO_IN: &str = "audio_in";
+pub const PORT_AUDIO_OUT: &str = "audio_out";
+pub const PORT_MIDI_IN: &str = "midi_in";
+
+const ALL_NODE_KINDS: [&str; 16] = [
+    NODE_KIND_OUTPUT,
+    NODE_KIND_SYNTH_POLY,
+    NODE_KIND_SYNTH_BASS,
+    NODE_KIND_DRUM_KIT,
+    NODE_KIND_SYNTH_LEAD,
+    NODE_KIND_SYNTH_PAD,
+    NODE_KIND_SYNTH_PLUCK,
+    NODE_KIND_SYNTH_WIND,
+    NODE_KIND_FX_PARAMETRIC_EQ,
+    NODE_KIND_FX_SVF_FILTER,
+    NODE_KIND_FX_COMPRESSOR,
+    NODE_KIND_FX_SOFT_LIMITER,
+    NODE_KIND_FX_STEREO_DELAY,
+    NODE_KIND_FX_STEREO_CHORUS,
+    NODE_KIND_FX_STEREO_IMAGER,
+    NODE_KIND_FX_REVERB,
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeCategory {
+    Instrument,
+    Fx,
+    Utility,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ParamUnit {
+    Hz,
+    Db,
+    Ms,
+    Percent,
+    Cents,
+    Ratio,
+    None,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ParamCurve {
+    Linear,
+    Logarithmic,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DspParamMeta {
+    pub key: ParamKey,
+    pub display_name: String,
+    pub group: String,
+    pub value_spec: ParamSpec,
+    pub default_value: ParamValue,
+    pub step: Option<f64>,
+    pub unit: ParamUnit,
+    pub curve: ParamCurve,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DspNodeDescriptor {
+    pub kind: NodeKindId,
+    pub display_name: String,
+    pub category: NodeCategory,
+    pub ports: Vec<PortSpec>,
+    pub params: Vec<DspParamMeta>,
+}
+
+impl DspNodeDescriptor {
+    pub fn to_node_spec(&self) -> NodeSpec {
+        let mut params = BTreeMap::new();
+        for meta in &self.params {
+            params.insert(meta.key.clone(), meta.value_spec.clone());
+        }
+        NodeSpec {
+            kind: self.kind.clone(),
+            ports: self.ports.clone(),
+            params,
+        }
+    }
+
+    pub fn param(&self, key: &str) -> Option<&DspParamMeta> {
+        self.params.iter().find(|p| p.key.as_str() == key)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct DspNodeRegistry {
+    inner: StaticNodeRegistry,
+    descriptors: BTreeMap<NodeKindId, DspNodeDescriptor>,
+}
+
+impl DspNodeRegistry {
+    pub fn new() -> Self {
+        let mut inner = StaticNodeRegistry::new();
+        let mut descriptors = BTreeMap::new();
+        for desc in [
+            instruments::build_output_descriptor(),
+            instruments::build_synth_poly_descriptor(),
+            instruments::build_synth_bass_descriptor(),
+            instruments::build_drum_kit_descriptor(),
+            instruments::build_synth_lead_descriptor(),
+            instruments_ext::build_synth_pad_descriptor(),
+            instruments_ext::build_synth_pluck_descriptor(),
+            instruments_ext::build_synth_wind_descriptor(),
+            fx::build_parametric_eq_descriptor(),
+            fx::build_svf_filter_descriptor(),
+            fx::build_compressor_descriptor(),
+            fx::build_soft_limiter_descriptor(),
+            fx_spatial::build_stereo_delay_descriptor(),
+            fx_spatial::build_stereo_chorus_descriptor(),
+            fx_spatial::build_stereo_imager_descriptor(),
+            fx_spatial::build_reverb_descriptor(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            inner.register(desc.to_node_spec());
+            descriptors.insert(desc.kind.clone(), desc);
+        }
+        Self { inner, descriptors }
+    }
+
+    pub const fn node_kinds() -> &'static [&'static str] {
+        &ALL_NODE_KINDS
+    }
+
+    pub fn contains(&self, kind: &NodeKindId) -> bool {
+        self.inner.lookup(kind).is_some()
+    }
+
+    pub fn iter_specs(&self) -> impl Iterator<Item = &NodeSpec> {
+        self.inner.iter_specs()
+    }
+
+    pub fn descriptor(&self, kind: &NodeKindId) -> Option<&DspNodeDescriptor> {
+        self.descriptors.get(kind)
+    }
+
+    pub fn descriptor_by_str(&self, kind: &str) -> Option<&DspNodeDescriptor> {
+        let id = NodeKindId::new(kind).ok()?;
+        self.descriptors.get(&id)
+    }
+
+    pub fn all_descriptors(&self) -> impl Iterator<Item = &DspNodeDescriptor> {
+        self.descriptors.values()
+    }
+}
+
+impl Default for DspNodeRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl NodeRegistry for DspNodeRegistry {
+    fn lookup(&self, kind: &NodeKindId) -> Option<&NodeSpec> {
+        self.inner.lookup(kind)
+    }
+}
+
+pub(super) fn port(name: &str, kind: PortKind, direction: PortDirection) -> Option<PortSpec> {
+    Some(PortSpec {
+        name: PortName::new(name).ok()?,
+        kind,
+        direction,
+    })
+}
+
+#[expect(clippy::too_many_arguments)]
+pub(super) fn float_meta(
+    key: &str,
+    display_name: &str,
+    group: &str,
+    min: f64,
+    max: f64,
+    default: f64,
+    step: f64,
+    unit: ParamUnit,
+    curve: ParamCurve,
+) -> Option<DspParamMeta> {
+    Some(DspParamMeta {
+        key: ParamKey::new(key).ok()?,
+        display_name: display_name.to_owned(),
+        group: group.to_owned(),
+        value_spec: ParamSpec::Float {
+            min: FiniteF64::new(min).ok()?,
+            max: FiniteF64::new(max).ok()?,
+            required: false,
+        },
+        default_value: ParamValue::Float(FiniteF64::new(default).ok()?),
+        step: Some(step),
+        unit,
+        curve,
+    })
+}
+
+pub(super) fn bool_meta(
+    key: &str,
+    display_name: &str,
+    group: &str,
+    default: bool,
+) -> Option<DspParamMeta> {
+    Some(DspParamMeta {
+        key: ParamKey::new(key).ok()?,
+        display_name: display_name.to_owned(),
+        group: group.to_owned(),
+        value_spec: ParamSpec::Bool { required: false },
+        default_value: ParamValue::Bool(default),
+        step: None,
+        unit: ParamUnit::None,
+        curve: ParamCurve::Linear,
+    })
+}
+
+pub(super) fn enum_meta(
+    key: &str,
+    display_name: &str,
+    group: &str,
+    variants: &[&str],
+    default: &str,
+) -> Option<DspParamMeta> {
+    let mut list = Vec::with_capacity(variants.len());
+    for &item in variants {
+        list.push(NonEmptyString::new(item).ok()?);
+    }
+    Some(DspParamMeta {
+        key: ParamKey::new(key).ok()?,
+        display_name: display_name.to_owned(),
+        group: group.to_owned(),
+        value_spec: ParamSpec::Enum {
+            variants: list,
+            required: false,
+        },
+        default_value: ParamValue::Enum(NonEmptyString::new(default).ok()?),
+        step: None,
+        unit: ParamUnit::None,
+        curve: ParamCurve::Linear,
+    })
+}
+
+pub(super) fn instrument_ports() -> Option<Vec<PortSpec>> {
+    Some(vec![
+        port(PORT_MIDI_IN, PortKind::Midi, PortDirection::Input)?,
+        port(PORT_AUDIO_OUT, PortKind::Audio, PortDirection::Output)?,
+    ])
+}
+
+pub(super) fn fx_ports() -> Option<Vec<PortSpec>> {
+    Some(vec![
+        port(PORT_AUDIO_IN, PortKind::Audio, PortDirection::Input)?,
+        port(PORT_AUDIO_OUT, PortKind::Audio, PortDirection::Output)?,
+    ])
+}
