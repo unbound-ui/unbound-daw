@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 
 use unbound_daw_core::automation::{
-    AutomationCurve, AutomationLane, AutomationTarget, LfoWaveform, ModSourceSpec, ModulationRoute,
+    AutomationCurve, AutomationLane, AutomationTarget, LfoWaveform, ModSourceSpec,
     Modulator,
 };
 use unbound_daw_core::id::{
@@ -644,7 +644,7 @@ impl CompiledAutomationMatrix {
                 if rate_hz.is_finite()
                     && let CompiledModSource::Lfo {
                         rate_hz: ref mut r,
-                        sync_bpm,
+                        ref mut sync_bpm,
                         ..
                     } = m.source
                 {

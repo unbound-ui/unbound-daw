@@ -881,7 +881,7 @@ fn compute_yin_pitch_estimate(mono: &[f64], sample_rate_hz: f64) -> PitchEstimat
         let mut tau = tau_min;
         while tau <= tau_max {
             if cmndf[tau] < YIN_THRESHOLD {
-                while tau + 1 <= tau_max && cmndf[tau + 1] < cmndf[tau] {
+                while tau < tau_max && cmndf[tau + 1] < cmndf[tau] {
                     tau += 1;
                 }
                 chosen_tau = Some(tau);
