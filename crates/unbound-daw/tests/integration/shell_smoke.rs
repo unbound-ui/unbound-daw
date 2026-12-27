@@ -40,6 +40,9 @@ fn theme_config_validates_strictly_and_defaults_to_dark() {
             "/tmp/daw-out",
             "--theme",
             "light",
+            "--width",
+            "1024",
+            "--height=720",
             "--mcp-stdio",
         ],
         Some("dark"),
@@ -47,6 +50,8 @@ fn theme_config_validates_strictly_and_defaults_to_dark() {
     .expect("valid args");
     assert_eq!(cfg.theme, ThemeKind::Light);
     assert_eq!(cfg.export_dir, std::path::PathBuf::from("/tmp/daw-out"));
+    assert_eq!(cfg.window_width, 1024);
+    assert_eq!(cfg.window_height, 720);
     assert!(cfg.mcp_stdio);
 }
 
@@ -56,8 +61,7 @@ fn headless_cold_start_playback_meters_and_export_wav() {
     let config = LaunchConfig {
         theme: ThemeKind::Dark,
         export_dir: export_dir.clone(),
-        headless_check: false,
-        mcp_stdio: false,
+        ..LaunchConfig::default()
     };
     let app = DawApp::new(config).expect("init daw app");
     let mut runtime = AppRuntime::new(app, Vec2::new(1280.0, 800.0));
@@ -170,8 +174,7 @@ fn keyboard_a11y_focus_and_shortcuts_work() {
     let config = LaunchConfig {
         theme: ThemeKind::Dark,
         export_dir: export_dir.clone(),
-        headless_check: false,
-        mcp_stdio: false,
+        ..LaunchConfig::default()
     };
     let app = DawApp::new(config).expect("init daw app");
     let mut harness = KeyboardA11yHarness::new(app, 1280, 800);

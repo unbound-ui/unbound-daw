@@ -2,6 +2,7 @@ mod actions;
 mod automix_actions;
 mod collab;
 mod events;
+mod project_audio;
 mod shortcuts;
 
 use std::path::PathBuf;
@@ -51,12 +52,19 @@ impl DawApp {
         workspace.waveform_peaks = bridge.waveform_peaks();
         workspace.midi_recording = Some(bridge.midi_recording_snapshot());
         workspace.automix = bridge.automix_snapshot();
+        workspace.project_bundle.project_name = project.name.as_str().to_string();
+        workspace.project_bundle.bundled_asset_count = project.audio_assets.len();
+        workspace.audio_input_devices = bridge.audio_input_devices();
+        workspace.selected_audio_input_id = bridge.selected_audio_input_id();
+        workspace.audio_record_state = bridge.audio_record_state();
+        let init_w = config.window_width as f32;
+        let init_h = config.window_height as f32;
         Self {
             bridge,
             file_dialog: default_file_dialog_port(),
             config,
             workspace,
-            viewport: Vec2::new(1280.0, 800.0),
+            viewport: Vec2::new(init_w, init_h),
             diff_ghost_hidden: false,
         }
     }
@@ -104,6 +112,9 @@ impl DawApp {
         self.workspace.waveform_peaks = self.bridge.waveform_peaks();
         self.workspace.midi_recording = Some(self.bridge.midi_recording_snapshot());
         self.workspace.automix = self.bridge.automix_snapshot();
+        self.workspace.audio_input_devices = self.bridge.audio_input_devices();
+        self.workspace.selected_audio_input_id = self.bridge.selected_audio_input_id();
+        self.workspace.audio_record_state = self.bridge.audio_record_state();
         let has_overlay_source = collab.preview_active
             || self
                 .workspace

@@ -56,6 +56,7 @@ impl Application for DawApp {
                     optimizer_stepped = true;
                 }
                 state.snapshot = self.bridge.poll(dt);
+                let device_changed = self.poll_runtime_devices();
                 self.workspace.telemetry = self.bridge.workspace_telemetry();
                 self.workspace.meter_hold.update(
                     state.snapshot.meters.left_peak,
@@ -66,8 +67,11 @@ impl Application for DawApp {
                     || state.snapshot.meters.left_peak > 0.0
                     || state.snapshot.meters.right_peak > 0.0
                     || self.workspace.meter_hold.is_active()
-                    || optimizer_stepped;
-                if was_active || is_active {
+                    || optimizer_stepped
+                    || device_changed;
+                if device_changed {
+                    EventOutcome::new(DirtyFlags::PAINT | DirtyFlags::LAYOUT)
+                } else if was_active || is_active {
                     EventOutcome::new(DirtyFlags::PAINT)
                 } else {
                     EventOutcome::new(DirtyFlags::NONE)

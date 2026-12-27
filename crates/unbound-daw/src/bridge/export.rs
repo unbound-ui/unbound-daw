@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+use unbound_daw_core::acoustic::{AcousticGatePolicy, ExportAcousticSummary};
 use unbound_daw_core::model::Project;
 use unbound_daw_core::timebase::{SampleFrame, SampleRate};
 use unbound_daw_dsp::{
@@ -12,6 +13,7 @@ use unbound_daw_dsp::{
 };
 
 use crate::bridge::types::{BridgeError, DEFAULT_RENDER_SEED, EXPORT_DURATION_SECS};
+use crate::views::layout::format_export_acoustic_badge;
 
 pub const ACOUSTIC_REPORT_FILE_NAME: &str = "acoustic-report.json";
 
@@ -27,17 +29,17 @@ pub struct ExportAcousticArtifact {
     pub rms_dbfs: f64,
     pub clip_sample_count: u64,
     pub nan_inf_count: u64,
+    pub acoustic_summary: ExportAcousticSummary,
     pub report: DetailedAcousticReport,
 }
 
 pub fn format_export_toast_detail(bytes: u64, report: Option<&DetailedAcousticReport>) -> String {
     if let Some(detailed) = report {
-        format!(
-            "{} KB · {:.1} LUFS · {:.1} dB",
-            bytes / 1024,
-            detailed.integrated_lufs,
-            detailed.core.peak_dbfs
-        )
+        let summary = ExportAcousticSummary::from_detailed_report_with_policy(
+            detailed,
+            &AcousticGatePolicy::clean_mix(),
+        );
+        format_export_acoustic_badge(bytes, &summary)
     } else {
         format!("{} KB", bytes / 1024)
     }
@@ -90,6 +92,10 @@ pub(crate) fn export_wav_file(
         .map_err(|err| BridgeError::ExportIo(format!("读取导出文件元信息失败：{err}")))?
         .len();
 
+    let acoustic_summary = ExportAcousticSummary::from_detailed_report_with_policy(
+        &detailed,
+        &AcousticGatePolicy::clean_mix(),
+    );
     let artifact = ExportAcousticArtifact {
         file: sanitized_name,
         bytes,
@@ -101,6 +107,7 @@ pub(crate) fn export_wav_file(
         rms_dbfs: detailed.core.rms_dbfs,
         clip_sample_count: detailed.core.clip_sample_count,
         nan_inf_count: detailed.core.nan_inf_count,
+        acoustic_summary,
         report: detailed,
     };
     write_acoustic_report_json(output_dir, &artifact)?;
@@ -124,6 +131,6 @@ fn write_acoustic_report_json(
     file.write_all(&payload)
         .map_err(|err| BridgeError::ExportIo(format!("写入声学报告失败：{err}")))?;
     file.sync_all()
-        .map_err(|err| BridgeError::ExportIo(format!("落盘声学报告失败：{err}")))?;
+        .map_err(|err| BridgeError::ExportIo(format!("保存声学报告失败：{err}")))?;
     Ok(())
 }

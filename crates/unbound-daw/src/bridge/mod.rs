@@ -1,4 +1,5 @@
 pub mod audio_backend;
+pub mod audio_capture;
 pub mod audio_clips;
 pub mod automix;
 pub mod collab;
@@ -7,6 +8,7 @@ pub mod export;
 pub mod file_dialog;
 pub mod midi_record;
 pub mod port;
+pub mod project_bundle;
 pub mod smf_autosave;
 pub mod sound_match;
 pub mod types;
@@ -20,6 +22,7 @@ use unbound_daw_audio::{
     MidiInputProducer, create_audio_bridge, create_midi_input_queue,
 };
 use unbound_daw_core::audio_clip::WaveformPeaks;
+use unbound_daw_core::audio_record::{AudioInputDeviceInfo, AudioRecordState, MidiHotplugEvent};
 use unbound_daw_core::audio_to_patch::{
     AudioToPatchPreviewMode, AudioToPatchSessionSnapshot, ReferenceAudioMeta,
 };
@@ -27,6 +30,7 @@ use unbound_daw_core::automix::AutoMixSessionSnapshot;
 use unbound_daw_core::autosave::{
     AutosavePolicy, AutosaveSlotEntry, RecoveryAction, RecoveryCandidate,
 };
+use unbound_daw_core::bundle::{LoadedProjectBundle, ProjectBundleManifest};
 use unbound_daw_core::bus::{Actor, Command, HistoryConfig, Transaction};
 use unbound_daw_core::diff::{DetailedProjectDiff, DiffOverlaySnapshot};
 use unbound_daw_core::id::{AudioAssetId, IdAllocator, PatchNodeId, TrackId};
@@ -41,6 +45,7 @@ use unbound_daw_dsp::{
 use unbound_daw_mcp::McpSessionHost;
 
 use crate::bridge::audio_backend::{ActiveAudioBackend, build_workspace_telemetry, init_backend};
+use crate::bridge::audio_capture::AudioCaptureBridgeState;
 use crate::bridge::midi_record::MidiRecordBridgeState;
 use crate::bridge::smf_autosave::default_autosave_dir;
 use crate::views::meters::WorkspaceTelemetry;
@@ -88,8 +93,10 @@ pub struct ShellEngineBridge {
     pub(crate) reference_audio_meta: Option<ReferenceAudioMeta>,
     pub(crate) audio_to_patch_paused: bool,
     pub(crate) audio_assets: AudioAssetStore,
+    pub(crate) audio_asset_raw_bytes: BTreeMap<AudioAssetId, Vec<u8>>,
     pub(crate) waveform_peaks: BTreeMap<AudioAssetId, WaveformPeaks>,
     pub(crate) midi_record: MidiRecordBridgeState,
+    pub(crate) audio_capture: AudioCaptureBridgeState,
 }
 
 impl ShellEngineBridge {
@@ -155,8 +162,10 @@ impl ShellEngineBridge {
             reference_audio_meta: None,
             audio_to_patch_paused: false,
             audio_assets: AudioAssetStore::new(),
+            audio_asset_raw_bytes: BTreeMap::new(),
             waveform_peaks: BTreeMap::new(),
             midi_record: MidiRecordBridgeState::new(),
+            audio_capture: AudioCaptureBridgeState::new(),
         };
         bridge.sync_after_mutation(true, true)?;
         Ok(bridge)
@@ -459,5 +468,74 @@ impl UiEngineBridge for ShellEngineBridge {
 
     fn automix_rollback(&mut self) -> Result<EngineSnapshot, BridgeError> {
         self.automix_rollback_impl()
+    }
+
+    fn save_project_bundle(
+        &mut self,
+        path: &Path,
+    ) -> Result<(PathBuf, ProjectBundleManifest), BridgeError> {
+        self.save_project_bundle_impl(path)
+    }
+
+    fn load_project_bundle(&mut self, path: &Path) -> Result<LoadedProjectBundle, BridgeError> {
+        self.load_project_bundle_impl(path)
+    }
+
+    fn audio_input_devices(&self) -> Vec<AudioInputDeviceInfo> {
+        self.audio_input_devices_impl()
+    }
+
+    fn selected_audio_input_id(&self) -> Option<String> {
+        self.selected_audio_input_id_impl()
+    }
+
+    fn cycle_audio_input_device(&mut self) -> (Vec<AudioInputDeviceInfo>, Option<String>) {
+        self.cycle_audio_input_device_impl()
+    }
+
+    fn audio_record_state(&self) -> AudioRecordState {
+        self.audio_record_state_impl()
+    }
+
+    fn audio_record_arm(
+        &mut self,
+        track_id: TrackId,
+        monitor_input: bool,
+    ) -> Result<AudioRecordState, BridgeError> {
+        self.audio_record_arm_impl(track_id, monitor_input)
+    }
+
+    fn audio_record_start(&mut self, start_tick: u64) -> Result<AudioRecordState, BridgeError> {
+        self.audio_record_start_impl(start_tick)
+    }
+
+    fn audio_record_inject_sine(
+        &mut self,
+        freq_hz: f32,
+        frames: usize,
+        amplitude: f32,
+    ) -> Result<AudioRecordState, BridgeError> {
+        self.audio_record_inject_sine_impl(freq_hz, frames, amplitude)
+    }
+
+    fn audio_record_stop_and_commit(&mut self) -> Result<AudioRecordState, BridgeError> {
+        self.audio_record_stop_and_commit_impl()
+    }
+
+    fn audio_record_reset(&mut self) -> AudioRecordState {
+        self.audio_record_reset_impl()
+    }
+
+    fn poll_midi_hotplug_events(&mut self) -> Vec<MidiHotplugEvent> {
+        self.poll_midi_hotplug_events_impl()
+    }
+
+    fn simulate_midi_hotplug(
+        &mut self,
+        action: &str,
+        port_id: &str,
+        name: &str,
+    ) -> Result<Vec<MidiHotplugEvent>, BridgeError> {
+        self.simulate_midi_hotplug_impl(action, port_id, name)
     }
 }

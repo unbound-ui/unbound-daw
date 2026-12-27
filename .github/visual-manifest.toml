@@ -40,7 +40,7 @@ ui_paths = [
 [capture]
 artifact_source = "workflow-artifact"
 artifact_pattern = "unbound-daw-*"
-driver = "node .github/visual-scenarios/run-e5-visual-capture.mjs"
+driver = "node .github/visual-scenarios/run-e6-visual-capture.mjs"
 coverage_check_cmd = "node .github/visual-scenarios/check-visual-coverage.mjs"
 settle_timeout_ms = 8000
 
@@ -63,24 +63,24 @@ regression_issue_number = 0
 regression_label = "visual-regression"
 
 [[visual_boards]]
-id = "epoch5-workspace"
-name = "Epoch 5 音频波形、MIDI 实时录制、AI 自动混音与快捷键对话框工作区"
+id = "epoch6-workspace"
+name = "Epoch 6 工程包持久化、音频采集与双平台 Light/HiDPI/窄视口视觉声学矩阵"
 watch_paths = ["crates/unbound-daw/src/**", ".github/visual-scenarios/**"]
 issue_number = 0
 
 [[surfaces]]
-id = "daw-e5-workspace"
-board = "epoch5-workspace"
-name = "DAW Epoch 5 三轨合龙全功能工作区"
-description = "Epoch 5 三轨合龙视觉与声学验收：音频片段导入与真实波形金字塔渲染（深/浅双主题）、MIDI 回环实时录制与端口选择器、AI 自动混音掩蔽诊断与 A/B 对比、混音台与确定性 WAV 导出声学门禁、以及含 200ms 驻留帧的端到端交互录屏"
+id = "daw-e6-workspace"
+board = "epoch6-workspace"
+name = "DAW Epoch 6 总装接线全功能与双平台视觉声学矩阵"
+description = "Epoch 6 总装验收：.udaw 工程包原子保存/重载与真实波形金字塔、实时音频采集与 MIDI 热插拔通知、AI 自动混音与 ITU-R BS.1770 响度胶囊、1024×720 窄视口/HiDPI 排版（全量 Dark + Light 双主题），以及含分层驻留与开场双帧 SHA-256 收敛的端到端录屏"
 viewport = "1280x800"
 overlay = false
 states = [
-  { id = "timeline_audio_clip_waveform", description = "Epoch 5 时间轴音频片段真实波形金字塔、淡入淡出包络与 Loop Brace（深色与浅色双主题）", media = "webp", script = "node .github/visual-scenarios/run-e5-visual-capture.mjs --scenario .github/visual-scenarios/epoch5-workspace.json --only timeline_audio_clip_waveform" },
-  { id = "midi_record_hud_active", description = "Epoch 5 顶部走带 MIDI 端口选择器、录制模式与量化切换、Loopback 实时录制态", media = "webp", script = "node .github/visual-scenarios/run-e5-visual-capture.mjs --scenario .github/visual-scenarios/epoch5-workspace.json --only midi_record_hud_active" },
-  { id = "automix_panel_ready", description = "Epoch 5 AI 自动混音抽屉掩蔽诊断列表、候选混音预览与 A/B 对比视图", media = "webp", script = "node .github/visual-scenarios/run-e5-visual-capture.mjs --scenario .github/visual-scenarios/epoch5-workspace.json --only automix_panel_ready" },
-  { id = "mixer_and_export_clean", description = "Epoch 5 混音台紧凑 FX/发送与确定性 WAV 导出完成胶囊（零削波/零 NaN 声学门禁）", media = "webp", script = "node .github/visual-scenarios/run-e5-visual-capture.mjs --scenario .github/visual-scenarios/epoch5-workspace.json --only mixer_and_export_clean" },
+  { id = "project_bundle_and_waveform", description = "Epoch 6 .udaw 工程包保存重载与时间轴音频波形金字塔（1280×800，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e6-visual-capture.mjs --scenario .github/visual-scenarios/epoch6-workspace.json --only project_bundle_and_waveform" },
+  { id = "audio_capture_and_hotplug_hud", description = "Epoch 6 音频采集状态机回环录制与 MIDI 热插拔事件提示（1280×800，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e6-visual-capture.mjs --scenario .github/visual-scenarios/epoch6-workspace.json --only audio_capture_and_hotplug_hud" },
+  { id = "automix_and_export_loudness", description = "Epoch 6 AI 自动混音审阅与 ITU-R BS.1770 导出响度胶囊（1280×800，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e6-visual-capture.mjs --scenario .github/visual-scenarios/epoch6-workspace.json --only automix_and_export_loudness" },
+  { id = "narrow_hidpi_chrome_polish", description = "Epoch 6 1024×720 窄视口与 HiDPI 走带栏排版、协同/Toast 独立预算及导出响度胶囊（深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e6-visual-capture.mjs --scenario .github/visual-scenarios/epoch6-workspace.json --only narrow_hidpi_chrome_polish" },
 ]
 flows = [
-  { id = "daw_e5_full_workflow", description = "Epoch 5 音频片段波形导入、MIDI 实时录制提交、AI 自动混音 A/B 应用回滚与 WAV 导出端到端闭环录屏（含 200ms 驻留帧）", media = "mp4", script = "node .github/visual-scenarios/run-e5-visual-capture.mjs --scenario .github/visual-scenarios/epoch5-workspace.json --only daw_e5_full_workflow" },
+  { id = "daw_e6_full_workflow", description = "Epoch 6 .udaw 工程包、音频采集、MIDI 热插拔、自动混音与 WAV 导出端到端闭环录屏（分层驻留 250ms/700ms + 开场双帧 SHA-256 收敛）", media = "mp4", script = "node .github/visual-scenarios/run-e6-visual-capture.mjs --scenario .github/visual-scenarios/epoch6-workspace.json --only daw_e6_full_workflow" },
 ]

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use unbound_daw_core::acoustic::{AcousticGatePolicy, ExportAcousticSummary};
 use unbound_daw_core::audio_to_patch::{AudioToPatchPreviewMode, AudioToPatchStage};
 use unbound_daw_core::automix::AutoMixStage;
 use unbound_daw_core::model::Project;
@@ -113,6 +114,15 @@ pub struct ControlInspectSummary {
     pub midi_active_port_name: Option<String>,
     pub automix_stage: Option<String>,
     pub automix_masking_count: usize,
+    pub text_input_focused: bool,
+    pub project_bundle_unsaved: bool,
+    pub project_bundle_asset_count: usize,
+    pub project_bundle_missing_asset_count: usize,
+    pub audio_record_state: String,
+    pub audio_input_device_count: usize,
+    pub selected_audio_input_id: Option<String>,
+    pub midi_hotplug_last_message: Option<String>,
+    pub export_loudness_badge: Option<String>,
     pub last_actor: Option<String>,
 }
 
@@ -181,6 +191,15 @@ impl ControlInspectSummary {
             midi_active_port_name: None,
             automix_stage: None,
             automix_masking_count: 0,
+            text_input_focused: false,
+            project_bundle_unsaved: false,
+            project_bundle_asset_count: 0,
+            project_bundle_missing_asset_count: 0,
+            audio_record_state: "idle".to_string(),
+            audio_input_device_count: 0,
+            selected_audio_input_id: None,
+            midi_hotplug_last_message: None,
+            export_loudness_badge: None,
             last_actor: snapshot.last_actor.clone(),
         }
     }
@@ -219,6 +238,13 @@ impl ControlInspectSummary {
         summary.export_integrated_lufs = detailed_export.map(|r| r.integrated_lufs);
         summary.export_peak_dbfs = detailed_export.map(|r| r.core.peak_dbfs);
         summary.export_true_peak_dbtp = detailed_export.map(|r| r.true_peak_dbtp);
+        summary.export_loudness_badge = detailed_export.map(|r| {
+            ExportAcousticSummary::from_detailed_report_with_policy(
+                r,
+                &AcousticGatePolicy::clean_mix(),
+            )
+            .format_compact_loudness()
+        });
         summary.export_toast_detail = workspace
             .layout
             .toast_notice
@@ -277,6 +303,17 @@ impl ControlInspectSummary {
                 .map(|c| c.masking_findings.len())
                 .unwrap_or_else(|| automix.baseline_masking_findings.len());
         }
+        summary.text_input_focused = workspace.text_input_focus.is_text_input_focused();
+        summary.project_bundle_unsaved = workspace.project_bundle.has_unsaved_changes;
+        summary.project_bundle_asset_count = workspace.project_bundle.bundled_asset_count;
+        summary.project_bundle_missing_asset_count = workspace.project_bundle.missing_asset_count;
+        summary.audio_record_state = workspace.audio_record_state.state_name().to_string();
+        summary.audio_input_device_count = workspace.audio_input_devices.len();
+        summary.selected_audio_input_id = workspace.selected_audio_input_id.clone();
+        summary.midi_hotplug_last_message = workspace
+            .last_midi_hotplug
+            .as_ref()
+            .map(|notice| notice.message.clone());
         summary
     }
 }

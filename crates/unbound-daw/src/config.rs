@@ -4,6 +4,8 @@ use unbound_ui::theme::ThemeKind;
 
 pub const ENV_UNBOUND_THEME: &str = "UNBOUND_THEME";
 pub const DEFAULT_EXPORT_FILE_NAME: &str = "unbound-daw-mixdown.wav";
+pub const DEFAULT_WINDOW_WIDTH: u32 = 1280;
+pub const DEFAULT_WINDOW_HEIGHT: u32 = 800;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ConfigError {
@@ -11,6 +13,8 @@ pub enum ConfigError {
     InvalidTheme(String),
     #[error("缺少参数值：{0}")]
     MissingArgValue(String),
+    #[error("无效的窗口尺寸参数：{0}")]
+    InvalidWindowDimension(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +23,8 @@ pub struct LaunchConfig {
     pub export_dir: PathBuf,
     pub headless_check: bool,
     pub mcp_stdio: bool,
+    pub window_width: u32,
+    pub window_height: u32,
 }
 
 impl Default for LaunchConfig {
@@ -28,6 +34,8 @@ impl Default for LaunchConfig {
             export_dir: std::env::temp_dir().join("unbound-daw-exports"),
             headless_check: false,
             mcp_stdio: false,
+            window_width: DEFAULT_WINDOW_WIDTH,
+            window_height: DEFAULT_WINDOW_HEIGHT,
         }
     }
 }
@@ -83,10 +91,35 @@ where
             config.theme = parse_theme_value(value.as_ref())?;
         } else if let Some(rest) = token.strip_prefix("--theme=") {
             config.theme = parse_theme_value(rest)?;
+        } else if token == "--width" {
+            let value = iter
+                .next()
+                .ok_or_else(|| ConfigError::MissingArgValue("--width".to_string()))?;
+            config.window_width = parse_window_dim(value.as_ref())?;
+        } else if let Some(rest) = token.strip_prefix("--width=") {
+            config.window_width = parse_window_dim(rest)?;
+        } else if token == "--height" {
+            let value = iter
+                .next()
+                .ok_or_else(|| ConfigError::MissingArgValue("--height".to_string()))?;
+            config.window_height = parse_window_dim(value.as_ref())?;
+        } else if let Some(rest) = token.strip_prefix("--height=") {
+            config.window_height = parse_window_dim(rest)?;
         }
     }
 
     Ok(config)
+}
+
+fn parse_window_dim(raw: &str) -> Result<u32, ConfigError> {
+    let parsed: u32 = raw
+        .trim()
+        .parse()
+        .map_err(|_| ConfigError::InvalidWindowDimension(raw.to_string()))?;
+    if !(640..=7680).contains(&parsed) {
+        return Err(ConfigError::InvalidWindowDimension(raw.to_string()));
+    }
+    Ok(parsed)
 }
 
 pub fn parse_launch_config_from_env() -> Result<LaunchConfig, ConfigError> {

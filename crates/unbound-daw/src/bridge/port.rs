@@ -3,11 +3,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use unbound_daw_core::audio_clip::WaveformPeaks;
+use unbound_daw_core::audio_record::{AudioInputDeviceInfo, AudioRecordState, MidiHotplugEvent};
 use unbound_daw_core::audio_to_patch::{
     AudioToPatchPreviewMode, AudioToPatchSessionSnapshot, ReferenceAudioMeta,
 };
 use unbound_daw_core::automix::AutoMixSessionSnapshot;
 use unbound_daw_core::autosave::{AutosaveSlotEntry, RecoveryAction, RecoveryCandidate};
+use unbound_daw_core::bundle::{LoadedProjectBundle, ProjectBundleManifest};
 use unbound_daw_core::bus::{Command, Transaction};
 use unbound_daw_core::diff::DiffOverlaySnapshot;
 use unbound_daw_core::id::{AudioAssetId, PatchNodeId, TrackId};
@@ -262,5 +264,84 @@ pub trait UiEngineBridge: Send {
         Err(BridgeError::InvalidParam(
             "当前桥接未启用智能混音回滚".to_string(),
         ))
+    }
+
+    fn save_project_bundle(
+        &mut self,
+        _path: &Path,
+    ) -> Result<(PathBuf, ProjectBundleManifest), BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用工程包保存".to_string(),
+        ))
+    }
+
+    fn load_project_bundle(&mut self, _path: &Path) -> Result<LoadedProjectBundle, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用工程包打开".to_string(),
+        ))
+    }
+
+    fn audio_input_devices(&self) -> Vec<AudioInputDeviceInfo> {
+        Vec::new()
+    }
+
+    fn selected_audio_input_id(&self) -> Option<String> {
+        None
+    }
+
+    fn cycle_audio_input_device(&mut self) -> (Vec<AudioInputDeviceInfo>, Option<String>) {
+        (Vec::new(), None)
+    }
+
+    fn audio_record_state(&self) -> AudioRecordState {
+        AudioRecordState::Idle
+    }
+
+    fn audio_record_arm(
+        &mut self,
+        _track_id: TrackId,
+        _monitor_input: bool,
+    ) -> Result<AudioRecordState, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用音频录制武装".to_string(),
+        ))
+    }
+
+    fn audio_record_start(&mut self, _start_tick: u64) -> Result<AudioRecordState, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用音频录制".to_string(),
+        ))
+    }
+
+    fn audio_record_inject_sine(
+        &mut self,
+        _freq_hz: f32,
+        _frames: usize,
+        _amplitude: f32,
+    ) -> Result<AudioRecordState, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用虚拟回环音频注入".to_string(),
+        ))
+    }
+
+    fn audio_record_stop_and_commit(&mut self) -> Result<AudioRecordState, BridgeError> {
+        Ok(AudioRecordState::Idle)
+    }
+
+    fn audio_record_reset(&mut self) -> AudioRecordState {
+        AudioRecordState::Idle
+    }
+
+    fn poll_midi_hotplug_events(&mut self) -> Vec<MidiHotplugEvent> {
+        Vec::new()
+    }
+
+    fn simulate_midi_hotplug(
+        &mut self,
+        _action: &str,
+        _port_id: &str,
+        _name: &str,
+    ) -> Result<Vec<MidiHotplugEvent>, BridgeError> {
+        Ok(Vec::new())
     }
 }

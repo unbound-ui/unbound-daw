@@ -1,3 +1,4 @@
+pub mod e6;
 pub mod edit;
 pub mod file_dialog;
 pub mod midi_audio;
@@ -122,6 +123,7 @@ pub fn extra_control_commands() -> Vec<ControlCommandSpec> {
     cmds.extend(edit::automation_control_commands());
     cmds.extend(mix_collab::sound_match_and_automix_control_commands());
     cmds.extend(file_dialog::file_dialog_control_commands());
+    cmds.extend(e6::e6_control_commands());
     cmds
 }
 
@@ -186,6 +188,12 @@ pub fn execute_workspace_control_action(
     if let Some(snapshot) =
         file_dialog::try_execute(bridge, workspace, default_export_dir, name, params)?
     {
+        return Ok(ControlActionResult {
+            snapshot,
+            theme: current_theme,
+        });
+    }
+    if let Some(snapshot) = e6::try_execute(bridge, workspace, default_export_dir, name, params)? {
         return Ok(ControlActionResult {
             snapshot,
             theme: current_theme,
