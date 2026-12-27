@@ -361,6 +361,7 @@ fn build_e3_full_matrix_project() -> E3Fixture {
         },
     );
 
+    project.id_allocator.ensure_above(20_000).unwrap();
     let registry = DspNodeRegistry::new();
     project.validate(&registry).unwrap();
 

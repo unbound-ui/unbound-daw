@@ -344,7 +344,7 @@ impl SynthWind {
                     (voice.vibrato_phase + vib_rate_buf[i] / self.sample_rate_hz).rem_euclid(1.0);
                 let vib_cents = (TAU * voice.vibrato_phase).sin() * vib_depth_buf[i];
                 let inst_freq = voice.base_freq_hz * 2.0_f64.powf(vib_cents / 1_200.0);
-                let exact_delay = (self.sample_rate_hz / inst_freq).clamp(4.0, max_delay_f);
+                let exact_delay = (0.5 * self.sample_rate_hz / inst_freq).clamp(4.0, max_delay_f);
                 let int_delay = (exact_delay - 0.5).floor().max(2.0) as usize;
                 let frac = (exact_delay - (int_delay as f64)).clamp(0.1, 1.5);
                 let thiran_coef = (1.0 - frac) / (1.0 + frac);
@@ -363,11 +363,12 @@ impl SynthWind {
 
                 let pressure = breath_buf[i] * voice.env_level * voice.velocity_gain;
                 let turbulence = self.rng.next_f64_bipolar() * noise_buf[i] * pressure;
-                let reflected = -0.92 * lp_out;
-                let diff = pressure + turbulence - reflected;
-                let reed_drive = 1.2 + stiff_buf[i] * 2.8;
-                let reed_refl = (diff * reed_drive).tanh() * (0.45 + 0.35 * (1.0 - stiff_buf[i]));
-                let bore_in = flush_denormal((reflected + reed_refl * 0.85).clamp(-1.2, 1.2));
+                let breath = pressure + turbulence;
+                let reflected = -0.95 * lp_out;
+                let pressure_diff = reflected - breath;
+                let reed_slope = -(0.35 + 0.35 * stiff_buf[i]);
+                let reed_refl = (0.7 + reed_slope * pressure_diff).clamp(-1.0, 1.0);
+                let bore_in = flush_denormal((breath + pressure_diff * reed_refl).clamp(-1.2, 1.2));
 
                 voice.bore_line[voice.write_pos] = bore_in;
                 voice.write_pos += 1;

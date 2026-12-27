@@ -23,8 +23,8 @@ use unbound_daw_core::timebase::{PPQ, RoundingMode, SampleFrame, SampleRate, Tic
 use unbound_daw_dsp::{
     AcousticGatePolicy, BLOCK_FRAMES, BlockOutput, CompiledRenderPlan, DeterministicRng,
     DspNodeRegistry, KernelEvent, LoopRegion, NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_OUTPUT,
-    NODE_KIND_SYNTH_WIND, NoteSource, OfflineRenderConfig, OfflineRenderer, PORT_AUDIO_IN,
-    PORT_AUDIO_OUT, RenderKernel, RenderSeed,
+    NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_SYNTH_WIND, NoteSource,
+    OfflineRenderConfig, OfflineRenderer, PORT_AUDIO_IN, PORT_AUDIO_OUT, RenderKernel, RenderSeed,
     Reverb, ReverbParams, StereoChorus, StereoChorusParams, StereoImager, StereoImagerParams,
     SynthPluck, SynthPluckParams, SynthWind, SynthWindParams, WavFormat,
     analyze_stereo_slices_detailed, build_demo_project, compile_automation_lane_patch,
@@ -191,7 +191,7 @@ fn automation_curves_and_all_lfo_waveforms_plus_env_and_adsr_mod_are_determinist
         .fx_chain
         .nodes
         .iter()
-        .find(|(_, n)| n.kind.as_str() != NODE_KIND_OUTPUT)
+        .find(|(_, n)| n.kind.as_str() == NODE_KIND_FX_PARAMETRIC_EQ)
         .unwrap()
         .0;
     let master_node_id = *project
@@ -200,31 +200,11 @@ fn automation_curves_and_all_lfo_waveforms_plus_env_and_adsr_mod_are_determinist
         .unwrap()
         .nodes
         .iter()
-        .find(|(_, n)| n.kind.as_str() != NODE_KIND_OUTPUT)
+        .find(|(_, n)| n.kind.as_str() == NODE_KIND_FX_SOFT_LIMITER)
         .unwrap()
         .0;
-    let master_param_key = project
-        .master_fx
-        .as_ref()
-        .unwrap()
-        .nodes
-        .get(&master_node_id)
-        .unwrap()
-        .params
-        .keys()
-        .next()
-        .unwrap()
-        .clone();
-    let bus_param_key = first_bus
-        .fx_chain
-        .nodes
-        .get(&first_bus_node_id)
-        .unwrap()
-        .params
-        .keys()
-        .next()
-        .unwrap()
-        .clone();
+    let master_param_key = ParamKey::new("threshold_db").unwrap();
+    let bus_param_key = ParamKey::new("low_gain_db").unwrap();
 
     let mut lane_points_exp = BTreeMap::new();
     lane_points_exp.insert(
@@ -491,6 +471,7 @@ fn automation_curves_and_all_lfo_waveforms_plus_env_and_adsr_mod_are_determinist
         },
     );
 
+    project.id_allocator.ensure_above(20_000).unwrap();
     let project = Arc::new(project);
     project.validate(&registry).unwrap();
 
@@ -746,6 +727,7 @@ fn physical_modeling_pluck_wind_and_spatial_mastering_fx_pass_gate() {
     let base = build_demo_project().unwrap();
     let mut project = (*base).clone();
     let _ = add_wind_track(&mut project);
+    project.id_allocator.ensure_above(20_000).unwrap();
     let registry = DspNodeRegistry::new();
     let project = Arc::new(project);
     let end_frame = SampleFrame::new(96_000);
