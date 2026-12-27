@@ -6,18 +6,22 @@ use unbound_app::prelude::{
 use unbound_daw_core::model::Track;
 use unbound_ui::icons::FluentIcon;
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
+use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::app::DawAppState;
 use crate::bridge::LOOP_LENGTH_TICKS;
 use crate::views::viewmodel::{
-    MAX_TRACK_COLOR_INDEX, TRACK_COLOR_COUNT, WorkspaceAction, track_color_label, track_color_token,
+    MAX_TRACK_COLOR_INDEX, TRACK_COLOR_COUNT, WorkspaceAction, track_color_draw, track_color_label,
 };
 use crate::views::{DawAction, KEY_PATTERN_CANVAS, KEY_TRACKS_CARD};
 
 const PATTERN_WIDTH: f32 = 680.0;
 const PATTERN_HEIGHT: f32 = 340.0;
+
+pub const fn is_dark_theme(theme: ThemeKind) -> bool {
+    !matches!(theme, ThemeKind::Light)
+}
 
 pub fn format_pan_label(pan: f64) -> String {
     if pan.abs() < 0.03 {
@@ -220,6 +224,7 @@ fn build_pattern_draw_commands(state: &DawAppState) -> Vec<Draw2dCommand> {
     let mut cmds = Vec::new();
     let ruler_h = 22.0;
     let full_rect = Rect::new(0.0, 0.0, PATTERN_WIDTH, PATTERN_HEIGHT);
+    let dark = is_dark_theme(state.theme);
 
     cmds.push(Draw2dCommand::RoundedRect {
         rect: full_rect,
@@ -280,10 +285,10 @@ fn build_pattern_draw_commands(state: &DawAppState) -> Vec<Draw2dCommand> {
 
     for (idx, track) in state.snapshot.tracks.iter().enumerate() {
         let is_active = idx == state.snapshot.active_track_index;
-        let fill_token = if track.mute {
-            Token::DISABLED
+        let fill_color = if track.mute {
+            Draw2dColor::Token(Token::DISABLED)
         } else {
-            track_color_token(idx as u8)
+            track_color_draw(idx as u8, dark)
         };
         let opacity = if is_active { 0.95 } else { 0.50 };
 
@@ -296,7 +301,7 @@ fn build_pattern_draw_commands(state: &DawAppState) -> Vec<Draw2dCommand> {
             cmds.push(Draw2dCommand::RoundedRect {
                 rect: Rect::new(x + 1.0, y, (w - 2.0).max(4.0), 10.0),
                 radii: [3.0; 4],
-                fill: Draw2dColor::Token(fill_token),
+                fill: fill_color,
                 stroke: Draw2dColor::Token(if is_active {
                     Token::ON_PRIMARY
                 } else {
