@@ -336,7 +336,11 @@ fn wave2_mixer_loop_drawer_and_diff_ghost_controls_work() {
     assert!(pan_summary.track_count >= 5);
 
     let drawer_summary = app_ref
-        .execute_control(state_ref, "daw.drawer.height", &json!({ "height_px": 340.0 }))
+        .execute_control(
+            state_ref,
+            "daw.drawer.height",
+            &json!({ "height_px": 340.0 }),
+        )
         .expect("drawer height");
     assert!((drawer_summary.bottom_drawer_height_px - 340.0).abs() < 0.5);
 

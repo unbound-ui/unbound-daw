@@ -190,7 +190,11 @@ impl UiEngineBridge for ShellEngineBridge {
 
     fn active_track_node_descriptors(&self) -> Vec<(PatchNodeId, String, bool, DspNodeDescriptor)> {
         let project = self.host.active_audio_snapshot();
-        let Some(track_id) = self.ordered_track_ids().get(self.active_track_index).copied() else {
+        let Some(track_id) = self
+            .ordered_track_ids()
+            .get(self.active_track_index)
+            .copied()
+        else {
             return Vec::new();
         };
         let Some(track) = project.tracks.get(&track_id) else {
@@ -203,9 +207,14 @@ impl UiEngineBridge for ShellEngineBridge {
             .values()
             .filter(|node| node.kind.as_str() != NODE_KIND_OUTPUT)
             .filter_map(|node| {
-                registry
-                    .descriptor(&node.kind)
-                    .map(|desc| (node.id, node.kind.as_str().to_string(), node.bypass, desc.clone()))
+                registry.descriptor(&node.kind).map(|desc| {
+                    (
+                        node.id,
+                        node.kind.as_str().to_string(),
+                        node.bypass,
+                        desc.clone(),
+                    )
+                })
             })
             .collect()
     }
@@ -287,11 +296,12 @@ impl UiEngineBridge for ShellEngineBridge {
                         pan: None,
                     },
                 )?;
-                self.controller.send_command(EngineCommand::SetTrackGainPan {
-                    track_id,
-                    gain_db: gain.get(),
-                    pan: current_pan,
-                })?;
+                self.controller
+                    .send_command(EngineCommand::SetTrackGainPan {
+                        track_id,
+                        gain_db: gain.get(),
+                        pan: current_pan,
+                    })?;
                 needs_plan_sync = true;
             }
             UiEngineCommand::SetTrackPan {
@@ -322,11 +332,12 @@ impl UiEngineBridge for ShellEngineBridge {
                         pan: Some(pan),
                     },
                 )?;
-                self.controller.send_command(EngineCommand::SetTrackGainPan {
-                    track_id,
-                    gain_db: current_gain,
-                    pan: pan.get(),
-                })?;
+                self.controller
+                    .send_command(EngineCommand::SetTrackGainPan {
+                        track_id,
+                        gain_db: current_gain,
+                        pan: pan.get(),
+                    })?;
                 needs_plan_sync = true;
             }
             UiEngineCommand::ToggleTrackMute { track_index, actor } => {
@@ -400,11 +411,12 @@ impl UiEngineBridge for ShellEngineBridge {
                         value: ParamValue::Float(finite),
                     },
                 )?;
-                self.controller.send_command(EngineCommand::SetNodeFloatParam {
-                    node_id: target_node_id,
-                    param_hash: param_key_hash(key.dsp_param_key()),
-                    value: clamped,
-                })?;
+                self.controller
+                    .send_command(EngineCommand::SetNodeFloatParam {
+                        node_id: target_node_id,
+                        param_hash: param_key_hash(key.dsp_param_key()),
+                        value: clamped,
+                    })?;
                 needs_plan_sync = true;
             }
             UiEngineCommand::SetNodeFloatParam {
@@ -428,11 +440,12 @@ impl UiEngineBridge for ShellEngineBridge {
                         value: ParamValue::Float(finite),
                     },
                 )?;
-                self.controller.send_command(EngineCommand::SetNodeFloatParam {
-                    node_id,
-                    param_hash: param_key_hash(&param_key),
-                    value,
-                })?;
+                self.controller
+                    .send_command(EngineCommand::SetNodeFloatParam {
+                        node_id,
+                        param_hash: param_key_hash(&param_key),
+                        value,
+                    })?;
                 needs_plan_sync = true;
             }
             UiEngineCommand::SetNodeBypass {

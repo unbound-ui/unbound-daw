@@ -172,8 +172,16 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
             "实时切换 A/B 试听槽位（基线 A 或候选 B）",
             json!({ "type": "object", "required": ["slot"], "properties": { "slot": { "type": "string", "enum": ["baseline_a", "candidate_b"] } } }),
         ),
-        mutating_cmd("daw.collab.preview_commit", "确认并提交当前智能协同候选变更", empty_schema()),
-        mutating_cmd("daw.collab.preview_discard", "放弃当前智能协同预览会话", empty_schema()),
+        mutating_cmd(
+            "daw.collab.preview_commit",
+            "确认并提交当前智能协同候选变更",
+            empty_schema(),
+        ),
+        mutating_cmd(
+            "daw.collab.preview_discard",
+            "放弃当前智能协同预览会话",
+            empty_schema(),
+        ),
         mutating_cmd(
             "daw.collab.rollback",
             "一键回滚工程到指定历史版本",
@@ -195,7 +203,11 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
             json!({ "type": "object", "required": ["pitch"], "properties": { "track_index": { "type": "integer", "minimum": 0 }, "pitch": { "type": "integer", "minimum": 0, "maximum": 127 } } }),
         ),
         mutating_cmd("daw.history.undo", "撤销最近一次工程变更", empty_schema()),
-        mutating_cmd("daw.history.redo", "重做最近一次撤销的工程变更", empty_schema()),
+        mutating_cmd(
+            "daw.history.redo",
+            "重做最近一次撤销的工程变更",
+            empty_schema(),
+        ),
         mutating_cmd(
             "daw.export.wav",
             "导出当前工程为立体声 WAV 文件",

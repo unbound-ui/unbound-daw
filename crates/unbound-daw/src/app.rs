@@ -371,7 +371,10 @@ impl DawApp {
                     let project = self.bridge.active_project();
                     let commands = build_collab_preview_commands(&project);
                     if !commands.is_empty() {
-                        match self.bridge.collab_begin_preview("智能协同编曲建议", commands) {
+                        match self
+                            .bridge
+                            .collab_begin_preview("智能协同编曲建议", commands)
+                        {
                             Ok(next_status) => {
                                 state.snapshot = self.bridge.snapshot();
                                 self.sync_workspace_from_bridge();

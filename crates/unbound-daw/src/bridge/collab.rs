@@ -97,7 +97,9 @@ impl ShellEngineBridge {
         Ok(self.build_collab_status())
     }
 
-    pub(crate) fn collab_commit_preview_impl(&mut self) -> Result<CollabStatusSummary, BridgeError> {
+    pub(crate) fn collab_commit_preview_impl(
+        &mut self,
+    ) -> Result<CollabStatusSummary, BridgeError> {
         let diff = self
             .host
             .active_preview()

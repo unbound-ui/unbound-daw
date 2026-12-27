@@ -30,10 +30,7 @@ pub struct ExportAcousticArtifact {
     pub report: DetailedAcousticReport,
 }
 
-pub fn format_export_toast_detail(
-    bytes: u64,
-    report: Option<&DetailedAcousticReport>,
-) -> String {
+pub fn format_export_toast_detail(bytes: u64, report: Option<&DetailedAcousticReport>) -> String {
     if let Some(detailed) = report {
         format!(
             "{} KB · {:.1} LUFS · {:.1} dB",

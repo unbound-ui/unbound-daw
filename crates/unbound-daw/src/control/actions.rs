@@ -89,7 +89,9 @@ fn resolve_track_id(bridge: &dyn UiEngineBridge, params: &Value) -> Result<Track
             .copied()
             .ok_or(BridgeError::TrackIndexOutOfRange(index as usize));
     }
-    Err(BridgeError::InvalidParam("缺少有效的 track_id 或 track_index".to_string()))
+    Err(BridgeError::InvalidParam(
+        "缺少有效的 track_id 或 track_index".to_string(),
+    ))
 }
 
 pub fn execute_workspace_control_action(
@@ -104,7 +106,9 @@ pub fn execute_workspace_control_action(
     let snapshot = match name {
         "daw.transport.play" => bridge.dispatch(UiEngineCommand::Play)?,
         "daw.transport.stop" => bridge.dispatch(UiEngineCommand::Stop)?,
-        "daw.transport.seek" => bridge.dispatch(UiEngineCommand::SeekTick(req_u64(params, "tick")?))?,
+        "daw.transport.seek" => {
+            bridge.dispatch(UiEngineCommand::SeekTick(req_u64(params, "tick")?))?
+        }
         "daw.transport.loop" => {
             if let Some(enabled) = params.get("enabled").and_then(Value::as_bool) {
                 bridge.dispatch(UiEngineCommand::SetLoop(enabled))?
@@ -113,7 +117,10 @@ pub fn execute_workspace_control_action(
             }
         }
         "daw.transport.loop_region" => {
-            let enabled = params.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+            let enabled = params
+                .get("enabled")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
             let start_tick = params.get("start_tick").and_then(Value::as_u64);
             let end_tick = params.get("end_tick").and_then(Value::as_u64);
             dispatch_ws_tx(
@@ -135,7 +142,10 @@ pub fn execute_workspace_control_action(
         "daw.mixer.set_gain" => {
             let track_id = resolve_track_id(bridge, params)?;
             let gain_db = req_f64(params, "gain_db")?;
-            dispatch_ws_tx(bridge, &WorkspaceAction::SetTrackGainDb { track_id, gain_db })?
+            dispatch_ws_tx(
+                bridge,
+                &WorkspaceAction::SetTrackGainDb { track_id, gain_db },
+            )?
         }
         "daw.mixer.set_pan" => {
             let track_id = resolve_track_id(bridge, params)?;
@@ -196,7 +206,10 @@ pub fn execute_workspace_control_action(
                 .and_then(Value::as_str)
                 .unwrap_or("新音轨")
                 .to_string();
-            let color_index = params.get("color_index").and_then(Value::as_u64).unwrap_or(0) as u8;
+            let color_index = params
+                .get("color_index")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as u8;
             dispatch_ws_tx(bridge, &WorkspaceAction::AddTrack { name, color_index })?
         }
         "daw.track.remove" => {
@@ -415,7 +428,10 @@ pub fn execute_workspace_control_action(
             bridge.snapshot()
         }
         "daw.live.note_on" => {
-            let track_index = params.get("track_index").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let track_index = params
+                .get("track_index")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as usize;
             let pitch = u8::try_from(req_u64(params, "pitch")?)
                 .map_err(|_| BridgeError::InvalidParam("缺少有效的 pitch 值".to_string()))?;
             let velocity = params
@@ -430,7 +446,10 @@ pub fn execute_workspace_control_action(
             })?
         }
         "daw.live.note_off" => {
-            let track_index = params.get("track_index").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let track_index = params
+                .get("track_index")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as usize;
             let pitch = u8::try_from(req_u64(params, "pitch")?)
                 .map_err(|_| BridgeError::InvalidParam("缺少有效的 pitch 值".to_string()))?;
             bridge.dispatch(UiEngineCommand::LiveNoteOff { track_index, pitch })?

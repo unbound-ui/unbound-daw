@@ -6,11 +6,11 @@ use unbound_daw_audio::{
 };
 use unbound_daw_core::bus::{Actor, Command, Transaction};
 use unbound_daw_core::id::{PatchNodeId, TrackId};
-use unbound_daw_core::patch::{NonEmptyString, ParamKey, ParamValue};
-use unbound_daw_dsp::{NODE_KIND_FX_SVF_FILTER, NODE_KIND_OUTPUT};
 use unbound_daw_core::model::Project;
+use unbound_daw_core::patch::{NonEmptyString, ParamKey, ParamValue};
 use unbound_daw_core::timebase::{BarBeatTick, RoundingMode, SampleFrame, SampleRate, Tick};
 use unbound_daw_dsp::{BLOCK_FRAMES, BlockOutput, CompiledRenderPlan, LoopRegion, SILENCE_DBFS};
+use unbound_daw_dsp::{NODE_KIND_FX_SVF_FILTER, NODE_KIND_OUTPUT};
 
 use crate::bridge::ShellEngineBridge;
 use crate::bridge::collab::actor_label;
@@ -373,7 +373,10 @@ impl ShellEngineBridge {
             .ok_or(BridgeError::TrackIndexOutOfRange(index))
     }
 
-    pub(crate) fn resolve_synth_param_target(&self, key: SynthParamKey) -> Option<(TrackId, PatchNodeId)> {
+    pub(crate) fn resolve_synth_param_target(
+        &self,
+        key: SynthParamKey,
+    ) -> Option<(TrackId, PatchNodeId)> {
         let project = self.host.active_audio_snapshot();
         let registry = self.host.registry();
         let param_name = key.dsp_param_key();
