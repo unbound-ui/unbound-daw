@@ -8,7 +8,7 @@ use unbound_daw_dsp::{
 
 use crate::backend::AudioError;
 use crate::command::EngineCommand;
-use crate::snapshot::EngineSnapshot;
+use crate::snapshot::{ChannelMeterSnapshot, EngineSnapshot, MAX_METER_BUSES, MAX_METER_TRACKS};
 
 pub const PLAN_CROSSFADE_FRAMES: usize = 64;
 const EVENT_SCRATCH_CAP: usize = 256;
@@ -101,6 +101,12 @@ pub struct AudioRenderProcessor {
     nan_inf_count: u64,
     xrun_count: u64,
     swap_deferred_count: u64,
+    cpu_load_ratio: f32,
+    cpu_load_peak_ratio: f32,
+    last_callback_frames: u32,
+    callback_frame_min: u32,
+    callback_frame_max: u32,
+    last_snapshot: EngineSnapshot,
     crossover: ThreeBandCrossover,
     event_scratch: [KernelEvent; EVENT_SCRATCH_CAP],
     old_block_scratch: BlockOutput,
@@ -113,6 +119,42 @@ impl AudioRenderProcessor {
 
     pub fn record_xrun(&mut self) {
         self.xrun_count = self.xrun_count.saturating_add(1);
+    }
+
+    pub fn record_callback_metrics(&mut self, callback_frames: u32, elapsed_secs: f64) {
+        self.last_callback_frames = callback_frames;
+        if callback_frames > 0 {
+            if self.callback_frame_min == 0 || callback_frames < self.callback_frame_min {
+                self.callback_frame_min = callback_frames;
+            }
+            if callback_frames > self.callback_frame_max {
+                self.callback_frame_max = callback_frames;
+            }
+        }
+        if elapsed_secs > 0.0 && callback_frames > 0 {
+            let budget_secs = f64::from(callback_frames) / f64::from(self.sample_rate.get());
+            if budget_secs > 0.0 {
+                let ratio = (elapsed_secs / budget_secs) as f32;
+                if self.cpu_load_ratio == 0.0 {
+                    self.cpu_load_ratio = ratio;
+                } else {
+                    self.cpu_load_ratio = self.cpu_load_ratio * 0.8 + ratio * 0.2;
+                }
+                if ratio > self.cpu_load_peak_ratio {
+                    self.cpu_load_peak_ratio = ratio;
+                }
+                if elapsed_secs > budget_secs {
+                    self.record_xrun();
+                }
+            }
+        }
+        self.last_snapshot.xrun_count = self.xrun_count;
+        self.last_snapshot.cpu_load_ratio = self.cpu_load_ratio;
+        self.last_snapshot.cpu_load_peak_ratio = self.cpu_load_peak_ratio;
+        self.last_snapshot.last_callback_frames = self.last_callback_frames;
+        self.last_snapshot.callback_frame_min = self.callback_frame_min;
+        self.last_snapshot.callback_frame_max = self.callback_frame_max;
+        self.snapshot_tx.write(self.last_snapshot);
     }
 
     pub fn process_block(&mut self, out: &mut BlockOutput) {
@@ -167,6 +209,38 @@ impl AudioRenderProcessor {
                 EngineCommand::LiveNoteOff { track_id, pitch } => {
                     self.event_scratch[event_count] = KernelEvent::LiveNoteOff { track_id, pitch };
                     event_count += 1;
+                }
+                EngineCommand::SetTrackGainPan {
+                    track_id,
+                    gain_db,
+                    pan,
+                } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.set_track_gain_pan(track_id, gain_db, pan);
+                    }
+                }
+                EngineCommand::SetBusGainPan {
+                    bus_id,
+                    gain_db,
+                    pan,
+                } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.set_bus_gain_pan(bus_id, gain_db, pan);
+                    }
+                }
+                EngineCommand::SetNodeFloatParam {
+                    node_id,
+                    param_hash,
+                    value,
+                } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.set_node_float_param(node_id, param_hash, value);
+                    }
+                }
+                EngineCommand::SetNodeBypass { node_id, bypass } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.set_node_bypass(node_id, bypass);
+                    }
                 }
             }
         }
@@ -294,6 +368,39 @@ impl AudioRenderProcessor {
         }
 
         let frames_f64 = BLOCK_FRAMES as f64;
+        let rms_l = (sq_l / frames_f64).sqrt();
+        let rms_r = (sq_r / frames_f64).sqrt();
+
+        let mut track_meters = [ChannelMeterSnapshot::silent(); MAX_METER_TRACKS];
+        let mut track_meter_count = 0usize;
+        let mut bus_meters = [ChannelMeterSnapshot::silent(); MAX_METER_BUSES];
+        let mut bus_meter_count = 0usize;
+
+        if let Some(active) = self.active_plan.as_deref() {
+            for meter in active.track_meters().take(MAX_METER_TRACKS) {
+                track_meters[track_meter_count] = ChannelMeterSnapshot {
+                    id: meter.id,
+                    peak_dbfs_l: linear_to_dbfs(f64::from(meter.peak_l)) as f32,
+                    peak_dbfs_r: linear_to_dbfs(f64::from(meter.peak_r)) as f32,
+                    rms_dbfs_l: linear_to_dbfs(f64::from(meter.rms_l)) as f32,
+                    rms_dbfs_r: linear_to_dbfs(f64::from(meter.rms_r)) as f32,
+                    clipped: meter.clipped,
+                };
+                track_meter_count += 1;
+            }
+            for meter in active.bus_meters().take(MAX_METER_BUSES) {
+                bus_meters[bus_meter_count] = ChannelMeterSnapshot {
+                    id: meter.id,
+                    peak_dbfs_l: linear_to_dbfs(f64::from(meter.peak_l)) as f32,
+                    peak_dbfs_r: linear_to_dbfs(f64::from(meter.peak_r)) as f32,
+                    rms_dbfs_l: linear_to_dbfs(f64::from(meter.rms_l)) as f32,
+                    rms_dbfs_r: linear_to_dbfs(f64::from(meter.rms_r)) as f32,
+                    clipped: meter.clipped,
+                };
+                bus_meter_count += 1;
+            }
+        }
+
         let snapshot = EngineSnapshot {
             playhead_frame: self.kernel.playhead().get(),
             active_revision: self.active_plan.as_ref().map_or(0, |p| p.revision().get()),
@@ -301,8 +408,12 @@ impl AudioRenderProcessor {
             loop_enabled: self.kernel.loop_region().is_some(),
             peak_l: peak_l as f32,
             peak_r: peak_r as f32,
-            rms_l: (sq_l / frames_f64).sqrt() as f32,
-            rms_r: (sq_r / frames_f64).sqrt() as f32,
+            rms_l: rms_l as f32,
+            rms_r: rms_r as f32,
+            master_peak_dbfs_l: linear_to_dbfs(peak_l) as f32,
+            master_peak_dbfs_r: linear_to_dbfs(peak_r) as f32,
+            master_rms_dbfs_l: linear_to_dbfs(rms_l) as f32,
+            master_rms_dbfs_r: linear_to_dbfs(rms_r) as f32,
             clip_count: self.clip_count,
             nan_inf_count: self.nan_inf_count,
             xrun_count: self.xrun_count,
@@ -311,7 +422,17 @@ impl AudioRenderProcessor {
             low_energy_dbfs: linear_to_dbfs((low_sq / frames_f64).sqrt()) as f32,
             mid_energy_dbfs: linear_to_dbfs((mid_sq / frames_f64).sqrt()) as f32,
             high_energy_dbfs: linear_to_dbfs((high_sq / frames_f64).sqrt()) as f32,
+            track_meter_count: track_meter_count as u8,
+            track_meters,
+            bus_meter_count: bus_meter_count as u8,
+            bus_meters,
+            cpu_load_ratio: self.cpu_load_ratio,
+            cpu_load_peak_ratio: self.cpu_load_peak_ratio,
+            last_callback_frames: self.last_callback_frames,
+            callback_frame_min: self.callback_frame_min,
+            callback_frame_max: self.callback_frame_max,
         };
+        self.last_snapshot = snapshot;
         self.snapshot_tx.write(snapshot);
     }
 }
@@ -323,7 +444,8 @@ pub fn create_audio_bridge(
     let (plan_tx, plan_rx) = RingBuffer::new(config.plan_queue_capacity.max(1));
     let (retired_tx, retired_rx) = RingBuffer::new(config.retired_queue_capacity.max(1));
     let (cmd_tx, cmd_rx) = RingBuffer::new(config.command_queue_capacity.max(1));
-    let (snapshot_tx, snapshot_rx) = TripleBuffer::new(&EngineSnapshot::initial()).split();
+    let initial_snapshot = EngineSnapshot::initial();
+    let (snapshot_tx, snapshot_rx) = TripleBuffer::new(&initial_snapshot).split();
 
     let controller = AudioEngineController {
         plan_tx,
@@ -349,6 +471,12 @@ pub fn create_audio_bridge(
         nan_inf_count: 0,
         xrun_count: 0,
         swap_deferred_count: 0,
+        cpu_load_ratio: 0.0,
+        cpu_load_peak_ratio: 0.0,
+        last_callback_frames: 0,
+        callback_frame_min: 0,
+        callback_frame_max: 0,
+        last_snapshot: initial_snapshot,
         crossover: ThreeBandCrossover::new(sample_rate),
         event_scratch: [KernelEvent::AllNotesOff; EVENT_SCRATCH_CAP],
         old_block_scratch: BlockOutput::zeroed(),

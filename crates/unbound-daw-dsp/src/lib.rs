@@ -4,6 +4,7 @@ pub mod nodes;
 pub mod offline;
 pub mod plan;
 pub mod registry;
+pub mod smoother;
 pub mod telemetry;
 
 use thiserror::Error;
@@ -15,25 +16,34 @@ use unbound_daw_core::timebase::TimebaseError;
 pub use demo::{DEMO_BARS, DEMO_TOTAL_TICKS, build_demo_project};
 pub use kernel::{BlockOutput, KernelEvent, LoopRegion, RenderKernel, SEEK_HARD_FADE_FRAMES};
 pub use nodes::{
-    DrumKit, DrumKitParams, NodeProcessor, NoteSource, POLY_MAX_VOICES, SoftLimiter,
-    SoftLimiterParams, SvfFilter, SvfMode, SvfParams, SynthBass, SynthBassParams, SynthPoly,
+    BYPASS_CROSSFADE_FRAMES, Compressor, CompressorParams, DrumKit, DrumKitParams, LEAD_MAX_VOICES,
+    NodeProcessor, NoteSource, PAD_MAX_VOICES, PLUCK_MAX_VOICES, POLY_MAX_VOICES, ParametricEq,
+    ParametricEqParams, Reverb, ReverbParams, SoftLimiter, SoftLimiterParams, StereoDelay,
+    StereoDelayParams, SvfFilter, SvfMode, SvfParams, SynthBass, SynthBassParams, SynthLead,
+    SynthLeadParams, SynthPad, SynthPadParams, SynthPluck, SynthPluckParams, SynthPoly,
     SynthPolyParams, Waveform,
 };
 pub use offline::{
     OfflineRenderConfig, OfflineRenderer, RenderedStereoBuffer, WavFormat, read_wav_stereo,
 };
 pub use plan::{
-    CompiledNode, CompiledRenderPlan, CompiledTrack, MasterDcBlocker, MidiEventKind,
-    ScheduledMidiEvent, equal_power_pan_gains,
+    ChannelBlockMeter, CompiledBus, CompiledFxChain, CompiledNode, CompiledRenderPlan,
+    CompiledSend, CompiledTrack, MasterDcBlocker, MidiEventKind, ScheduledMidiEvent,
+    equal_power_pan_gains,
 };
 pub use registry::{
-    DspNodeRegistry, NODE_KIND_DRUM_KIT, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_SVF_FILTER,
-    NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_POLY, PORT_AUDIO_IN, PORT_AUDIO_OUT,
-    PORT_MIDI_IN,
+    DspNodeDescriptor, DspNodeRegistry, DspParamMeta, NODE_KIND_DRUM_KIT, NODE_KIND_FX_COMPRESSOR,
+    NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_REVERB, NODE_KIND_FX_SOFT_LIMITER,
+    NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_SVF_FILTER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS,
+    NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY,
+    NodeCategory, PORT_AUDIO_IN, PORT_AUDIO_OUT, PORT_MIDI_IN, ParamCurve, ParamUnit,
 };
+pub use smoother::{DENORMAL_FLUSH_THRESHOLD, ParamSmoother, flush_denormal, param_key_hash};
 pub use telemetry::{
-    AcousticReport, BandEnergies, KWeightingFilter, SILENCE_DBFS, ThreeBandCrossover,
-    analyze_interleaved_stereo, analyze_stereo_slices, linear_to_dbfs,
+    AcousticGatePolicy, AcousticGateResult, AcousticReport, BandEnergies, DetailedAcousticReport,
+    KWeightingFilter, SILENCE_DBFS, SixBandCrossover, SpectralBandProfile, ThreeBandCrossover,
+    analyze_interleaved_stereo, analyze_interleaved_stereo_detailed, analyze_stereo_slices,
+    analyze_stereo_slices_detailed, linear_to_dbfs,
 };
 
 pub const BLOCK_FRAMES: usize = 128;

@@ -3,8 +3,9 @@ use std::fs;
 
 use unbound_daw_core::timebase::{RoundingMode, SampleFrame, SampleRate, Tick};
 use unbound_daw_dsp::{
-    DEMO_TOTAL_TICKS, DspError, DspNodeRegistry, OfflineRenderConfig, OfflineRenderer, RenderSeed,
-    WavFormat, analyze_stereo_slices, build_demo_project, read_wav_stereo,
+    AcousticGatePolicy, DEMO_TOTAL_TICKS, DspError, DspNodeRegistry, OfflineRenderConfig,
+    OfflineRenderer, RenderSeed, WavFormat, analyze_stereo_slices_detailed, build_demo_project,
+    read_wav_stereo,
 };
 
 #[test]
@@ -12,7 +13,9 @@ fn demo_project_passes_headless_acoustic_gate_and_bit_exact_repeatability() {
     let project = build_demo_project().unwrap();
     let registry = DspNodeRegistry::new();
     assert!(project.validate(&registry).is_ok());
-    assert_eq!(project.tracks.len(), 3);
+    assert_eq!(project.tracks.len(), 5);
+    assert_eq!(project.buses.len(), 3);
+    assert!(project.master_fx.is_some());
 
     let sr = SampleRate::new(48_000).unwrap();
     let seed = RenderSeed::new(0x2026_DA00_0001);
@@ -47,41 +50,46 @@ fn demo_project_passes_headless_acoustic_gate_and_bit_exact_repeatability() {
     assert_eq!(left_a.len() as u64, end_frame.get());
     assert_eq!(right_a.len() as u64, end_frame.get());
 
-    let disk_report = analyze_stereo_slices(&left_a, &right_a, sr);
-    assert_eq!(disk_report.nan_inf_count, 0);
-    assert_eq!(disk_report.clip_sample_count, 0);
+    let disk_report = analyze_stereo_slices_detailed(&left_a, &right_a, sr);
+    let gate_res = AcousticGatePolicy::clean_mix().evaluate(&disk_report);
     assert!(
-        (-36.0..=-6.0).contains(&disk_report.rms_dbfs),
+        gate_res.passed,
+        "demo project failed clean_mix acoustic gate: {:?} (report: lufs={}, gated={}, dbtp={}, rms={}, dc_l={}, dc_r={})",
+        gate_res.violations,
+        disk_report.integrated_lufs,
+        disk_report.lufs_gated,
+        disk_report.true_peak_dbtp,
+        disk_report.core.rms_dbfs,
+        disk_report.core.dc_offset_l,
+        disk_report.core.dc_offset_r
+    );
+    assert_eq!(disk_report.core.nan_inf_count, 0);
+    assert_eq!(disk_report.core.clip_sample_count, 0);
+    assert!(
+        (-36.0..=-6.0).contains(&disk_report.core.rms_dbfs),
         "rms_dbfs out of range: {}",
-        disk_report.rms_dbfs
+        disk_report.core.rms_dbfs
     );
     assert!(
-        disk_report.dc_offset_l.abs() <= 0.005,
-        "dc_offset_l too high: {}",
-        disk_report.dc_offset_l
-    );
-    assert!(
-        disk_report.dc_offset_r.abs() <= 0.005,
-        "dc_offset_r too high: {}",
-        disk_report.dc_offset_r
-    );
-    assert!(
-        disk_report.band_energies.low_dbfs > -60.0,
+        disk_report.core.band_energies.low_dbfs > -60.0,
         "low band too quiet: {}",
-        disk_report.band_energies.low_dbfs
+        disk_report.core.band_energies.low_dbfs
     );
     assert!(
-        disk_report.band_energies.mid_dbfs > -60.0,
+        disk_report.core.band_energies.mid_dbfs > -60.0,
         "mid band too quiet: {}",
-        disk_report.band_energies.mid_dbfs
+        disk_report.core.band_energies.mid_dbfs
     );
     assert!(
-        disk_report.band_energies.high_dbfs > -60.0,
+        disk_report.core.band_energies.high_dbfs > -60.0,
         "high band too quiet: {}",
-        disk_report.band_energies.high_dbfs
+        disk_report.core.band_energies.high_dbfs
     );
-    assert!(disk_report.approx_lufs.is_finite());
-    assert_eq!(disk_report.frame_count, report_a.frame_count);
+    assert!(disk_report.core.approx_lufs.is_finite());
+    assert!(disk_report.integrated_lufs.is_finite());
+    assert!(disk_report.lufs_gated);
+    assert!(disk_report.true_peak_dbtp < -0.05);
+    assert_eq!(disk_report.core.frame_count, report_a.frame_count);
 
     let buf_b =
         OfflineRenderer::render_buffer(&project, sr, seed, SampleFrame::ZERO, end_frame, &registry)

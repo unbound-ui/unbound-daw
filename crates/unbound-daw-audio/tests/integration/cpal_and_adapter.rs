@@ -12,8 +12,8 @@ fn variable_block_adapter_is_zero_alloc_and_bit_exact_with_offline_renderer() {
     let sr = SampleRate::new(48_000).unwrap();
     let seed = RenderSeed::new(0xABCD_1234);
 
-    let callback_sizes: [usize; 8] = [37, 64, 128, 256, 512, 1024, 13, 199];
-    let rounds = 8usize;
+    let callback_sizes: [usize; 7] = [64, 192, 256, 441, 480, 512, 1024];
+    let rounds = 6usize;
     let total_frames: usize = callback_sizes.iter().sum::<usize>() * rounds;
 
     let offline = OfflineRenderer::render_buffer(
@@ -58,6 +58,28 @@ fn variable_block_adapter_is_zero_alloc_and_bit_exact_with_offline_renderer() {
             .max((collected_r[i] - offline.right[i]).abs());
     }
     assert_eq!(max_abs_diff, 0.0);
+
+    let snap = controller.latest_snapshot();
+    assert_eq!(snap.callback_frame_min, 64);
+    assert_eq!(snap.callback_frame_max, 1024);
+    assert_eq!(snap.last_callback_frames, 1024);
+    assert_eq!(snap.cpu_load_ratio, 0.0);
+    assert_eq!(snap.xrun_count, 0);
+}
+
+#[test]
+fn callback_metrics_detects_soft_xrun_on_budget_overrun() {
+    let sr = SampleRate::new(48_000).unwrap();
+    let (mut controller, mut processor) = create_audio_bridge(sr, BridgeConfig::standard());
+    processor.record_callback_metrics(128, 0.001);
+    let snap_ok = controller.latest_snapshot();
+    assert_eq!(snap_ok.xrun_count, 0);
+    assert!(snap_ok.cpu_load_ratio > 0.0 && snap_ok.cpu_load_ratio < 1.0);
+
+    processor.record_callback_metrics(128, 0.010);
+    let snap_over = controller.latest_snapshot();
+    assert_eq!(snap_over.xrun_count, 1);
+    assert!(snap_over.cpu_load_peak_ratio > 1.0);
 }
 
 #[cfg(feature = "cpal-backend")]

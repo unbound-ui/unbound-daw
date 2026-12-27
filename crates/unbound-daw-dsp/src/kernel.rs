@@ -1,8 +1,8 @@
 use unbound_daw_core::id::TrackId;
-use unbound_daw_core::model::{MidiPitch, MidiVelocity};
+use unbound_daw_core::model::{MidiPitch, MidiVelocity, SendTap};
 use unbound_daw_core::timebase::SampleFrame;
 
-use crate::plan::CompiledRenderPlan;
+use crate::plan::{ChannelBlockMeter, CompiledRenderPlan};
 use crate::{BLOCK_FRAMES, DspError};
 
 pub const SEEK_HARD_FADE_FRAMES: usize = 64;
@@ -178,22 +178,121 @@ impl RenderKernel {
             }
         }
 
+        for bus in &mut plan.buses {
+            bus.input_l.fill(0.0);
+            bus.input_r.fill(0.0);
+        }
         plan.master_l.fill(0.0);
         plan.master_r.fill(0.0);
 
-        for track in &plan.tracks {
-            if !track.audible || track.gain_linear == 0.0 {
+        for track in &mut plan.tracks {
+            let out_idx = track.output_buffer_idx;
+            let raw_l = &track.scratch_l[out_idx];
+            let raw_r = &track.scratch_r[out_idx];
+
+            for i in 0..BLOCK_FRAMES {
+                let g = track.gain_smoother.next();
+                let pl = track.pan_l_smoother.next();
+                let pr = track.pan_r_smoother.next();
+                track.post_l[i] = raw_l[i] * g * pl;
+                track.post_r[i] = raw_r[i] * g * pr;
+            }
+
+            track.meter = if track.audible {
+                measure_block_meter(track.id.get(), &track.post_l, &track.post_r)
+            } else {
+                ChannelBlockMeter {
+                    id: track.id.get(),
+                    ..ChannelBlockMeter::default()
+                }
+            };
+
+            if !track.audible {
                 continue;
             }
-            let out_idx = track.output_buffer_idx;
-            let src_l = &track.scratch_l[out_idx];
-            let src_r = &track.scratch_r[out_idx];
-            let gain_l = track.gain_linear * track.pan_l;
-            let gain_r = track.gain_linear * track.pan_r;
-            for i in 0..BLOCK_FRAMES {
-                plan.master_l[i] += src_l[i] * gain_l;
-                plan.master_r[i] += src_r[i] * gain_r;
+
+            for send in &track.sends {
+                if !send.enabled || send.gain_linear == 0.0 {
+                    continue;
+                }
+                let target_bus = &mut plan.buses[send.target_bus_idx];
+                let (src_l, src_r) = match send.tap {
+                    SendTap::PreFader => (raw_l, raw_r),
+                    SendTap::PostFader => (&track.post_l, &track.post_r),
+                };
+                let sg = send.gain_linear;
+                for i in 0..BLOCK_FRAMES {
+                    target_bus.input_l[i] += src_l[i] * sg;
+                    target_bus.input_r[i] += src_r[i] * sg;
+                }
             }
+
+            match track.output_target {
+                Some(bus_idx) => {
+                    let target_bus = &mut plan.buses[bus_idx];
+                    for i in 0..BLOCK_FRAMES {
+                        target_bus.input_l[i] += track.post_l[i];
+                        target_bus.input_r[i] += track.post_r[i];
+                    }
+                }
+                None => {
+                    for i in 0..BLOCK_FRAMES {
+                        plan.master_l[i] += track.post_l[i];
+                        plan.master_r[i] += track.post_r[i];
+                    }
+                }
+            }
+        }
+
+        let bus_count = plan.buses.len();
+        for idx in 0..bus_count {
+            let (left_slice, right_slice) = plan.buses.split_at_mut(idx + 1);
+            let bus = &mut left_slice[idx];
+            bus.process_fx_chain();
+
+            let out_idx = bus.output_buffer_idx;
+            let raw_l = &bus.scratch_l[out_idx];
+            let raw_r = &bus.scratch_r[out_idx];
+            for i in 0..BLOCK_FRAMES {
+                let g = bus.gain_smoother.next();
+                let pl = bus.pan_l_smoother.next();
+                let pr = bus.pan_r_smoother.next();
+                bus.post_l[i] = raw_l[i] * g * pl;
+                bus.post_r[i] = raw_r[i] * g * pr;
+            }
+
+            bus.meter = if bus.audible {
+                measure_block_meter(bus.id.get(), &bus.post_l, &bus.post_r)
+            } else {
+                ChannelBlockMeter {
+                    id: bus.id.get(),
+                    ..ChannelBlockMeter::default()
+                }
+            };
+
+            if !bus.audible {
+                continue;
+            }
+
+            match bus.output_target {
+                Some(next_idx) if next_idx > idx => {
+                    let target = &mut right_slice[next_idx - idx - 1];
+                    for i in 0..BLOCK_FRAMES {
+                        target.input_l[i] += bus.post_l[i];
+                        target.input_r[i] += bus.post_r[i];
+                    }
+                }
+                _ => {
+                    for i in 0..BLOCK_FRAMES {
+                        plan.master_l[i] += bus.post_l[i];
+                        plan.master_r[i] += bus.post_r[i];
+                    }
+                }
+            }
+        }
+
+        if let Some(master_fx) = &mut plan.master_fx {
+            master_fx.process_in_place(&mut plan.master_l, &mut plan.master_r);
         }
 
         plan.dc_blocker
@@ -203,5 +302,52 @@ impl RenderKernel {
             out.left[i] = plan.safety_limiter.process_sample(plan.master_l[i]) as f32;
             out.right[i] = plan.safety_limiter.process_sample(plan.master_r[i]) as f32;
         }
+    }
+}
+
+fn measure_block_meter(
+    id: u64,
+    left: &[f64; BLOCK_FRAMES],
+    right: &[f64; BLOCK_FRAMES],
+) -> ChannelBlockMeter {
+    let mut peak_l = 0.0_f64;
+    let mut peak_r = 0.0_f64;
+    let mut sq_l = 0.0_f64;
+    let mut sq_r = 0.0_f64;
+    let mut clipped = false;
+
+    for i in 0..BLOCK_FRAMES {
+        let l = left[i];
+        let r = right[i];
+        if l.is_finite() {
+            let a = l.abs();
+            if a > peak_l {
+                peak_l = a;
+            }
+            if a >= 1.0 {
+                clipped = true;
+            }
+            sq_l += l * l;
+        }
+        if r.is_finite() {
+            let a = r.abs();
+            if a > peak_r {
+                peak_r = a;
+            }
+            if a >= 1.0 {
+                clipped = true;
+            }
+            sq_r += r * r;
+        }
+    }
+
+    let inv_n = 1.0 / (BLOCK_FRAMES as f64);
+    ChannelBlockMeter {
+        id,
+        peak_l: peak_l as f32,
+        peak_r: peak_r as f32,
+        rms_l: (sq_l * inv_n).sqrt() as f32,
+        rms_r: (sq_r * inv_n).sqrt() as f32,
+        clipped,
     }
 }

@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use unbound_daw_dsp::{BLOCK_FRAMES, BlockOutput};
 
 use crate::bridge::AudioRenderProcessor;
@@ -22,8 +24,33 @@ impl VariableBlockAdapter {
         output: &mut [f32],
         channels: usize,
     ) {
+        let frames = self.fill_interleaved_inner(processor, output, channels);
+        if frames > 0 {
+            processor.record_callback_metrics(frames as u32, 0.0);
+        }
+    }
+
+    pub fn fill_interleaved_timed(
+        &mut self,
+        processor: &mut AudioRenderProcessor,
+        output: &mut [f32],
+        channels: usize,
+    ) {
+        let start = Instant::now();
+        let frames = self.fill_interleaved_inner(processor, output, channels);
+        if frames > 0 {
+            processor.record_callback_metrics(frames as u32, start.elapsed().as_secs_f64());
+        }
+    }
+
+    fn fill_interleaved_inner(
+        &mut self,
+        processor: &mut AudioRenderProcessor,
+        output: &mut [f32],
+        channels: usize,
+    ) -> usize {
         if channels == 0 {
-            return;
+            return 0;
         }
         let frames = output.len() / channels;
         for frame_idx in 0..frames {
@@ -46,6 +73,7 @@ impl VariableBlockAdapter {
                 }
             }
         }
+        frames
     }
 
     pub fn fill_interleaved_stereo(
@@ -54,6 +82,14 @@ impl VariableBlockAdapter {
         output: &mut [f32],
     ) {
         self.fill_interleaved(processor, output, 2);
+    }
+
+    pub fn fill_interleaved_stereo_timed(
+        &mut self,
+        processor: &mut AudioRenderProcessor,
+        output: &mut [f32],
+    ) {
+        self.fill_interleaved_timed(processor, output, 2);
     }
 }
 
