@@ -1,4 +1,5 @@
 pub mod acoustic;
+pub mod arrangement;
 pub mod audio_clip;
 pub mod audio_record;
 pub mod audio_to_patch;
@@ -16,6 +17,7 @@ pub mod persistence;
 pub mod preview;
 pub mod smf;
 pub mod tempo_map;
+pub mod tempo_ops;
 pub mod timebase;
 
 pub use acoustic::{
@@ -27,6 +29,12 @@ pub use acoustic::{
     GateVerdictStatus, PitchEstimate, SATURATED_MAX_CLIP_RATIO, SATURATED_MAX_LUFS,
     SATURATED_MAX_TRUE_PEAK_DBTP, SATURATED_MIN_LUFS, SILENCE_DBFS, SpectralBandProfile,
     compute_acoustic_delta,
+};
+pub use arrangement::{
+    ArrangementAction, ArrangementError, ArrangementProposalDiff, ArrangementTrackSuggestion,
+    MAX_MASTERING_TRUE_PEAK_CEILING_DBTP, MasteringParamChange, MasteringProposalDiff,
+    MasteringStageProposal, ProposalAbPreviewMetrics, ProposalId, ProposalKind, ProposalStatus,
+    ReferenceAcousticProfile, ReferenceSectionEnvelope,
 };
 pub use audio_clip::{
     AudioAssetRef, AudioClip, AudioFadeCurve, MAX_AUDIO_ASSET_CHANNELS,
@@ -113,7 +121,15 @@ pub use smf::{
 pub use tempo_map::{
     AudioStretchMode, DEFAULT_AUDIO_STRETCH_RATIO_MILLI, MAX_AUDIO_STRETCH_RATIO,
     MAX_AUDIO_STRETCH_RATIO_MILLI, MIN_AUDIO_STRETCH_RATIO, MIN_AUDIO_STRETCH_RATIO_MILLI,
-    StretchRatioMilli, TempoCurve, TempoMap, TempoMapError, TempoPoint, TimeSignaturePoint,
+    StretchRatioMilli, TEMPO_WRITE_MAX_BPM_MILLI, TEMPO_WRITE_MIN_BPM_MILLI, TempoCurve, TempoMap,
+    TempoMapError, TempoPoint, TimeSignaturePoint,
+};
+pub use tempo_ops::{
+    TIME_SIGNATURE_ALLOWED_DENOMINATORS, TIME_SIGNATURE_MAX_NUMERATOR,
+    TIME_SIGNATURE_MIN_NUMERATOR, TempoMapWriteDiff, TempoMapWriteSummary, TempoWriteError,
+    TempoWriteOp, TimeSignatureWriteOp, apply_tempo_ops_to_project, apply_tempo_write_batch,
+    apply_tempo_write_op, apply_time_signature_write_op, validate_write_bpm,
+    validate_write_time_signature,
 };
 pub use timebase::{
     BarBeatTick, BeatUnit, BpmMilli, MAX_BPM_MILLI, MIN_BPM_MILLI, PPQ, RoundingMode, SampleFrame,

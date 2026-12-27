@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use unbound_daw_core::acoustic::ExportAcousticSummary;
 use unbound_daw_core::audio_clip::WaveformPeaks;
 use unbound_daw_core::audio_record::{AudioInputDeviceInfo, AudioRecordState, MidiHotplugEvent};
 use unbound_daw_core::audio_to_patch::{
@@ -10,12 +11,14 @@ use unbound_daw_core::audio_to_patch::{
 use unbound_daw_core::automix::AutoMixSessionSnapshot;
 use unbound_daw_core::autosave::{AutosaveSlotEntry, RecoveryAction, RecoveryCandidate};
 use unbound_daw_core::bundle::{LoadedProjectBundle, ProjectBundleManifest};
-use unbound_daw_core::bus::{Command, Transaction};
+use unbound_daw_core::bus::{Actor, Command, Transaction};
 use unbound_daw_core::diff::DiffOverlaySnapshot;
-use unbound_daw_core::id::{AudioAssetId, PatchNodeId, TrackId};
+use unbound_daw_core::id::{AudioAssetId, ClipId, PatchNodeId, TrackId};
 use unbound_daw_core::midi_record::{MidiQuantizeGrid, MidiRecordMode, MidiRecordingSnapshot};
 use unbound_daw_core::model::Project;
 use unbound_daw_core::preview::PreviewSlot;
+use unbound_daw_core::tempo_map::{AudioStretchMode, StretchRatioMilli};
+use unbound_daw_core::tempo_ops::{TempoWriteOp, TimeSignatureWriteOp};
 use unbound_daw_dsp::{AcousticReport, DetailedAcousticReport, DspNodeDescriptor};
 
 use crate::bridge::audio_clips::AudioClipImportResult;
@@ -343,5 +346,42 @@ pub trait UiEngineBridge: Send {
         _name: &str,
     ) -> Result<Vec<MidiHotplugEvent>, BridgeError> {
         Ok(Vec::new())
+    }
+
+    fn apply_tempo_write_op(
+        &mut self,
+        _op: TempoWriteOp,
+        _actor: Actor,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用速度轨编辑".to_string(),
+        ))
+    }
+
+    fn apply_time_signature_write_op(
+        &mut self,
+        _op: TimeSignatureWriteOp,
+        _actor: Actor,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用多拍号编辑".to_string(),
+        ))
+    }
+
+    fn set_audio_clip_stretch_mode(
+        &mut self,
+        _track_id: TrackId,
+        _clip_id: ClipId,
+        _mode: AudioStretchMode,
+        _ratio_milli: Option<StretchRatioMilli>,
+        _actor: Actor,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用片段时域伸缩模式切换".to_string(),
+        ))
+    }
+
+    fn last_export_summary(&self) -> Option<ExportAcousticSummary> {
+        None
     }
 }

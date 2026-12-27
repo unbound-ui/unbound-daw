@@ -8,7 +8,7 @@ use crate::DspError;
 use crate::audio_clip::{AudioAssetStore, CompiledAudioClip, resample_stereo_sinc};
 use crate::nodes::db_to_linear;
 use crate::tempo::TempoIntegrator;
-use crate::time_stretch::{resolve_clip_stretch_ratio, stretch_stereo_wsola};
+use crate::time_stretch::{resolve_clip_stretch_ratio, stretch_stereo_with_mode};
 
 use super::compiler::ResampledStereoCache;
 
@@ -69,12 +69,13 @@ pub(super) fn compile_track_audio_clips(
 
         let (left, right, source_offset_frames) = match clip.stretch_mode {
             AudioStretchMode::Off => (base_left, base_right, base_offset_frames),
-            AudioStretchMode::Wsola => {
+            AudioStretchMode::Wsola | AudioStretchMode::TransientPhaseVocoder => {
                 let src_len = base_left.len().min(base_right.len());
                 let start_idx = (base_offset_frames as usize).min(src_len);
                 let target_bpm = tempo.bpm_at_tick(clip.start);
                 let ratio = resolve_clip_stretch_ratio(clip, target_bpm);
-                let (sl, sr) = stretch_stereo_wsola(
+                let (sl, sr) = stretch_stereo_with_mode(
+                    clip.stretch_mode,
                     &base_left[start_idx..src_len],
                     &base_right[start_idx..src_len],
                     sample_rate.get(),

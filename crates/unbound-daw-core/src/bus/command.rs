@@ -14,7 +14,9 @@ use crate::id::{
 use crate::midi_record::{MidiQuantizeGrid, MidiRecordMode, RecordedMidiNote, TrackRecordArm};
 use crate::model::{BusKind, BusSend, BusTarget, GainDb, MidiNote, Pan};
 use crate::patch::{NonEmptyString, ParamKey, ParamValue, PatchGraph};
-use crate::timebase::{Tick, TickDuration, TickRange, Timebase};
+use crate::tempo_map::{AudioStretchMode, StretchRatioMilli};
+use crate::tempo_ops::{TempoWriteOp, TimeSignatureWriteOp};
+use crate::timebase::{BpmMilli, Tick, TickDuration, TickRange, Timebase};
 
 use super::error::BusError;
 
@@ -268,6 +270,27 @@ pub enum Command {
     RemoveAudioClip {
         track_id: TrackId,
         clip_id: AudioClipId,
+    },
+    ApplyTempoWriteOp {
+        op: TempoWriteOp,
+    },
+    ApplyTempoWriteOps {
+        ops: Vec<TempoWriteOp>,
+    },
+    ApplyTimeSignatureWriteOp {
+        op: TimeSignatureWriteOp,
+    },
+    ApplyTimeSignatureWriteOps {
+        ops: Vec<TimeSignatureWriteOp>,
+    },
+    SetAudioClipStretchMode {
+        track_id: TrackId,
+        clip_id: AudioClipId,
+        stretch_mode: AudioStretchMode,
+        #[serde(default)]
+        stretch_ratio_milli: Option<StretchRatioMilli>,
+        #[serde(default)]
+        source_bpm_milli: Option<BpmMilli>,
     },
 }
 

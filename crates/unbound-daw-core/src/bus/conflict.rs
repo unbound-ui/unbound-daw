@@ -323,6 +323,30 @@ pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef>
                     path: None,
                 });
             }
+            Command::ApplyTempoWriteOp { .. } | Command::ApplyTempoWriteOps { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "tempo_map".to_string(),
+                    entity_id: "project".to_string(),
+                    path: Some("tempo_points".to_string()),
+                });
+            }
+            Command::ApplyTimeSignatureWriteOp { .. }
+            | Command::ApplyTimeSignatureWriteOps { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "tempo_map".to_string(),
+                    entity_id: "project".to_string(),
+                    path: Some("time_signature_points".to_string()),
+                });
+            }
+            Command::SetAudioClipStretchMode {
+                track_id, clip_id, ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "audio_clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), clip_id.get()),
+                    path: Some("stretch_mode".to_string()),
+                });
+            }
         }
     }
     set.into_iter().collect()

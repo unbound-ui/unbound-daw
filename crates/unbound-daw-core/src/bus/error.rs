@@ -5,6 +5,7 @@ use crate::id::{
     ModulationRouteId, ModulatorId, NoteId, PatchNodeId, ProjectRevision, SendId, TrackId,
 };
 use crate::model::ModelError;
+use crate::tempo_ops::TempoWriteError;
 use crate::timebase::Tick;
 
 use super::command::RevisionConflict;
@@ -120,4 +121,6 @@ pub enum BusError {
     Id(#[from] IdError),
     #[error(transparent)]
     Model(#[from] ModelError),
+    #[error(transparent)]
+    TempoWrite(#[from] TempoWriteError),
 }

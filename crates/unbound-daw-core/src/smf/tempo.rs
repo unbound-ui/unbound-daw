@@ -68,6 +68,7 @@ pub(crate) fn parse_time_signature_meta(
         2 => Some(BeatUnit::Quarter),
         3 => Some(BeatUnit::Eighth),
         4 => Some(BeatUnit::Sixteenth),
+        5 => Some(BeatUnit::ThirtySecond),
         _ => None,
     };
     if let Some(unit) = beat_unit {

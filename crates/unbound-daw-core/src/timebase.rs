@@ -255,6 +255,7 @@ pub enum BeatUnit {
     Quarter,
     Eighth,
     Sixteenth,
+    ThirtySecond,
 }
 
 impl BeatUnit {
@@ -265,6 +266,19 @@ impl BeatUnit {
             Self::Quarter => 4,
             Self::Eighth => 8,
             Self::Sixteenth => 16,
+            Self::ThirtySecond => 32,
+        }
+    }
+
+    pub const fn from_denominator(denominator: u8) -> Option<Self> {
+        match denominator {
+            1 => Some(Self::Whole),
+            2 => Some(Self::Half),
+            4 => Some(Self::Quarter),
+            8 => Some(Self::Eighth),
+            16 => Some(Self::Sixteenth),
+            32 => Some(Self::ThirtySecond),
+            _ => None,
         }
     }
 
