@@ -8,6 +8,7 @@ workspace = true
 
 [features]
 default = []
+audio-hardware = ["cpal-backend"]
 cpal-backend = ["dep:cpal"]
 midi-hardware = ["dep:midir"]
 

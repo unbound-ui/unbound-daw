@@ -1,0 +1,329 @@
+use std::collections::BTreeSet;
+
+use super::command::{Command, ConflictEntityRef};
+
+pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef> {
+    let mut set = BTreeSet::new();
+    for command in commands {
+        match command {
+            Command::RenameProject { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "project".to_string(),
+                    entity_id: "project".to_string(),
+                    path: Some("name".to_string()),
+                });
+            }
+            Command::SetTimebase { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "project".to_string(),
+                    entity_id: "project".to_string(),
+                    path: Some("timebase".to_string()),
+                });
+            }
+            Command::SetLoopRegion { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "project".to_string(),
+                    entity_id: "project".to_string(),
+                    path: Some("loop_region".to_string()),
+                });
+            }
+            Command::AddTrack { track_id, .. }
+            | Command::RemoveTrack { track_id }
+            | Command::SetTrackParams { track_id, .. }
+            | Command::SetTrackColor { track_id, .. }
+            | Command::SetTrackOutput { track_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "track".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::UpsertTrackSend { track_id, send } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "send".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), send.id.get()),
+                    path: None,
+                });
+            }
+            Command::RemoveTrackSend { track_id, send_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "send".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), send_id.get()),
+                    path: None,
+                });
+            }
+            Command::ReplaceTrackPatch { track_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "patch".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::SetPatchNodeParam {
+                track_id,
+                node_id,
+                key,
+                ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "patch".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: Some(format!("nodes.{}.params.{}", node_id.get(), key.as_str())),
+                });
+            }
+            Command::SetPatchNodeBypass {
+                track_id, node_id, ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "patch".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: Some(format!("nodes.{}.bypass", node_id.get())),
+                });
+            }
+            Command::AddMidiClip {
+                track_id, clip_id, ..
+            }
+            | Command::RemoveMidiClip { track_id, clip_id }
+            | Command::MoveMidiClip {
+                track_id, clip_id, ..
+            }
+            | Command::RenameMidiClip {
+                track_id, clip_id, ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), clip_id.get()),
+                    path: None,
+                });
+            }
+            Command::SplitMidiClip {
+                track_id,
+                clip_id,
+                right_clip_id,
+                ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), clip_id.get()),
+                    path: None,
+                });
+                set.insert(ConflictEntityRef {
+                    entity_kind: "clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), right_clip_id.get()),
+                    path: None,
+                });
+            }
+            Command::DuplicateMidiClip {
+                track_id,
+                source_clip_id,
+                new_clip_id,
+                ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), source_clip_id.get()),
+                    path: None,
+                });
+                set.insert(ConflictEntityRef {
+                    entity_kind: "clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), new_clip_id.get()),
+                    path: None,
+                });
+            }
+            Command::AddMidiNote {
+                track_id,
+                clip_id,
+                note,
+            }
+            | Command::UpdateMidiNote {
+                track_id,
+                clip_id,
+                note,
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "note".to_string(),
+                    entity_id: format!("{}:{}:{}", track_id.get(), clip_id.get(), note.id.get()),
+                    path: None,
+                });
+            }
+            Command::RemoveMidiNote {
+                track_id,
+                clip_id,
+                note_id,
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "note".to_string(),
+                    entity_id: format!("{}:{}:{}", track_id.get(), clip_id.get(), note_id.get()),
+                    path: None,
+                });
+            }
+            Command::AddBus { bus_id, .. }
+            | Command::RemoveBus { bus_id }
+            | Command::SetBusParams { bus_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "bus".to_string(),
+                    entity_id: bus_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::ReplaceBusFx { bus_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "bus_fx".to_string(),
+                    entity_id: bus_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::SetBusFxParam {
+                bus_id,
+                node_id,
+                key,
+                ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "bus_fx".to_string(),
+                    entity_id: bus_id.get().to_string(),
+                    path: Some(format!("nodes.{}.params.{}", node_id.get(), key.as_str())),
+                });
+            }
+            Command::SetBusFxBypass {
+                bus_id, node_id, ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "bus_fx".to_string(),
+                    entity_id: bus_id.get().to_string(),
+                    path: Some(format!("nodes.{}.bypass", node_id.get())),
+                });
+            }
+            Command::ReplaceMasterFx { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "master_fx".to_string(),
+                    entity_id: "master".to_string(),
+                    path: None,
+                });
+            }
+            Command::SetMasterFxParam { node_id, key, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "master_fx".to_string(),
+                    entity_id: "master".to_string(),
+                    path: Some(format!("nodes.{}.params.{}", node_id.get(), key.as_str())),
+                });
+            }
+            Command::SetMasterFxBypass { node_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "master_fx".to_string(),
+                    entity_id: "master".to_string(),
+                    path: Some(format!("nodes.{}.bypass", node_id.get())),
+                });
+            }
+            Command::UpsertAutomationLane { lane } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "automation_lane".to_string(),
+                    entity_id: lane.id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::RemoveAutomationLane { lane_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "automation_lane".to_string(),
+                    entity_id: lane_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::UpsertAutomationPoint { lane_id, point } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "automation_point".to_string(),
+                    entity_id: format!("{}:{}", lane_id.get(), point.id.get()),
+                    path: None,
+                });
+            }
+            Command::RemoveAutomationPoint { lane_id, point_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "automation_point".to_string(),
+                    entity_id: format!("{}:{}", lane_id.get(), point_id.get()),
+                    path: None,
+                });
+            }
+            Command::UpsertModulator { modulator } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "modulator".to_string(),
+                    entity_id: modulator.id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::RemoveModulator { modulator_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "modulator".to_string(),
+                    entity_id: modulator_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::UpsertModulationRoute { route } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "modulation_route".to_string(),
+                    entity_id: route.id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::RemoveModulationRoute { route_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "modulation_route".to_string(),
+                    entity_id: route_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::SetTrackRecordArm { track_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "track".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: Some("record_arm".to_string()),
+                });
+            }
+            Command::CommitRecordedMidiTake {
+                track_id,
+                new_clip_id,
+                ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "track".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: None,
+                });
+                set.insert(ConflictEntityRef {
+                    entity_kind: "clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), new_clip_id.get()),
+                    path: None,
+                });
+            }
+            Command::RegisterAudioAsset { asset } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "audio_asset".to_string(),
+                    entity_id: asset.id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::RemoveAudioAsset { asset_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "audio_asset".to_string(),
+                    entity_id: asset_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::AddAudioClip { track_id, clip }
+            | Command::UpdateAudioClip { track_id, clip } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "audio_clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), clip.id.get()),
+                    path: None,
+                });
+            }
+            Command::RemoveAudioClip { track_id, clip_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "audio_clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), clip_id.get()),
+                    path: None,
+                });
+            }
+        }
+    }
+    set.into_iter().collect()
+}

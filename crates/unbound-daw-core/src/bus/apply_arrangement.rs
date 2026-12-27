@@ -1,0 +1,270 @@
+use std::collections::BTreeMap;
+
+use crate::midi_record::apply_recorded_midi_take;
+use crate::model::{MidiClip, Project};
+
+use super::clip_ops::{apply_duplicate_midi_clip, apply_split_midi_clip};
+use super::command::Command;
+use super::error::BusError;
+
+pub(super) fn apply_arrangement_command(
+    project: &mut Project,
+    command: &Command,
+) -> Result<(), BusError> {
+    match command {
+        Command::AddMidiClip {
+            track_id,
+            clip_id,
+            name,
+            start,
+            duration,
+        } => {
+            project.id_allocator.ensure_above(clip_id.get())?;
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            if track.clips.contains_key(clip_id) {
+                return Err(BusError::DuplicateClipId {
+                    track_id: *track_id,
+                    clip_id: *clip_id,
+                });
+            }
+            track.clips.insert(
+                *clip_id,
+                MidiClip {
+                    id: *clip_id,
+                    name: name.clone(),
+                    start: *start,
+                    duration: *duration,
+                    notes: BTreeMap::new(),
+                    extra_fields: BTreeMap::new(),
+                },
+            );
+        }
+        Command::RemoveMidiClip { track_id, clip_id } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            track.clips.remove(clip_id).ok_or(BusError::ClipNotFound {
+                track_id: *track_id,
+                clip_id: *clip_id,
+            })?;
+        }
+        Command::MoveMidiClip {
+            track_id,
+            clip_id,
+            start,
+            duration,
+        } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            let clip = track.clips.get_mut(clip_id).ok_or(BusError::ClipNotFound {
+                track_id: *track_id,
+                clip_id: *clip_id,
+            })?;
+            clip.start = *start;
+            clip.duration = *duration;
+        }
+        Command::RenameMidiClip {
+            track_id,
+            clip_id,
+            name,
+        } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            let clip = track.clips.get_mut(clip_id).ok_or(BusError::ClipNotFound {
+                track_id: *track_id,
+                clip_id: *clip_id,
+            })?;
+            clip.name = name.clone();
+        }
+        Command::SplitMidiClip {
+            track_id,
+            clip_id,
+            split_tick,
+            right_clip_id,
+            split_note_ids,
+        } => {
+            apply_split_midi_clip(
+                project,
+                *track_id,
+                *clip_id,
+                *split_tick,
+                *right_clip_id,
+                split_note_ids,
+            )?;
+        }
+        Command::DuplicateMidiClip {
+            track_id,
+            source_clip_id,
+            new_clip_id,
+            target_start,
+            note_id_map,
+        } => {
+            apply_duplicate_midi_clip(
+                project,
+                *track_id,
+                *source_clip_id,
+                *new_clip_id,
+                *target_start,
+                note_id_map,
+            )?;
+        }
+        Command::AddMidiNote {
+            track_id,
+            clip_id,
+            note,
+        } => {
+            project.id_allocator.ensure_above(note.id.get())?;
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            let clip = track.clips.get_mut(clip_id).ok_or(BusError::ClipNotFound {
+                track_id: *track_id,
+                clip_id: *clip_id,
+            })?;
+            if clip.notes.contains_key(&note.id) {
+                return Err(BusError::DuplicateNoteId {
+                    track_id: *track_id,
+                    clip_id: *clip_id,
+                    note_id: note.id,
+                });
+            }
+            clip.notes.insert(note.id, note.clone());
+        }
+        Command::RemoveMidiNote {
+            track_id,
+            clip_id,
+            note_id,
+        } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            let clip = track.clips.get_mut(clip_id).ok_or(BusError::ClipNotFound {
+                track_id: *track_id,
+                clip_id: *clip_id,
+            })?;
+            clip.notes.remove(note_id).ok_or(BusError::NoteNotFound {
+                track_id: *track_id,
+                clip_id: *clip_id,
+                note_id: *note_id,
+            })?;
+        }
+        Command::UpdateMidiNote {
+            track_id,
+            clip_id,
+            note,
+        } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            let clip = track.clips.get_mut(clip_id).ok_or(BusError::ClipNotFound {
+                track_id: *track_id,
+                clip_id: *clip_id,
+            })?;
+            if !clip.notes.contains_key(&note.id) {
+                return Err(BusError::NoteNotFound {
+                    track_id: *track_id,
+                    clip_id: *clip_id,
+                    note_id: note.id,
+                });
+            }
+            clip.notes.insert(note.id, note.clone());
+        }
+        Command::CommitRecordedMidiTake {
+            track_id,
+            mode,
+            quantize,
+            take_range,
+            notes,
+            new_clip_id,
+            clip_name,
+            allocated_note_ids,
+        } => {
+            apply_recorded_midi_take(
+                project,
+                *track_id,
+                *mode,
+                *quantize,
+                *take_range,
+                notes,
+                *new_clip_id,
+                clip_name,
+                allocated_note_ids,
+            )?;
+        }
+        Command::RegisterAudioAsset { asset } => {
+            if project.audio_assets.contains_key(&asset.id) {
+                return Err(BusError::DuplicateAudioAssetId(asset.id));
+            }
+            project.id_allocator.ensure_above(asset.id.get())?;
+            project.audio_assets.insert(asset.id, asset.clone());
+        }
+        Command::RemoveAudioAsset { asset_id } => {
+            if !project.audio_assets.contains_key(asset_id) {
+                return Err(BusError::AudioAssetNotFound(*asset_id));
+            }
+            let in_use = project.tracks.values().any(|track| {
+                track
+                    .audio_clips
+                    .values()
+                    .any(|clip| clip.asset_id == *asset_id)
+            });
+            if in_use {
+                return Err(BusError::AudioAssetInUse(*asset_id));
+            }
+            project.audio_assets.remove(asset_id);
+        }
+        Command::AddAudioClip { track_id, clip } => {
+            project.id_allocator.ensure_above(clip.id.get())?;
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            if track.audio_clips.contains_key(&clip.id) {
+                return Err(BusError::DuplicateAudioClipId {
+                    track_id: *track_id,
+                    clip_id: clip.id,
+                });
+            }
+            track.audio_clips.insert(clip.id, clip.clone());
+        }
+        Command::UpdateAudioClip { track_id, clip } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            if !track.audio_clips.contains_key(&clip.id) {
+                return Err(BusError::AudioClipNotFound {
+                    track_id: *track_id,
+                    clip_id: clip.id,
+                });
+            }
+            track.audio_clips.insert(clip.id, clip.clone());
+        }
+        Command::RemoveAudioClip { track_id, clip_id } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            track
+                .audio_clips
+                .remove(clip_id)
+                .ok_or(BusError::AudioClipNotFound {
+                    track_id: *track_id,
+                    clip_id: *clip_id,
+                })?;
+        }
+        _ => unreachable!(),
+    }
+    Ok(())
+}

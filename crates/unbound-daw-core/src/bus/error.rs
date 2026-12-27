@@ -1,0 +1,123 @@
+use thiserror::Error;
+
+use crate::id::{
+    AudioAssetId, AudioClipId, AutomationLaneId, AutomationPointId, BusId, ClipId, IdError,
+    ModulationRouteId, ModulatorId, NoteId, PatchNodeId, ProjectRevision, SendId, TrackId,
+};
+use crate::model::ModelError;
+use crate::timebase::Tick;
+
+use super::command::RevisionConflict;
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum BusError {
+    #[error("transaction must contain at least one command")]
+    EmptyTransaction,
+    #[error("history capacity must be greater than zero")]
+    ZeroHistoryCapacity,
+    #[error("track {} not found", .0.get())]
+    TrackNotFound(TrackId),
+    #[error("track {} already exists", .0.get())]
+    DuplicateTrackId(TrackId),
+    #[error("clip {} not found on track {}", clip_id.get(), track_id.get())]
+    ClipNotFound { track_id: TrackId, clip_id: ClipId },
+    #[error("clip {} already exists on track {}", clip_id.get(), track_id.get())]
+    DuplicateClipId { track_id: TrackId, clip_id: ClipId },
+    #[error("split tick {} is not strictly inside clip {} on track {}", split_tick.get(), clip_id.get(), track_id.get())]
+    InvalidClipSplitPoint {
+        track_id: TrackId,
+        clip_id: ClipId,
+        split_tick: Tick,
+    },
+    #[error("missing replacement note id for split note {} in clip {} on track {}", note_id.get(), clip_id.get(), track_id.get())]
+    MissingSplitNoteId {
+        track_id: TrackId,
+        clip_id: ClipId,
+        note_id: NoteId,
+    },
+    #[error("missing replacement note id for duplicated note {} in clip {} on track {}", note_id.get(), clip_id.get(), track_id.get())]
+    MissingDuplicateNoteId {
+        track_id: TrackId,
+        clip_id: ClipId,
+        note_id: NoteId,
+    },
+    #[error("note {} not found in clip {} on track {}", note_id.get(), clip_id.get(), track_id.get())]
+    NoteNotFound {
+        track_id: TrackId,
+        clip_id: ClipId,
+        note_id: NoteId,
+    },
+    #[error("note {} already exists in clip {} on track {}", note_id.get(), clip_id.get(), track_id.get())]
+    DuplicateNoteId {
+        track_id: TrackId,
+        clip_id: ClipId,
+        note_id: NoteId,
+    },
+    #[error("patch node {} not found on track {}", node_id.get(), track_id.get())]
+    PatchNodeNotFound {
+        track_id: TrackId,
+        node_id: PatchNodeId,
+    },
+    #[error("bus {} not found", .0.get())]
+    BusNotFound(BusId),
+    #[error("bus {} already exists", .0.get())]
+    DuplicateBusId(BusId),
+    #[error("bus {} is still referenced by a track or another bus", .0.get())]
+    BusInUse(BusId),
+    #[error("send {} not found on track {}", send_id.get(), track_id.get())]
+    SendNotFound { track_id: TrackId, send_id: SendId },
+    #[error("patch node {} not found on bus {}", node_id.get(), bus_id.get())]
+    BusPatchNodeNotFound { bus_id: BusId, node_id: PatchNodeId },
+    #[error("master fx patch is not configured")]
+    MasterFxNotSet,
+    #[error("patch node {} not found in master fx", .0.get())]
+    MasterFxNodeNotFound(PatchNodeId),
+    #[error("undo history is empty")]
+    NothingToUndo,
+    #[error("redo history is empty")]
+    NothingToRedo,
+    #[error("revision {} not found in history", .0.get())]
+    RevisionNotFound(ProjectRevision),
+    #[error("automation lane {} not found", .0.get())]
+    AutomationLaneNotFound(AutomationLaneId),
+    #[error("automation point {} not found in lane {}", point_id.get(), lane_id.get())]
+    AutomationPointNotFound {
+        lane_id: AutomationLaneId,
+        point_id: AutomationPointId,
+    },
+    #[error("modulator {} not found", .0.get())]
+    ModulatorNotFound(ModulatorId),
+    #[error("modulator {} is still referenced by a modulation route", .0.get())]
+    ModulatorInUse(ModulatorId),
+    #[error("modulation route {} not found", .0.get())]
+    ModulationRouteNotFound(ModulationRouteId),
+    #[error("audio asset {} not found", .0.get())]
+    AudioAssetNotFound(AudioAssetId),
+    #[error("audio asset {} already exists", .0.get())]
+    DuplicateAudioAssetId(AudioAssetId),
+    #[error("audio asset {} is still referenced by an audio clip", .0.get())]
+    AudioAssetInUse(AudioAssetId),
+    #[error("audio clip {} not found on track {}", clip_id.get(), track_id.get())]
+    AudioClipNotFound {
+        track_id: TrackId,
+        clip_id: AudioClipId,
+    },
+    #[error("audio clip {} already exists on track {}", clip_id.get(), track_id.get())]
+    DuplicateAudioClipId {
+        track_id: TrackId,
+        clip_id: AudioClipId,
+    },
+    #[error("insufficient allocated note ids: required {required}, provided {provided}")]
+    InsufficientAllocatedNoteIds { required: usize, provided: usize },
+    #[error("preview base revision {} conflicts with current revision {}", expected.get(), actual.get())]
+    BaseRevisionConflict {
+        expected: ProjectRevision,
+        actual: ProjectRevision,
+    },
+    #[error("expected revision {} conflicts with current revision {}", .0.expected_revision.get(), .0.actual_revision.get())]
+    RevisionConflict(RevisionConflict),
+    #[error(transparent)]
+    Id(#[from] IdError),
+    #[error(transparent)]
+    Model(#[from] ModelError),
+}

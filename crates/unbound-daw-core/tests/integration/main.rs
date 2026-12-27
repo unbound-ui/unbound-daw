@@ -4,6 +4,7 @@ mod e4_smf_autosave;
 mod e4_wave0_contracts;
 mod e5_audio_clip_midi_record;
 mod e5_wave0_contracts;
+mod e6_bundle_and_split;
 mod e6_wave0_contracts;
 mod model;
 mod patch;
