@@ -1,3 +1,5 @@
+mod automix;
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -19,6 +21,7 @@ use unbound_daw_core::preview::{PreviewSession, PreviewSlot};
 use unbound_daw_core::timebase::{RoundingMode, SampleRate, TickRange};
 use unbound_daw_dsp::{DspNodeRegistry, OfflineRenderer, RenderSeed};
 
+use crate::automix::AutoMixSession;
 use crate::error::McpError;
 use crate::optimizer::{
     AudioToPatchSession, AudioToPatchSessionConfig, OptimizationApplyMode, OptimizationConfig,
@@ -35,7 +38,6 @@ use crate::telemetry_gate::{
     PreviewAcousticComparison, TelemetryRenderOutcome, analyze_stereo_detailed_report,
     compute_acoustic_delta, evaluate_acoustic_gate,
 };
-use crate::tools::optimize::RESOURCE_AUDIO_TO_PATCH_SESSION;
 use crate::tools::telemetry::RenderTarget;
 use crate::tools::{ExecutionMode, dispatch_tool, parse_args};
 
@@ -48,6 +50,9 @@ pub struct McpSessionHost {
     active_audio_to_patch: Option<AudioToPatchSession>,
     next_audio_to_patch_session_id: u64,
     audio_to_patch_owns_preview: bool,
+    active_automix: Option<AutoMixSession>,
+    next_automix_session_id: u64,
+    automix_owns_preview: bool,
     revision_snapshots: BTreeMap<ProjectRevision, Arc<Project>>,
     last_telemetry: Option<TelemetryRenderOutcome>,
     initialized: bool,
@@ -66,6 +71,9 @@ impl McpSessionHost {
             active_audio_to_patch: None,
             next_audio_to_patch_session_id: 1,
             audio_to_patch_owns_preview: false,
+            active_automix: None,
+            next_automix_session_id: 1,
+            automix_owns_preview: false,
             revision_snapshots,
             last_telemetry: None,
             initialized: false,
@@ -262,13 +270,6 @@ impl McpSessionHost {
     }
 
     pub fn read_resource(&self, uri: &str) -> Result<Value, McpError> {
-        if uri == RESOURCE_AUDIO_TO_PATCH_SESSION {
-            let session = self.active_audio_to_patch_snapshot();
-            return Ok(json!({
-                "available": session.is_some(),
-                "session": session,
-            }));
-        }
         read_resource(self, uri)
     }
 
@@ -501,6 +502,7 @@ impl McpSessionHost {
                 a2p.session_id().get()
             )));
         }
+        self.ensure_no_active_automix()?;
         self.verify_bus_revision(expected_revision, &commands)?;
         let base = self.bus.snapshot();
         let tracked_commands = commands.clone();
@@ -511,6 +513,7 @@ impl McpSessionHost {
         self.active_preview = Some(session);
         self.preview_commands = tracked_commands;
         self.audio_to_patch_owns_preview = false;
+        self.automix_owns_preview = false;
         Ok(json!({
             "mode": "preview",
             "session": status,
@@ -578,6 +581,7 @@ impl McpSessionHost {
             return Err(McpError::PreviewSessionMissing);
         };
         self.audio_to_patch_owns_preview = false;
+        self.automix_owns_preview = false;
         let session_id = session.id();
         let before = self.bus.snapshot();
         let outcome = self.bus.commit_preview(session, &self.registry)?;
@@ -596,6 +600,7 @@ impl McpSessionHost {
             return Err(McpError::PreviewSessionMissing);
         };
         self.audio_to_patch_owns_preview = false;
+        self.automix_owns_preview = false;
         let session_id = session.id();
         self.preview_commands.clear();
         self.bus.discard_preview(session);
@@ -942,6 +947,7 @@ impl McpSessionHost {
                 existing.session_id().get()
             )));
         }
+        self.ensure_no_active_automix()?;
         if let Some(existing) = &self.active_preview {
             return Err(McpError::PreviewSessionConflict(format!(
                 "preview session {} is already active; commit or discard it first",

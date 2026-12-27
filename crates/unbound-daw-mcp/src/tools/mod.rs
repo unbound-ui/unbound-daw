@@ -1,3 +1,4 @@
+pub mod automix;
 pub mod optimize;
 pub mod preview;
 pub mod query;
@@ -73,6 +74,12 @@ pub fn dispatch_tool(
         "daw_audio_to_patch_preview" => optimize::audio_to_patch_preview(host, arguments),
         "daw_audio_to_patch_apply" => optimize::audio_to_patch_apply(host, arguments),
         "daw_audio_to_patch_rollback" => optimize::audio_to_patch_rollback(host, arguments),
+        "daw_automix_start" => automix::automix_start(host, arguments),
+        "daw_automix_step" => automix::automix_step(host, arguments),
+        "daw_automix_status" => automix::automix_status(host, arguments),
+        "daw_automix_preview" => automix::automix_preview(host, arguments),
+        "daw_automix_apply" => automix::automix_apply(host, arguments),
+        "daw_automix_rollback" => automix::automix_rollback(host, arguments),
         _ => Err(McpError::MethodNotFound(format!("unknown tool '{name}'"))),
     }
 }
