@@ -67,6 +67,12 @@ pub fn dispatch_tool(
         "daw_render_telemetry" => telemetry::render_telemetry(host, arguments),
         "daw_compare_preview_acoustics" => telemetry::compare_preview_acoustics(host, arguments),
         "daw_auto_patch_optimize" => optimize::auto_patch_optimize(host, arguments),
+        "daw_audio_to_patch_start" => optimize::audio_to_patch_start(host, arguments),
+        "daw_audio_to_patch_step" => optimize::audio_to_patch_step(host, arguments),
+        "daw_audio_to_patch_status" => optimize::audio_to_patch_status(host, arguments),
+        "daw_audio_to_patch_preview" => optimize::audio_to_patch_preview(host, arguments),
+        "daw_audio_to_patch_apply" => optimize::audio_to_patch_apply(host, arguments),
+        "daw_audio_to_patch_rollback" => optimize::audio_to_patch_rollback(host, arguments),
         _ => Err(McpError::MethodNotFound(format!("unknown tool '{name}'"))),
     }
 }
