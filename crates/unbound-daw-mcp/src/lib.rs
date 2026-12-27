@@ -1,3 +1,4 @@
+pub mod automix;
 pub mod error;
 pub mod optimizer;
 pub mod protocol;
@@ -11,6 +12,14 @@ pub const MCP_PROTOCOL_VERSION: &str = "2025-03-26";
 pub const SERVER_NAME: &str = "unbound-daw-mcp";
 pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+pub use automix::{
+    AutoMixSession, AutoMixSessionConfig, AutoMixStopReason, DEFAULT_AUTOMIX_MAX_ITERATIONS,
+    DEFAULT_AUTOMIX_MAX_TOTAL_RENDER_SECS, DEFAULT_AUTOMIX_PATIENCE,
+    DEFAULT_AUTOMIX_STEP_BATCH_SIZE, DEFAULT_AUTOMIX_TARGET_LOSS_THRESHOLD,
+    HARD_AUTOMIX_MAX_ITERATIONS, HARD_AUTOMIX_MAX_TOTAL_RENDER_SECS, MAX_AUTOMIX_CANDIDATES,
+    MAX_AUTOMIX_STEP_BATCH_SIZE, compute_automix_confidence, compute_automix_loss,
+    compute_spectral_masking,
+};
 pub use error::{
     ERR_BASE_REVISION_CONFLICT, ERR_ENTITY_OR_ID, ERR_MODEL_OR_PATCH_INVARIANT,
     ERR_PREVIEW_SESSION_CONFLICT, ERR_TELEMETRY_RENDER_INVALID, JSONRPC_INTERNAL_ERROR,
@@ -26,9 +35,10 @@ pub use optimizer::{
     OptimizationTraceEntry, OptimizedParamChange, run_audio_to_patch_optimization,
 };
 pub use protocol::schema::{
-    RESOURCE_DSP_REGISTRY, RESOURCE_PREVIEW_DIFF_OVERLAY, RESOURCE_PREVIEW_STATUS,
-    RESOURCE_PROJECT_HISTORY, RESOURCE_PROJECT_SNAPSHOT, RESOURCE_PROJECT_TRACKS,
-    RESOURCE_TELEMETRY_LAST_REPORT, all_resource_descriptors, all_tool_descriptors,
+    RESOURCE_AUDIO_TO_PATCH_SESSION, RESOURCE_AUTOMIX_SESSION, RESOURCE_DSP_REGISTRY,
+    RESOURCE_PREVIEW_DIFF_OVERLAY, RESOURCE_PREVIEW_STATUS, RESOURCE_PROJECT_HISTORY,
+    RESOURCE_PROJECT_SNAPSHOT, RESOURCE_PROJECT_TRACKS, RESOURCE_TELEMETRY_LAST_REPORT,
+    all_resource_descriptors, all_tool_descriptors,
 };
 pub use protocol::{
     ClientInfo, InitializeParams, InitializeResult, JSONRPC_VERSION, JsonRpcId, JsonRpcRequest,

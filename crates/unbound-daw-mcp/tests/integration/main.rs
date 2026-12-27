@@ -2,6 +2,8 @@ mod acoustic_telemetry;
 mod audio_to_patch;
 mod concurrency_diff_overlay;
 mod e4_audio_to_patch_session;
+mod e5_automix_session;
+mod e5_session_modular_parity;
 mod preview_rollback;
 mod protocol;
 mod transactions;

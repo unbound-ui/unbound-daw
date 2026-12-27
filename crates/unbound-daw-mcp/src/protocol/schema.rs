@@ -1,7 +1,11 @@
 use serde_json::{Value, json};
 
 use crate::optimizer::HARD_MAX_ITERATIONS;
+use crate::protocol::session_schema::{session_resource_descriptors, session_tool_descriptors};
 use crate::protocol::{ResourceDescriptor, ToolDescriptor};
+
+pub use crate::protocol::session_schema::RESOURCE_AUTOMIX_SESSION;
+pub use crate::tools::optimize::RESOURCE_AUDIO_TO_PATCH_SESSION;
 
 pub const RESOURCE_PROJECT_SNAPSHOT: &str = "daw://project/snapshot";
 pub const RESOURCE_PROJECT_TRACKS: &str = "daw://project/tracks";
@@ -12,7 +16,7 @@ pub const RESOURCE_PREVIEW_DIFF_OVERLAY: &str = "daw://preview/diff_overlay";
 pub const RESOURCE_TELEMETRY_LAST_REPORT: &str = "daw://telemetry/last_report";
 
 pub fn all_resource_descriptors() -> Vec<ResourceDescriptor> {
-    vec![
+    let mut resources = vec![
         ResourceDescriptor {
             uri: RESOURCE_PROJECT_SNAPSHOT.to_string(),
             name: "Project Snapshot".to_string(),
@@ -62,7 +66,9 @@ pub fn all_resource_descriptors() -> Vec<ResourceDescriptor> {
                 .to_string(),
             mime_type: "application/json".to_string(),
         },
-    ]
+    ];
+    resources.extend(session_resource_descriptors());
+    resources
 }
 
 fn empty_object_schema() -> Value {
@@ -187,7 +193,7 @@ fn feature_weights_schema() -> Value {
 }
 
 pub fn all_tool_descriptors() -> Vec<ToolDescriptor> {
-    vec![
+    let mut tools = vec![
         ToolDescriptor {
             name: "daw_get_project_snapshot".to_string(),
             description: "Return the current immutable project snapshot and revision.".to_string(),
@@ -603,5 +609,7 @@ pub fn all_tool_descriptors() -> Vec<ToolDescriptor> {
                 }
             }),
         },
-    ]
+    ];
+    tools.extend(session_tool_descriptors());
+    tools
 }

@@ -10,9 +10,9 @@ use unbound_daw_dsp::registry::DspNodeRegistry;
 
 use crate::error::McpError;
 use crate::protocol::schema::{
-    RESOURCE_DSP_REGISTRY, RESOURCE_PREVIEW_DIFF_OVERLAY, RESOURCE_PREVIEW_STATUS,
-    RESOURCE_PROJECT_HISTORY, RESOURCE_PROJECT_SNAPSHOT, RESOURCE_PROJECT_TRACKS,
-    RESOURCE_TELEMETRY_LAST_REPORT,
+    RESOURCE_AUDIO_TO_PATCH_SESSION, RESOURCE_AUTOMIX_SESSION, RESOURCE_DSP_REGISTRY,
+    RESOURCE_PREVIEW_DIFF_OVERLAY, RESOURCE_PREVIEW_STATUS, RESOURCE_PROJECT_HISTORY,
+    RESOURCE_PROJECT_SNAPSHOT, RESOURCE_PROJECT_TRACKS, RESOURCE_TELEMETRY_LAST_REPORT,
 };
 use crate::service::McpSessionHost;
 use crate::telemetry_gate::TelemetryRenderOutcome;
@@ -184,6 +184,20 @@ pub fn read_resource(host: &McpSessionHost, uri: &str) -> Result<Value, McpError
             build_preview_diff_overlay_value(host.preview_diff_overlay())
         }
         RESOURCE_TELEMETRY_LAST_REPORT => build_last_telemetry_value(host.last_telemetry()),
+        RESOURCE_AUDIO_TO_PATCH_SESSION => {
+            let session = host.active_audio_to_patch_snapshot();
+            Ok(json!({
+                "available": session.is_some(),
+                "session": session,
+            }))
+        }
+        RESOURCE_AUTOMIX_SESSION => {
+            let session = host.active_automix_snapshot();
+            Ok(json!({
+                "available": session.is_some(),
+                "session": session,
+            }))
+        }
         _ => Err(McpError::ResourceNotFound(uri.to_string())),
     }
 }

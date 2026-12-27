@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use thiserror::Error;
 use unbound_daw_core::acoustic::AcousticPolicyError;
+use unbound_daw_core::automix::AutoMixConfigError;
 use unbound_daw_core::bus::BusError;
 use unbound_daw_core::id::ProjectRevision;
 use unbound_daw_core::model::ModelError;
@@ -70,6 +71,8 @@ pub enum McpError {
     TelemetryInvalid(String),
     #[error("acoustic policy error: {0}")]
     AcousticPolicy(#[from] AcousticPolicyError),
+    #[error("automix config error: {0}")]
+    AutoMixConfig(#[from] AutoMixConfigError),
     #[error("bus error: {0}")]
     Bus(#[from] BusError),
     #[error("dsp error: {0}")]
@@ -110,9 +113,10 @@ impl McpError {
             Self::ParseError(_) => JSONRPC_PARSE_ERROR,
             Self::InvalidRequest(_) => JSONRPC_INVALID_REQUEST,
             Self::MethodNotFound(_) => JSONRPC_METHOD_NOT_FOUND,
-            Self::InvalidParams { .. } | Self::AcousticPolicy(_) | Self::Serde(_) => {
-                JSONRPC_INVALID_PARAMS
-            }
+            Self::InvalidParams { .. }
+            | Self::AcousticPolicy(_)
+            | Self::AutoMixConfig(_)
+            | Self::Serde(_) => JSONRPC_INVALID_PARAMS,
             Self::BaseRevisionConflict { .. } => ERR_BASE_REVISION_CONFLICT,
             Self::ResourceNotFound(_) | Self::EntityNotFound(_) => ERR_ENTITY_OR_ID,
             Self::PreviewSessionConflict(_) | Self::PreviewSessionMissing => {
@@ -131,9 +135,10 @@ impl McpError {
             Self::ParseError(_) => "parse_error",
             Self::InvalidRequest(_) => "invalid_request",
             Self::MethodNotFound(_) => "method_not_found",
-            Self::InvalidParams { .. } | Self::AcousticPolicy(_) | Self::Serde(_) => {
-                "invalid_params"
-            }
+            Self::InvalidParams { .. }
+            | Self::AcousticPolicy(_)
+            | Self::AutoMixConfig(_)
+            | Self::Serde(_) => "invalid_params",
             Self::ResourceNotFound(_) => "resource_not_found",
             Self::EntityNotFound(_) => "entity_not_found",
             Self::BaseRevisionConflict { .. } => "base_revision_conflict",
