@@ -103,12 +103,7 @@ fn interleaved_stdio_sessions_surface_structured_revision_conflict_with_zero_pol
     assert_eq!(conflict["actual_revision"], after_a_rev.get());
     assert_eq!(conflict["latest_actor"], "agent");
     assert_eq!(conflict["latest_label"], "Session A cutoff tweak");
-    assert!(
-        !conflict["affected_entities"]
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
+    assert!(!conflict["affected_entities"].as_array().unwrap().is_empty());
 
     assert_eq!(host.bus().revision(), after_a_rev);
     assert_eq!(
@@ -166,12 +161,7 @@ fn preview_commit_conflict_returns_structured_conflict_metadata() {
     let conflict = &commit_resp["error"]["data"]["conflict"];
     assert_eq!(conflict["expected_revision"], 0);
     assert_eq!(conflict["actual_revision"], 1);
-    assert!(
-        !conflict["affected_entities"]
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
+    assert!(!conflict["affected_entities"].as_array().unwrap().is_empty());
 }
 
 #[test]
@@ -230,8 +220,18 @@ fn diff_overlay_resource_and_export_tool_report_note_and_param_overlays() {
     assert_eq!(active_res["active"], true);
     let preview_overlay = &active_res["overlay"];
     assert_eq!(preview_overlay["before_revision"], rev_before);
-    assert!(!preview_overlay["param_overlays"].as_array().unwrap().is_empty());
-    assert!(!preview_overlay["note_overlays"].as_array().unwrap().is_empty());
+    assert!(
+        !preview_overlay["param_overlays"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        !preview_overlay["note_overlays"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 
     let exported_preview = host
         .call_tool("daw_export_diff_overlay", json!({ "source": "preview" }))

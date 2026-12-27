@@ -113,10 +113,7 @@ impl ParamDomain {
                 }
             }
             (Self::Enum { variants }, ParamValue::Enum(selected)) => {
-                let idx = variants
-                    .iter()
-                    .position(|v| v == selected)
-                    .unwrap_or(0);
+                let idx = variants.iter().position(|v| v == selected).unwrap_or(0);
                 if variants.len() <= 1 {
                     0.0
                 } else {

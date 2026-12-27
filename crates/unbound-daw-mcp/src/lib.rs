@@ -18,6 +18,7 @@ pub use error::{
     McpError, RpcError,
 };
 pub use optimizer::features::{FeatureWeights, TargetAcousticFeatures, compute_feature_distance};
+pub use optimizer::search::extract_param_space;
 pub use optimizer::{
     DEFAULT_MAX_ITERATIONS, DEFAULT_MAX_TOTAL_RENDER_SECS, DEFAULT_PATIENCE,
     DEFAULT_TARGET_DISTANCE_THRESHOLD, HARD_MAX_ITERATIONS, OptimizationApplyMode,

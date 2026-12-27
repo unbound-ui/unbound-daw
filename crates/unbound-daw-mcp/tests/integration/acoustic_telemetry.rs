@@ -64,7 +64,7 @@ fn demo_project_passes_telemetry_and_updates_last_report_resource() {
     assert!(res["report"]["core"]["frame_count"].as_u64().unwrap() > 0);
     assert_eq!(res["report"]["core"]["nan_inf_count"], 0);
     assert_eq!(res["report"]["sample_rate_hz"], 48000);
-    assert!(res["report"]["spectral_bands"]["mid_dbfs"].is_number());
+    assert!(res["report"]["spectral_bands"]["low_mid_dbfs"].is_number());
     assert!(res["report"]["acoustic_features"]["spectral_centroid_hz"].is_number());
     assert!(
         res["report"]["acoustic_features"]["envelope_profile"]["envelope_rms_curve"]
@@ -147,12 +147,12 @@ fn clean_mix_fails_hard_clipping_while_saturated_profile_downgrades_to_warning()
         true_peak_dbtp: -0.35,
         clip_ratio: 120.0 / 96_000.0,
         spectral_bands: SpectralBandProfile {
-            sub_dbfs: -15.0,
-            low_dbfs: -11.0,
+            sub_bass_dbfs: -15.0,
+            bass_dbfs: -11.0,
             low_mid_dbfs: -10.8,
-            mid_dbfs: -10.5,
-            high_mid_dbfs: -12.0,
-            high_dbfs: -14.0,
+            high_mid_dbfs: -10.5,
+            presence_dbfs: -12.0,
+            brilliance_dbfs: -14.0,
         },
         acoustic_features: None,
     };

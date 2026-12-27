@@ -247,9 +247,7 @@ fn compute_spectral_features(mono: &[f64], sr: f64) -> (f64, f64, f64, f64) {
         if count <= 1 {
             vec![0]
         } else {
-            (0..count)
-                .map(|i| i * max_start / (count - 1))
-                .collect()
+            (0..count).map(|i| i * max_start / (count - 1)).collect()
         }
     };
 
@@ -297,7 +295,6 @@ fn compute_spectral_features(mono: &[f64], sr: f64) -> (f64, f64, f64, f64) {
     let mut rolloff_85_hz = 0.0_f64;
     let mut rolloff_95_hz = 0.0_f64;
     let mut found_85 = false;
-    let mut found_95 = false;
 
     for (bin, &power) in power_acc.iter().enumerate().skip(1) {
         cum += power;
@@ -306,9 +303,8 @@ fn compute_spectral_features(mono: &[f64], sr: f64) -> (f64, f64, f64, f64) {
             rolloff_85_hz = freq;
             found_85 = true;
         }
-        if !found_95 && cum >= target_95 {
+        if cum >= target_95 {
             rolloff_95_hz = freq;
-            found_95 = true;
             break;
         }
     }
@@ -387,9 +383,7 @@ fn compute_pitch_estimate(mono: &[f64], sr: f64) -> PitchEstimate {
     } else {
         let count = PITCH_FRAME_BUDGET;
         let max_start = n - win;
-        (0..count)
-            .map(|i| i * max_start / (count - 1))
-            .collect()
+        (0..count).map(|i| i * max_start / (count - 1)).collect()
     };
 
     let mut best_conf = 0.0_f64;

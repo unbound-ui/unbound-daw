@@ -81,7 +81,7 @@ impl McpSessionHost {
         self.revision_snapshots
             .get(&rev)
             .cloned()
-            .ok_or_else(|| McpError::Bus(BusError::RevisionNotFound(rev)))
+            .ok_or(McpError::Bus(BusError::RevisionNotFound(rev)))
     }
 
     pub fn bus(&self) -> &TransactionBus {
@@ -288,9 +288,9 @@ impl McpSessionHost {
             ExecutionMode::Commit => {
                 let before = self.bus.snapshot();
                 let tx = Self::build_transaction(&before, label, commands)?;
-                let outcome =
-                    self.bus
-                        .dispatch_checked(tx, expected_revision, &self.registry)?;
+                let outcome = self
+                    .bus
+                    .dispatch_checked(tx, expected_revision, &self.registry)?;
                 self.record_current_snapshot();
                 let detailed_diff = compute_detailed_project_diff(&before, &self.bus.snapshot());
                 Ok(json!({
@@ -590,7 +590,7 @@ impl McpSessionHost {
             seed: seed.get(),
             start_tick: tick_range.start().get(),
             end_tick: tick_range.end().get(),
-            report: candidate_b.clone(),
+            report: candidate_b,
             verdict: candidate_verdict.clone(),
         });
 
@@ -645,7 +645,7 @@ impl McpSessionHost {
             seed: config.render_seed.get(),
             start_tick: config.tick_range.start().get(),
             end_tick: config.tick_range.end().get(),
-            report: outcome.best_report.clone(),
+            report: outcome.best_report,
             verdict: outcome.best_verdict.clone(),
         });
 

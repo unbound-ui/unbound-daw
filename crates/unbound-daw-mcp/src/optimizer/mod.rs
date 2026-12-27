@@ -167,10 +167,7 @@ pub fn run_audio_to_patch_optimization(
     )?;
 
     let initial_values: Vec<ParamValue> = space.iter().map(|p| p.initial.clone()).collect();
-    let initial_unit: Vec<f64> = space
-        .iter()
-        .map(|p| p.domain.to_unit(&p.initial))
-        .collect();
+    let initial_unit: Vec<f64> = space.iter().map(|p| p.domain.to_unit(&p.initial)).collect();
 
     let baseline_eval = evaluate_snapshot(
         base_project,
@@ -265,7 +262,12 @@ pub fn run_audio_to_patch_optimization(
         let mut round_improved = false;
 
         for dim in 0..space.len() {
-            let probes = generate_dimension_probes(&space[dim], state.best_unit[dim], &state.best_values[dim], step)?;
+            let probes = generate_dimension_probes(
+                &space[dim],
+                state.best_unit[dim],
+                &state.best_values[dim],
+                step,
+            )?;
             for (probe_unit, probe_val) in probes {
                 if !has_budget(&state, config, single_render_secs) {
                     stop_reason = Some(OptimizationStopReason::BudgetExhausted);
@@ -291,7 +293,8 @@ pub fn run_audio_to_patch_optimization(
                     &mut state,
                 )?;
                 if (!prev_feasible && state.best_feasible)
-                    || (state.best_feasible && state.best_distance + MIN_IMPROVEMENT < prev_best_dist)
+                    || (state.best_feasible
+                        && state.best_distance + MIN_IMPROVEMENT < prev_best_dist)
                 {
                     round_improved = true;
                 }
@@ -344,7 +347,8 @@ pub fn run_audio_to_patch_optimization(
                     break;
                 }
                 if (!prev_feasible && state.best_feasible)
-                    || (state.best_feasible && state.best_distance + MIN_IMPROVEMENT < prev_best_dist)
+                    || (state.best_feasible
+                        && state.best_distance + MIN_IMPROVEMENT < prev_best_dist)
                 {
                     no_improve_rounds = 0;
                     continue;
@@ -416,11 +420,7 @@ fn validate_config(config: &OptimizationConfig) -> Result<(), McpError> {
     Ok(())
 }
 
-fn has_budget(
-    state: &SearchState,
-    config: &OptimizationConfig,
-    single_render_secs: f64,
-) -> bool {
+fn has_budget(state: &SearchState, config: &OptimizationConfig, single_render_secs: f64) -> bool {
     state.evaluations < config.max_iterations
         && (state.total_render_secs + single_render_secs) <= config.max_total_render_secs + 1e-9
 }
@@ -497,7 +497,10 @@ fn evaluate_and_record(
     let best_so_far = if state.best_feasible {
         state.best_distance
     } else {
-        state.trace.last().map_or(eval.distance, |e| e.best_distance_so_far)
+        state
+            .trace
+            .last()
+            .map_or(eval.distance, |e| e.best_distance_so_far)
     };
 
     state.trace.push(OptimizationTraceEntry {
@@ -556,7 +559,7 @@ fn finalize_outcome(
     state: SearchState,
 ) -> OptimizationOutcome {
     let mut best_params = Vec::new();
-    for (param, after) in space.iter().zip(state.best_values.into_iter()) {
+    for (param, after) in space.iter().zip(state.best_values) {
         if after != param.initial {
             best_params.push(OptimizedParamChange {
                 node_id: param.node_id,

@@ -1,7 +1,5 @@
 use serde::{Deserialize, Serialize};
-use unbound_daw_core::acoustic::{
-    BandEnergies, DetailedAcousticReport, SpectralBandProfile,
-};
+use unbound_daw_core::acoustic::{BandEnergies, DetailedAcousticReport, SpectralBandProfile};
 
 use crate::error::McpError;
 
@@ -92,7 +90,10 @@ impl TargetAcousticFeatures {
                 "target_features must specify at least one acoustic feature dimension",
             ));
         }
-        check_opt_positive("target_features.spectral_centroid_hz", self.spectral_centroid_hz)?;
+        check_opt_positive(
+            "target_features.spectral_centroid_hz",
+            self.spectral_centroid_hz,
+        )?;
         check_opt_positive(
             "target_features.spectral_rolloff_85_hz",
             self.spectral_rolloff_85_hz,
@@ -123,7 +124,10 @@ impl TargetAcousticFeatures {
                 "target_features.spectral_bands.sub_bass_dbfs",
                 profile.sub_bass_dbfs,
             )?;
-            check_finite("target_features.spectral_bands.bass_dbfs", profile.bass_dbfs)?;
+            check_finite(
+                "target_features.spectral_bands.bass_dbfs",
+                profile.bass_dbfs,
+            )?;
             check_finite(
                 "target_features.spectral_bands.low_mid_dbfs",
                 profile.low_mid_dbfs,
