@@ -47,6 +47,8 @@ impl<'de> Deserialize<'de> for NonEmptyString {
 pub struct FiniteF64(f64);
 
 impl FiniteF64 {
+    pub const ZERO: Self = Self(0.0);
+
     pub fn new(value: f64) -> Result<Self, ValueError> {
         if !value.is_finite() {
             return Err(ValueError::NonFiniteFloat);

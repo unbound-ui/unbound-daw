@@ -40,6 +40,10 @@ define_id!(TransactionId);
 define_id!(BusId);
 define_id!(SendId);
 define_id!(PreviewSessionId);
+define_id!(AutomationLaneId);
+define_id!(AutomationPointId);
+define_id!(ModulatorId);
+define_id!(ModulationRouteId);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -132,6 +136,22 @@ impl IdAllocator {
 
     pub fn allocate_preview_session(&mut self) -> Result<PreviewSessionId, IdError> {
         self.allocate_raw().map(PreviewSessionId)
+    }
+
+    pub fn allocate_automation_lane(&mut self) -> Result<AutomationLaneId, IdError> {
+        self.allocate_raw().map(AutomationLaneId)
+    }
+
+    pub fn allocate_automation_point(&mut self) -> Result<AutomationPointId, IdError> {
+        self.allocate_raw().map(AutomationPointId)
+    }
+
+    pub fn allocate_modulator(&mut self) -> Result<ModulatorId, IdError> {
+        self.allocate_raw().map(ModulatorId)
+    }
+
+    pub fn allocate_modulation_route(&mut self) -> Result<ModulationRouteId, IdError> {
+        self.allocate_raw().map(ModulationRouteId)
     }
 }
 

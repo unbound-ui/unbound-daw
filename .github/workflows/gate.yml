@@ -61,7 +61,7 @@ jobs:
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             case "$file" in
-              Cargo.toml|*/Cargo.toml|Cargo.lock|.config/hakari.toml|submodules/*)
+              Cargo.toml|*/Cargo.toml|Cargo.lock|.config/hakari.toml|.github/workflows/gate.yml|submodules/*)
                 hakari_touched=true
                 ;;
             esac
@@ -513,7 +513,7 @@ jobs:
         if: steps.changes.outputs.hakari_check_needed == 'true'
         run: |
           set +e
-          output=$( (cargo hakari generate --diff && cargo hakari manage-deps --dry-run) 2>&1 )
+          output=$( (cargo hakari generate --diff && cargo hakari manage-deps --dry-run && cargo hakari verify) 2>&1 )
           status=$?
           set -e
           printf '%s\n' "$output"

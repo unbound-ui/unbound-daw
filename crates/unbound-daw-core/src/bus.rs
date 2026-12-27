@@ -1,13 +1,15 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::automation::{AutomationLane, AutomationPoint, ModulationRoute, Modulator};
 use crate::diff::{ProjectDiff, compute_project_diff};
 use crate::id::{
-    BusId, ClipId, IdError, NoteId, PatchNodeId, ProjectRevision, SendId, TrackId, TransactionId,
+    AutomationLaneId, AutomationPointId, BusId, ClipId, IdError, ModulationRouteId, ModulatorId,
+    NoteId, PatchNodeId, ProjectRevision, SendId, TrackId, TransactionId,
 };
 use crate::model::{
     BusKind, BusSend, BusTarget, GainDb, MidiClip, MidiNote, MixerBus, ModelError, Pan, Project,
@@ -210,6 +212,49 @@ pub enum Command {
         node_id: PatchNodeId,
         bypass: bool,
     },
+    UpsertAutomationLane {
+        lane: AutomationLane,
+    },
+    RemoveAutomationLane {
+        lane_id: AutomationLaneId,
+    },
+    UpsertAutomationPoint {
+        lane_id: AutomationLaneId,
+        point: AutomationPoint,
+    },
+    RemoveAutomationPoint {
+        lane_id: AutomationLaneId,
+        point_id: AutomationPointId,
+    },
+    UpsertModulator {
+        modulator: Modulator,
+    },
+    RemoveModulator {
+        modulator_id: ModulatorId,
+    },
+    UpsertModulationRoute {
+        route: ModulationRoute,
+    },
+    RemoveModulationRoute {
+        route_id: ModulationRouteId,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct ConflictEntityRef {
+    pub entity_kind: String,
+    pub entity_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RevisionConflict {
+    pub expected_revision: ProjectRevision,
+    pub actual_revision: ProjectRevision,
+    pub latest_actor: Option<Actor>,
+    pub latest_label: Option<String>,
+    pub affected_entities: Vec<ConflictEntityRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -299,11 +344,26 @@ pub enum BusError {
     NothingToRedo,
     #[error("revision {} not found in history", .0.get())]
     RevisionNotFound(ProjectRevision),
+    #[error("automation lane {} not found", .0.get())]
+    AutomationLaneNotFound(AutomationLaneId),
+    #[error("automation point {} not found in lane {}", point_id.get(), lane_id.get())]
+    AutomationPointNotFound {
+        lane_id: AutomationLaneId,
+        point_id: AutomationPointId,
+    },
+    #[error("modulator {} not found", .0.get())]
+    ModulatorNotFound(ModulatorId),
+    #[error("modulator {} is still referenced by a modulation route", .0.get())]
+    ModulatorInUse(ModulatorId),
+    #[error("modulation route {} not found", .0.get())]
+    ModulationRouteNotFound(ModulationRouteId),
     #[error("preview base revision {} conflicts with current revision {}", expected.get(), actual.get())]
     BaseRevisionConflict {
         expected: ProjectRevision,
         actual: ProjectRevision,
     },
+    #[error("expected revision {} conflicts with current revision {}", .0.expected_revision.get(), .0.actual_revision.get())]
+    RevisionConflict(RevisionConflict),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]
@@ -412,6 +472,37 @@ impl TransactionBus {
             revision: next_revision,
             diff,
         })
+    }
+
+    pub fn build_revision_conflict(
+        &self,
+        expected: ProjectRevision,
+        commands: &[Command],
+    ) -> RevisionConflict {
+        let latest = self.undo_stack.back();
+        RevisionConflict {
+            expected_revision: expected,
+            actual_revision: self.current.revision,
+            latest_actor: latest.map(|entry| entry.actor),
+            latest_label: latest.map(|entry| entry.label.as_str().to_string()),
+            affected_entities: collect_affected_entities(commands),
+        }
+    }
+
+    pub fn dispatch_checked(
+        &mut self,
+        tx: Transaction,
+        expected_revision: Option<ProjectRevision>,
+        registry: &dyn NodeRegistry,
+    ) -> Result<CommitOutcome, BusError> {
+        if let Some(expected) = expected_revision
+            && expected != self.current.revision
+        {
+            return Err(BusError::RevisionConflict(
+                self.build_revision_conflict(expected, &tx.commands),
+            ));
+        }
+        self.dispatch(tx, registry)
     }
 
     pub fn dispatch(
@@ -1059,8 +1150,342 @@ fn apply_command(project: &mut Project, command: &Command) -> Result<(), BusErro
                 .ok_or(BusError::MasterFxNodeNotFound(*node_id))?;
             node.bypass = *bypass;
         }
+        Command::UpsertAutomationLane { lane } => {
+            project.id_allocator.ensure_above(lane.id.get())?;
+            for &point_id in lane.points.keys() {
+                project.id_allocator.ensure_above(point_id.get())?;
+            }
+            project.automation_lanes.insert(lane.id, lane.clone());
+        }
+        Command::RemoveAutomationLane { lane_id } => {
+            project
+                .automation_lanes
+                .remove(lane_id)
+                .ok_or(BusError::AutomationLaneNotFound(*lane_id))?;
+        }
+        Command::UpsertAutomationPoint { lane_id, point } => {
+            project.id_allocator.ensure_above(point.id.get())?;
+            let lane = project
+                .automation_lanes
+                .get_mut(lane_id)
+                .ok_or(BusError::AutomationLaneNotFound(*lane_id))?;
+            lane.points.insert(point.id, point.clone());
+        }
+        Command::RemoveAutomationPoint { lane_id, point_id } => {
+            let lane = project
+                .automation_lanes
+                .get_mut(lane_id)
+                .ok_or(BusError::AutomationLaneNotFound(*lane_id))?;
+            lane.points
+                .remove(point_id)
+                .ok_or(BusError::AutomationPointNotFound {
+                    lane_id: *lane_id,
+                    point_id: *point_id,
+                })?;
+        }
+        Command::UpsertModulator { modulator } => {
+            project.id_allocator.ensure_above(modulator.id.get())?;
+            project.modulators.insert(modulator.id, modulator.clone());
+        }
+        Command::RemoveModulator { modulator_id } => {
+            if !project.modulators.contains_key(modulator_id) {
+                return Err(BusError::ModulatorNotFound(*modulator_id));
+            }
+            let in_use = project
+                .modulation_routes
+                .values()
+                .any(|route| route.source_id == *modulator_id);
+            if in_use {
+                return Err(BusError::ModulatorInUse(*modulator_id));
+            }
+            project.modulators.remove(modulator_id);
+        }
+        Command::UpsertModulationRoute { route } => {
+            project.id_allocator.ensure_above(route.id.get())?;
+            project.modulation_routes.insert(route.id, route.clone());
+        }
+        Command::RemoveModulationRoute { route_id } => {
+            project
+                .modulation_routes
+                .remove(route_id)
+                .ok_or(BusError::ModulationRouteNotFound(*route_id))?;
+        }
     }
     Ok(())
+}
+
+pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef> {
+    let mut set = BTreeSet::new();
+    for command in commands {
+        match command {
+            Command::RenameProject { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "project".to_string(),
+                    entity_id: "project".to_string(),
+                    path: Some("name".to_string()),
+                });
+            }
+            Command::SetTimebase { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "project".to_string(),
+                    entity_id: "project".to_string(),
+                    path: Some("timebase".to_string()),
+                });
+            }
+            Command::SetLoopRegion { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "project".to_string(),
+                    entity_id: "project".to_string(),
+                    path: Some("loop_region".to_string()),
+                });
+            }
+            Command::AddTrack { track_id, .. }
+            | Command::RemoveTrack { track_id }
+            | Command::SetTrackParams { track_id, .. }
+            | Command::SetTrackColor { track_id, .. }
+            | Command::SetTrackOutput { track_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "track".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::UpsertTrackSend { track_id, send } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "send".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), send.id.get()),
+                    path: None,
+                });
+            }
+            Command::RemoveTrackSend { track_id, send_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "send".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), send_id.get()),
+                    path: None,
+                });
+            }
+            Command::ReplaceTrackPatch { track_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "patch".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::SetPatchNodeParam {
+                track_id,
+                node_id,
+                key,
+                ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "patch".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: Some(format!("nodes.{}.params.{}", node_id.get(), key.as_str())),
+                });
+            }
+            Command::SetPatchNodeBypass {
+                track_id, node_id, ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "patch".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: Some(format!("nodes.{}.bypass", node_id.get())),
+                });
+            }
+            Command::AddMidiClip {
+                track_id, clip_id, ..
+            }
+            | Command::RemoveMidiClip { track_id, clip_id }
+            | Command::MoveMidiClip {
+                track_id, clip_id, ..
+            }
+            | Command::RenameMidiClip {
+                track_id, clip_id, ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), clip_id.get()),
+                    path: None,
+                });
+            }
+            Command::SplitMidiClip {
+                track_id,
+                clip_id,
+                right_clip_id,
+                ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), clip_id.get()),
+                    path: None,
+                });
+                set.insert(ConflictEntityRef {
+                    entity_kind: "clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), right_clip_id.get()),
+                    path: None,
+                });
+            }
+            Command::DuplicateMidiClip {
+                track_id,
+                source_clip_id,
+                new_clip_id,
+                ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), source_clip_id.get()),
+                    path: None,
+                });
+                set.insert(ConflictEntityRef {
+                    entity_kind: "clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), new_clip_id.get()),
+                    path: None,
+                });
+            }
+            Command::AddMidiNote {
+                track_id,
+                clip_id,
+                note,
+            }
+            | Command::UpdateMidiNote {
+                track_id,
+                clip_id,
+                note,
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "note".to_string(),
+                    entity_id: format!("{}:{}:{}", track_id.get(), clip_id.get(), note.id.get()),
+                    path: None,
+                });
+            }
+            Command::RemoveMidiNote {
+                track_id,
+                clip_id,
+                note_id,
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "note".to_string(),
+                    entity_id: format!("{}:{}:{}", track_id.get(), clip_id.get(), note_id.get()),
+                    path: None,
+                });
+            }
+            Command::AddBus { bus_id, .. }
+            | Command::RemoveBus { bus_id }
+            | Command::SetBusParams { bus_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "bus".to_string(),
+                    entity_id: bus_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::ReplaceBusFx { bus_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "bus_fx".to_string(),
+                    entity_id: bus_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::SetBusFxParam {
+                bus_id,
+                node_id,
+                key,
+                ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "bus_fx".to_string(),
+                    entity_id: bus_id.get().to_string(),
+                    path: Some(format!("nodes.{}.params.{}", node_id.get(), key.as_str())),
+                });
+            }
+            Command::SetBusFxBypass {
+                bus_id, node_id, ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "bus_fx".to_string(),
+                    entity_id: bus_id.get().to_string(),
+                    path: Some(format!("nodes.{}.bypass", node_id.get())),
+                });
+            }
+            Command::ReplaceMasterFx { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "master_fx".to_string(),
+                    entity_id: "master".to_string(),
+                    path: None,
+                });
+            }
+            Command::SetMasterFxParam { node_id, key, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "master_fx".to_string(),
+                    entity_id: "master".to_string(),
+                    path: Some(format!("nodes.{}.params.{}", node_id.get(), key.as_str())),
+                });
+            }
+            Command::SetMasterFxBypass { node_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "master_fx".to_string(),
+                    entity_id: "master".to_string(),
+                    path: Some(format!("nodes.{}.bypass", node_id.get())),
+                });
+            }
+            Command::UpsertAutomationLane { lane } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "automation_lane".to_string(),
+                    entity_id: lane.id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::RemoveAutomationLane { lane_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "automation_lane".to_string(),
+                    entity_id: lane_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::UpsertAutomationPoint { lane_id, point } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "automation_point".to_string(),
+                    entity_id: format!("{}:{}", lane_id.get(), point.id.get()),
+                    path: None,
+                });
+            }
+            Command::RemoveAutomationPoint { lane_id, point_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "automation_point".to_string(),
+                    entity_id: format!("{}:{}", lane_id.get(), point_id.get()),
+                    path: None,
+                });
+            }
+            Command::UpsertModulator { modulator } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "modulator".to_string(),
+                    entity_id: modulator.id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::RemoveModulator { modulator_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "modulator".to_string(),
+                    entity_id: modulator_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::UpsertModulationRoute { route } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "modulation_route".to_string(),
+                    entity_id: route.id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::RemoveModulationRoute { route_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "modulation_route".to_string(),
+                    entity_id: route_id.get().to_string(),
+                    path: None,
+                });
+            }
+        }
+    }
+    set.into_iter().collect()
 }
 
 fn apply_split_midi_clip(

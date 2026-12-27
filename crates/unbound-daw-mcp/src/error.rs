@@ -168,7 +168,9 @@ impl McpError {
 
 fn bus_error_rpc_code(err: &BusError) -> i64 {
     match err {
-        BusError::BaseRevisionConflict { .. } => ERR_BASE_REVISION_CONFLICT,
+        BusError::BaseRevisionConflict { .. } | BusError::RevisionConflict(_) => {
+            ERR_BASE_REVISION_CONFLICT
+        }
         BusError::TrackNotFound(_)
         | BusError::DuplicateTrackId(_)
         | BusError::ClipNotFound { .. }
@@ -185,6 +187,11 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         | BusError::MasterFxNodeNotFound(_)
         | BusError::NothingToUndo
         | BusError::NothingToRedo
+        | BusError::AutomationLaneNotFound(_)
+        | BusError::AutomationPointNotFound { .. }
+        | BusError::ModulatorNotFound(_)
+        | BusError::ModulatorInUse(_)
+        | BusError::ModulationRouteNotFound(_)
         | BusError::RevisionNotFound(_)
         | BusError::Id(_) => ERR_ENTITY_OR_ID,
         BusError::EmptyTransaction
@@ -199,6 +206,7 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
 fn bus_error_machine_code(err: &BusError) -> &'static str {
     match err {
         BusError::BaseRevisionConflict { .. } => "base_revision_conflict",
+        BusError::RevisionConflict(_) => "revision_conflict",
         BusError::TrackNotFound(_) => "track_not_found",
         BusError::DuplicateTrackId(_) => "duplicate_track_id",
         BusError::ClipNotFound { .. } => "clip_not_found",
@@ -215,6 +223,11 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         BusError::MasterFxNodeNotFound(_) => "master_fx_node_not_found",
         BusError::NothingToUndo => "nothing_to_undo",
         BusError::NothingToRedo => "nothing_to_redo",
+        BusError::AutomationLaneNotFound(_) => "automation_lane_not_found",
+        BusError::AutomationPointNotFound { .. } => "automation_point_not_found",
+        BusError::ModulatorNotFound(_) => "modulator_not_found",
+        BusError::ModulatorInUse(_) => "modulator_in_use",
+        BusError::ModulationRouteNotFound(_) => "modulation_route_not_found",
         BusError::RevisionNotFound(_) => "revision_not_found",
         BusError::Id(_) => "id_allocator_error",
         BusError::EmptyTransaction => "empty_transaction",
