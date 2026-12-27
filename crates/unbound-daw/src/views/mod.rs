@@ -5,6 +5,7 @@ pub mod layout;
 pub mod meters;
 pub mod mixer;
 pub mod piano_roll;
+pub mod project_ux;
 pub mod shortcuts;
 pub mod timeline;
 pub mod tracks;
@@ -17,6 +18,7 @@ use std::collections::BTreeMap;
 use unbound_app::prelude::{Dim, DividerDesc, RawNodeDesc, ui_key};
 use unbound_app::{Edges, ViewBuilder};
 use unbound_daw_core::audio_clip::WaveformPeaks;
+use unbound_daw_core::audio_record::{AudioInputDeviceInfo, AudioRecordState};
 use unbound_daw_core::audio_to_patch::AudioToPatchSessionSnapshot;
 use unbound_daw_core::automix::AutoMixSessionSnapshot;
 use unbound_daw_core::autosave::RecoveryCandidate;
@@ -30,11 +32,15 @@ use crate::app::DawAppState;
 use crate::bridge::SynthParamKey;
 use crate::views::layout::{
     BottomDrawerTab, KEY_BOTTOM_DRAWER_ROOT, WorkspaceLayoutState, build_bottom_drawer_header,
-    build_bottom_drawer_resize_handle, build_collab_strip_with_automix,
+    build_bottom_drawer_resize_handle, build_collab_strip_for_budget,
     build_recovery_banner_for_viewport, build_toast_capsule_for_width,
+    compute_collab_and_toast_budgets,
 };
 use crate::views::meters::{StereoMeterHoldState, WorkspaceTelemetry};
+use crate::views::project_ux::{MidiHotplugNotice, ProjectBundleUiSummary};
+use crate::views::shortcuts::TextInputFocusTracker;
 use crate::views::tracks::is_dark_theme;
+use crate::views::transport::TransportViewportOptions;
 use crate::views::viewmodel::{FrameInvalidationTracker, PianoRollViewState, TimelineViewState};
 
 const fn daw_key(name: &str) -> u64 {
@@ -51,12 +57,19 @@ const fn daw_key(name: &str) -> u64 {
 
 pub const KEY_SHELL_ROOT: u64 = daw_key("daw_shell_root");
 pub const KEY_TRANSPORT_BAR: u64 = daw_key("daw_transport_bar");
+pub const KEY_TRANSPORT_PROJECT_GROUP: u64 = daw_key("daw_transport_project_group");
+pub const KEY_TRANSPORT_MIDI_GROUP: u64 = daw_key("daw_transport_midi_group");
+pub const KEY_TRANSPORT_TEMPO_GROUP: u64 = daw_key("daw_transport_tempo_group");
+pub const KEY_TRANSPORT_EDIT_GROUP: u64 = daw_key("daw_transport_edit_group");
+pub const KEY_OPEN_PROJECT_BTN: u64 = daw_key("daw_open_project_btn");
+pub const KEY_SAVE_PROJECT_BTN: u64 = daw_key("daw_save_project_btn");
 pub const KEY_PLAY_BTN: u64 = daw_key("daw_play_btn");
 pub const KEY_STOP_BTN: u64 = daw_key("daw_stop_btn");
 pub const KEY_LOOP_BTN: u64 = daw_key("daw_loop_btn");
 pub const KEY_RECORD_BTN: u64 = daw_key("daw_record_btn");
 pub const KEY_RECORD_MODE_BTN: u64 = daw_key("daw_record_mode_btn");
 pub const KEY_MIDI_PORT_BTN: u64 = daw_key("daw_midi_port_btn");
+pub const KEY_AUDIO_INPUT_BTN: u64 = daw_key("daw_audio_input_btn");
 pub const KEY_BPM_DOWN_BTN: u64 = daw_key("daw_bpm_down_btn");
 pub const KEY_BPM_UP_BTN: u64 = daw_key("daw_bpm_up_btn");
 pub const KEY_UNDO_BTN: u64 = daw_key("daw_undo_btn");
@@ -111,6 +124,12 @@ pub struct WorkspaceViewState {
     pub waveform_peaks: BTreeMap<AudioAssetId, WaveformPeaks>,
     pub midi_recording: Option<MidiRecordingSnapshot>,
     pub automix: Option<AutoMixSessionSnapshot>,
+    pub text_input_focus: TextInputFocusTracker,
+    pub project_bundle: ProjectBundleUiSummary,
+    pub audio_record_state: AudioRecordState,
+    pub audio_input_devices: Vec<AudioInputDeviceInfo>,
+    pub selected_audio_input_id: Option<String>,
+    pub last_midi_hotplug: Option<MidiHotplugNotice>,
 }
 
 pub struct WorkspaceShellContext<'a> {
@@ -164,32 +183,52 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
         .gap(6.0)
         .padding(Edges::ltrb(8.0, 4.0, 8.0, 4.0));
     view.container(KEY_SHELL_ROOT, root_desc, |root| {
-        transport::build_title_and_transport_full(
+        let transport_opts = TransportViewportOptions {
+            viewport_width: ctx.viewport_width,
+            project_bundle: Some(&ctx.workspace.project_bundle),
+            audio_record_state: Some(&ctx.workspace.audio_record_state),
+            audio_input_devices: &ctx.workspace.audio_input_devices,
+            selected_audio_input_id: ctx.workspace.selected_audio_input_id.as_deref(),
+            midi_hotplug: ctx.workspace.last_midi_hotplug.as_ref(),
+        };
+        transport::build_title_and_transport_for_viewport(
             ctx.app_state,
             sig.numerator(),
             sig.beat_unit().denominator(),
             Some(&ctx.workspace.telemetry),
             diff_overlay,
             ctx.workspace.midi_recording.as_ref(),
+            &transport_opts,
             root,
         );
 
+        let has_toast = ctx.workspace.layout.toast_notice.is_some();
+        let has_automix_badge = ctx
+            .workspace
+            .automix
+            .as_ref()
+            .is_some_and(|m| m.stage != unbound_daw_core::automix::AutoMixStage::Idle);
+        let collab_toast_budget = compute_collab_and_toast_budgets(
+            ctx.viewport_width,
+            has_toast,
+            diff_overlay.is_some(),
+            has_automix_badge,
+        );
         let collab_row_desc = RawNodeDesc::container()
             .row()
             .width(Dim::percent(100.0))
             .gap(4.0);
         root.container(ui_key!("daw_ws_collab_row"), collab_row_desc, |row| {
-            build_collab_strip_with_automix(
+            build_collab_strip_for_budget(
                 ctx.workspace.pending_collab_changes,
                 ctx.workspace.collab_ab_preview_active,
                 diff_overlay,
                 ctx.workspace.automix.as_ref(),
+                Some(collab_toast_budget),
                 row,
             );
             if let Some(toast) = &ctx.workspace.layout.toast_notice {
-                let collab_reserve = if diff_overlay.is_some() { 490.0 } else { 370.0 };
-                let toast_avail = (ctx.viewport_width - collab_reserve - 24.0).max(220.0);
-                build_toast_capsule_for_width(toast, toast_avail, row);
+                build_toast_capsule_for_width(toast, collab_toast_budget.toast_max_px, row);
             }
         });
 
@@ -223,7 +262,7 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                     } else {
                         Some(&ctx.workspace.waveform_peaks)
                     };
-                    timeline::build_arrangement_timeline_view_full(
+                    timeline::build_arrangement_timeline_view_with_audio_record(
                         ctx.project,
                         &ctx.workspace.timeline,
                         ctx.app_state.snapshot.playhead_tick,
@@ -233,6 +272,7 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         diff_overlay,
                         peaks_opt,
                         ctx.workspace.midi_recording.as_ref(),
+                        Some(&ctx.workspace.audio_record_state),
                         ctx.workspace.automix.as_ref(),
                         dark,
                         tl,

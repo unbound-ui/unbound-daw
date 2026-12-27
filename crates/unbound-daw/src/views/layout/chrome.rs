@@ -10,10 +10,11 @@ use unbound_ui::theme::Token;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::views::layout::{
-    BOTTOM_DRAWER_RESIZE_HANDLE_PX, BottomDrawerTab, KEY_BOTTOM_DRAWER_AUTOMIX_BTN,
-    KEY_BOTTOM_DRAWER_RESIZE_HANDLE, KEY_BOTTOM_DRAWER_SOUND_MATCH_BTN, KEY_BOTTOM_DRAWER_TABS,
-    KEY_BOTTOM_DRAWER_TOGGLE, KEY_COLLAB_AB_BTN, KEY_COLLAB_DIFF_BTN, KEY_COLLAB_ROLLBACK_BTN,
-    KEY_RIGHT_INSPECTOR_TOGGLE, WorkspaceLayoutState,
+    BOTTOM_DRAWER_RESIZE_HANDLE_PX, BottomDrawerTab, CollabToastLayoutBudget,
+    KEY_BOTTOM_DRAWER_AUTOMIX_BTN, KEY_BOTTOM_DRAWER_RESIZE_HANDLE,
+    KEY_BOTTOM_DRAWER_SOUND_MATCH_BTN, KEY_BOTTOM_DRAWER_TABS, KEY_BOTTOM_DRAWER_TOGGLE,
+    KEY_COLLAB_AB_BTN, KEY_COLLAB_DIFF_BTN, KEY_COLLAB_ROLLBACK_BTN, KEY_RIGHT_INSPECTOR_TOGGLE,
+    WorkspaceLayoutState,
 };
 use crate::views::viewmodel::WorkspaceAction;
 
@@ -150,16 +151,112 @@ pub fn build_collab_strip_with_automix(
     automix: Option<&AutoMixSessionSnapshot>,
     view: &mut ViewBuilder<'_>,
 ) {
-    let strip_desc = RawNodeDesc::container().row().gap(3.0);
-    view.container(ui_key!("daw_collab_strip"), strip_desc, |row| {
-        let status_text = if pending_changes > 0 {
-            format!("智能协同 · {} 项待审", pending_changes)
+    build_collab_strip_for_budget(
+        pending_changes,
+        ab_preview_active,
+        diff_overlay,
+        automix,
+        None,
+        view,
+    );
+}
+
+pub fn format_collab_status_label(pending_changes: usize, compact: bool) -> String {
+    if compact {
+        if pending_changes > 0 {
+            format!("协同 · {pending_changes} 待审")
         } else {
-            "智能协同 · 就绪".to_string()
-        };
+            "协同 · 就绪".to_string()
+        }
+    } else if pending_changes > 0 {
+        format!("智能协同 · {pending_changes} 项待审")
+    } else {
+        "智能协同 · 就绪".to_string()
+    }
+}
+
+pub fn format_collab_diff_label(active_slot: Option<PreviewSlot>, compact: bool) -> &'static str {
+    if compact {
+        match active_slot {
+            Some(PreviewSlot::BaselineA) => "差异 · 基线 A",
+            Some(PreviewSlot::CandidateB) => "差异 · 候选 B",
+            None => "差异 · 开启",
+        }
+    } else {
+        match active_slot {
+            Some(PreviewSlot::BaselineA) => "差异幽灵层 · 基线 A",
+            Some(PreviewSlot::CandidateB) => "差异幽灵层 · 候选 B",
+            None => "差异幽灵层 · 已开启",
+        }
+    }
+}
+
+pub fn format_collab_automix_label(mix: &AutoMixSessionSnapshot, compact: bool) -> Option<String> {
+    if mix.stage == AutoMixStage::Idle {
+        return None;
+    }
+    let stage_text = if compact {
+        match mix.stage {
+            AutoMixStage::AnalyzingStems => "混音 · 分析",
+            AutoMixStage::Optimizing => "混音 · 寻优",
+            AutoMixStage::ReadyForReview => "混音 · 待对比",
+            AutoMixStage::PreviewingCandidate => "混音 · 试听",
+            AutoMixStage::Applied => "混音 · 已应用",
+            AutoMixStage::RolledBack => "混音 · 已回滚",
+            AutoMixStage::Failed => "混音 · 异常",
+            AutoMixStage::Idle => "",
+        }
+    } else {
+        match mix.stage {
+            AutoMixStage::AnalyzingStems => "智能混音 · 分析分轨",
+            AutoMixStage::Optimizing => "智能混音 · 寻优中",
+            AutoMixStage::ReadyForReview => "智能混音 · 待对比",
+            AutoMixStage::PreviewingCandidate => "智能混音 · 多轨试听",
+            AutoMixStage::Applied => "智能混音 · 已应用",
+            AutoMixStage::RolledBack => "智能混音 · 已回滚",
+            AutoMixStage::Failed => "智能混音 · 异常",
+            AutoMixStage::Idle => "",
+        }
+    };
+    if stage_text.is_empty() {
+        return None;
+    }
+    let adj_count = mix
+        .best_candidate
+        .as_ref()
+        .map(|c| c.adjustments.len())
+        .unwrap_or(0);
+    if !compact && adj_count > 0 {
+        Some(format!("{stage_text}（{adj_count} 项调校）"))
+    } else {
+        Some(stage_text.to_string())
+    }
+}
+
+pub fn build_collab_strip_for_budget(
+    pending_changes: usize,
+    ab_preview_active: bool,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
+    automix: Option<&AutoMixSessionSnapshot>,
+    budget: Option<CollabToastLayoutBudget>,
+    view: &mut ViewBuilder<'_>,
+) {
+    let compact = budget.is_some_and(|b| b.compact_collab_badges);
+    let mut strip_desc = RawNodeDesc::container()
+        .row()
+        .gap(if compact { 2.0 } else { 3.0 });
+    if let Some(b) = budget {
+        if b.toast_max_px > 0.0 {
+            strip_desc = strip_desc.width(Dim::px(b.collab_max_px));
+        } else {
+            strip_desc = strip_desc.flex_grow(1.0);
+        }
+    }
+    view.container(ui_key!("daw_collab_strip"), strip_desc, |row| {
+        let status_text = format_collab_status_label(pending_changes, compact);
         row.badge(ui_key!("daw_collab_badge"), BadgeDesc::label(status_text));
 
-        let diff_btn = ButtonDesc::new(Rect::ZERO, "变更对比")
+        let diff_btn = ButtonDesc::new(Rect::ZERO, if compact { "对比" } else { "变更对比" })
             .with_variant(ButtonVariant::Subtle)
             .compact()
             .with_accessible_name("打开变更对比");
@@ -169,16 +266,17 @@ pub fn build_collab_strip_with_automix(
             WorkspaceAction::OpenCollabDiff,
         );
 
-        let ab_btn = ButtonDesc::toggle_button("A/B 试听", ab_preview_active)
-            .compact()
-            .with_accessible_name("切换 A/B 试听");
+        let ab_btn =
+            ButtonDesc::toggle_button(if compact { "A/B" } else { "A/B 试听" }, ab_preview_active)
+                .compact()
+                .with_accessible_name("切换 A/B 试听");
         row.button_action(
             KEY_COLLAB_AB_BTN,
             ab_btn,
             WorkspaceAction::ToggleCollabAbPreview,
         );
 
-        let rollback_btn = ButtonDesc::new(Rect::ZERO, "一键回滚")
+        let rollback_btn = ButtonDesc::new(Rect::ZERO, if compact { "回滚" } else { "一键回滚" })
             .with_variant(ButtonVariant::Subtle)
             .compact()
             .with_accessible_name("一键回滚协同变更");
@@ -189,11 +287,7 @@ pub fn build_collab_strip_with_automix(
         );
 
         if let Some(overlay) = diff_overlay {
-            let slot_label = match overlay.active_slot {
-                Some(PreviewSlot::BaselineA) => "差异幽灵层 · 基线 A",
-                Some(PreviewSlot::CandidateB) => "差异幽灵层 · 候选 B",
-                None => "差异幽灵层 · 已开启",
-            };
+            let slot_label = format_collab_diff_label(overlay.active_slot, compact);
             row.badge(
                 ui_key!("daw_collab_ghost_badge"),
                 BadgeDesc::label(slot_label),
@@ -201,34 +295,12 @@ pub fn build_collab_strip_with_automix(
         }
 
         if let Some(mix) = automix
-            && mix.stage != AutoMixStage::Idle
+            && let Some(badge_label) = format_collab_automix_label(mix, compact)
         {
-            let stage_text = match mix.stage {
-                AutoMixStage::AnalyzingStems => "智能混音 · 分析分轨",
-                AutoMixStage::Optimizing => "智能混音 · 寻优中",
-                AutoMixStage::ReadyForReview => "智能混音 · 待对比",
-                AutoMixStage::PreviewingCandidate => "智能混音 · 多轨试听",
-                AutoMixStage::Applied => "智能混音 · 已应用",
-                AutoMixStage::RolledBack => "智能混音 · 已回滚",
-                AutoMixStage::Failed => "智能混音 · 异常",
-                AutoMixStage::Idle => "",
-            };
-            if !stage_text.is_empty() {
-                let adj_count = mix
-                    .best_candidate
-                    .as_ref()
-                    .map(|c| c.adjustments.len())
-                    .unwrap_or(0);
-                let badge_label = if adj_count > 0 {
-                    format!("{stage_text}（{adj_count} 项调校）")
-                } else {
-                    stage_text.to_string()
-                };
-                row.badge(
-                    ui_key!("daw_collab_automix_badge"),
-                    BadgeDesc::label(badge_label),
-                );
-            }
+            row.badge(
+                ui_key!("daw_collab_automix_badge"),
+                BadgeDesc::label(badge_label),
+            );
         }
     });
 }

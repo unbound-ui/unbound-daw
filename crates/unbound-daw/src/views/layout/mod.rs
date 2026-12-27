@@ -5,7 +5,8 @@ pub mod toast;
 
 pub use chrome::{
     build_bottom_drawer_header, build_bottom_drawer_resize_handle, build_collab_strip,
-    build_collab_strip_with_automix, build_collab_strip_with_diff,
+    build_collab_strip_for_budget, build_collab_strip_with_automix, build_collab_strip_with_diff,
+    format_collab_automix_label, format_collab_diff_label, format_collab_status_label,
 };
 pub use recovery::{
     RECOVERY_BANNER_BUTTON_GAP_PX, RECOVERY_BANNER_NARROW_WIDTH_PX, RecoveryBannerLayoutMode,
@@ -14,8 +15,10 @@ pub use recovery::{
 };
 pub use state::{HiDpiLayoutMetrics, WorkspaceLayoutState, WorkspacePanelGeometry};
 pub use toast::{
-    ToastNotice, build_toast_capsule, build_toast_capsule_for_width, compute_toast_max_chars,
-    elide_middle_preserving_extension,
+    COLLAB_NARROW_WIDTH_PX, CollabToastLayoutBudget, TOAST_MIN_WIDTH_NARROW_PX,
+    TOAST_MIN_WIDTH_STANDARD_PX, ToastNotice, build_export_toast_notice, build_toast_capsule,
+    build_toast_capsule_for_width, compute_collab_and_toast_budgets, compute_toast_max_chars,
+    elide_middle_preserving_extension, format_export_acoustic_badge,
 };
 
 pub const MIN_BOTTOM_DRAWER_HEIGHT_PX: f32 = 140.0;

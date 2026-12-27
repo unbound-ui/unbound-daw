@@ -23,6 +23,7 @@ use unbound_ui::widgets::Draw2dColor;
 
 use crate::bridge::{SynthParamKey, TransportState};
 use crate::views::layout::BottomDrawerTab;
+use crate::views::shortcuts::TextInputFieldKind;
 
 pub use actions::compile_workspace_action;
 pub use automation::{
@@ -515,4 +516,11 @@ pub enum WorkspaceAction {
     },
     RollbackAutoMix,
     TriggerRecoveryAction(RecoveryAction),
+    RequestOpenProject,
+    RequestSaveProject,
+    CycleAudioInputDevice,
+    SetTextInputFocus {
+        widget_key: Option<u64>,
+        kind: Option<TextInputFieldKind>,
+    },
 }

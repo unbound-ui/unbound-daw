@@ -11,6 +11,7 @@ use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, SegmentedDesc, TextStyle, ui_key,
 };
 use unbound_daw_core::audio_clip::WaveformPeaks;
+use unbound_daw_core::audio_record::AudioRecordState;
 use unbound_daw_core::automation::AutomationTarget;
 use unbound_daw_core::automix::AutoMixSessionSnapshot;
 use unbound_daw_core::diff::DiffOverlaySnapshot;
@@ -20,7 +21,7 @@ use unbound_daw_core::model::Project;
 use unbound_daw_core::timebase::PPQ;
 use unbound_ui::math::{Rect, Vec2};
 
-use crate::views::tracks::build_track_header_list;
+use crate::views::tracks::build_track_header_list_with_audio_record;
 use crate::views::viewmodel::{
     QuantizeGrid, TimelineViewState, WorkspaceAction, automation_target_label,
 };
@@ -156,6 +157,39 @@ pub fn build_arrangement_timeline_view_full(
     diff_overlay: Option<&DiffOverlaySnapshot>,
     waveform_cache: Option<&BTreeMap<AudioAssetId, WaveformPeaks>>,
     midi_recording: Option<&MidiRecordingSnapshot>,
+    automix: Option<&AutoMixSessionSnapshot>,
+    is_dark: bool,
+    view: &mut ViewBuilder<'_>,
+) {
+    build_arrangement_timeline_view_with_audio_record(
+        project,
+        view_state,
+        playhead_tick,
+        header_width_px,
+        canvas_width,
+        canvas_height,
+        diff_overlay,
+        waveform_cache,
+        midi_recording,
+        None,
+        automix,
+        is_dark,
+        view,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_arrangement_timeline_view_with_audio_record(
+    project: &Project,
+    view_state: &TimelineViewState,
+    playhead_tick: u64,
+    header_width_px: f32,
+    canvas_width: f32,
+    canvas_height: f32,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
+    waveform_cache: Option<&BTreeMap<AudioAssetId, WaveformPeaks>>,
+    midi_recording: Option<&MidiRecordingSnapshot>,
+    audio_record_state: Option<&AudioRecordState>,
     automix: Option<&AutoMixSessionSnapshot>,
     is_dark: bool,
     view: &mut ViewBuilder<'_>,
@@ -303,10 +337,11 @@ pub fn build_arrangement_timeline_view_full(
             .gap(6.0);
         root.container(ui_key!("daw_tl_body"), body_desc, |row| {
             let track_refs: Vec<_> = project.tracks.values().collect();
-            build_track_header_list(
+            build_track_header_list_with_audio_record(
                 &track_refs,
                 view_state.selected_track_id,
                 header_width_px,
+                audio_record_state,
                 row,
             );
 
