@@ -150,11 +150,11 @@ fn headless_cold_start_playback_meters_and_export_wav() {
             let (sr, left, right) = read_wav_stereo(path).expect("decode exported wav");
             let detailed = analyze_stereo_slices_detailed(&left, &right, sr);
             assert!(
-                detailed.base.peak_abs > 0.01,
+                detailed.core.peak_abs > 0.01,
                 "exported wav must be non-silent"
             );
-            assert_eq!(detailed.base.nan_inf_count, 0);
-            assert_eq!(detailed.base.clip_sample_count, 0);
+            assert_eq!(detailed.core.nan_inf_count, 0);
+            assert_eq!(detailed.core.clip_sample_count, 0);
             assert!(detailed.integrated_lufs.is_finite());
             assert!(detailed.true_peak_dbtp <= 0.0);
         }
