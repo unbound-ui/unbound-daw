@@ -3,6 +3,7 @@ use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, CardDesc, Dim, DividerDesc, RawNodeDesc, Role, TextStyle,
     ui_key,
 };
+use unbound_daw_core::acoustic::ExportAcousticSummary;
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::Token;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
@@ -265,13 +266,49 @@ pub fn build_meters_panel_with_hold(
     });
 }
 
+pub fn format_status_bar_export_notice(
+    export_state: &ExportState,
+    export_summary: Option<&ExportAcousticSummary>,
+) -> String {
+    match export_state {
+        ExportState::Idle => "就绪：可播放、编曲或导出 WAV".to_string(),
+        ExportState::Completed { path, bytes } => {
+            let file_name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("output.wav");
+            let kb = (bytes / 1024).max(1);
+            if let Some(summary) = export_summary {
+                let loudness = summary.format_compact_loudness();
+                if summary.clip_sample_count > 0 || summary.nan_inf_count > 0 {
+                    format!("已导出 {file_name}（{kb} KB · {loudness} · 存在削波）")
+                } else {
+                    format!("已导出 {file_name}（{kb} KB · {loudness}）")
+                }
+            } else {
+                format!("已导出 {file_name}（{kb} KB）")
+            }
+        }
+        ExportState::Failed { message } => format!("导出失败：{message}"),
+    }
+}
+
 pub fn build_status_bar(state: &DawAppState, view: &mut ViewBuilder<'_>) {
-    build_status_bar_with_telemetry(state, None, view);
+    build_status_bar_with_export_summary(state, None, None, view);
 }
 
 pub fn build_status_bar_with_telemetry(
     state: &DawAppState,
     telemetry: Option<&WorkspaceTelemetry>,
+    view: &mut ViewBuilder<'_>,
+) {
+    build_status_bar_with_export_summary(state, telemetry, None, view);
+}
+
+pub fn build_status_bar_with_export_summary(
+    state: &DawAppState,
+    telemetry: Option<&WorkspaceTelemetry>,
+    export_summary: Option<&ExportAcousticSummary>,
     view: &mut ViewBuilder<'_>,
 ) {
     let bar_desc = RawNodeDesc::container()
@@ -313,17 +350,7 @@ pub fn build_status_bar_with_telemetry(
         let notice_text = if let Some(notice) = &state.notice_message {
             notice.clone()
         } else {
-            match &state.snapshot.export_state {
-                ExportState::Idle => "就绪：可播放、编曲或导出 WAV".to_string(),
-                ExportState::Completed { path, bytes } => {
-                    let file_name = path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("output.wav");
-                    format!("已导出 {file_name}（{} KB）", (bytes / 1024).max(1))
-                }
-                ExportState::Failed { message } => format!("导出失败：{message}"),
-            }
+            format_status_bar_export_notice(&state.snapshot.export_state, export_summary)
         };
         bar.text(
             ui_key!("daw_status_notice"),

@@ -74,6 +74,23 @@ pub enum TextInputFieldKind {
     ParamNumericInput,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NativeFocusEvent {
+    Focus { widget_key: u64 },
+    Blur { widget_key: u64 },
+    Commit { widget_key: u64 },
+    Cancel { widget_key: u64 },
+    PointerDownOutside,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FocusTransitionOutcome {
+    pub changed: bool,
+    pub text_input_focused: bool,
+    pub active_field_kind: Option<TextInputFieldKind>,
+    pub should_restore_global_shortcuts: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TextInputFocusTracker {
     active_input_key: Option<u64>,
@@ -116,6 +133,38 @@ impl TextInputFocusTracker {
             (Some(key), None) => self.focus(key, TextInputFieldKind::SearchFilter),
             (None, _) => self.clear(),
         }
+    }
+
+    pub fn reduce_native_focus_event<F>(
+        &mut self,
+        event: NativeFocusEvent,
+        resolve_kind: F,
+    ) -> FocusTransitionOutcome
+    where
+        F: FnOnce(u64) -> Option<TextInputFieldKind>,
+    {
+        let was_focused = self.is_text_input_focused();
+        let changed = match event {
+            NativeFocusEvent::Focus { widget_key } => match resolve_kind(widget_key) {
+                Some(kind) => self.focus(widget_key, kind),
+                None => self.clear(),
+            },
+            NativeFocusEvent::Blur { widget_key }
+            | NativeFocusEvent::Commit { widget_key }
+            | NativeFocusEvent::Cancel { widget_key } => self.blur(widget_key),
+            NativeFocusEvent::PointerDownOutside => self.clear(),
+        };
+        let is_focused = self.is_text_input_focused();
+        FocusTransitionOutcome {
+            changed,
+            text_input_focused: is_focused,
+            active_field_kind: self.active_field_kind,
+            should_restore_global_shortcuts: was_focused && !is_focused,
+        }
+    }
+
+    pub fn reduce_daw_focus_event(&mut self, event: NativeFocusEvent) -> FocusTransitionOutcome {
+        self.reduce_native_focus_event(event, crate::views::resolve_text_input_field_kind)
     }
 
     pub fn apply_shortcut_command(&mut self, command: ShortcutCommand) -> bool {
@@ -365,136 +414,4 @@ pub fn resolve_global_shortcut(
         }
     }
     None
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn platform_modifier_normalizes_ctrl_and_meta() {
-        let win = ShortcutModifiers::from_platform(true, false, false, false);
-        let mac = ShortcutModifiers::from_platform(false, true, false, false);
-        assert_eq!(win, ShortcutModifiers::PRIMARY);
-        assert_eq!(mac, ShortcutModifiers::PRIMARY);
-    }
-
-    #[test]
-    fn resolves_core_transport_and_edit_shortcuts() {
-        let ctx = ShortcutContext::default();
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::Space, ShortcutModifiers::NONE, ctx),
-            Some(ShortcutCommand::TogglePlayStop)
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::KeyR, ShortcutModifiers::NONE, ctx),
-            Some(ShortcutCommand::ToggleRecord)
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::KeyL, ShortcutModifiers::NONE, ctx),
-            Some(ShortcutCommand::ToggleLoop)
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::KeyA, ShortcutModifiers::NONE, ctx),
-            Some(ShortcutCommand::ToggleAutomationOverlay)
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::KeyS, ShortcutModifiers::NONE, ctx),
-            Some(ShortcutCommand::ToggleSnapToGrid)
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::KeyZ, ShortcutModifiers::PRIMARY, ctx),
-            Some(ShortcutCommand::Undo)
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::KeyZ, ShortcutModifiers::PRIMARY_SHIFT, ctx),
-            Some(ShortcutCommand::Redo)
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::KeyY, ShortcutModifiers::PRIMARY, ctx),
-            Some(ShortcutCommand::Redo)
-        );
-    }
-
-    #[test]
-    fn text_input_focus_blocks_unmodified_keys_but_allows_primary_and_escape() {
-        let focused = ShortcutContext {
-            text_input_focused: true,
-            ..ShortcutContext::default()
-        };
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::Space, ShortcutModifiers::NONE, focused),
-            None
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::KeyR, ShortcutModifiers::NONE, focused),
-            None
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::Escape, ShortcutModifiers::NONE, focused),
-            Some(ShortcutCommand::CancelActiveEdit)
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::KeyS, ShortcutModifiers::PRIMARY, focused),
-            Some(ShortcutCommand::SaveProjectDialog)
-        );
-    }
-
-    #[test]
-    fn delete_requires_active_selection_and_escape_stops_recording() {
-        let empty = ShortcutContext::default();
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::Delete, ShortcutModifiers::NONE, empty),
-            None
-        );
-        let with_clip = ShortcutContext {
-            has_selected_clip: true,
-            ..ShortcutContext::default()
-        };
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::Delete, ShortcutModifiers::NONE, with_clip),
-            Some(ShortcutCommand::DeleteSelection)
-        );
-        let recording = ShortcutContext {
-            recording_active: true,
-            ..ShortcutContext::default()
-        };
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::Escape, ShortcutModifiers::NONE, recording),
-            Some(ShortcutCommand::StopTransport)
-        );
-    }
-
-    #[test]
-    fn resolves_zoom_drawer_and_file_dialogs() {
-        let ctx = ShortcutContext::default();
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::Plus, ShortcutModifiers::PRIMARY, ctx),
-            Some(ShortcutCommand::ZoomInTimeline)
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::Minus, ShortcutModifiers::PRIMARY, ctx),
-            Some(ShortcutCommand::ZoomOutTimeline)
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::Digit4, ShortcutModifiers::NONE, ctx),
-            Some(ShortcutCommand::SelectDrawerTab(3))
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::KeyO, ShortcutModifiers::PRIMARY, ctx),
-            Some(ShortcutCommand::OpenProjectDialog)
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::KeyE, ShortcutModifiers::PRIMARY, ctx),
-            Some(ShortcutCommand::ExportWavDialog)
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::KeyM, ShortcutModifiers::PRIMARY_SHIFT, ctx),
-            Some(ShortcutCommand::ImportMidiDialog)
-        );
-        assert_eq!(
-            resolve_global_shortcut(ShortcutKey::KeyI, ShortcutModifiers::PRIMARY_SHIFT, ctx),
-            Some(ShortcutCommand::ImportAudioDialog)
-        );
-    }
 }

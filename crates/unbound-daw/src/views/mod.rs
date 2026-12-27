@@ -7,6 +7,7 @@ pub mod mixer;
 pub mod piano_roll;
 pub mod project_ux;
 pub mod shortcuts;
+pub mod tempo_track;
 pub mod timeline;
 pub mod tracks;
 pub mod transport;
@@ -17,6 +18,7 @@ use std::collections::BTreeMap;
 
 use unbound_app::prelude::{Dim, DividerDesc, RawNodeDesc, ui_key};
 use unbound_app::{Edges, ViewBuilder};
+use unbound_daw_core::acoustic::ExportAcousticSummary;
 use unbound_daw_core::audio_clip::WaveformPeaks;
 use unbound_daw_core::audio_record::{AudioInputDeviceInfo, AudioRecordState};
 use unbound_daw_core::audio_to_patch::AudioToPatchSessionSnapshot;
@@ -38,7 +40,8 @@ use crate::views::layout::{
 };
 use crate::views::meters::{StereoMeterHoldState, WorkspaceTelemetry};
 use crate::views::project_ux::{MidiHotplugNotice, ProjectBundleUiSummary};
-use crate::views::shortcuts::TextInputFocusTracker;
+use crate::views::shortcuts::{TextInputFieldKind, TextInputFocusTracker};
+use crate::views::tempo_track::TempoTrackViewState;
 use crate::views::tracks::is_dark_theme;
 use crate::views::transport::TransportViewportOptions;
 use crate::views::viewmodel::{FrameInvalidationTracker, PianoRollViewState, TimelineViewState};
@@ -92,6 +95,32 @@ pub const KEY_SYNTH_DECAY: u64 = daw_key("daw_synth_decay");
 pub const KEY_SYNTH_SUSTAIN: u64 = daw_key("daw_synth_sustain");
 pub const KEY_SYNTH_RELEASE: u64 = daw_key("daw_synth_release");
 
+pub const KEY_PROJECT_TITLE_INPUT: u64 = daw_key("daw_project_title_input");
+pub const KEY_PARAM_NUMERIC_INPUT: u64 = daw_key("daw_param_numeric_input");
+pub const KEY_TEMPO_BPM_INPUT: u64 = daw_key("daw_tempo_bpm_input");
+
+const TRACK_RENAME_INPUT_KEY_MASK: u64 = 0x5452_4E4D_0000_0000;
+
+pub const fn track_rename_input_key(track_id: u64) -> u64 {
+    TRACK_RENAME_INPUT_KEY_MASK | (track_id & 0x0000_0000_FFFF_FFFF)
+}
+
+pub const fn is_track_rename_input_key(widget_key: u64) -> bool {
+    (widget_key & 0xFFFF_FFFF_0000_0000) == TRACK_RENAME_INPUT_KEY_MASK
+}
+
+pub const fn resolve_text_input_field_kind(widget_key: u64) -> Option<TextInputFieldKind> {
+    if widget_key == KEY_PROJECT_TITLE_INPUT {
+        Some(TextInputFieldKind::ProjectTitle)
+    } else if widget_key == KEY_PARAM_NUMERIC_INPUT || widget_key == KEY_TEMPO_BPM_INPUT {
+        Some(TextInputFieldKind::ParamNumericInput)
+    } else if is_track_rename_input_key(widget_key) {
+        Some(TextInputFieldKind::TrackRename)
+    } else {
+        None
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum DawAction {
     TogglePlay,
@@ -130,6 +159,8 @@ pub struct WorkspaceViewState {
     pub audio_input_devices: Vec<AudioInputDeviceInfo>,
     pub selected_audio_input_id: Option<String>,
     pub last_midi_hotplug: Option<MidiHotplugNotice>,
+    pub tempo_track: TempoTrackViewState,
+    pub last_export_summary: Option<ExportAcousticSummary>,
 }
 
 pub struct WorkspaceShellContext<'a> {
@@ -249,6 +280,20 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                 .height(Dim::percent(100.0))
                 .gap(4.0);
             row.container(ui_key!("daw_ws_main_col"), main_col_desc, |main_col| {
+                if ctx.workspace.tempo_track.expanded {
+                    let tempo_map = ctx.project.effective_tempo_map();
+                    tempo_track::build_tempo_track_panel(
+                        &tempo_map,
+                        &ctx.workspace.tempo_track,
+                        ctx.workspace.timeline.scroll_x_ticks,
+                        ctx.workspace.timeline.pixels_per_tick,
+                        ctx.app_state.snapshot.playhead_tick,
+                        geom.timeline_width,
+                        dark,
+                        main_col,
+                    );
+                }
+
                 let tl_wrap = RawNodeDesc::container()
                     .width(Dim::percent(100.0))
                     .flex_grow(1.0);
@@ -378,9 +423,10 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
         });
 
         root.divider(ui_key!("daw_div_bottom"), DividerDesc::rule());
-        meters::build_status_bar_with_telemetry(
+        meters::build_status_bar_with_export_summary(
             ctx.app_state,
             Some(&ctx.workspace.telemetry),
+            ctx.workspace.last_export_summary.as_ref(),
             root,
         );
     });
