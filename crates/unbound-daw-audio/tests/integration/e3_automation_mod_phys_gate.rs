@@ -109,7 +109,7 @@ fn build_e3_full_matrix_project() -> E3Fixture {
         ParamValue::Float(FiniteF64::new(0.6).unwrap()),
     );
     wind_params.insert(
-        ParamKey::new("breath_noise").unwrap(),
+        ParamKey::new("blow_noise").unwrap(),
         ParamValue::Float(FiniteF64::new(0.12).unwrap()),
     );
     wind_params.insert(
@@ -186,7 +186,7 @@ fn build_e3_full_matrix_project() -> E3Fixture {
             nid,
             MidiNote {
                 id: nid,
-                start: Tick::new((idx as u64) * PPQ * 2),
+                start_offset: Tick::new((idx as u64) * PPQ * 2),
                 duration: TickDuration::new(PPQ + PPQ / 2).unwrap(),
                 pitch: MidiPitch::new(pitch).unwrap(),
                 velocity: MidiVelocity::new(88).unwrap(),
@@ -202,7 +202,7 @@ fn build_e3_full_matrix_project() -> E3Fixture {
             id: cid,
             name: NonEmptyString::new("E3 Wind").unwrap(),
             start: Tick::ZERO,
-            length: TickDuration::new(PPQ * 16).unwrap(),
+            duration: TickDuration::new(PPQ * 16).unwrap(),
             notes,
             extra_fields: BTreeMap::new(),
         },
@@ -217,7 +217,8 @@ fn build_e3_full_matrix_project() -> E3Fixture {
             solo: false,
             gain_db: GainDb::new(-8.0).unwrap(),
             pan: Pan::new(0.1).unwrap(),
-            output_bus: BusTarget::Master,
+            color_index: 5,
+            output_target: BusTarget::Master,
             sends: BTreeMap::new(),
             patch: graph,
             clips,
@@ -401,7 +402,7 @@ fn e3_full_matrix_zero_alloc_1024_blocks_and_incremental_lane_patch() {
             pt.value = FiniteF64::new(-6.0 + step as f64 * 0.5).unwrap();
         }
         precompiled_patches.push(Box::new(
-            compile_automation_lane_patch(&fixture.project.timebase, &lane, sr).unwrap(),
+            compile_automation_lane_patch(&lane, &fixture.project.timebase, sr).unwrap(),
         ));
     }
 
@@ -423,7 +424,7 @@ fn e3_full_matrix_zero_alloc_1024_blocks_and_incremental_lane_patch() {
     let loop_region = LoopRegion::new(SampleFrame::ZERO, SampleFrame::new(48_000)).unwrap();
     let pitch = MidiPitch::new(67).unwrap();
     let velocity = MidiVelocity::new(96).unwrap();
-    let vibrato_hash = param_key_hash("vibrato_depth");
+    let vibrato_hash = param_key_hash("vibrato_depth_cents");
 
     assert_no_alloc(|| {
         for idx in 0..1024_u32 {
@@ -476,7 +477,7 @@ fn e3_full_matrix_zero_alloc_1024_blocks_and_incremental_lane_patch() {
                 let _ = controller.send_command(EngineCommand::SetNodeFloatParam {
                     node_id: fixture.wind_node_id,
                     param_hash: vibrato_hash,
-                    value: 0.35,
+                    value: 15.0,
                 });
             }
             if idx == 200 {
@@ -504,7 +505,7 @@ fn e3_full_matrix_zero_alloc_1024_blocks_and_incremental_lane_patch() {
             } else {
                 let frames = jitter_sizes[(idx as usize) % jitter_sizes.len()];
                 adapter
-                    .fill_interleaved_stereo(&mut host_interleaved[..frames * 2], &mut processor);
+                    .fill_interleaved_stereo(&mut processor, &mut host_interleaved[..frames * 2]);
             }
         }
     });

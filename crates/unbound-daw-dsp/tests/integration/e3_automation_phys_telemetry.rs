@@ -22,9 +22,9 @@ use unbound_daw_core::patch::{
 use unbound_daw_core::timebase::{PPQ, RoundingMode, SampleFrame, SampleRate, Tick, TickDuration};
 use unbound_daw_dsp::{
     AcousticGatePolicy, BLOCK_FRAMES, BlockOutput, CompiledRenderPlan, DeterministicRng,
-    DspNodeRegistry, KernelEvent, LoopRegion, NODE_KIND_FX_REVERB, NODE_KIND_FX_STEREO_CHORUS,
-    NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_WIND,
-    OfflineRenderConfig, OfflineRenderer, PORT_AUDIO_IN, PORT_AUDIO_OUT, RenderKernel, RenderSeed,
+    DspNodeRegistry, KernelEvent, LoopRegion, NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_OUTPUT,
+    NODE_KIND_SYNTH_WIND, NoteSource, OfflineRenderConfig, OfflineRenderer, PORT_AUDIO_IN,
+    PORT_AUDIO_OUT, RenderKernel, RenderSeed,
     Reverb, ReverbParams, StereoChorus, StereoChorusParams, StereoImager, StereoImagerParams,
     SynthPluck, SynthPluckParams, SynthWind, SynthWindParams, WavFormat,
     analyze_stereo_slices_detailed, build_demo_project, compile_automation_lane_patch,
@@ -68,7 +68,7 @@ fn add_wind_track(project: &mut Project) -> (TrackId, PatchNodeId) {
         ParamValue::Float(FiniteF64::new(0.62).unwrap()),
     );
     wind_params.insert(
-        ParamKey::new("breath_noise").unwrap(),
+        ParamKey::new("blow_noise").unwrap(),
         ParamValue::Float(FiniteF64::new(0.14).unwrap()),
     );
     wind_params.insert(
@@ -84,8 +84,8 @@ fn add_wind_track(project: &mut Project) -> (TrackId, PatchNodeId) {
         ParamValue::Float(FiniteF64::new(5.2).unwrap()),
     );
     wind_params.insert(
-        ParamKey::new("vibrato_depth").unwrap(),
-        ParamValue::Float(FiniteF64::new(0.25).unwrap()),
+        ParamKey::new("vibrato_depth_cents").unwrap(),
+        ParamValue::Float(FiniteF64::new(12.0).unwrap()),
     );
     wind_params.insert(
         ParamKey::new("gain").unwrap(),
@@ -131,7 +131,7 @@ fn add_wind_track(project: &mut Project) -> (TrackId, PatchNodeId) {
             note_id,
             MidiNote {
                 id: note_id,
-                start: Tick::new((idx as u64) * PPQ * 2),
+                start_offset: Tick::new((idx as u64) * PPQ * 2),
                 duration: TickDuration::new(PPQ + PPQ / 2).unwrap(),
                 pitch: MidiPitch::new(pitch).unwrap(),
                 velocity: MidiVelocity::new(92).unwrap(),
@@ -148,7 +148,7 @@ fn add_wind_track(project: &mut Project) -> (TrackId, PatchNodeId) {
             id: clip_id,
             name: NonEmptyString::new("Wind Melody").unwrap(),
             start: Tick::ZERO,
-            length: TickDuration::new(PPQ * 8).unwrap(),
+            duration: TickDuration::new(PPQ * 8).unwrap(),
             notes,
             extra_fields: BTreeMap::new(),
         },
@@ -163,7 +163,8 @@ fn add_wind_track(project: &mut Project) -> (TrackId, PatchNodeId) {
             solo: false,
             gain_db: GainDb::new(-6.0).unwrap(),
             pan: Pan::new(0.15).unwrap(),
-            output_bus: BusTarget::Master,
+            color_index: 5,
+            output_target: BusTarget::Master,
             sends: BTreeMap::new(),
             patch: graph,
             clips,
@@ -544,7 +545,7 @@ fn automation_curves_and_all_lfo_waveforms_plus_env_and_adsr_mod_are_determinist
         .automation_lanes
         .get(&AutomationLaneId::new(1))
         .unwrap();
-    let mut patch = compile_automation_lane_patch(&project.timebase, lane, sr).unwrap();
+    let mut patch = compile_automation_lane_patch(lane, &project.timebase, sr).unwrap();
     assert!(plan.apply_automation_lane_patch(&mut patch));
 }
 
@@ -557,7 +558,7 @@ fn physical_modeling_pluck_wind_and_spatial_mastering_fx_pass_gate() {
         SynthPluckParams {
             damping: 0.25,
             brightness: 0.75,
-            decay: 0.992,
+            decay_factor: 0.992,
             pick_position: 0.3,
             body_resonance: 0.0,
             inharmonicity: 0.0,
@@ -566,13 +567,14 @@ fn physical_modeling_pluck_wind_and_spatial_mastering_fx_pass_gate() {
             gain: 0.8,
         },
         sr_hz,
-        DeterministicRng::from_seed(RenderSeed::new(7701)),
+        RenderSeed::new(7701),
+        1,
     );
     let mut pluck_muted = SynthPluck::new(
         SynthPluckParams {
             damping: 0.25,
             brightness: 0.75,
-            decay: 0.992,
+            decay_factor: 0.992,
             pick_position: 0.3,
             body_resonance: 0.7,
             inharmonicity: 0.6,
@@ -581,10 +583,11 @@ fn physical_modeling_pluck_wind_and_spatial_mastering_fx_pass_gate() {
             gain: 0.8,
         },
         sr_hz,
-        DeterministicRng::from_seed(RenderSeed::new(7701)),
+        RenderSeed::new(7701),
+        1,
     );
-    pluck_dry.note_on(60, 110);
-    pluck_muted.note_on(60, 110);
+    pluck_dry.note_on(60, 110, NoteSource::Sequence);
+    pluck_muted.note_on(60, 110, NoteSource::Sequence);
     let mut dry_tail = 0.0_f64;
     let mut muted_tail = 0.0_f64;
     let mut out_l_a = [0.0_f64; BLOCK_FRAMES];
@@ -592,8 +595,8 @@ fn physical_modeling_pluck_wind_and_spatial_mastering_fx_pass_gate() {
     let mut out_l_b = [0.0_f64; BLOCK_FRAMES];
     let mut out_r_b = [0.0_f64; BLOCK_FRAMES];
     for blk in 0..200 {
-        pluck_dry.process_range(&mut out_l_a, &mut out_r_a, 0, BLOCK_FRAMES);
-        pluck_muted.process_range(&mut out_l_b, &mut out_r_b, 0, BLOCK_FRAMES);
+        pluck_dry.render_range(&mut out_l_a, &mut out_r_a, 0, BLOCK_FRAMES);
+        pluck_muted.render_range(&mut out_l_b, &mut out_r_b, 0, BLOCK_FRAMES);
         for i in 0..BLOCK_FRAMES {
             assert!(out_l_a[i].is_finite() && out_r_a[i].is_finite());
             assert!(out_l_b[i].is_finite() && out_r_b[i].is_finite());
@@ -608,26 +611,27 @@ fn physical_modeling_pluck_wind_and_spatial_mastering_fx_pass_gate() {
     let mut wind = SynthWind::new(
         SynthWindParams {
             breath_pressure: 0.65,
-            breath_noise: 0.12,
+            blow_noise: 0.12,
             reed_stiffness: 0.55,
             bore_damping: 0.3,
             vibrato_rate_hz: 5.0,
-            vibrato_depth: 0.25,
+            vibrato_depth_cents: 12.0,
             attack_ms: 25.0,
             release_ms: 120.0,
             gain: 0.7,
         },
         sr_hz,
-        DeterministicRng::from_seed(RenderSeed::new(7702)),
+        RenderSeed::new(7702),
+        2,
     );
-    wind.note_on(69, 100);
+    wind.note_on(69, 100, NoteSource::Sequence);
     let mut wind_energy = 0.0_f64;
     let mut wind_tail_peak = 0.0_f64;
     for blk in 0..250 {
         if blk == 100 {
-            wind.note_off(69);
+            wind.note_off(69, NoteSource::Sequence);
         }
-        wind.process_range(&mut out_l_a, &mut out_r_a, 0, BLOCK_FRAMES);
+        wind.render_range(&mut out_l_a, &mut out_r_a, 0, BLOCK_FRAMES);
         for i in 0..BLOCK_FRAMES {
             assert!(out_l_a[i].is_finite() && out_r_a[i].is_finite());
             if (20..95).contains(&blk) {
@@ -645,9 +649,9 @@ fn physical_modeling_pluck_wind_and_spatial_mastering_fx_pass_gate() {
         StereoChorusParams {
             rate_hz: 1.2,
             depth_ms: 4.0,
-            base_delay_ms: 10.0,
+            delay_ms: 10.0,
             feedback: 0.25,
-            stereo_phase_deg: 90.0,
+            stereo_width: 1.0,
             mix: 0.5,
         },
         sr_hz,
@@ -764,8 +768,8 @@ fn physical_modeling_pluck_wind_and_spatial_mastering_fx_pass_gate() {
     assert!(plan.set_track_send_gain(first_track.id, first_send_id, -3.0, true));
     assert!(plan.set_node_float_param(
         PatchNodeId::new(8001),
-        param_key_hash("vibrato_depth"),
-        0.35
+        param_key_hash("vibrato_depth_cents"),
+        18.0
     ));
     let mut kernel = RenderKernel::new(SampleFrame::ZERO);
     let mut blk = BlockOutput::zeroed();

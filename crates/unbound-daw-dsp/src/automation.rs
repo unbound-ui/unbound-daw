@@ -2,8 +2,7 @@ use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 
 use unbound_daw_core::automation::{
-    AutomationCurve, AutomationLane, AutomationTarget, LfoWaveform, ModSourceSpec,
-    Modulator,
+    AutomationCurve, AutomationLane, AutomationTarget, LfoWaveform, ModSourceSpec, Modulator,
 };
 use unbound_daw_core::id::{
     AutomationLaneId, BusId, ModulationRouteId, ModulatorId, PatchNodeId, SendId, TrackId,
@@ -479,7 +478,6 @@ impl CompiledAutomationMatrix {
         self.lanes.is_empty() && self.routes.is_empty()
     }
 
-    #[expect(clippy::too_many_arguments)]
     pub fn compile(
         project: &Project,
         tracks: &[CompiledTrack],
