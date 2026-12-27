@@ -8,6 +8,8 @@ pub enum AudioError {
     PlanQueueFull,
     #[error("command queue is full")]
     CommandQueueFull,
+    #[error("automation patch queue is full")]
+    AutomationPatchQueueFull,
     #[error("audio backend is already running")]
     BackendAlreadyRunning,
     #[error("audio backend is not running")]
