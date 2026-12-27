@@ -111,13 +111,13 @@ pub enum ModelError {
     },
     #[error("invalid automation target: {reason}")]
     InvalidAutomationTarget { reason: String },
-    #[error("automation point {} in lane {} has value {} outside allowed range {min}..={max}", point_id.get(), lane_id.get(), value.get())]
+    #[error("automation point {} in lane {} has value {} outside allowed range {}..={}", point_id.get(), lane_id.get(), value.get(), min.get(), max.get())]
     InvalidAutomationPointValue {
         lane_id: AutomationLaneId,
         point_id: AutomationPointId,
         value: FiniteF64,
-        min: f64,
-        max: f64,
+        min: FiniteF64,
+        max: FiniteF64,
     },
     #[error("automation point {} in lane {} has tension {} outside allowed range -1.0..=1.0", point_id.get(), lane_id.get(), tension.get())]
     InvalidAutomationTension {
@@ -601,7 +601,8 @@ impl Project {
                 });
             }
             max_id = max_id.max(lane.id.get());
-            let (min_val, max_val) = self.resolve_automation_target_bounds(&lane.target, registry)?;
+            let (min_val, max_val) =
+                self.resolve_automation_target_bounds(&lane.target, registry)?;
             if lane.enabled {
                 if let Some(&first_lane_id) = enabled_targets.get(&lane.target) {
                     return Err(ModelError::DuplicateEnabledAutomationTarget {
@@ -625,8 +626,8 @@ impl Project {
                         lane_id: lane.id,
                         point_id: point.id,
                         value: point.value,
-                        min: min_val,
-                        max: max_val,
+                        min: FiniteF64::new(min_val)?,
+                        max: FiniteF64::new(max_val)?,
                     });
                 }
                 if let AutomationCurve::Exponential { tension } = point.curve
@@ -757,19 +758,21 @@ impl Project {
                 node_id,
                 param_key,
             } => {
-                let bus = self.buses.get(bus_id).ok_or_else(|| {
-                    ModelError::InvalidAutomationTarget {
-                        reason: format!("bus {} does not exist", bus_id.get()),
-                    }
-                })?;
+                let bus =
+                    self.buses
+                        .get(bus_id)
+                        .ok_or_else(|| ModelError::InvalidAutomationTarget {
+                            reason: format!("bus {} does not exist", bus_id.get()),
+                        })?;
                 resolve_patch_float_param_bounds(&bus.fx_chain, *node_id, param_key, registry)
             }
             AutomationTarget::MasterNodeParam { node_id, param_key } => {
-                let master_fx = self.master_fx.as_ref().ok_or_else(|| {
-                    ModelError::InvalidAutomationTarget {
-                        reason: "master_fx is not configured".to_string(),
-                    }
-                })?;
+                let master_fx =
+                    self.master_fx
+                        .as_ref()
+                        .ok_or_else(|| ModelError::InvalidAutomationTarget {
+                            reason: "master_fx is not configured".to_string(),
+                        })?;
                 resolve_patch_float_param_bounds(master_fx, *node_id, param_key, registry)
             }
         }
@@ -833,7 +836,9 @@ impl Project {
                 if attack_ms.get() < 0.0 || release_ms.get() < 0.0 || gain.get() < 0.0 {
                     return Err(ModelError::InvalidModulatorSource {
                         modulator_id: modulator.id,
-                        reason: "envelope follower attack_ms, release_ms, and gain must be non-negative".to_string(),
+                        reason:
+                            "envelope follower attack_ms, release_ms, and gain must be non-negative"
+                                .to_string(),
                     });
                 }
             }
@@ -847,10 +852,7 @@ impl Project {
                 if !self.tracks.contains_key(track_id) {
                     return Err(ModelError::InvalidModulatorSource {
                         modulator_id: modulator.id,
-                        reason: format!(
-                            "adsr_mod track {} does not exist",
-                            track_id.get()
-                        ),
+                        reason: format!("adsr_mod track {} does not exist", track_id.get()),
                     });
                 }
                 if attack_ms.get() < 0.0

@@ -6,8 +6,8 @@ use unbound_daw_core::acoustic::{
     GateVerdictStatus, PitchEstimate, SILENCE_DBFS, SpectralBandProfile, compute_acoustic_delta,
 };
 use unbound_daw_core::automation::{
-    AutomationCurve, AutomationLane, AutomationPoint, AutomationTarget, LfoWaveform,
-    ModSourceSpec, ModulationRoute, Modulator,
+    AutomationCurve, AutomationLane, AutomationPoint, AutomationTarget, LfoWaveform, ModSourceSpec,
+    ModulationRoute, Modulator,
 };
 use unbound_daw_core::bus::{
     Actor, BusError, Command, ConflictEntityRef, HistoryConfig, Transaction, TransactionBus,
@@ -29,9 +29,7 @@ use unbound_daw_core::patch::{
 };
 use unbound_daw_core::persistence::{decode_json, encode_json};
 use unbound_daw_core::preview::PreviewSlot;
-use unbound_daw_core::timebase::{
-    BeatUnit, BpmMilli, Tick, TickDuration, TimeSignature, Timebase,
-};
+use unbound_daw_core::timebase::{BeatUnit, BpmMilli, Tick, TickDuration, TimeSignature, Timebase};
 
 fn build_registry() -> StaticNodeRegistry {
     let mut registry = StaticNodeRegistry::new();
@@ -210,8 +208,7 @@ fn automation_and_modulation_transactions_undo_redo_and_schema_v1_compat() {
         TimeSignature::new(4, BeatUnit::Quarter).unwrap(),
     );
     let project = Project::new(NonEmptyString::new("AutoMod").unwrap(), timebase);
-    let mut bus =
-        TransactionBus::new(project, HistoryConfig::new(16).unwrap(), &registry).unwrap();
+    let mut bus = TransactionBus::new(project, HistoryConfig::new(16).unwrap(), &registry).unwrap();
 
     let track_id = TrackId::new(1);
     let node_id = PatchNodeId::new(2);
@@ -325,14 +322,9 @@ fn automation_and_modulation_transactions_undo_redo_and_schema_v1_compat() {
             .changes
             .contains(&EntityChange::AutomationLaneAdded { lane_id })
     );
-    assert!(
-        commit
-            .diff
-            .changes
-            .contains(&EntityChange::ModulatorAdded {
-                modulator_id: mod_id
-            })
-    );
+    assert!(commit.diff.changes.contains(&EntityChange::ModulatorAdded {
+        modulator_id: mod_id
+    }));
     assert!(
         commit
             .diff
@@ -435,8 +427,7 @@ fn dispatch_checked_optimistic_concurrency_and_diff_overlay_snapshot() {
         TimeSignature::new(4, BeatUnit::Quarter).unwrap(),
     );
     let project = Project::new(NonEmptyString::new("Overlay").unwrap(), timebase);
-    let mut bus =
-        TransactionBus::new(project, HistoryConfig::new(16).unwrap(), &registry).unwrap();
+    let mut bus = TransactionBus::new(project, HistoryConfig::new(16).unwrap(), &registry).unwrap();
 
     let track_id = TrackId::new(1);
     let node_id = PatchNodeId::new(2);

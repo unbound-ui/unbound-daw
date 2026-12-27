@@ -520,7 +520,12 @@ pub fn compute_detailed_project_diff(before: &Project, after: &Project) -> Detai
                 });
             }
             Some(before_route) => {
-                diff_modulation_route_fields(route_id, before_route, after_route, &mut field_changes);
+                diff_modulation_route_fields(
+                    route_id,
+                    before_route,
+                    after_route,
+                    &mut field_changes,
+                );
             }
         }
     }
@@ -1382,10 +1387,10 @@ pub fn build_diff_overlay_snapshot(
     active_slot: Option<PreviewSlot>,
 ) -> DiffOverlaySnapshot {
     let detailed = compute_detailed_project_diff(before, after);
-    let bpm_change = if before.timebase.bpm_milli != after.timebase.bpm_milli {
+    let bpm_change = if before.timebase.bpm_milli() != after.timebase.bpm_milli() {
         Some((
-            before.timebase.bpm_milli.get(),
-            after.timebase.bpm_milli.get(),
+            before.timebase.bpm_milli().get(),
+            after.timebase.bpm_milli().get(),
         ))
     } else {
         None
@@ -1466,7 +1471,13 @@ pub fn build_diff_overlay_snapshot(
     }
 
     if let (Some(before_fx), Some(after_fx)) = (&before.master_fx, &after.master_fx) {
-        collect_patch_param_overlays("master_fx", "master", before_fx, after_fx, &mut param_overlays);
+        collect_patch_param_overlays(
+            "master_fx",
+            "master",
+            before_fx,
+            after_fx,
+            &mut param_overlays,
+        );
     }
 
     DiffOverlaySnapshot {
