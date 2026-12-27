@@ -22,8 +22,8 @@ use unbound_daw_core::patch::{
 use unbound_daw_core::timebase::{PPQ, RoundingMode, SampleFrame, SampleRate, Tick, TickDuration};
 use unbound_daw_dsp::{
     AcousticGatePolicy, BLOCK_FRAMES, BlockOutput, CompiledRenderPlan, DeterministicRng,
-    DspNodeRegistry, KernelEvent, LoopRegion, NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_OUTPUT,
-    NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_SYNTH_WIND, NoteSource,
+    DspNodeRegistry, KernelEvent, LoopRegion, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_PARAMETRIC_EQ,
+    NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_WIND, NoteSource,
     OfflineRenderConfig, OfflineRenderer, PORT_AUDIO_IN, PORT_AUDIO_OUT, RenderKernel, RenderSeed,
     Reverb, ReverbParams, StereoChorus, StereoChorusParams, StereoImager, StereoImagerParams,
     SynthPluck, SynthPluckParams, SynthWind, SynthWindParams, WavFormat,
@@ -200,7 +200,7 @@ fn automation_curves_and_all_lfo_waveforms_plus_env_and_adsr_mod_are_determinist
         .unwrap()
         .nodes
         .iter()
-        .find(|(_, n)| n.kind.as_str() == NODE_KIND_FX_SOFT_LIMITER)
+        .find(|(_, n)| n.kind.as_str() == NODE_KIND_FX_COMPRESSOR)
         .unwrap()
         .0;
     let master_param_key = ParamKey::new("threshold_db").unwrap();
