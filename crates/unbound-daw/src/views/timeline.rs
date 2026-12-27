@@ -2,6 +2,7 @@ use unbound_app::ViewBuilder;
 use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, SegmentedDesc, TextStyle, ui_key,
 };
+use unbound_daw_core::diff::{DiffOverlaySnapshot, GhostChangeKind};
 use unbound_daw_core::id::{ClipId, TrackId};
 use unbound_daw_core::model::Project;
 use unbound_daw_core::timebase::PPQ;
@@ -11,11 +12,13 @@ use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::views::tracks::build_track_header_list;
 use crate::views::viewmodel::{
-    ClipDragMode, MAX_FRAME_PRIMITIVES_BUDGET, QuantizeGrid, TimelineViewState, WorkspaceAction,
-    track_color_token,
+    ClipDragMode, LoopBraceDragMode, MAX_FRAME_PRIMITIVES_BUDGET, QuantizeGrid, TimelineViewState,
+    WorkspaceAction, compute_bar_ruler_step, track_accent_bar_token, track_color_token,
 };
 
-pub const TIMELINE_RULER_HEIGHT_PX: f32 = 26.0;
+pub const TIMELINE_RULER_HEIGHT_PX: f32 = 32.0;
+pub const TIMELINE_LOOP_LANE_HEIGHT_PX: f32 = 14.0;
+pub const LOOP_BRACE_HANDLE_PX: f32 = 8.0;
 pub const CLIP_RESIZE_HANDLE_PX: f32 = 8.0;
 
 pub const KEY_TIMELINE_ROOT: u64 = 0xD2C0_0001;
@@ -32,6 +35,29 @@ pub fn build_arrangement_timeline_view(
     header_width_px: f32,
     canvas_width: f32,
     canvas_height: f32,
+    view: &mut ViewBuilder<'_>,
+) {
+    build_arrangement_timeline_view_with_diff(
+        project,
+        view_state,
+        playhead_tick,
+        header_width_px,
+        canvas_width,
+        canvas_height,
+        None,
+        view,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_arrangement_timeline_view_with_diff(
+    project: &Project,
+    view_state: &TimelineViewState,
+    playhead_tick: u64,
+    header_width_px: f32,
+    canvas_width: f32,
+    canvas_height: f32,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
     view: &mut ViewBuilder<'_>,
 ) {
     let root_desc = RawNodeDesc::container()
@@ -134,12 +160,13 @@ pub fn build_arrangement_timeline_view(
                 row,
             );
 
-            let commands = build_timeline_draw_commands(
+            let commands = build_timeline_draw_commands_with_diff(
                 project,
                 view_state,
                 playhead_tick,
                 canvas_width,
                 canvas_height,
+                diff_overlay,
             );
             row.canvas_draw_list(
                 KEY_TIMELINE_CANVAS,
@@ -158,9 +185,27 @@ pub fn build_timeline_draw_commands(
     canvas_width: f32,
     canvas_height: f32,
 ) -> Vec<Draw2dCommand> {
+    build_timeline_draw_commands_with_diff(
+        project,
+        view_state,
+        playhead_tick,
+        canvas_width,
+        canvas_height,
+        None,
+    )
+}
+
+pub fn build_timeline_draw_commands_with_diff(
+    project: &Project,
+    view_state: &TimelineViewState,
+    playhead_tick: u64,
+    canvas_width: f32,
+    canvas_height: f32,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
+) -> Vec<Draw2dCommand> {
     let w = canvas_width.max(64.0);
     let h = canvas_height.max(64.0);
-    let mut cmds = Vec::with_capacity(256);
+    let mut cmds = Vec::with_capacity(288);
 
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(0.0, 0.0, w, h),
@@ -179,14 +224,24 @@ pub fn build_timeline_draw_commands(
         opacity: 1.0,
     });
 
+    cmds.push(Draw2dCommand::Line {
+        start: Vec2::new(1.0, TIMELINE_LOOP_LANE_HEIGHT_PX),
+        end: Vec2::new(w - 1.0, TIMELINE_LOOP_LANE_HEIGHT_PX),
+        color: Draw2dColor::Token(Token::DIVIDER),
+        width: 0.75,
+        opacity: 0.65,
+    });
+
     let (vis_start, vis_end) = view_state.visible_tick_range(w);
     let beats_per_bar = u64::from(project.timebase.time_signature().numerator().max(1));
     let beat_ticks = PPQ;
     let bar_ticks = beat_ticks.saturating_mul(beats_per_bar).max(PPQ);
+    let bar_width_px = bar_ticks as f32 * view_state.pixels_per_tick;
+    let bar_label_step = compute_bar_ruler_step(bar_width_px);
 
     let first_beat = (vis_start / beat_ticks) * beat_ticks;
     let mut tick = first_beat;
-    while tick <= vis_end && cmds.len() < MAX_FRAME_PRIMITIVES_BUDGET - 64 {
+    while tick <= vis_end && cmds.len() < MAX_FRAME_PRIMITIVES_BUDGET - 96 {
         let x = view_state.tick_to_x(tick);
         if x >= 0.0 && x <= w {
             let is_bar = tick.is_multiple_of(bar_ticks);
@@ -194,9 +249,9 @@ pub fn build_timeline_draw_commands(
                 start: Vec2::new(
                     x,
                     if is_bar {
-                        0.0
+                        TIMELINE_LOOP_LANE_HEIGHT_PX
                     } else {
-                        TIMELINE_RULER_HEIGHT_PX
+                        TIMELINE_RULER_HEIGHT_PX - 6.0
                     },
                 ),
                 end: Vec2::new(x, h),
@@ -204,10 +259,26 @@ pub fn build_timeline_draw_commands(
                 width: if is_bar { 1.1 } else { 0.6 },
                 opacity: if is_bar { 0.85 } else { 0.30 },
             });
+            if is_bar {
+                let bar_index = tick / bar_ticks;
+                if bar_index.is_multiple_of(bar_label_step) && x + 18.0 <= w {
+                    let bar_num = bar_index + 1;
+                    cmds.push(
+                        Draw2dCommand::text(
+                            Rect::new(x + 4.0, TIMELINE_LOOP_LANE_HEIGHT_PX + 1.0, 36.0, 16.0),
+                            bar_num.to_string(),
+                            10.5,
+                            Draw2dColor::Token(Token::ON_SURFACE),
+                        )
+                        .with_opacity(0.9),
+                    );
+                }
+            }
         }
         tick = tick.saturating_add(beat_ticks);
     }
 
+    let is_previewing_loop = view_state.loop_drag_preview.is_some();
     let loop_bounds = view_state
         .loop_drag_preview
         .map(|p| (p.start_tick, p.end_tick, true))
@@ -223,19 +294,43 @@ pub fn build_timeline_draw_commands(
     {
         let x0 = view_state.tick_to_x(ls).clamp(1.0, w - 1.0);
         let x1 = view_state.tick_to_x(le).clamp(1.0, w - 1.0);
-        if x1 > x0 + 1.0 {
+        if x1 > x0 + 2.0 {
+            let brace_tone = if is_previewing_loop {
+                Token::WARNING
+            } else if enabled {
+                Token::PRIMARY
+            } else {
+                Token::OUTLINE_STRONG
+            };
             cmds.push(Draw2dCommand::RoundedRect {
-                rect: Rect::new(x0, 4.0, x1 - x0, 8.0),
+                rect: Rect::new(x0, 2.0, x1 - x0, TIMELINE_LOOP_LANE_HEIGHT_PX - 4.0),
                 radii: [2.0; 4],
-                fill: Draw2dColor::Token(if enabled {
-                    Token::PRIMARY
+                fill: Draw2dColor::Token(brace_tone),
+                stroke: Draw2dColor::Token(if is_previewing_loop {
+                    Token::ON_PRIMARY
                 } else {
-                    Token::OUTLINE_STRONG
+                    Token::NONE
                 }),
-                stroke: Draw2dColor::Token(Token::NONE),
-                stroke_width: 0.0,
+                stroke_width: if is_previewing_loop { 1.0 } else { 0.0 },
                 opacity: if enabled { 0.85 } else { 0.45 },
             });
+            let cap_w = 4.0_f32.min((x1 - x0) * 0.25);
+            if cap_w >= 2.0 {
+                cmds.push(Draw2dCommand::Rect {
+                    rect: Rect::new(x0, 2.0, cap_w, TIMELINE_LOOP_LANE_HEIGHT_PX - 4.0),
+                    fill: Draw2dColor::Token(Token::ON_PRIMARY),
+                    stroke: Draw2dColor::Token(Token::NONE),
+                    stroke_width: 0.0,
+                    opacity: 0.9,
+                });
+                cmds.push(Draw2dCommand::Rect {
+                    rect: Rect::new(x1 - cap_w, 2.0, cap_w, TIMELINE_LOOP_LANE_HEIGHT_PX - 4.0),
+                    fill: Draw2dColor::Token(Token::ON_PRIMARY),
+                    stroke: Draw2dColor::Token(Token::NONE),
+                    stroke_width: 0.0,
+                    opacity: 0.9,
+                });
+            }
         }
     }
 
@@ -243,8 +338,8 @@ pub fn build_timeline_draw_commands(
     let lane_area_h = (h - TIMELINE_RULER_HEIGHT_PX).max(1.0);
     let visible_tracks = view_state.visible_track_range(tracks.len(), lane_area_h);
 
-    for track_idx in visible_tracks {
-        if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 32 {
+    for track_idx in visible_tracks.clone() {
+        if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 48 {
             break;
         }
         let track = tracks[track_idx];
@@ -276,6 +371,11 @@ pub fn build_timeline_draw_commands(
         } else {
             track_color_token(track.color_index)
         };
+        let top_bar_token = if track.mute {
+            Token::DISABLED
+        } else {
+            track_accent_bar_token(track.color_index)
+        };
         cmds.push(Draw2dCommand::Rect {
             rect: Rect::new(1.0, lane_y.max(TIMELINE_RULER_HEIGHT_PX), 4.0, lane_h - 1.0),
             fill: Draw2dColor::Token(color_token),
@@ -293,7 +393,7 @@ pub fn build_timeline_draw_commands(
         });
 
         for clip in track.clips.values() {
-            if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 16 {
+            if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 24 {
                 break;
             }
             let (clip_start, clip_dur, overlap_warn) = match view_state.drag_preview {
@@ -335,11 +435,18 @@ pub fn build_timeline_draw_commands(
                 },
                 opacity: if overlap_warn { 0.65 } else { 0.88 },
             });
+            cmds.push(Draw2dCommand::Rect {
+                rect: Rect::new(x0 + 1.0, cy + 1.0, (cw - 2.0).max(2.0), 3.0),
+                fill: Draw2dColor::Token(top_bar_token),
+                stroke: Draw2dColor::Token(Token::NONE),
+                stroke_width: 0.0,
+                opacity: 0.95,
+            });
 
             if cw >= 16.0 && !clip.notes.is_empty() {
                 let mut drawn_notes = 0usize;
                 for note in clip.notes.values() {
-                    if drawn_notes >= 24 || cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 8 {
+                    if drawn_notes >= 24 || cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 16 {
                         break;
                     }
                     let abs_start = clip_start.saturating_add(note.start_offset.get());
@@ -350,7 +457,7 @@ pub fn build_timeline_draw_commands(
                     let nx = view_state.tick_to_x(abs_start).clamp(x0 + 2.0, x1 - 2.0);
                     let nw = (view_state.tick_to_x(abs_end) - nx).clamp(2.0, (x1 - nx).max(2.0));
                     let pitch_norm = ((f32::from(note.pitch.get()) - 36.0) / 48.0).clamp(0.0, 1.0);
-                    let ny = cy + 4.0 + (1.0 - pitch_norm) * (ch - 10.0).max(2.0);
+                    let ny = cy + 6.0 + (1.0 - pitch_norm) * (ch - 12.0).max(2.0);
                     cmds.push(Draw2dCommand::Rect {
                         rect: Rect::new(nx, ny, nw, 2.5),
                         fill: Draw2dColor::Token(Token::ON_PRIMARY),
@@ -364,7 +471,24 @@ pub fn build_timeline_draw_commands(
         }
     }
 
-    if playhead_tick >= vis_start && playhead_tick <= vis_end {
+    if let Some(overlay) = diff_overlay {
+        push_clip_ghost_overlays(
+            &mut cmds,
+            &tracks,
+            visible_tracks,
+            view_state,
+            overlay,
+            vis_start,
+            vis_end,
+            w,
+            h,
+        );
+    }
+
+    if playhead_tick >= vis_start
+        && playhead_tick <= vis_end
+        && cmds.len() < MAX_FRAME_PRIMITIVES_BUDGET
+    {
         let px = view_state.tick_to_x(playhead_tick).clamp(1.0, w - 1.0);
         cmds.push(Draw2dCommand::Line {
             start: Vec2::new(px, 0.0),
@@ -376,6 +500,162 @@ pub fn build_timeline_draw_commands(
     }
 
     cmds
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_clip_ghost_overlays(
+    cmds: &mut Vec<Draw2dCommand>,
+    tracks: &[&unbound_daw_core::model::Track],
+    visible_tracks: std::ops::Range<usize>,
+    view_state: &TimelineViewState,
+    overlay: &DiffOverlaySnapshot,
+    vis_start: u64,
+    vis_end: u64,
+    canvas_w: f32,
+    canvas_h: f32,
+) {
+    for ghost in &overlay.clip_overlays {
+        if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 8 {
+            break;
+        }
+        let Some(track_idx) = tracks.iter().position(|t| t.id == ghost.track_id) else {
+            continue;
+        };
+        if !visible_tracks.contains(&track_idx) {
+            continue;
+        }
+        let lane_y = TIMELINE_RULER_HEIGHT_PX
+            + (track_idx as f32 * view_state.track_height_px - view_state.scroll_y_px);
+        let lane_h = view_state.track_height_px;
+        if lane_y + lane_h < TIMELINE_RULER_HEIGHT_PX || lane_y > canvas_h {
+            continue;
+        }
+        let cy = lane_y + 3.0;
+        let ch = (lane_h - 6.0).max(12.0);
+
+        match ghost.change {
+            GhostChangeKind::Added => {
+                if let (Some(start), Some(dur)) = (ghost.after_start, ghost.after_duration) {
+                    let s = start.get();
+                    let e = s.saturating_add(dur.get());
+                    if e > vis_start && s < vis_end {
+                        let x0 = view_state.tick_to_x(s).max(5.0);
+                        let x1 = view_state.tick_to_x(e).min(canvas_w - 1.0);
+                        let cw = (x1 - x0).max(6.0);
+                        cmds.push(Draw2dCommand::RoundedRect {
+                            rect: Rect::new(x0, cy, cw, ch),
+                            radii: [4.0; 4],
+                            fill: Draw2dColor::Token(Token::SUCCESS),
+                            stroke: Draw2dColor::Token(Token::SUCCESS),
+                            stroke_width: 1.75,
+                            opacity: 0.30,
+                        });
+                        cmds.push(Draw2dCommand::text(
+                            Rect::new(x0 + 4.0, cy + 2.0, 14.0, 14.0),
+                            "+",
+                            11.0,
+                            Draw2dColor::Token(Token::ON_PRIMARY),
+                        ));
+                    }
+                }
+            }
+            GhostChangeKind::Removed => {
+                if let (Some(start), Some(dur)) = (ghost.before_start, ghost.before_duration) {
+                    let s = start.get();
+                    let e = s.saturating_add(dur.get());
+                    if e > vis_start && s < vis_end {
+                        let x0 = view_state.tick_to_x(s).max(5.0);
+                        let x1 = view_state.tick_to_x(e).min(canvas_w - 1.0);
+                        let cw = (x1 - x0).max(6.0);
+                        cmds.push(Draw2dCommand::RoundedRect {
+                            rect: Rect::new(x0, cy, cw, ch),
+                            radii: [4.0; 4],
+                            fill: Draw2dColor::Token(Token::ERROR),
+                            stroke: Draw2dColor::Token(Token::ERROR),
+                            stroke_width: 1.5,
+                            opacity: 0.25,
+                        });
+                        cmds.push(Draw2dCommand::Line {
+                            start: Vec2::new(x0 + 2.0, cy + ch * 0.5),
+                            end: Vec2::new(x0 + cw - 2.0, cy + ch * 0.5),
+                            color: Draw2dColor::Token(Token::ERROR),
+                            width: 1.5,
+                            opacity: 0.85,
+                        });
+                    }
+                }
+            }
+            GhostChangeKind::Modified => {
+                if let (Some(bs), Some(bd)) = (ghost.before_start, ghost.before_duration) {
+                    let s0 = bs.get();
+                    let e0 = s0.saturating_add(bd.get());
+                    if e0 > vis_start && s0 < vis_end {
+                        let bx0 = view_state.tick_to_x(s0).max(5.0);
+                        let bx1 = view_state.tick_to_x(e0).min(canvas_w - 1.0);
+                        let bw = (bx1 - bx0).max(6.0);
+                        cmds.push(Draw2dCommand::RoundedRect {
+                            rect: Rect::new(bx0, cy, bw, ch),
+                            radii: [4.0; 4],
+                            fill: Draw2dColor::Token(Token::WARNING),
+                            stroke: Draw2dColor::Token(Token::WARNING),
+                            stroke_width: 1.25,
+                            opacity: 0.22,
+                        });
+                        if let Some(after_s) = ghost.after_start {
+                            let ax0 = view_state
+                                .tick_to_x(after_s.get())
+                                .clamp(5.0, canvas_w - 1.0);
+                            if (ax0 - bx0).abs() > 2.0 {
+                                let mid_y = cy + ch * 0.5;
+                                cmds.push(Draw2dCommand::Line {
+                                    start: Vec2::new(bx0 + bw * 0.5, mid_y),
+                                    end: Vec2::new(ax0, mid_y),
+                                    color: Draw2dColor::Token(Token::WARNING),
+                                    width: 1.5,
+                                    opacity: 0.9,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn hit_test_loop_brace(
+    project: &Project,
+    view_state: &TimelineViewState,
+    pointer_x: f32,
+    pointer_y: f32,
+) -> Option<LoopBraceDragMode> {
+    if !(0.0..=TIMELINE_LOOP_LANE_HEIGHT_PX).contains(&pointer_y) {
+        return None;
+    }
+    let (ls, le) = view_state
+        .loop_drag_preview
+        .map(|p| (p.start_tick, p.end_tick))
+        .or_else(|| {
+            project
+                .loop_region
+                .map(|r| (r.start().get(), r.end().get()))
+        })?;
+    let x0 = view_state.tick_to_x(ls);
+    let x1 = view_state.tick_to_x(le);
+    if pointer_x < x0 - 2.0 || pointer_x > x1 + 2.0 {
+        return None;
+    }
+    if (x1 - x0) >= LOOP_BRACE_HANDLE_PX * 3.0 {
+        if pointer_x - x0 <= LOOP_BRACE_HANDLE_PX {
+            Some(LoopBraceDragMode::ResizeLeft)
+        } else if x1 - pointer_x <= LOOP_BRACE_HANDLE_PX {
+            Some(LoopBraceDragMode::ResizeRight)
+        } else {
+            Some(LoopBraceDragMode::Move)
+        }
+    } else {
+        Some(LoopBraceDragMode::Move)
+    }
 }
 
 pub fn hit_test_timeline_clip(

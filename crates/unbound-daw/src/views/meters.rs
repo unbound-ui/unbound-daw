@@ -9,6 +9,7 @@ use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::app::DawAppState;
 use crate::bridge::{EngineStatus, ExportState};
+use crate::views::layout::DEFAULT_RIGHT_METER_WIDTH_PX;
 use crate::views::{KEY_METERS_CANVAS, KEY_METERS_CARD, KEY_STATUS_BAR};
 
 pub const METER_FLOOR_DBFS: f32 = -60.0;
@@ -18,7 +19,7 @@ pub const METER_HOLD_DURATION_SECS: f32 = 1.2;
 pub const METER_FALLOFF_DB_PER_SEC: f32 = 24.0;
 pub const METER_SCALE_TICKS_DBFS: [f32; 5] = [-60.0, -24.0, -12.0, -6.0, 0.0];
 
-const METER_CANVAS_WIDTH: f32 = 148.0;
+const METER_CANVAS_WIDTH: f32 = 164.0;
 const METER_CANVAS_HEIGHT: f32 = 340.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -221,7 +222,7 @@ pub fn build_meters_panel_with_hold(
     view: &mut ViewBuilder<'_>,
 ) {
     let col_desc = RawNodeDesc::container()
-        .width(Dim::px(180.0))
+        .width(Dim::px(DEFAULT_RIGHT_METER_WIDTH_PX))
         .height(Dim::percent(100.0))
         .gap(6.0);
     view.container(ui_key!("daw_meters_col"), col_desc, |col| {
@@ -254,11 +255,11 @@ pub fn build_meters_panel_with_hold(
             let peak_text = format!("L {}  R {}", format_dbfs(left_db), format_dbfs(right_db));
             card.badge(ui_key!("daw_meter_peak_badge"), BadgeDesc::label(peak_text));
 
-            let scale_hint = "标尺 0 / -6 / -12 / -24 / -60 dB";
+            let scale_hint = "0 / -6 / -12 / -24 / -60 dB";
             card.text(
                 ui_key!("daw_meter_scale_hint"),
                 scale_hint,
-                TextStyle::sized(11.0),
+                TextStyle::sized(10.5),
             );
         });
     });
@@ -341,7 +342,7 @@ pub fn build_meter_draw_commands(
     canvas_width: f32,
     canvas_height: f32,
 ) -> Vec<Draw2dCommand> {
-    let mut cmds = Vec::with_capacity(48);
+    let mut cmds = Vec::with_capacity(56);
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(0.0, 0.0, canvas_width, canvas_height),
         radii: [6.0; 4],
@@ -353,13 +354,14 @@ pub fn build_meter_draw_commands(
 
     let clip_lamp_h = 8.0;
     let top_pad = 10.0;
-    let bottom_pad = 12.0;
+    let bottom_pad = 14.0;
     let bar_y = top_pad + clip_lamp_h + 6.0;
     let bar_h = (canvas_height - bar_y - bottom_pad).max(40.0);
-    let bar_w = ((canvas_width - 56.0) * 0.5).clamp(20.0, 40.0);
-    let left_x = 16.0;
-    let right_x = left_x + bar_w + 10.0;
-    let scale_x = right_x + bar_w + 8.0;
+    let label_col_w = 34.0;
+    let bar_w = ((canvas_width - label_col_w - 38.0) * 0.5).clamp(20.0, 38.0);
+    let left_x = 12.0;
+    let right_x = left_x + bar_w + 8.0;
+    let scale_x = right_x + bar_w + 6.0;
 
     for tick_db in METER_SCALE_TICKS_DBFS {
         let norm = dbfs_to_meter_norm(tick_db);
@@ -371,13 +373,26 @@ pub fn build_meter_draw_commands(
         } else {
             Token::GRID
         };
+        let tick_end = (scale_x + 8.0).min(canvas_width - 4.0);
         cmds.push(Draw2dCommand::Line {
             start: Vec2::new(scale_x, y),
-            end: Vec2::new((scale_x + 12.0).min(canvas_width - 4.0), y),
+            end: Vec2::new(tick_end, y),
             color: Draw2dColor::Token(tick_token),
             width: 1.25,
             opacity: 0.9,
         });
+        let label_x = (tick_end + 3.0).min(canvas_width - 24.0);
+        let label_w = (canvas_width - label_x - 4.0).max(16.0);
+        let tick_label = format!("{:.0}", tick_db);
+        cmds.push(
+            Draw2dCommand::text(
+                Rect::new(label_x, (y - 6.0).max(2.0), label_w, 12.0),
+                tick_label,
+                9.5,
+                Draw2dColor::Token(Token::ON_SURFACE),
+            )
+            .with_opacity(0.78),
+        );
     }
 
     let channels = [

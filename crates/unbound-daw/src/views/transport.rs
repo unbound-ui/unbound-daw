@@ -4,6 +4,7 @@ use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, SegmentedDesc, TextStyle,
     TitleBarDesc, ui_key,
 };
+use unbound_daw_core::diff::DiffOverlaySnapshot;
 use unbound_ui::icons::FluentIcon;
 use unbound_ui::math::Rect;
 use unbound_ui::theme::{ThemeKind, Token};
@@ -16,6 +17,21 @@ use crate::views::{
     KEY_REDO_BTN, KEY_STOP_BTN, KEY_THEME_SEGMENTED, KEY_TRANSPORT_BAR, KEY_UNDO_BTN,
 };
 
+pub fn format_bpm_diff_badge(before_milli: u32, after_milli: u32) -> String {
+    let format_one = |milli: u32| -> String {
+        if milli.is_multiple_of(1_000) {
+            format!("{}", milli / 1_000)
+        } else {
+            format!("{:.1}", f64::from(milli) / 1_000.0)
+        }
+    };
+    format!(
+        "{} → {} BPM",
+        format_one(before_milli),
+        format_one(after_milli)
+    )
+}
+
 pub fn build_title_and_transport(state: &DawAppState, view: &mut ViewBuilder<'_>) {
     build_title_and_transport_with_meta(state, 4, 4, None, view);
 }
@@ -25,6 +41,24 @@ pub fn build_title_and_transport_with_meta(
     time_sig_numerator: u8,
     time_sig_denominator: u8,
     telemetry: Option<&WorkspaceTelemetry>,
+    view: &mut ViewBuilder<'_>,
+) {
+    build_title_and_transport_with_diff(
+        state,
+        time_sig_numerator,
+        time_sig_denominator,
+        telemetry,
+        None,
+        view,
+    );
+}
+
+pub fn build_title_and_transport_with_diff(
+    state: &DawAppState,
+    time_sig_numerator: u8,
+    time_sig_denominator: u8,
+    telemetry: Option<&WorkspaceTelemetry>,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
     view: &mut ViewBuilder<'_>,
 ) {
     let header_wrap = RawNodeDesc::container()
@@ -80,6 +114,11 @@ pub fn build_title_and_transport_with_meta(
 
             let bpm_text = format!("{:.1} BPM", state.snapshot.bpm());
             bar.badge(ui_key!("daw_bpm_readout"), BadgeDesc::label(bpm_text));
+
+            if let Some((before_milli, after_milli)) = diff_overlay.and_then(|d| d.bpm_change) {
+                let diff_badge = format_bpm_diff_badge(before_milli, after_milli);
+                bar.badge(ui_key!("daw_bpm_diff_badge"), BadgeDesc::label(diff_badge));
+            }
 
             let bpm_up = ButtonDesc::new(Rect::ZERO, "+5")
                 .with_variant(ButtonVariant::Subtle)
