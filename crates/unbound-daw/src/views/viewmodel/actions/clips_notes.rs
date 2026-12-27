@@ -1,252 +1,26 @@
 use std::collections::BTreeMap;
 
 use unbound_daw_core::bus::{Actor, Command, Transaction};
-use unbound_daw_core::id::{IdAllocator, TrackId};
-use unbound_daw_core::model::{GainDb, MidiNote, MidiPitch, MidiVelocity, Pan, Project};
-use unbound_daw_core::patch::{NodeKindId, NonEmptyString, PatchGraph, PatchNode};
+use unbound_daw_core::id::IdAllocator;
+use unbound_daw_core::model::{MidiNote, MidiPitch, MidiVelocity, Project};
+use unbound_daw_core::patch::NonEmptyString;
 use unbound_daw_core::timebase::{Tick, TickDuration, TickRange};
-use unbound_daw_dsp::NODE_KIND_OUTPUT;
 
-pub use crate::views::viewmodel::WorkspaceAction;
-use crate::views::viewmodel::automation::compile_automation_action;
-use crate::views::viewmodel::{MAX_TRACK_COLOR_INDEX, ViewModelError, check_clip_overlap};
+use crate::views::viewmodel::actions::{get_track, make_transaction};
+use crate::views::viewmodel::{ViewModelError, WorkspaceAction, check_clip_overlap};
 
-fn get_track<'a>(
-    project: &'a Project,
-    track_id: &TrackId,
-) -> Result<&'a unbound_daw_core::model::Track, ViewModelError> {
-    project
-        .tracks
-        .get(track_id)
-        .ok_or(ViewModelError::TrackNotFound)
-}
-
-fn make_transaction(
-    alloc: &mut IdAllocator,
-    actor: Actor,
-    label: &str,
-    commands: Vec<Command>,
-) -> Result<Transaction, ViewModelError> {
-    let id = alloc
-        .allocate_transaction()
-        .map_err(|_| ViewModelError::IdOverflow)?;
-    let label = NonEmptyString::new(label).map_err(|_| ViewModelError::EmptyName)?;
-    Ok(Transaction {
-        id,
-        actor,
-        label,
-        commands,
-    })
-}
-
-fn build_minimal_output_patch(alloc: &mut IdAllocator) -> Result<PatchGraph, ViewModelError> {
-    let out_id = alloc
-        .allocate_patch_node()
-        .map_err(|_| ViewModelError::IdOverflow)?;
-    let kind = NodeKindId::new(NODE_KIND_OUTPUT).map_err(|_| ViewModelError::InvalidTrackParam)?;
-    Ok(PatchGraph::new(PatchNode {
-        id: out_id,
-        kind,
-        bypass: false,
-        params: BTreeMap::new(),
-        extra_fields: BTreeMap::new(),
-    }))
-}
-
-#[derive(Default)]
-struct TrackParamPatch {
-    mute: Option<bool>,
-    solo: Option<bool>,
-    gain_db: Option<GainDb>,
-    pan: Option<Pan>,
-}
-
-fn track_params_tx(
-    alloc: &mut IdAllocator,
-    actor: Actor,
-    label: &str,
-    track_id: TrackId,
-    patch: TrackParamPatch,
-) -> Result<Option<Transaction>, ViewModelError> {
-    let cmd = Command::SetTrackParams {
-        track_id,
-        name: None,
-        mute: patch.mute,
-        solo: patch.solo,
-        gain_db: patch.gain_db,
-        pan: patch.pan,
-    };
-    make_transaction(alloc, actor, label, vec![cmd]).map(Some)
-}
-
-pub fn compile_workspace_action(
+pub(super) fn compile_clips_notes_action(
     project: &Project,
+    alloc: &mut IdAllocator,
     action: &WorkspaceAction,
     actor: Actor,
-) -> Result<Option<Transaction>, ViewModelError> {
-    let mut alloc = project.id_allocator.clone();
-
-    if let Some(auto_result) = compile_automation_action(project, &mut alloc, action, actor) {
-        return auto_result;
-    }
-
+) -> Option<Result<Option<Transaction>, ViewModelError>> {
     match action {
-        WorkspaceAction::AddTrack { name, color_index } => {
-            let track_name =
-                NonEmptyString::new(name.clone()).map_err(|_| ViewModelError::EmptyName)?;
-            let track_id = alloc
-                .allocate_track()
-                .map_err(|_| ViewModelError::IdOverflow)?;
-            let gain_db = GainDb::new(0.0).map_err(|_| ViewModelError::InvalidTrackParam)?;
-            let pan = Pan::new(0.0).map_err(|_| ViewModelError::InvalidTrackParam)?;
-            let patch = build_minimal_output_patch(&mut alloc)?;
-            let mut commands = vec![Command::AddTrack {
-                track_id,
-                name: track_name,
-                gain_db,
-                pan,
-                patch,
-            }];
-            let clamped_color = (*color_index).min(MAX_TRACK_COLOR_INDEX);
-            if clamped_color != 0 {
-                commands.push(Command::SetTrackColor {
-                    track_id,
-                    color_index: clamped_color,
-                });
-            }
-            make_transaction(&mut alloc, actor, "新增音轨", commands).map(Some)
-        }
-        WorkspaceAction::RemoveTrack { track_id } => {
-            if !project.tracks.contains_key(track_id) {
-                return Err(ViewModelError::TrackNotFound);
-            }
-            let cmd = Command::RemoveTrack {
-                track_id: *track_id,
-            };
-            make_transaction(&mut alloc, actor, "删除音轨", vec![cmd]).map(Some)
-        }
-        WorkspaceAction::SetTrackColor {
-            track_id,
-            color_index,
-        } => {
-            if !project.tracks.contains_key(track_id) {
-                return Err(ViewModelError::TrackNotFound);
-            }
-            let cmd = Command::SetTrackColor {
-                track_id: *track_id,
-                color_index: (*color_index).min(MAX_TRACK_COLOR_INDEX),
-            };
-            make_transaction(&mut alloc, actor, "修改轨色", vec![cmd]).map(Some)
-        }
-        WorkspaceAction::SetTrackGainDb { track_id, gain_db } => {
-            if !project.tracks.contains_key(track_id) {
-                return Err(ViewModelError::TrackNotFound);
-            }
-            let gain = GainDb::new(*gain_db).map_err(|_| ViewModelError::InvalidTrackParam)?;
-            track_params_tx(
-                &mut alloc,
-                actor,
-                "调节轨道音量",
-                *track_id,
-                TrackParamPatch {
-                    gain_db: Some(gain),
-                    ..TrackParamPatch::default()
-                },
-            )
-        }
-        WorkspaceAction::SetTrackPan { track_id, pan } => {
-            if !project.tracks.contains_key(track_id) {
-                return Err(ViewModelError::TrackNotFound);
-            }
-            let clamped = Pan::new(*pan).map_err(|_| ViewModelError::InvalidTrackParam)?;
-            track_params_tx(
-                &mut alloc,
-                actor,
-                "调节轨道声像",
-                *track_id,
-                TrackParamPatch {
-                    pan: Some(clamped),
-                    ..TrackParamPatch::default()
-                },
-            )
-        }
-        WorkspaceAction::ToggleTrackMute { track_id } => {
-            let track = get_track(project, track_id)?;
-            track_params_tx(
-                &mut alloc,
-                actor,
-                "切换静音",
-                *track_id,
-                TrackParamPatch {
-                    mute: Some(!track.mute),
-                    ..TrackParamPatch::default()
-                },
-            )
-        }
-        WorkspaceAction::ToggleTrackSolo { track_id } => {
-            let track = get_track(project, track_id)?;
-            track_params_tx(
-                &mut alloc,
-                actor,
-                "切换独奏",
-                *track_id,
-                TrackParamPatch {
-                    solo: Some(!track.solo),
-                    ..TrackParamPatch::default()
-                },
-            )
-        }
-        WorkspaceAction::SetTrackSendGainDb {
-            track_id,
-            send_id,
-            gain_db,
-        } => {
-            let track = get_track(project, track_id)?;
-            let mut send = track
-                .sends
-                .get(send_id)
-                .cloned()
-                .ok_or(ViewModelError::SendNotFound)?;
-            send.gain_db = GainDb::new(*gain_db).map_err(|_| ViewModelError::InvalidTrackParam)?;
-            let cmd = Command::UpsertTrackSend {
-                track_id: *track_id,
-                send,
-            };
-            make_transaction(&mut alloc, actor, "调节发送量", vec![cmd]).map(Some)
-        }
-        WorkspaceAction::ToggleTrackSendEnabled { track_id, send_id } => {
-            let track = get_track(project, track_id)?;
-            let mut send = track
-                .sends
-                .get(send_id)
-                .cloned()
-                .ok_or(ViewModelError::SendNotFound)?;
-            send.enabled = !send.enabled;
-            let cmd = Command::UpsertTrackSend {
-                track_id: *track_id,
-                send,
-            };
-            make_transaction(&mut alloc, actor, "切换发送开关", vec![cmd]).map(Some)
-        }
-        WorkspaceAction::ToggleFxNodeBypass { track_id, node_id } => {
-            let track = get_track(project, track_id)?;
-            let node = track
-                .patch
-                .nodes
-                .get(node_id)
-                .ok_or(ViewModelError::NodeNotFound)?;
-            let cmd = Command::SetPatchNodeBypass {
-                track_id: *track_id,
-                node_id: *node_id,
-                bypass: !node.bypass,
-            };
-            make_transaction(&mut alloc, actor, "切换效果旁路", vec![cmd]).map(Some)
-        }
         WorkspaceAction::SetLoopRegion {
             enabled,
             start_tick,
             end_tick,
-        } => {
+        } => Some((|| {
             let range = match (start_tick, end_tick) {
                 (Some(s), Some(e)) => Some(
                     TickRange::new(Tick::new(*s), Tick::new(*e))
@@ -259,14 +33,14 @@ pub fn compile_workspace_action(
                 enabled: *enabled,
                 range,
             };
-            make_transaction(&mut alloc, actor, "设置循环区间", vec![cmd]).map(Some)
-        }
+            make_transaction(alloc, actor, "设置循环区间", vec![cmd]).map(Some)
+        })()),
         WorkspaceAction::AddMidiClip {
             track_id,
             name,
             start_tick,
             duration_ticks,
-        } => {
+        } => Some((|| {
             let track = get_track(project, track_id)?;
             if check_clip_overlap(track, None, *start_tick, *duration_ticks) {
                 return Err(ViewModelError::ClipOverlap);
@@ -285,14 +59,14 @@ pub fn compile_workspace_action(
                 start: Tick::new(*start_tick),
                 duration,
             };
-            make_transaction(&mut alloc, actor, "新建片段", vec![cmd]).map(Some)
-        }
+            make_transaction(alloc, actor, "新建片段", vec![cmd]).map(Some)
+        })()),
         WorkspaceAction::MoveMidiClip {
             track_id,
             clip_id,
             start_tick,
             duration_ticks,
-        } => {
+        } => Some((|| {
             let track = get_track(project, track_id)?;
             if !track.clips.contains_key(clip_id) {
                 return Err(ViewModelError::ClipNotFound);
@@ -308,13 +82,13 @@ pub fn compile_workspace_action(
                 start: Tick::new(*start_tick),
                 duration,
             };
-            make_transaction(&mut alloc, actor, "移动片段", vec![cmd]).map(Some)
-        }
+            make_transaction(alloc, actor, "移动片段", vec![cmd]).map(Some)
+        })()),
         WorkspaceAction::RenameMidiClip {
             track_id,
             clip_id,
             name,
-        } => {
+        } => Some((|| {
             let track = get_track(project, track_id)?;
             if !track.clips.contains_key(clip_id) {
                 return Err(ViewModelError::ClipNotFound);
@@ -326,13 +100,13 @@ pub fn compile_workspace_action(
                 clip_id: *clip_id,
                 name: clip_name,
             };
-            make_transaction(&mut alloc, actor, "重命名片段", vec![cmd]).map(Some)
-        }
+            make_transaction(alloc, actor, "重命名片段", vec![cmd]).map(Some)
+        })()),
         WorkspaceAction::SplitMidiClip {
             track_id,
             clip_id,
             split_tick,
-        } => {
+        } => Some((|| {
             let track = get_track(project, track_id)?;
             let clip = track
                 .clips
@@ -365,13 +139,13 @@ pub fn compile_workspace_action(
                 right_clip_id,
                 split_note_ids,
             };
-            make_transaction(&mut alloc, actor, "切分片段", vec![cmd]).map(Some)
-        }
+            make_transaction(alloc, actor, "切分片段", vec![cmd]).map(Some)
+        })()),
         WorkspaceAction::DuplicateMidiClip {
             track_id,
             source_clip_id,
             target_start_tick,
-        } => {
+        } => Some((|| {
             let track = get_track(project, track_id)?;
             let source = track
                 .clips
@@ -397,9 +171,9 @@ pub fn compile_workspace_action(
                 target_start: Tick::new(*target_start_tick),
                 note_id_map,
             };
-            make_transaction(&mut alloc, actor, "复制片段", vec![cmd]).map(Some)
-        }
-        WorkspaceAction::RemoveMidiClip { track_id, clip_id } => {
+            make_transaction(alloc, actor, "复制片段", vec![cmd]).map(Some)
+        })()),
+        WorkspaceAction::RemoveMidiClip { track_id, clip_id } => Some((|| {
             let track = get_track(project, track_id)?;
             if !track.clips.contains_key(clip_id) {
                 return Err(ViewModelError::ClipNotFound);
@@ -408,8 +182,8 @@ pub fn compile_workspace_action(
                 track_id: *track_id,
                 clip_id: *clip_id,
             };
-            make_transaction(&mut alloc, actor, "删除片段", vec![cmd]).map(Some)
-        }
+            make_transaction(alloc, actor, "删除片段", vec![cmd]).map(Some)
+        })()),
         WorkspaceAction::AddMidiNote {
             track_id,
             clip_id,
@@ -417,7 +191,7 @@ pub fn compile_workspace_action(
             duration,
             pitch,
             velocity,
-        } => {
+        } => Some((|| {
             let track = get_track(project, track_id)?;
             if !track.clips.contains_key(clip_id) {
                 return Err(ViewModelError::ClipNotFound);
@@ -439,13 +213,13 @@ pub fn compile_workspace_action(
                 clip_id: *clip_id,
                 note,
             };
-            make_transaction(&mut alloc, actor, "绘制音符", vec![cmd]).map(Some)
-        }
+            make_transaction(alloc, actor, "绘制音符", vec![cmd]).map(Some)
+        })()),
         WorkspaceAction::BatchUpdateMidiNotes {
             track_id,
             clip_id,
             updates,
-        } => {
+        } => Some((|| {
             let track = get_track(project, track_id)?;
             let clip = track
                 .clips
@@ -482,13 +256,13 @@ pub fn compile_workspace_action(
                     note: updated,
                 });
             }
-            make_transaction(&mut alloc, actor, "编辑音符", commands).map(Some)
-        }
+            make_transaction(alloc, actor, "编辑音符", commands).map(Some)
+        })()),
         WorkspaceAction::RemoveMidiNotes {
             track_id,
             clip_id,
             note_ids,
-        } => {
+        } => Some((|| {
             let track = get_track(project, track_id)?;
             if !track.clips.contains_key(clip_id) {
                 return Err(ViewModelError::ClipNotFound);
@@ -504,8 +278,8 @@ pub fn compile_workspace_action(
                     note_id,
                 })
                 .collect();
-            make_transaction(&mut alloc, actor, "删除音符", commands).map(Some)
-        }
-        _ => Ok(None),
+            make_transaction(alloc, actor, "删除音符", commands).map(Some)
+        })()),
+        _ => None,
     }
 }

@@ -9,11 +9,18 @@ use crate::views::timeline::TIMELINE_RULER_HEIGHT_PX;
 use crate::views::viewmodel::{
     MAX_FRAME_PRIMITIVES_BUDGET, TimelineViewState, automation_target_track_id,
     automation_value_to_y, evaluate_automation_segment, format_automation_value,
+    format_tension_label,
 };
 
 pub const AUTOMATION_NODE_RADIUS_PX: f32 = 4.0;
 pub const AUTOMATION_NODE_SELECTED_RADIUS_PX: f32 = 5.5;
+pub const AUTOMATION_INACTIVE_NODE_RADIUS_PX: f32 = 2.5;
+pub const AUTOMATION_TENSION_HANDLE_RADIUS_PX: f32 = 4.5;
+pub const AUTOMATION_TENSION_HANDLE_HOVER_RADIUS_PX: f32 = 5.5;
+pub const AUTOMATION_TENSION_MIN_SEG_WIDTH_PX: f32 = 28.0;
 const EXP_CURVE_SUBDIVISIONS: usize = 8;
+const INACTIVE_DASH_PX: f32 = 6.0;
+const INACTIVE_GAP_PX: f32 = 4.0;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ResolvedAutoPoint {
@@ -22,6 +29,87 @@ pub(crate) struct ResolvedAutoPoint {
     pub value: f64,
     pub curve: AutomationCurve,
     pub is_dragged: bool,
+}
+
+pub const fn automation_curve_draw_color(is_selected: bool, is_dark: bool) -> Draw2dColor {
+    match (is_selected, is_dark) {
+        (true, true) => Draw2dColor::Rgba([250, 184, 56, 255]),
+        (false, true) => Draw2dColor::Rgba([107, 184, 204, 140]),
+        (true, false) => Draw2dColor::Rgba([194, 87, 10, 255]),
+        (false, false) => Draw2dColor::Rgba([46, 112, 138, 158]),
+    }
+}
+
+pub fn compute_capsule_width_px(label: &str) -> f32 {
+    let mut width = 12.0_f32;
+    for ch in label.chars() {
+        width += if ch.is_ascii() { 6.2 } else { 10.5 };
+    }
+    width.clamp(48.0, 132.0)
+}
+
+pub fn clamp_capsule_rect(
+    anchor: Vec2,
+    size: Vec2,
+    canvas_w: f32,
+    canvas_h: f32,
+    ruler_h: f32,
+) -> Rect {
+    let margin = 4.0;
+    let w = size.x.min((canvas_w - margin * 2.0).max(24.0));
+    let h = size.y.min((canvas_h - ruler_h - margin * 2.0).max(14.0));
+    let x = if anchor.x + 8.0 + w + margin <= canvas_w {
+        anchor.x + 8.0
+    } else {
+        (anchor.x - 8.0 - w).clamp(margin, (canvas_w - w - margin).max(margin))
+    };
+    let min_y = ruler_h + 2.0;
+    let max_y = (canvas_h - h - margin).max(min_y);
+    let y = if anchor.y - h - 6.0 >= min_y {
+        anchor.y - h - 6.0
+    } else {
+        (anchor.y + 8.0).clamp(min_y, max_y)
+    };
+    Rect::new(x, y, w, h)
+}
+
+pub fn push_dashed_polyline(
+    cmds: &mut Vec<Draw2dCommand>,
+    points: &[Vec2],
+    dash_px: f32,
+    gap_px: f32,
+    color: Draw2dColor,
+    width: f32,
+    opacity: f32,
+) {
+    if points.len() < 2 || dash_px <= 0.5 {
+        return;
+    }
+    let cycle = dash_px + gap_px.max(1.0);
+    for pair in points.windows(2) {
+        let a = pair[0];
+        let b = pair[1];
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let seg_len = (dx * dx + dy * dy).sqrt();
+        if seg_len < 0.5 {
+            continue;
+        }
+        let ux = dx / seg_len;
+        let uy = dy / seg_len;
+        let mut cursor = 0.0_f32;
+        while cursor < seg_len && cmds.len() < MAX_FRAME_PRIMITIVES_BUDGET - 20 {
+            let dash_end = (cursor + dash_px).min(seg_len);
+            cmds.push(Draw2dCommand::Line {
+                start: Vec2::new(a.x + ux * cursor, a.y + uy * cursor),
+                end: Vec2::new(a.x + ux * dash_end, a.y + uy * dash_end),
+                color,
+                width,
+                opacity,
+            });
+            cursor += cycle;
+        }
+    }
 }
 
 pub(crate) fn sorted_lane_points(
@@ -38,11 +126,15 @@ pub(crate) fn sorted_lane_points(
                 }
                 _ => (p.tick.get(), p.value.get(), false),
             };
+            let curve = match view_state.automation.active_tension_drag {
+                Some(td) if td.lane_id == lane.id && td.left_point_id == p.id => td.preview_curve(),
+                _ => p.curve,
+            };
             ResolvedAutoPoint {
                 id: p.id,
                 tick,
                 value,
-                curve: p.curve,
+                curve,
                 is_dragged,
             }
         })
@@ -145,6 +237,33 @@ pub fn push_automation_overlays(
     canvas_w: f32,
     canvas_h: f32,
 ) {
+    push_automation_overlays_with_theme(
+        cmds,
+        project,
+        tracks,
+        visible_tracks,
+        view_state,
+        vis_start,
+        vis_end,
+        canvas_w,
+        canvas_h,
+        true,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn push_automation_overlays_with_theme(
+    cmds: &mut Vec<Draw2dCommand>,
+    project: &Project,
+    tracks: &[&Track],
+    visible_tracks: std::ops::Range<usize>,
+    view_state: &TimelineViewState,
+    vis_start: u64,
+    vis_end: u64,
+    canvas_w: f32,
+    canvas_h: f32,
+    is_dark: bool,
+) {
     for lane in project.automation_lanes.values() {
         if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 24 {
             break;
@@ -170,26 +289,51 @@ pub fn push_automation_overlays(
         }
 
         let is_selected_lane = view_state.automation.selected_lane_id == Some(lane.id);
-        let curve_color = if is_selected_lane {
-            Draw2dColor::Token(Token::WARNING)
-        } else {
-            Draw2dColor::Token(Token::ACCENT)
-        };
+        let curve_color = automation_curve_draw_color(is_selected_lane, is_dark);
 
         let curve_pts = build_lane_curve_points(
             lane, view_state, lane_y, lane_h, vis_start, vis_end, canvas_w,
         );
         if curve_pts.len() >= 2 {
-            cmds.push(Draw2dCommand::Polyline {
-                points: curve_pts,
-                color: curve_color,
-                width: if is_selected_lane { 2.0 } else { 1.5 },
-                closed: false,
-                opacity: 0.92,
-            });
+            if is_selected_lane {
+                cmds.push(Draw2dCommand::Polyline {
+                    points: curve_pts,
+                    color: curve_color,
+                    width: 2.0,
+                    closed: false,
+                    opacity: 0.96,
+                });
+            } else {
+                push_dashed_polyline(
+                    cmds,
+                    &curve_pts,
+                    INACTIVE_DASH_PX,
+                    INACTIVE_GAP_PX,
+                    curve_color,
+                    1.25,
+                    0.55,
+                );
+            }
         }
 
         let sorted = sorted_lane_points(lane, view_state);
+        if is_selected_lane {
+            push_tension_handles(
+                cmds,
+                lane,
+                &sorted,
+                view_state,
+                lane_y,
+                lane_h,
+                vis_start,
+                vis_end,
+                canvas_w,
+                canvas_h,
+                curve_color,
+                is_dark,
+            );
+        }
+
         for pt in sorted {
             if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 12 {
                 break;
@@ -201,7 +345,10 @@ pub fn push_automation_overlays(
             let py = automation_value_to_y(pt.value, &lane.target, lane_y, lane_h);
             let is_selected_pt =
                 is_selected_lane && view_state.automation.selected_point_id == Some(pt.id);
-            let radius = if is_selected_pt || pt.is_dragged {
+            let is_hovered_pt = view_state.automation.hovered_point == Some((lane.id, pt.id));
+            let radius = if !is_selected_lane {
+                AUTOMATION_INACTIVE_NODE_RADIUS_PX
+            } else if is_selected_pt || pt.is_dragged || is_hovered_pt {
                 AUTOMATION_NODE_SELECTED_RADIUS_PX
             } else {
                 AUTOMATION_NODE_RADIUS_PX
@@ -210,34 +357,160 @@ pub fn push_automation_overlays(
                 center: Vec2::new(px, py),
                 radius,
                 fill: if pt.is_dragged {
-                    Draw2dColor::Token(Token::WARNING)
-                } else {
+                    curve_color
+                } else if is_dark {
                     Draw2dColor::Token(Token::ON_PRIMARY)
+                } else {
+                    Draw2dColor::Rgba([255, 255, 255, 255])
                 },
                 stroke: curve_color,
-                stroke_width: 1.5,
-                opacity: 1.0,
+                stroke_width: if is_selected_lane { 1.5 } else { 1.0 },
+                opacity: if is_selected_lane { 1.0 } else { 0.65 },
             });
 
-            if pt.is_dragged || is_selected_pt {
+            if pt.is_dragged || is_selected_pt || is_hovered_pt {
                 let label = format_automation_value(&lane.target, pt.value);
-                let tx = (px + 8.0).min((canvas_w - 64.0).max(4.0));
-                let ty = (py - 16.0).max(TIMELINE_RULER_HEIGHT_PX + 2.0);
-                cmds.push(Draw2dCommand::RoundedRect {
-                    rect: Rect::new(tx - 2.0, ty - 1.0, 60.0, 15.0),
-                    radii: [3.0; 4],
-                    fill: Draw2dColor::Token(Token::SURFACE_RAISED),
-                    stroke: Draw2dColor::Token(Token::OUTLINE_STRONG),
-                    stroke_width: 0.75,
-                    opacity: 0.94,
-                });
-                cmds.push(Draw2dCommand::text(
-                    Rect::new(tx + 2.0, ty, 56.0, 14.0),
-                    label,
-                    10.0,
-                    Draw2dColor::Token(Token::ON_SURFACE),
-                ));
+                push_value_capsule(cmds, Vec2::new(px, py), &label, canvas_w, canvas_h, is_dark);
             }
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_tension_handles(
+    cmds: &mut Vec<Draw2dCommand>,
+    lane: &AutomationLane,
+    sorted: &[ResolvedAutoPoint],
+    view_state: &TimelineViewState,
+    lane_y: f32,
+    lane_h: f32,
+    vis_start: u64,
+    vis_end: u64,
+    canvas_w: f32,
+    canvas_h: f32,
+    curve_color: Draw2dColor,
+    is_dark: bool,
+) {
+    for pair in sorted.windows(2) {
+        if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 16 {
+            break;
+        }
+        let a = pair[0];
+        let b = pair[1];
+        if matches!(a.curve, AutomationCurve::Step) || b.tick <= a.tick {
+            continue;
+        }
+        let mid_tick = a.tick + (b.tick - a.tick) / 2;
+        if mid_tick < vis_start || mid_tick > vis_end {
+            continue;
+        }
+        let ax = view_state.tick_to_x(a.tick);
+        let bx = view_state.tick_to_x(b.tick);
+        if (bx - ax).abs() < AUTOMATION_TENSION_MIN_SEG_WIDTH_PX {
+            continue;
+        }
+        let mx = ((ax + bx) * 0.5).clamp(6.0, canvas_w - 6.0);
+        let mid_val =
+            evaluate_automation_segment(a.tick, a.value, b.tick, b.value, a.curve, mid_tick);
+        let my = automation_value_to_y(mid_val, &lane.target, lane_y, lane_h);
+
+        let is_dragged = view_state
+            .automation
+            .active_tension_drag
+            .is_some_and(|td| td.lane_id == lane.id && td.left_point_id == a.id);
+        let is_hovered = view_state.automation.hovered_tension_segment == Some((lane.id, a.id));
+        let r = if is_dragged || is_hovered {
+            AUTOMATION_TENSION_HANDLE_HOVER_RADIUS_PX
+        } else {
+            AUTOMATION_TENSION_HANDLE_RADIUS_PX
+        };
+
+        let diamond = vec![
+            Vec2::new(mx, my - r),
+            Vec2::new(mx + r, my),
+            Vec2::new(mx, my + r),
+            Vec2::new(mx - r, my),
+        ];
+        cmds.push(Draw2dCommand::Polyline {
+            points: diamond,
+            color: curve_color,
+            width: if is_dragged || is_hovered { 1.8 } else { 1.3 },
+            closed: true,
+            opacity: 0.96,
+        });
+        cmds.push(Draw2dCommand::Circle {
+            center: Vec2::new(mx, my),
+            radius: (r * 0.45).max(1.5),
+            fill: if is_dragged {
+                curve_color
+            } else if is_dark {
+                Draw2dColor::Token(Token::ON_PRIMARY)
+            } else {
+                Draw2dColor::Rgba([255, 255, 255, 255])
+            },
+            stroke: Draw2dColor::Token(Token::NONE),
+            stroke_width: 0.0,
+            opacity: 0.95,
+        });
+
+        if is_dragged || is_hovered {
+            let tension = match a.curve {
+                AutomationCurve::Exponential { tension } => tension.get(),
+                AutomationCurve::Linear | AutomationCurve::Step => 0.0,
+            };
+            let label = format_tension_label(tension);
+            push_value_capsule(cmds, Vec2::new(mx, my), &label, canvas_w, canvas_h, is_dark);
+        }
+    }
+}
+
+fn push_value_capsule(
+    cmds: &mut Vec<Draw2dCommand>,
+    anchor: Vec2,
+    label: &str,
+    canvas_w: f32,
+    canvas_h: f32,
+    is_dark: bool,
+) {
+    let cap_w = compute_capsule_width_px(label);
+    let cap_h = 16.0;
+    let rect = clamp_capsule_rect(
+        anchor,
+        Vec2::new(cap_w, cap_h),
+        canvas_w,
+        canvas_h,
+        TIMELINE_RULER_HEIGHT_PX,
+    );
+    let (fill, stroke, text_col) = if is_dark {
+        (
+            Draw2dColor::Token(Token::SURFACE_RAISED),
+            Draw2dColor::Token(Token::OUTLINE_STRONG),
+            Draw2dColor::Token(Token::ON_SURFACE),
+        )
+    } else {
+        (
+            Draw2dColor::Rgba([255, 255, 255, 245]),
+            Draw2dColor::Rgba([148, 72, 16, 235]),
+            Draw2dColor::Rgba([28, 22, 16, 255]),
+        )
+    };
+    cmds.push(Draw2dCommand::RoundedRect {
+        rect,
+        radii: [4.0; 4],
+        fill,
+        stroke,
+        stroke_width: 0.9,
+        opacity: 0.96,
+    });
+    cmds.push(Draw2dCommand::text(
+        Rect::new(
+            rect.origin.x + 4.0,
+            rect.origin.y + 1.0,
+            (rect.width() - 8.0).max(16.0),
+            14.0,
+        ),
+        label.to_string(),
+        10.0,
+        text_col,
+    ));
 }

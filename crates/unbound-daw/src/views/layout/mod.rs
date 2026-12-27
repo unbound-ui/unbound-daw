@@ -1,0 +1,81 @@
+pub mod chrome;
+pub mod recovery;
+pub mod state;
+pub mod toast;
+
+pub use chrome::{
+    build_bottom_drawer_header, build_bottom_drawer_resize_handle, build_collab_strip,
+    build_collab_strip_with_automix, build_collab_strip_with_diff,
+};
+pub use recovery::{
+    RECOVERY_BANNER_BUTTON_GAP_PX, RECOVERY_BANNER_NARROW_WIDTH_PX, RecoveryBannerLayoutMode,
+    build_recovery_banner, build_recovery_banner_for_viewport, compute_recovery_banner_layout,
+    format_recovery_timestamp_label,
+};
+pub use state::{HiDpiLayoutMetrics, WorkspaceLayoutState, WorkspacePanelGeometry};
+pub use toast::{
+    ToastNotice, build_toast_capsule, build_toast_capsule_for_width, compute_toast_max_chars,
+    elide_middle_preserving_extension,
+};
+
+pub const MIN_BOTTOM_DRAWER_HEIGHT_PX: f32 = 140.0;
+pub const MAX_BOTTOM_DRAWER_HEIGHT_PX: f32 = 460.0;
+pub const DEFAULT_BOTTOM_DRAWER_HEIGHT_PX: f32 = 240.0;
+pub const BOTTOM_DRAWER_RESIZE_HANDLE_PX: f32 = 6.0;
+pub const MIN_TRACK_HEADER_WIDTH_PX: f32 = 180.0;
+pub const MAX_TRACK_HEADER_WIDTH_PX: f32 = 340.0;
+pub const DEFAULT_TRACK_HEADER_WIDTH_PX: f32 = 236.0;
+pub const DEFAULT_RIGHT_METER_WIDTH_PX: f32 = 196.0;
+pub const DEFAULT_TOAST_MAX_CHARS: usize = 44;
+pub const MIN_TOAST_MAX_CHARS: usize = 18;
+pub const TOAST_CHAR_WIDTH_ESTIMATE_PX: f32 = 7.8;
+
+pub const KEY_BOTTOM_DRAWER_ROOT: u64 = 0xD2A0_0001;
+pub const KEY_BOTTOM_DRAWER_TABS: u64 = 0xD2A0_0002;
+pub const KEY_BOTTOM_DRAWER_TOGGLE: u64 = 0xD2A0_0003;
+pub const KEY_RIGHT_INSPECTOR_TOGGLE: u64 = 0xD2A0_0004;
+pub const KEY_COLLAB_DIFF_BTN: u64 = 0xD2A0_0005;
+pub const KEY_COLLAB_AB_BTN: u64 = 0xD2A0_0006;
+pub const KEY_COLLAB_ROLLBACK_BTN: u64 = 0xD2A0_0007;
+pub const KEY_BOTTOM_DRAWER_RESIZE_HANDLE: u64 = 0xD2A0_0008;
+pub const KEY_BOTTOM_DRAWER_SOUND_MATCH_BTN: u64 = 0xD2A0_0009;
+pub const KEY_RECOVERY_BANNER: u64 = 0xD2A0_000A;
+pub const KEY_RECOVERY_RESTORE_BTN: u64 = 0xD2A0_000B;
+pub const KEY_RECOVERY_DISCARD_BTN: u64 = 0xD2A0_000C;
+pub const KEY_RECOVERY_KEEP_BACKUP_BTN: u64 = 0xD2A0_000D;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum BottomDrawerTab {
+    #[default]
+    PianoRoll,
+    Mixer,
+    Whitebox,
+}
+
+impl BottomDrawerTab {
+    pub const ALL: [Self; 3] = [Self::PianoRoll, Self::Mixer, Self::Whitebox];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::PianoRoll => "钢琴卷帘",
+            Self::Mixer => "混音台",
+            Self::Whitebox => "白盒参数",
+        }
+    }
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::PianoRoll => 0,
+            Self::Mixer => 1,
+            Self::Whitebox => 2,
+        }
+    }
+
+    pub const fn from_index(index: usize) -> Self {
+        match index {
+            0 => Self::PianoRoll,
+            1 => Self::Mixer,
+            _ => Self::Whitebox,
+        }
+    }
+}

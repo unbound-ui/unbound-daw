@@ -1,19 +1,27 @@
 pub mod audio_to_patch;
+pub mod file_dialog;
 pub mod layout;
 pub mod meters;
 pub mod mixer;
 pub mod piano_roll;
+pub mod shortcuts;
 pub mod timeline;
 pub mod tracks;
 pub mod transport;
 pub mod viewmodel;
 pub mod whitebox;
 
+use std::collections::BTreeMap;
+
 use unbound_app::prelude::{Dim, DividerDesc, RawNodeDesc, ui_key};
 use unbound_app::{Edges, ViewBuilder};
+use unbound_daw_core::audio_clip::WaveformPeaks;
 use unbound_daw_core::audio_to_patch::AudioToPatchSessionSnapshot;
+use unbound_daw_core::automix::AutoMixSessionSnapshot;
 use unbound_daw_core::autosave::RecoveryCandidate;
 use unbound_daw_core::diff::DiffOverlaySnapshot;
+use unbound_daw_core::id::AudioAssetId;
+use unbound_daw_core::midi_record::MidiRecordingSnapshot;
 use unbound_daw_core::model::Project;
 use unbound_ui::theme::Token;
 
@@ -21,8 +29,8 @@ use crate::app::DawAppState;
 use crate::bridge::SynthParamKey;
 use crate::views::layout::{
     BottomDrawerTab, KEY_BOTTOM_DRAWER_ROOT, WorkspaceLayoutState, build_bottom_drawer_header,
-    build_bottom_drawer_resize_handle, build_collab_strip_with_diff, build_recovery_banner,
-    build_toast_capsule_for_width,
+    build_bottom_drawer_resize_handle, build_collab_strip_with_automix,
+    build_recovery_banner_for_viewport, build_toast_capsule_for_width,
 };
 use crate::views::meters::{StereoMeterHoldState, WorkspaceTelemetry};
 use crate::views::tracks::is_dark_theme;
@@ -45,6 +53,9 @@ pub const KEY_TRANSPORT_BAR: u64 = daw_key("daw_transport_bar");
 pub const KEY_PLAY_BTN: u64 = daw_key("daw_play_btn");
 pub const KEY_STOP_BTN: u64 = daw_key("daw_stop_btn");
 pub const KEY_LOOP_BTN: u64 = daw_key("daw_loop_btn");
+pub const KEY_RECORD_BTN: u64 = daw_key("daw_record_btn");
+pub const KEY_RECORD_MODE_BTN: u64 = daw_key("daw_record_mode_btn");
+pub const KEY_MIDI_PORT_BTN: u64 = daw_key("daw_midi_port_btn");
 pub const KEY_BPM_DOWN_BTN: u64 = daw_key("daw_bpm_down_btn");
 pub const KEY_BPM_UP_BTN: u64 = daw_key("daw_bpm_up_btn");
 pub const KEY_UNDO_BTN: u64 = daw_key("daw_undo_btn");
@@ -96,6 +107,9 @@ pub struct WorkspaceViewState {
     pub diff_overlay: Option<DiffOverlaySnapshot>,
     pub audio_to_patch: Option<AudioToPatchSessionSnapshot>,
     pub recovery_candidate: Option<RecoveryCandidate>,
+    pub waveform_peaks: BTreeMap<AudioAssetId, WaveformPeaks>,
+    pub midi_recording: Option<MidiRecordingSnapshot>,
+    pub automix: Option<AutoMixSessionSnapshot>,
 }
 
 pub struct WorkspaceShellContext<'a> {
@@ -149,12 +163,13 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
         .gap(6.0)
         .padding(Edges::ltrb(8.0, 4.0, 8.0, 4.0));
     view.container(KEY_SHELL_ROOT, root_desc, |root| {
-        transport::build_title_and_transport_with_diff(
+        transport::build_title_and_transport_full(
             ctx.app_state,
             sig.numerator(),
             sig.beat_unit().denominator(),
             Some(&ctx.workspace.telemetry),
             diff_overlay,
+            ctx.workspace.midi_recording.as_ref(),
             root,
         );
 
@@ -163,10 +178,11 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
             .width(Dim::percent(100.0))
             .gap(4.0);
         root.container(ui_key!("daw_ws_collab_row"), collab_row_desc, |row| {
-            build_collab_strip_with_diff(
+            build_collab_strip_with_automix(
                 ctx.workspace.pending_collab_changes,
                 ctx.workspace.collab_ab_preview_active,
                 diff_overlay,
+                ctx.workspace.automix.as_ref(),
                 row,
             );
             if let Some(toast) = &ctx.workspace.layout.toast_notice {
@@ -177,7 +193,7 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
         });
 
         if let Some(candidate) = &ctx.workspace.recovery_candidate {
-            build_recovery_banner(candidate, root);
+            build_recovery_banner_for_viewport(candidate, ctx.viewport_width, dark, root);
         }
 
         root.divider(ui_key!("daw_div_top"), DividerDesc::rule());
@@ -201,7 +217,12 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         (geom.timeline_width - ctx.workspace.layout.track_header_width_px - 16.0)
                             .max(240.0);
                     let canvas_h = (geom.timeline_height - 34.0).max(120.0);
-                    timeline::build_arrangement_timeline_view_with_theme(
+                    let peaks_opt = if ctx.workspace.waveform_peaks.is_empty() {
+                        None
+                    } else {
+                        Some(&ctx.workspace.waveform_peaks)
+                    };
+                    timeline::build_arrangement_timeline_view_full(
                         ctx.project,
                         &ctx.workspace.timeline,
                         ctx.app_state.snapshot.playhead_tick,
@@ -209,6 +230,9 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         canvas_w,
                         canvas_h,
                         diff_overlay,
+                        peaks_opt,
+                        ctx.workspace.midi_recording.as_ref(),
+                        ctx.workspace.automix.as_ref(),
                         dark,
                         tl,
                     );
@@ -237,10 +261,12 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                             .unwrap_or("主合成器");
 
                         if ctx.workspace.layout.sound_match_drawer_active {
-                            audio_to_patch::build_audio_to_patch_panel(
+                            audio_to_patch::build_audio_to_patch_panel_with_theme(
                                 selected_track,
                                 track_name,
                                 ctx.workspace.audio_to_patch.as_ref(),
+                                geom.timeline_width,
+                                dark,
                                 drawer,
                             );
                         } else {

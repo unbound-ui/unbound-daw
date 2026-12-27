@@ -1,0 +1,170 @@
+use crate::views::layout::{
+    BOTTOM_DRAWER_RESIZE_HANDLE_PX, BottomDrawerTab, DEFAULT_BOTTOM_DRAWER_HEIGHT_PX,
+    DEFAULT_RIGHT_METER_WIDTH_PX, DEFAULT_TRACK_HEADER_WIDTH_PX, MAX_BOTTOM_DRAWER_HEIGHT_PX,
+    MAX_TRACK_HEADER_WIDTH_PX, MIN_BOTTOM_DRAWER_HEIGHT_PX, MIN_TRACK_HEADER_WIDTH_PX, ToastNotice,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HiDpiLayoutMetrics {
+    pub scale_factor: f32,
+    pub progress_bar_width_px: f32,
+    pub spectrum_canvas_width_px: f32,
+    pub recovery_button_gap_px: f32,
+    pub compact_padding_x_px: f32,
+    pub compact_padding_y_px: f32,
+}
+
+impl HiDpiLayoutMetrics {
+    pub fn for_scale(scale_factor: f32) -> Self {
+        let clamped_scale = if scale_factor.is_finite() && scale_factor > 0.0 {
+            scale_factor.clamp(1.0, 2.0)
+        } else {
+            1.0
+        };
+        let density_ratio = 1.0 / clamped_scale.sqrt();
+        Self {
+            scale_factor: clamped_scale,
+            progress_bar_width_px: (240.0 * density_ratio).clamp(140.0, 240.0),
+            spectrum_canvas_width_px: (420.0 * density_ratio).clamp(280.0, 420.0),
+            recovery_button_gap_px: if clamped_scale >= 1.25 { 8.0 } else { 6.0 },
+            compact_padding_x_px: if clamped_scale >= 1.25 { 6.0 } else { 8.0 },
+            compact_padding_y_px: if clamped_scale >= 1.25 { 4.0 } else { 3.0 },
+        }
+    }
+
+    pub fn effective_progress_width(&self, available_width_px: f32) -> f32 {
+        let avail = if available_width_px.is_finite() {
+            (available_width_px * 0.34).clamp(140.0, 240.0)
+        } else {
+            self.progress_bar_width_px
+        };
+        self.progress_bar_width_px.min(avail).clamp(140.0, 240.0)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WorkspacePanelGeometry {
+    pub timeline_width: f32,
+    pub timeline_height: f32,
+    pub bottom_drawer_height: f32,
+    pub right_meter_width: f32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct WorkspaceLayoutState {
+    pub bottom_drawer_open: bool,
+    pub bottom_drawer_tab: BottomDrawerTab,
+    pub sound_match_drawer_active: bool,
+    pub bottom_drawer_height_px: f32,
+    pub track_header_width_px: f32,
+    pub right_inspector_open: bool,
+    pub right_meter_width_px: f32,
+    pub toast_notice: Option<ToastNotice>,
+}
+
+impl Default for WorkspaceLayoutState {
+    fn default() -> Self {
+        Self {
+            bottom_drawer_open: true,
+            bottom_drawer_tab: BottomDrawerTab::PianoRoll,
+            sound_match_drawer_active: false,
+            bottom_drawer_height_px: DEFAULT_BOTTOM_DRAWER_HEIGHT_PX,
+            track_header_width_px: DEFAULT_TRACK_HEADER_WIDTH_PX,
+            right_inspector_open: true,
+            right_meter_width_px: DEFAULT_RIGHT_METER_WIDTH_PX,
+            toast_notice: None,
+        }
+    }
+}
+
+impl WorkspaceLayoutState {
+    pub fn toggle_bottom_drawer(&mut self) {
+        self.bottom_drawer_open = !self.bottom_drawer_open;
+    }
+
+    pub fn select_bottom_tab(&mut self, tab: BottomDrawerTab) {
+        self.bottom_drawer_tab = tab;
+        self.sound_match_drawer_active = false;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_sound_match_tab(&mut self) {
+        self.sound_match_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn resize_bottom_drawer(&mut self, next_height_px: f32) {
+        if next_height_px.is_finite() {
+            self.bottom_drawer_height_px =
+                next_height_px.clamp(MIN_BOTTOM_DRAWER_HEIGHT_PX, MAX_BOTTOM_DRAWER_HEIGHT_PX);
+        }
+    }
+
+    pub fn resize_bottom_drawer_for_viewport(
+        &mut self,
+        next_height_px: f32,
+        viewport_height: f32,
+    ) -> bool {
+        if !next_height_px.is_finite() {
+            return false;
+        }
+        let usable_h = (viewport_height - 112.0).max(200.0);
+        let max_h = MAX_BOTTOM_DRAWER_HEIGHT_PX
+            .min(usable_h * 0.55)
+            .max(MIN_BOTTOM_DRAWER_HEIGHT_PX);
+        let clamped = next_height_px.clamp(MIN_BOTTOM_DRAWER_HEIGHT_PX, max_h);
+        if (clamped - self.bottom_drawer_height_px).abs() > 0.5 {
+            self.bottom_drawer_height_px = clamped;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn resize_track_header(&mut self, next_width_px: f32) {
+        if next_width_px.is_finite() {
+            self.track_header_width_px =
+                next_width_px.clamp(MIN_TRACK_HEADER_WIDTH_PX, MAX_TRACK_HEADER_WIDTH_PX);
+        }
+    }
+
+    pub fn toggle_right_inspector(&mut self) {
+        self.right_inspector_open = !self.right_inspector_open;
+    }
+
+    pub fn compute_panel_rects(
+        &self,
+        viewport_width: f32,
+        viewport_height: f32,
+    ) -> WorkspacePanelGeometry {
+        let chrome_height = 112.0;
+        let usable_h = (viewport_height - chrome_height).max(200.0);
+        let right_w = if self.right_inspector_open {
+            if viewport_width < 1100.0 {
+                self.right_meter_width_px.min(168.0)
+            } else {
+                self.right_meter_width_px
+            }
+        } else {
+            0.0
+        };
+        let drawer_h = if self.bottom_drawer_open {
+            self.bottom_drawer_height_px.min(usable_h * 0.55)
+        } else {
+            34.0
+        };
+        let handle_h = if self.bottom_drawer_open {
+            BOTTOM_DRAWER_RESIZE_HANDLE_PX
+        } else {
+            0.0
+        };
+        let timeline_h = (usable_h - drawer_h - handle_h).max(120.0);
+        let timeline_w = (viewport_width - right_w - 24.0).max(320.0);
+        WorkspacePanelGeometry {
+            timeline_width: timeline_w,
+            timeline_height: timeline_h,
+            bottom_drawer_height: drawer_h,
+            right_meter_width: right_w,
+        }
+    }
+}
