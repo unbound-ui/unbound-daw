@@ -1,14 +1,26 @@
+pub mod layout;
 pub mod meters;
+pub mod mixer;
+pub mod piano_roll;
+pub mod timeline;
 pub mod tracks;
 pub mod transport;
+pub mod viewmodel;
 pub mod whitebox;
 
 use unbound_app::prelude::{Dim, DividerDesc, RawNodeDesc, ui_key};
 use unbound_app::{Edges, ViewBuilder};
+use unbound_daw_core::model::Project;
 use unbound_ui::theme::Token;
 
 use crate::app::DawAppState;
 use crate::bridge::SynthParamKey;
+use crate::views::layout::{
+    BottomDrawerTab, KEY_BOTTOM_DRAWER_ROOT, WorkspaceLayoutState, build_bottom_drawer_header,
+    build_collab_strip, build_toast_capsule,
+};
+use crate::views::meters::{StereoMeterHoldState, WorkspaceTelemetry};
+use crate::views::viewmodel::{FrameInvalidationTracker, PianoRollViewState, TimelineViewState};
 
 const fn daw_key(name: &str) -> u64 {
     let bytes = name.as_bytes();
@@ -65,13 +77,33 @@ pub enum DawAction {
     SetSynthParam { key: SynthParamKey, value: f32 },
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct WorkspaceViewState {
+    pub layout: WorkspaceLayoutState,
+    pub timeline: TimelineViewState,
+    pub piano_roll: PianoRollViewState,
+    pub meter_hold: StereoMeterHoldState,
+    pub telemetry: WorkspaceTelemetry,
+    pub invalidation: FrameInvalidationTracker,
+    pub pending_collab_changes: usize,
+    pub collab_ab_preview_active: bool,
+}
+
+pub struct WorkspaceShellContext<'a> {
+    pub app_state: &'a DawAppState,
+    pub project: &'a Project,
+    pub workspace: &'a WorkspaceViewState,
+    pub viewport_width: f32,
+    pub viewport_height: f32,
+}
+
 pub fn build_daw_shell(state: &DawAppState, view: &mut ViewBuilder<'_>) {
     let root_desc = RawNodeDesc::container()
         .fill(Token::SURFACE.raw())
         .width(Dim::percent(100.0))
         .height(Dim::percent(100.0))
-        .gap(8.0)
-        .padding(Edges::all(8.0));
+        .gap(6.0)
+        .padding(Edges::ltrb(8.0, 4.0, 8.0, 4.0));
     view.container(KEY_SHELL_ROOT, root_desc, |root| {
         transport::build_title_and_transport(state, root);
         root.divider(ui_key!("daw_div_top"), DividerDesc::rule());
@@ -89,5 +121,155 @@ pub fn build_daw_shell(state: &DawAppState, view: &mut ViewBuilder<'_>) {
 
         root.divider(ui_key!("daw_div_bottom"), DividerDesc::rule());
         meters::build_status_bar(state, root);
+    });
+}
+
+pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBuilder<'_>) {
+    let geom = ctx
+        .workspace
+        .layout
+        .compute_panel_rects(ctx.viewport_width, ctx.viewport_height);
+    let sig = ctx.project.timebase.time_signature();
+
+    let root_desc = RawNodeDesc::container()
+        .fill(Token::SURFACE.raw())
+        .width(Dim::percent(100.0))
+        .height(Dim::percent(100.0))
+        .gap(6.0)
+        .padding(Edges::ltrb(8.0, 4.0, 8.0, 4.0));
+    view.container(KEY_SHELL_ROOT, root_desc, |root| {
+        transport::build_title_and_transport_with_meta(
+            ctx.app_state,
+            sig.numerator(),
+            sig.beat_unit().denominator(),
+            Some(&ctx.workspace.telemetry),
+            root,
+        );
+
+        let collab_row_desc = RawNodeDesc::container()
+            .row()
+            .width(Dim::percent(100.0))
+            .gap(8.0);
+        root.container(ui_key!("daw_ws_collab_row"), collab_row_desc, |row| {
+            build_collab_strip(
+                ctx.workspace.pending_collab_changes,
+                ctx.workspace.collab_ab_preview_active,
+                row,
+            );
+            if let Some(toast) = &ctx.workspace.layout.toast_notice {
+                build_toast_capsule(toast, row);
+            }
+        });
+
+        root.divider(ui_key!("daw_div_top"), DividerDesc::rule());
+
+        let workspace_desc = RawNodeDesc::container()
+            .row()
+            .width(Dim::percent(100.0))
+            .flex_grow(1.0)
+            .gap(8.0);
+        root.container(KEY_WORKSPACE_ROW, workspace_desc, |row| {
+            let main_col_desc = RawNodeDesc::container()
+                .flex_grow(1.0)
+                .height(Dim::percent(100.0))
+                .gap(6.0);
+            row.container(ui_key!("daw_ws_main_col"), main_col_desc, |main_col| {
+                let tl_wrap = RawNodeDesc::container()
+                    .width(Dim::percent(100.0))
+                    .flex_grow(1.0);
+                main_col.container(ui_key!("daw_ws_tl_wrap"), tl_wrap, |tl| {
+                    let canvas_w =
+                        (geom.timeline_width - ctx.workspace.layout.track_header_width_px - 16.0)
+                            .max(240.0);
+                    let canvas_h = (geom.timeline_height - 34.0).max(120.0);
+                    timeline::build_arrangement_timeline_view(
+                        ctx.project,
+                        &ctx.workspace.timeline,
+                        ctx.app_state.snapshot.playhead_tick,
+                        ctx.workspace.layout.track_header_width_px,
+                        canvas_w,
+                        canvas_h,
+                        tl,
+                    );
+                });
+
+                let drawer_desc = RawNodeDesc::container()
+                    .width(Dim::percent(100.0))
+                    .height(Dim::px(geom.bottom_drawer_height))
+                    .fill(Token::SURFACE_RAISED.raw())
+                    .gap(6.0);
+                main_col.container(KEY_BOTTOM_DRAWER_ROOT, drawer_desc, |drawer| {
+                    build_bottom_drawer_header(&ctx.workspace.layout, drawer);
+                    if ctx.workspace.layout.bottom_drawer_open {
+                        match ctx.workspace.layout.bottom_drawer_tab {
+                            BottomDrawerTab::PianoRoll => {
+                                let selected_track = ctx
+                                    .workspace
+                                    .timeline
+                                    .selected_track_id
+                                    .or_else(|| ctx.project.tracks.keys().next().copied());
+                                let active_clip = selected_track.and_then(|tid| {
+                                    let track = ctx.project.tracks.get(&tid)?;
+                                    ctx.workspace
+                                        .timeline
+                                        .selected_clip_id
+                                        .and_then(|cid| track.clips.get(&cid))
+                                        .or_else(|| track.clips.values().next())
+                                });
+                                let pr_w = (geom.timeline_width - 12.0).max(240.0);
+                                let pr_h = (geom.bottom_drawer_height - 70.0).max(120.0);
+                                piano_roll::build_piano_roll_view(
+                                    selected_track,
+                                    active_clip,
+                                    &ctx.workspace.piano_roll,
+                                    ctx.app_state.snapshot.playhead_tick,
+                                    sig.numerator(),
+                                    unbound_ui::math::Vec2::new(pr_w, pr_h),
+                                    drawer,
+                                );
+                            }
+                            BottomDrawerTab::Mixer => {
+                                mixer::build_mixer_panel(
+                                    ctx.project,
+                                    &ctx.workspace.telemetry,
+                                    ctx.app_state.snapshot.meters.left_peak,
+                                    ctx.app_state.snapshot.meters.right_peak,
+                                    drawer,
+                                );
+                            }
+                            BottomDrawerTab::Whitebox => {
+                                let track_name = ctx
+                                    .workspace
+                                    .timeline
+                                    .selected_track_id
+                                    .and_then(|tid| ctx.project.tracks.get(&tid))
+                                    .map(|t| t.name.as_str())
+                                    .unwrap_or("主合成器");
+                                whitebox::build_whitebox_drawer_panel(
+                                    track_name,
+                                    ctx.app_state.snapshot.synth_params,
+                                    drawer,
+                                );
+                            }
+                        }
+                    }
+                });
+            });
+
+            if ctx.workspace.layout.right_inspector_open {
+                meters::build_meters_panel_with_hold(
+                    ctx.app_state,
+                    Some(&ctx.workspace.meter_hold),
+                    row,
+                );
+            }
+        });
+
+        root.divider(ui_key!("daw_div_bottom"), DividerDesc::rule());
+        meters::build_status_bar_with_telemetry(
+            ctx.app_state,
+            Some(&ctx.workspace.telemetry),
+            root,
+        );
     });
 }
