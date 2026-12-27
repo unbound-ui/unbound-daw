@@ -1,3 +1,4 @@
+pub mod automation;
 pub mod demo;
 pub mod kernel;
 pub mod nodes;
@@ -13,18 +14,26 @@ use unbound_daw_core::model::ModelError;
 use unbound_daw_core::patch::{PatchError, ValueError};
 use unbound_daw_core::timebase::TimebaseError;
 
+pub use automation::{
+    AdsrModStage, CompiledAutomationLane, CompiledAutomationLanePatch, CompiledAutomationMatrix,
+    CompiledAutomationSegment, CompiledModSource, CompiledModulatedTarget,
+    CompiledModulationRoute, CompiledModulator, CompiledParamTarget, compile_automation_lane_patch,
+    evaluate_segment_curve,
+};
 pub use demo::{DEMO_BARS, DEMO_TOTAL_TICKS, build_demo_project};
 pub use kernel::{BlockOutput, KernelEvent, LoopRegion, RenderKernel, SEEK_HARD_FADE_FRAMES};
 pub use nodes::{
     BYPASS_CROSSFADE_FRAMES, Compressor, CompressorParams, DrumKit, DrumKitParams, LEAD_MAX_VOICES,
     NodeProcessor, NoteSource, PAD_MAX_VOICES, PLUCK_MAX_VOICES, POLY_MAX_VOICES, ParametricEq,
-    ParametricEqParams, Reverb, ReverbParams, SoftLimiter, SoftLimiterParams, StereoDelay,
-    StereoDelayParams, SvfFilter, SvfMode, SvfParams, SynthBass, SynthBassParams, SynthLead,
-    SynthLeadParams, SynthPad, SynthPadParams, SynthPluck, SynthPluckParams, SynthPoly,
-    SynthPolyParams, Waveform,
+    ParametricEqParams, Reverb, ReverbParams, SoftLimiter, SoftLimiterParams, StereoChorus,
+    StereoChorusParams, StereoDelay, StereoDelayParams, StereoImager, StereoImagerParams,
+    SvfFilter, SvfMode, SvfParams, SynthBass, SynthBassParams, SynthLead, SynthLeadParams,
+    SynthPad, SynthPadParams, SynthPluck, SynthPluckParams, SynthPoly, SynthPolyParams, SynthWind,
+    SynthWindParams, WIND_MAX_VOICES, Waveform,
 };
 pub use offline::{
-    OfflineRenderConfig, OfflineRenderer, RenderedStereoBuffer, WavFormat, read_wav_stereo,
+    OfflineRenderConfig, OfflineRenderer, RenderedDetailedStereoBuffer, RenderedStereoBuffer,
+    WavFormat, read_wav_stereo,
 };
 pub use plan::{
     ChannelBlockMeter, CompiledBus, CompiledFxChain, CompiledNode, CompiledRenderPlan,
@@ -34,16 +43,20 @@ pub use plan::{
 pub use registry::{
     DspNodeDescriptor, DspNodeRegistry, DspParamMeta, NODE_KIND_DRUM_KIT, NODE_KIND_FX_COMPRESSOR,
     NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_REVERB, NODE_KIND_FX_SOFT_LIMITER,
-    NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_SVF_FILTER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS,
-    NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY,
+    NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_IMAGER,
+    NODE_KIND_FX_SVF_FILTER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_LEAD,
+    NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WIND,
     NodeCategory, PORT_AUDIO_IN, PORT_AUDIO_OUT, PORT_MIDI_IN, ParamCurve, ParamUnit,
 };
 pub use smoother::{DENORMAL_FLUSH_THRESHOLD, ParamSmoother, flush_denormal, param_key_hash};
 pub use telemetry::{
-    AcousticGatePolicy, AcousticGateResult, AcousticReport, BandEnergies, DetailedAcousticReport,
-    KWeightingFilter, SILENCE_DBFS, SixBandCrossover, SpectralBandProfile, ThreeBandCrossover,
+    AcousticDelta, AcousticGatePolicy, AcousticGateProfile, AcousticGateVerdict,
+    AcousticPolicyError, AcousticReport, BandAssertion, BandAssertions, BandEnergies,
+    BandEnergyDeltas, DetailedAcousticReport, EnvelopeProfile, ExtendedAcousticFeatures,
+    GateFinding, GateFindingSeverity, GateVerdictStatus, KWeightingFilter, PitchEstimate,
+    SILENCE_DBFS, SixBandCrossover, SpectralBandProfile, ThreeBandCrossover,
     analyze_interleaved_stereo, analyze_interleaved_stereo_detailed, analyze_stereo_slices,
-    analyze_stereo_slices_detailed, linear_to_dbfs,
+    analyze_stereo_slices_detailed, compute_acoustic_delta, linear_to_dbfs,
 };
 
 pub const BLOCK_FRAMES: usize = 128;

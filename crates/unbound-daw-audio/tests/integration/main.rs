@@ -4,4 +4,5 @@ use assert_no_alloc::AllocDisabler;
 static ALLOC: AllocDisabler = AllocDisabler;
 
 mod cpal_and_adapter;
+mod e3_automation_mod_phys_gate;
 mod realtime_bridge_and_null_clock;

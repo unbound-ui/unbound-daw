@@ -3,13 +3,16 @@ pub mod drum_kit;
 pub mod parametric_eq;
 pub mod reverb;
 pub mod soft_limiter;
+pub mod stereo_chorus;
 pub mod stereo_delay;
+pub mod stereo_imager;
 pub mod svf_filter;
 pub mod synth_bass;
 pub mod synth_lead;
 pub mod synth_pad;
 pub mod synth_pluck;
 pub mod synth_poly;
+pub mod synth_wind;
 
 use crate::BLOCK_FRAMES;
 use crate::smoother::{ParamSmoother, param_key_hash};
@@ -19,13 +22,16 @@ pub use drum_kit::{DrumKit, DrumKitParams};
 pub use parametric_eq::{ParametricEq, ParametricEqParams};
 pub use reverb::{Reverb, ReverbParams};
 pub use soft_limiter::{SoftLimiter, SoftLimiterParams};
+pub use stereo_chorus::{StereoChorus, StereoChorusParams};
 pub use stereo_delay::{StereoDelay, StereoDelayParams};
+pub use stereo_imager::{StereoImager, StereoImagerParams};
 pub use svf_filter::{SvfFilter, SvfMode, SvfParams};
 pub use synth_bass::{SynthBass, SynthBassParams};
 pub use synth_lead::{LEAD_MAX_VOICES, SynthLead, SynthLeadParams};
 pub use synth_pad::{PAD_MAX_VOICES, SynthPad, SynthPadParams};
 pub use synth_pluck::{PLUCK_MAX_VOICES, SynthPluck, SynthPluckParams};
 pub use synth_poly::{POLY_MAX_VOICES, SynthPoly, SynthPolyParams, Waveform};
+pub use synth_wind::{SynthWind, SynthWindParams, WIND_MAX_VOICES};
 
 pub const BYPASS_CROSSFADE_FRAMES: usize = 64;
 
@@ -46,11 +52,14 @@ pub enum NodeProcessor {
     SynthLead(Box<SynthLead>),
     SynthPad(Box<SynthPad>),
     SynthPluck(Box<SynthPluck>),
+    SynthWind(Box<SynthWind>),
     ParametricEq(Box<ParametricEq>),
     SvfFilter(SvfFilter),
     Compressor(Box<Compressor>),
     SoftLimiter(SoftLimiter),
     StereoDelay(Box<StereoDelay>),
+    StereoChorus(Box<StereoChorus>),
+    StereoImager(Box<StereoImager>),
     Reverb(Box<Reverb>),
 }
 
@@ -63,6 +72,8 @@ impl NodeProcessor {
                 | Self::Compressor(_)
                 | Self::SoftLimiter(_)
                 | Self::StereoDelay(_)
+                | Self::StereoChorus(_)
+                | Self::StereoImager(_)
                 | Self::Reverb(_)
         )
     }
@@ -83,11 +94,14 @@ impl NodeProcessor {
             Self::SynthLead(node) => node.set_float_param_by_hash(param_hash, value),
             Self::SynthPad(node) => node.set_float_param_by_hash(param_hash, value),
             Self::SynthPluck(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::SynthWind(node) => node.set_float_param_by_hash(param_hash, value),
             Self::ParametricEq(node) => node.set_float_param_by_hash(param_hash, value),
             Self::SvfFilter(node) => node.set_float_param_by_hash(param_hash, value),
             Self::Compressor(node) => node.set_float_param_by_hash(param_hash, value),
             Self::SoftLimiter(node) => node.set_float_param_by_hash(param_hash, value),
             Self::StereoDelay(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::StereoChorus(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::StereoImager(node) => node.set_float_param_by_hash(param_hash, value),
             Self::Reverb(node) => node.set_float_param_by_hash(param_hash, value),
         }
     }
@@ -100,12 +114,15 @@ impl NodeProcessor {
             Self::SynthLead(node) => node.note_on(pitch, velocity, source),
             Self::SynthPad(node) => node.note_on(pitch, velocity, source),
             Self::SynthPluck(node) => node.note_on(pitch, velocity, source),
+            Self::SynthWind(node) => node.note_on(pitch, velocity, source),
             Self::Output { .. }
             | Self::ParametricEq(_)
             | Self::SvfFilter(_)
             | Self::Compressor(_)
             | Self::SoftLimiter(_)
             | Self::StereoDelay(_)
+            | Self::StereoChorus(_)
+            | Self::StereoImager(_)
             | Self::Reverb(_) => {}
         }
     }
@@ -117,6 +134,7 @@ impl NodeProcessor {
             Self::SynthLead(node) => node.note_off(pitch, source),
             Self::SynthPad(node) => node.note_off(pitch, source),
             Self::SynthPluck(node) => node.note_off(pitch, source),
+            Self::SynthWind(node) => node.note_off(pitch, source),
             Self::DrumKit(_)
             | Self::Output { .. }
             | Self::ParametricEq(_)
@@ -124,6 +142,8 @@ impl NodeProcessor {
             | Self::Compressor(_)
             | Self::SoftLimiter(_)
             | Self::StereoDelay(_)
+            | Self::StereoChorus(_)
+            | Self::StereoImager(_)
             | Self::Reverb(_) => {}
         }
     }
@@ -135,6 +155,7 @@ impl NodeProcessor {
             Self::SynthLead(node) => node.release_sequence_notes(),
             Self::SynthPad(node) => node.release_sequence_notes(),
             Self::SynthPluck(node) => node.release_sequence_notes(),
+            Self::SynthWind(node) => node.release_sequence_notes(),
             Self::DrumKit(_)
             | Self::Output { .. }
             | Self::ParametricEq(_)
@@ -142,6 +163,8 @@ impl NodeProcessor {
             | Self::Compressor(_)
             | Self::SoftLimiter(_)
             | Self::StereoDelay(_)
+            | Self::StereoChorus(_)
+            | Self::StereoImager(_)
             | Self::Reverb(_) => {}
         }
     }
@@ -154,12 +177,15 @@ impl NodeProcessor {
             Self::SynthLead(node) => node.all_notes_off(),
             Self::SynthPad(node) => node.all_notes_off(),
             Self::SynthPluck(node) => node.all_notes_off(),
+            Self::SynthWind(node) => node.all_notes_off(),
             Self::Output { .. }
             | Self::ParametricEq(_)
             | Self::SvfFilter(_)
             | Self::Compressor(_)
             | Self::SoftLimiter(_)
             | Self::StereoDelay(_)
+            | Self::StereoChorus(_)
+            | Self::StereoImager(_)
             | Self::Reverb(_) => {}
         }
     }
@@ -172,12 +198,15 @@ impl NodeProcessor {
             Self::SynthLead(node) => node.hard_fade(fade_frames),
             Self::SynthPad(node) => node.hard_fade(fade_frames),
             Self::SynthPluck(node) => node.hard_fade(fade_frames),
+            Self::SynthWind(node) => node.hard_fade(fade_frames),
             Self::Output { .. }
             | Self::ParametricEq(_)
             | Self::SvfFilter(_)
             | Self::Compressor(_)
             | Self::SoftLimiter(_)
             | Self::StereoDelay(_)
+            | Self::StereoChorus(_)
+            | Self::StereoImager(_)
             | Self::Reverb(_) => {}
         }
     }
@@ -212,11 +241,14 @@ impl NodeProcessor {
             Self::SynthLead(node) => node.render_range(out_l, out_r, start, end),
             Self::SynthPad(node) => node.render_range(out_l, out_r, start, end),
             Self::SynthPluck(node) => node.render_range(out_l, out_r, start, end),
+            Self::SynthWind(node) => node.render_range(out_l, out_r, start, end),
             Self::ParametricEq(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::SvfFilter(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::Compressor(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::SoftLimiter(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::StereoDelay(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
+            Self::StereoChorus(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
+            Self::StereoImager(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::Reverb(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
         }
     }

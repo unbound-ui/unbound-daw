@@ -1,3 +1,5 @@
+use std::f64::consts::PI;
+
 use crate::BLOCK_FRAMES;
 use crate::smoother::{ParamSmoother, flush_denormal, param_key_hash};
 
@@ -12,6 +14,7 @@ const HASH_ROOM_SIZE: u64 = param_key_hash("room_size");
 const HASH_DAMPING: u64 = param_key_hash("damping");
 const HASH_PRE_DELAY_MS: u64 = param_key_hash("pre_delay_ms");
 const HASH_WIDTH: u64 = param_key_hash("width");
+const HASH_LOW_CUT_HZ: u64 = param_key_hash("low_cut_hz");
 const HASH_MIX: u64 = param_key_hash("mix");
 
 #[derive(Debug, Clone, Copy)]
@@ -20,6 +23,7 @@ pub struct ReverbParams {
     pub damping: f64,
     pub pre_delay_ms: f64,
     pub width: f64,
+    pub low_cut_hz: f64,
     pub mix: f64,
 }
 
@@ -30,6 +34,7 @@ impl Default for ReverbParams {
             damping: 0.45,
             pre_delay_ms: 15.0,
             width: 0.85,
+            low_cut_hz: 80.0,
             mix: 0.25,
         }
     }
@@ -91,6 +96,29 @@ impl AllpassFilter {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct OnePoleHighpass {
+    prev_in: f64,
+    prev_out: f64,
+}
+
+impl OnePoleHighpass {
+    const fn new() -> Self {
+        Self {
+            prev_in: 0.0,
+            prev_out: 0.0,
+        }
+    }
+
+    #[inline]
+    fn process(&mut self, input: f64, alpha: f64) -> f64 {
+        let out = flush_denormal(alpha * (self.prev_out + input - self.prev_in));
+        self.prev_in = input;
+        self.prev_out = out;
+        out
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Reverb {
     sample_rate_hz: f64,
@@ -100,10 +128,13 @@ pub struct Reverb {
     allpasses_r: Vec<AllpassFilter>,
     pre_delay_buf: Vec<f64>,
     pre_delay_write: usize,
+    wet_hp_l: OnePoleHighpass,
+    wet_hp_r: OnePoleHighpass,
     room_size: ParamSmoother,
     damping: ParamSmoother,
     pre_delay_samples: ParamSmoother,
     width: ParamSmoother,
+    low_cut_hz: ParamSmoother,
     mix: ParamSmoother,
 }
 
@@ -141,10 +172,17 @@ impl Reverb {
             allpasses_r,
             pre_delay_buf: vec![0.0; max_pre_delay],
             pre_delay_write: 0,
+            wet_hp_l: OnePoleHighpass::new(),
+            wet_hp_r: OnePoleHighpass::new(),
             room_size: ParamSmoother::new(params.room_size.clamp(0.1, 0.98), 12.0, sample_rate_hz),
             damping: ParamSmoother::new(params.damping.clamp(0.0, 1.0), 12.0, sample_rate_hz),
             pre_delay_samples: ParamSmoother::new(init_pre, 12.0, sample_rate_hz),
             width: ParamSmoother::new(params.width.clamp(0.0, 1.0), 10.0, sample_rate_hz),
+            low_cut_hz: ParamSmoother::new(
+                params.low_cut_hz.clamp(20.0, 500.0),
+                12.0,
+                sample_rate_hz,
+            ),
             mix: ParamSmoother::new(params.mix.clamp(0.0, 1.0), 8.0, sample_rate_hz),
         }
     }
@@ -173,6 +211,10 @@ impl Reverb {
                 self.width.set_target(value.clamp(0.0, 1.0));
                 true
             }
+            HASH_LOW_CUT_HZ => {
+                self.low_cut_hz.set_target(value.clamp(20.0, 500.0));
+                true
+            }
             HASH_MIX => {
                 self.mix.set_target(value.clamp(0.0, 1.0));
                 true
@@ -198,6 +240,8 @@ impl Reverb {
             let damp2 = 1.0 - damp1;
             let pre_d = self.pre_delay_samples.next();
             let width = self.width.next().clamp(0.0, 1.0);
+            let low_cut = self.low_cut_hz.next().clamp(20.0, 500.0);
+            let hp_alpha = 1.0 / (1.0 + 2.0 * PI * low_cut / self.sample_rate_hz);
             let mix = self.mix.next().clamp(0.0, 1.0);
             let dry = 1.0 - mix;
 
@@ -235,8 +279,12 @@ impl Reverb {
 
             let wet1 = 0.5 * (1.0 + width);
             let wet2 = 0.5 * (1.0 - width);
-            let wet_l = (acc_l * wet1 + acc_r * wet2) * 2.5;
-            let wet_r = (acc_r * wet1 + acc_l * wet2) * 2.5;
+            let wet_l = self
+                .wet_hp_l
+                .process((acc_l * wet1 + acc_r * wet2) * 2.5, hp_alpha);
+            let wet_r = self
+                .wet_hp_r
+                .process((acc_r * wet1 + acc_l * wet2) * 2.5, hp_alpha);
 
             out_l[i] = xl * dry + wet_l * mix;
             out_r[i] = xr * dry + wet_r * mix;

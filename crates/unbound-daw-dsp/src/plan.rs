@@ -2,24 +2,32 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
 use std::sync::Arc;
 
-use unbound_daw_core::id::{BusId, PatchNodeId, ProjectRevision, TrackId};
+use unbound_daw_core::id::{
+    AutomationLaneId, BusId, ModulationRouteId, ModulatorId, PatchNodeId, ProjectRevision, SendId,
+    TrackId,
+};
 use unbound_daw_core::model::{BusKind, BusTarget, MixerBus, ModelError, Project, SendTap, Track};
 use unbound_daw_core::patch::{ParamKey, ParamValue, PatchGraph, PatchNode, PortKind};
 use unbound_daw_core::timebase::{RoundingMode, SampleRate};
 
+use crate::automation::{
+    CompiledAutomationLanePatch, CompiledAutomationMatrix, CompiledParamTarget,
+};
 use crate::nodes::{
     BYPASS_CROSSFADE_FRAMES, Compressor, CompressorParams, DrumKit, DrumKitParams, NodeProcessor,
     NoteSource, ParametricEq, ParametricEqParams, Reverb, ReverbParams, SoftLimiter,
-    SoftLimiterParams, StereoDelay, StereoDelayParams, SvfFilter, SvfMode, SvfParams, SynthBass,
-    SynthBassParams, SynthLead, SynthLeadParams, SynthPad, SynthPadParams, SynthPluck,
-    SynthPluckParams, SynthPoly, SynthPolyParams, Waveform, db_to_linear,
+    SoftLimiterParams, StereoChorus, StereoChorusParams, StereoDelay, StereoDelayParams,
+    StereoImager, StereoImagerParams, SvfFilter, SvfMode, SvfParams, SynthBass, SynthBassParams,
+    SynthLead, SynthLeadParams, SynthPad, SynthPadParams, SynthPluck, SynthPluckParams, SynthPoly,
+    SynthPolyParams, SynthWind, SynthWindParams, Waveform, db_to_linear,
 };
 use crate::smoother::ParamSmoother;
 use crate::{
     BLOCK_FRAMES, DspError, DspNodeRegistry, NODE_KIND_DRUM_KIT, NODE_KIND_FX_COMPRESSOR,
     NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_REVERB, NODE_KIND_FX_SOFT_LIMITER,
-    NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_SVF_FILTER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS,
-    NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY,
+    NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_IMAGER,
+    NODE_KIND_FX_SVF_FILTER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_LEAD,
+    NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WIND,
     RenderSeed,
 };
 
@@ -104,10 +112,21 @@ impl CompiledNode {
 
 #[derive(Debug, Clone, Copy)]
 pub struct CompiledSend {
+    pub id: SendId,
     pub target_bus_idx: usize,
     pub gain_linear: f64,
+    pub gain_smoother: ParamSmoother,
     pub tap: SendTap,
     pub enabled: bool,
+}
+
+impl CompiledSend {
+    pub fn set_gain(&mut self, gain_db: f64, enabled: bool) {
+        let gain_linear = db_to_linear(gain_db.clamp(-96.0, 12.0));
+        self.gain_linear = gain_linear;
+        self.gain_smoother.set_target(gain_linear);
+        self.enabled = enabled;
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -281,18 +300,25 @@ impl CompiledBus {
     }
 
     pub fn process_fx_chain(&mut self) {
+        self.process_fx_chain_range(0, BLOCK_FRAMES);
+    }
+
+    pub fn process_fx_chain_range(&mut self, start: usize, end: usize) {
+        if start >= end {
+            return;
+        }
         for node in &mut self.nodes {
             if node.receives_external_input {
-                self.in_mix_l = self.input_l;
-                self.in_mix_r = self.input_r;
+                self.in_mix_l[start..end].copy_from_slice(&self.input_l[start..end]);
+                self.in_mix_r[start..end].copy_from_slice(&self.input_r[start..end]);
             } else {
-                self.in_mix_l.fill(0.0);
-                self.in_mix_r.fill(0.0);
+                self.in_mix_l[start..end].fill(0.0);
+                self.in_mix_r[start..end].fill(0.0);
             }
             for &src_buf in &node.input_buffers {
                 let src_l = &self.scratch_l[src_buf];
                 let src_r = &self.scratch_r[src_buf];
-                for i in 0..BLOCK_FRAMES {
+                for i in start..end {
                     self.in_mix_l[i] += src_l[i];
                     self.in_mix_r[i] += src_r[i];
                 }
@@ -300,14 +326,7 @@ impl CompiledBus {
             let out_idx = node.output_buffer;
             let out_l = &mut self.scratch_l[out_idx];
             let out_r = &mut self.scratch_r[out_idx];
-            node.process_with_bypass(
-                &self.in_mix_l,
-                &self.in_mix_r,
-                out_l,
-                out_r,
-                0,
-                BLOCK_FRAMES,
-            );
+            node.process_with_bypass(&self.in_mix_l, &self.in_mix_r, out_l, out_r, start, end);
         }
     }
 }
@@ -328,18 +347,31 @@ impl CompiledFxChain {
         buf_l: &mut [f64; BLOCK_FRAMES],
         buf_r: &mut [f64; BLOCK_FRAMES],
     ) {
+        self.process_in_place_range(buf_l, buf_r, 0, BLOCK_FRAMES);
+    }
+
+    pub fn process_in_place_range(
+        &mut self,
+        buf_l: &mut [f64; BLOCK_FRAMES],
+        buf_r: &mut [f64; BLOCK_FRAMES],
+        start: usize,
+        end: usize,
+    ) {
+        if start >= end {
+            return;
+        }
         for node in &mut self.nodes {
             if node.receives_external_input {
-                self.in_mix_l = *buf_l;
-                self.in_mix_r = *buf_r;
+                self.in_mix_l[start..end].copy_from_slice(&buf_l[start..end]);
+                self.in_mix_r[start..end].copy_from_slice(&buf_r[start..end]);
             } else {
-                self.in_mix_l.fill(0.0);
-                self.in_mix_r.fill(0.0);
+                self.in_mix_l[start..end].fill(0.0);
+                self.in_mix_r[start..end].fill(0.0);
             }
             for &src_buf in &node.input_buffers {
                 let src_l = &self.scratch_l[src_buf];
                 let src_r = &self.scratch_r[src_buf];
-                for i in 0..BLOCK_FRAMES {
+                for i in start..end {
                     self.in_mix_l[i] += src_l[i];
                     self.in_mix_r[i] += src_r[i];
                 }
@@ -347,17 +379,10 @@ impl CompiledFxChain {
             let out_idx = node.output_buffer;
             let out_l = &mut self.scratch_l[out_idx];
             let out_r = &mut self.scratch_r[out_idx];
-            node.process_with_bypass(
-                &self.in_mix_l,
-                &self.in_mix_r,
-                out_l,
-                out_r,
-                0,
-                BLOCK_FRAMES,
-            );
+            node.process_with_bypass(&self.in_mix_l, &self.in_mix_r, out_l, out_r, start, end);
         }
-        *buf_l = self.scratch_l[self.output_buffer_idx];
-        *buf_r = self.scratch_r[self.output_buffer_idx];
+        buf_l[start..end].copy_from_slice(&self.scratch_l[self.output_buffer_idx][start..end]);
+        buf_r[start..end].copy_from_slice(&self.scratch_r[self.output_buffer_idx][start..end]);
     }
 }
 
@@ -412,6 +437,7 @@ pub struct CompiledRenderPlan {
     pub(crate) tracks: Vec<CompiledTrack>,
     pub(crate) buses: Vec<CompiledBus>,
     pub(crate) master_fx: Option<CompiledFxChain>,
+    pub(crate) automation: CompiledAutomationMatrix,
     pub(crate) master_l: [f64; BLOCK_FRAMES],
     pub(crate) master_r: [f64; BLOCK_FRAMES],
     pub(crate) dc_blocker: MasterDcBlocker,
@@ -480,6 +506,15 @@ impl CompiledRenderPlan {
             None => None,
         };
 
+        let automation = CompiledAutomationMatrix::compile(
+            project,
+            &tracks,
+            &buses,
+            master_fx.as_ref(),
+            sample_rate,
+            seed,
+            registry,
+        )?;
         let sr_hz = f64::from(sample_rate.get());
         Ok(Self {
             revision: project.revision,
@@ -488,6 +523,7 @@ impl CompiledRenderPlan {
             tracks,
             buses,
             master_fx,
+            automation,
             master_l: [0.0; BLOCK_FRAMES],
             master_r: [0.0; BLOCK_FRAMES],
             dc_blocker: MasterDcBlocker::new(sample_rate),
@@ -546,19 +582,54 @@ impl CompiledRenderPlan {
     }
 
     pub fn set_track_gain_pan(&mut self, track_id: TrackId, gain_db: f64, pan: f64) -> bool {
-        for track in &mut self.tracks {
+        for (track_idx, track) in self.tracks.iter_mut().enumerate() {
             if track.id == track_id {
                 track.set_gain_pan(gain_db, pan);
+                self.automation
+                    .update_base_value(CompiledParamTarget::TrackGainDb { track_idx }, gain_db);
+                self.automation
+                    .update_base_value(CompiledParamTarget::TrackPan { track_idx }, pan);
                 return true;
             }
         }
         false
     }
 
+    pub fn set_track_send_gain(
+        &mut self,
+        track_id: TrackId,
+        send_id: SendId,
+        gain_db: f64,
+        enabled: bool,
+    ) -> bool {
+        for (track_idx, track) in self.tracks.iter_mut().enumerate() {
+            if track.id == track_id {
+                for (send_idx, send) in track.sends.iter_mut().enumerate() {
+                    if send.id == send_id {
+                        send.set_gain(gain_db, enabled);
+                        self.automation.update_base_value(
+                            CompiledParamTarget::TrackSendGainDb {
+                                track_idx,
+                                send_idx,
+                            },
+                            gain_db,
+                        );
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     pub fn set_bus_gain_pan(&mut self, bus_id: BusId, gain_db: f64, pan: f64) -> bool {
-        for bus in &mut self.buses {
+        for (bus_idx, bus) in self.buses.iter_mut().enumerate() {
             if bus.id == bus_id {
                 bus.set_gain_pan(gain_db, pan);
+                self.automation
+                    .update_base_value(CompiledParamTarget::BusGainDb { bus_idx }, gain_db);
+                self.automation
+                    .update_base_value(CompiledParamTarget::BusPan { bus_idx }, pan);
                 return true;
             }
         }
@@ -571,28 +642,84 @@ impl CompiledRenderPlan {
         param_hash: u64,
         value: f64,
     ) -> bool {
-        for track in &mut self.tracks {
-            for node in &mut track.nodes {
+        for (track_idx, track) in self.tracks.iter_mut().enumerate() {
+            for (node_idx, node) in track.nodes.iter_mut().enumerate() {
                 if node.node_id == node_id {
+                    self.automation.update_base_value(
+                        CompiledParamTarget::TrackNodeParam {
+                            track_idx,
+                            node_idx,
+                            param_hash,
+                        },
+                        value,
+                    );
                     return node.processor.set_float_param_by_hash(param_hash, value);
                 }
             }
         }
-        for bus in &mut self.buses {
-            for node in &mut bus.nodes {
+        for (bus_idx, bus) in self.buses.iter_mut().enumerate() {
+            for (node_idx, node) in bus.nodes.iter_mut().enumerate() {
                 if node.node_id == node_id {
+                    self.automation.update_base_value(
+                        CompiledParamTarget::BusNodeParam {
+                            bus_idx,
+                            node_idx,
+                            param_hash,
+                        },
+                        value,
+                    );
                     return node.processor.set_float_param_by_hash(param_hash, value);
                 }
             }
         }
         if let Some(master) = &mut self.master_fx {
-            for node in &mut master.nodes {
+            for (node_idx, node) in master.nodes.iter_mut().enumerate() {
                 if node.node_id == node_id {
+                    self.automation.update_base_value(
+                        CompiledParamTarget::MasterNodeParam {
+                            node_idx,
+                            param_hash,
+                        },
+                        value,
+                    );
                     return node.processor.set_float_param_by_hash(param_hash, value);
                 }
             }
         }
         false
+    }
+
+    pub fn set_modulator_rate(
+        &mut self,
+        modulator_id: ModulatorId,
+        rate_hz: f64,
+        enabled: bool,
+    ) -> bool {
+        self.automation
+            .set_modulator_rate(modulator_id, rate_hz, enabled)
+    }
+
+    pub fn set_modulation_route_depth(
+        &mut self,
+        route_id: ModulationRouteId,
+        depth: f64,
+        enabled: bool,
+    ) -> bool {
+        self.automation
+            .set_modulation_route_depth(route_id, depth, enabled)
+    }
+
+    pub fn set_automation_lane_enabled(
+        &mut self,
+        lane_id: AutomationLaneId,
+        enabled: bool,
+    ) -> bool {
+        self.automation
+            .set_automation_lane_enabled(lane_id, enabled)
+    }
+
+    pub fn apply_automation_lane_patch(&mut self, patch: &mut CompiledAutomationLanePatch) -> bool {
+        self.automation.apply_lane_patch(patch)
     }
 
     pub fn set_node_bypass(&mut self, node_id: PatchNodeId, bypass: bool) -> bool {
@@ -627,12 +754,14 @@ impl CompiledRenderPlan {
         for track in &mut self.tracks {
             track.release_sequence_notes();
         }
+        self.automation.release_all_adsr();
     }
 
     pub fn all_notes_off(&mut self) {
         for track in &mut self.tracks {
             track.all_notes_off();
         }
+        self.automation.release_all_adsr();
     }
 
     pub fn hard_fade(&mut self, fade_frames: usize) {
@@ -930,6 +1059,7 @@ fn compile_track(
         }
     };
 
+    let sr_hz = f64::from(sample_rate.get());
     let mut sends = Vec::with_capacity(track.sends.len());
     for send in track.sends.values() {
         let target_bus_idx =
@@ -940,15 +1070,18 @@ fn compile_track(
                     send_id: send.id,
                     bus_id: send.target_bus,
                 })?;
+        let send_gain_linear = db_to_linear(send.gain_db.get());
+        let mut gain_smoother = ParamSmoother::new(send_gain_linear, 8.0, sr_hz);
+        gain_smoother.reset(send_gain_linear);
         sends.push(CompiledSend {
+            id: send.id,
             target_bus_idx,
-            gain_linear: db_to_linear(send.gain_db.get()),
+            gain_linear: send_gain_linear,
+            gain_smoother,
             tap: send.tap,
             enabled: send.enabled,
         });
     }
-
-    let sr_hz = f64::from(sample_rate.get());
     let gain_linear = db_to_linear(track.gain_db.get());
     let (pan_l, pan_r) = equal_power_pan_gains(track.pan.get());
     let scratch_count = nodes.len();
@@ -1229,9 +1362,32 @@ fn build_node_processor(
                 brightness: param_float(node, "brightness", 0.75)?,
                 decay_factor: param_float(node, "decay_factor", 0.992)?,
                 pick_position: param_float(node, "pick_position", 0.22)?,
+                body_resonance: param_float(node, "body_resonance", 0.0)?,
+                inharmonicity: param_float(node, "inharmonicity", 0.0)?,
+                mute_amount: param_float(node, "mute_amount", 0.0)?,
+                stereo_spread: param_float(node, "stereo_spread", 0.5)?,
                 gain: param_float(node, "gain", 0.95)?,
             };
             Ok(NodeProcessor::SynthPluck(Box::new(SynthPluck::new(
+                params,
+                sample_rate_hz,
+                seed,
+                salt,
+            ))))
+        }
+        NODE_KIND_SYNTH_WIND => {
+            let params = SynthWindParams {
+                breath_pressure: param_float(node, "breath_pressure", 0.75)?,
+                reed_stiffness: param_float(node, "reed_stiffness", 0.45)?,
+                blow_noise: param_float(node, "blow_noise", 0.12)?,
+                bore_damping: param_float(node, "bore_damping", 0.35)?,
+                attack_ms: param_float(node, "attack_ms", 45.0)?,
+                release_ms: param_float(node, "release_ms", 160.0)?,
+                vibrato_rate_hz: param_float(node, "vibrato_rate_hz", 5.0)?,
+                vibrato_depth_cents: param_float(node, "vibrato_depth_cents", 10.0)?,
+                gain: param_float(node, "gain", 0.85)?,
+            };
+            Ok(NodeProcessor::SynthWind(Box::new(SynthWind::new(
                 params,
                 sample_rate_hz,
                 seed,
@@ -1318,12 +1474,39 @@ fn build_node_processor(
                 sample_rate_hz,
             ))))
         }
+        NODE_KIND_FX_STEREO_CHORUS => {
+            let params = StereoChorusParams {
+                rate_hz: param_float(node, "rate_hz", 0.8)?,
+                depth_ms: param_float(node, "depth_ms", 4.0)?,
+                delay_ms: param_float(node, "delay_ms", 10.0)?,
+                feedback: param_float(node, "feedback", 0.15)?,
+                stereo_width: param_float(node, "stereo_width", 1.0)?,
+                mix: param_float(node, "mix", 0.35)?,
+            };
+            Ok(NodeProcessor::StereoChorus(Box::new(StereoChorus::new(
+                params,
+                sample_rate_hz,
+            ))))
+        }
+        NODE_KIND_FX_STEREO_IMAGER => {
+            let params = StereoImagerParams {
+                mono_bass_hz: param_float(node, "mono_bass_hz", 120.0)?,
+                width: param_float(node, "width", 1.0)?,
+                balance: param_float(node, "balance", 0.0)?,
+                output_gain_db: param_float(node, "output_gain_db", 0.0)?,
+            };
+            Ok(NodeProcessor::StereoImager(Box::new(StereoImager::new(
+                params,
+                sample_rate_hz,
+            ))))
+        }
         NODE_KIND_FX_REVERB => {
             let params = ReverbParams {
                 room_size: param_float(node, "room_size", 0.72)?,
                 damping: param_float(node, "damping", 0.45)?,
                 pre_delay_ms: param_float(node, "pre_delay_ms", 15.0)?,
                 width: param_float(node, "width", 0.85)?,
+                low_cut_hz: param_float(node, "low_cut_hz", 80.0)?,
                 mix: param_float(node, "mix", 0.25)?,
             };
             Ok(NodeProcessor::Reverb(Box::new(Reverb::new(
