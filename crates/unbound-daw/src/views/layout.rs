@@ -1,19 +1,24 @@
-use unbound_app::ViewBuilder;
+use unbound_app::{Edges, ViewBuilder};
 use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, SegmentedDesc, TextStyle, ui_key,
 };
-use unbound_ui::math::Rect;
+use unbound_daw_core::diff::DiffOverlaySnapshot;
+use unbound_daw_core::preview::PreviewSlot;
+use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::Token;
+use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::views::viewmodel::WorkspaceAction;
 
 pub const MIN_BOTTOM_DRAWER_HEIGHT_PX: f32 = 140.0;
 pub const MAX_BOTTOM_DRAWER_HEIGHT_PX: f32 = 460.0;
 pub const DEFAULT_BOTTOM_DRAWER_HEIGHT_PX: f32 = 240.0;
+pub const BOTTOM_DRAWER_RESIZE_HANDLE_PX: f32 = 6.0;
 pub const MIN_TRACK_HEADER_WIDTH_PX: f32 = 180.0;
 pub const MAX_TRACK_HEADER_WIDTH_PX: f32 = 340.0;
 pub const DEFAULT_TRACK_HEADER_WIDTH_PX: f32 = 236.0;
-pub const DEFAULT_RIGHT_METER_WIDTH_PX: f32 = 180.0;
+pub const DEFAULT_RIGHT_METER_WIDTH_PX: f32 = 196.0;
+pub const DEFAULT_TOAST_MAX_CHARS: usize = 44;
 
 pub const KEY_BOTTOM_DRAWER_ROOT: u64 = 0xD2A0_0001;
 pub const KEY_BOTTOM_DRAWER_TABS: u64 = 0xD2A0_0002;
@@ -22,6 +27,7 @@ pub const KEY_RIGHT_INSPECTOR_TOGGLE: u64 = 0xD2A0_0004;
 pub const KEY_COLLAB_DIFF_BTN: u64 = 0xD2A0_0005;
 pub const KEY_COLLAB_AB_BTN: u64 = 0xD2A0_0006;
 pub const KEY_COLLAB_ROLLBACK_BTN: u64 = 0xD2A0_0007;
+pub const KEY_BOTTOM_DRAWER_RESIZE_HANDLE: u64 = 0xD2A0_0008;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum BottomDrawerTab {
@@ -116,6 +122,27 @@ impl WorkspaceLayoutState {
         }
     }
 
+    pub fn resize_bottom_drawer_for_viewport(
+        &mut self,
+        next_height_px: f32,
+        viewport_height: f32,
+    ) -> bool {
+        if !next_height_px.is_finite() {
+            return false;
+        }
+        let usable_h = (viewport_height - 112.0).max(200.0);
+        let max_h = MAX_BOTTOM_DRAWER_HEIGHT_PX
+            .min(usable_h * 0.55)
+            .max(MIN_BOTTOM_DRAWER_HEIGHT_PX);
+        let clamped = next_height_px.clamp(MIN_BOTTOM_DRAWER_HEIGHT_PX, max_h);
+        if (clamped - self.bottom_drawer_height_px).abs() > 0.5 {
+            self.bottom_drawer_height_px = clamped;
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn resize_track_header(&mut self, next_width_px: f32) {
         if next_width_px.is_finite() {
             self.track_header_width_px =
@@ -144,7 +171,12 @@ impl WorkspaceLayoutState {
         } else {
             34.0
         };
-        let timeline_h = (usable_h - drawer_h).max(120.0);
+        let handle_h = if self.bottom_drawer_open {
+            BOTTOM_DRAWER_RESIZE_HANDLE_PX
+        } else {
+            0.0
+        };
+        let timeline_h = (usable_h - drawer_h - handle_h).max(120.0);
         let timeline_w = (viewport_width - right_w - 24.0).max(320.0);
         WorkspacePanelGeometry {
             timeline_width: timeline_w,
@@ -153,6 +185,101 @@ impl WorkspaceLayoutState {
             right_meter_width: right_w,
         }
     }
+}
+
+pub fn elide_middle_preserving_extension(text: &str, max_chars: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= max_chars || max_chars < 8 {
+        return text.to_string();
+    }
+
+    if let Some((prefix, rest)) = text.split_once('：') {
+        let prefix_len = prefix.chars().count() + 1;
+        if prefix_len + 8 < max_chars {
+            let inner_budget = max_chars - prefix_len;
+            let elided = elide_filename_middle(rest, inner_budget);
+            return format!("{prefix}：{elided}");
+        }
+    }
+
+    elide_filename_middle(text, max_chars)
+}
+
+fn elide_filename_middle(name: &str, max_chars: usize) -> String {
+    let chars: Vec<char> = name.chars().collect();
+    if chars.len() <= max_chars || max_chars < 6 {
+        return name.to_string();
+    }
+
+    let ext_dot = name.rfind('.');
+    if let Some(dot_byte) = ext_dot {
+        let stem = &name[..dot_byte];
+        let ext = &name[dot_byte..];
+        let ext_chars: Vec<char> = ext.chars().collect();
+        let stem_chars: Vec<char> = stem.chars().collect();
+        if !stem_chars.is_empty() && ext_chars.len() <= 8 && ext_chars.len() + 5 < max_chars {
+            let budget_for_stem = max_chars - ext_chars.len() - 3;
+            let head = (budget_for_stem * 2 / 3).max(1);
+            let tail = budget_for_stem.saturating_sub(head);
+            let head_str: String = stem_chars.iter().take(head).collect();
+            let tail_str: String = if tail > 0 {
+                stem_chars
+                    .iter()
+                    .skip(stem_chars.len().saturating_sub(tail))
+                    .collect()
+            } else {
+                String::new()
+            };
+            return format!("{head_str}...{tail_str}{ext}");
+        }
+    }
+
+    let keep = max_chars - 3;
+    let head = (keep / 2).max(1);
+    let tail = keep.saturating_sub(head);
+    let head_str: String = chars.iter().take(head).collect();
+    let tail_str: String = chars
+        .iter()
+        .skip(chars.len().saturating_sub(tail))
+        .collect();
+    format!("{head_str}...{tail_str}")
+}
+
+pub fn build_bottom_drawer_resize_handle(width_px: f32, view: &mut ViewBuilder<'_>) {
+    let w = width_px.max(120.0);
+    let h = BOTTOM_DRAWER_RESIZE_HANDLE_PX;
+    let grip_w = 48.0_f32.min(w * 0.25);
+    let grip_x = (w - grip_w) * 0.5;
+    let cmds = vec![
+        Draw2dCommand::Rect {
+            rect: Rect::new(0.0, 0.0, w, h),
+            fill: Draw2dColor::Token(Token::SURFACE),
+            stroke: Draw2dColor::Token(Token::NONE),
+            stroke_width: 0.0,
+            opacity: 1.0,
+        },
+        Draw2dCommand::Line {
+            start: Vec2::new(0.0, h * 0.5),
+            end: Vec2::new(w, h * 0.5),
+            color: Draw2dColor::Token(Token::DIVIDER),
+            width: 1.0,
+            opacity: 0.7,
+        },
+        Draw2dCommand::RoundedRect {
+            rect: Rect::new(grip_x, 1.5, grip_w, 3.0),
+            radii: [1.5; 4],
+            fill: Draw2dColor::Token(Token::OUTLINE_STRONG),
+            stroke: Draw2dColor::Token(Token::NONE),
+            stroke_width: 0.0,
+            opacity: 0.9,
+        },
+    ];
+    view.canvas_draw_list(KEY_BOTTOM_DRAWER_RESIZE_HANDLE, Some(Vec2::new(w, h)), cmds);
+    view.declare_semantic(
+        KEY_BOTTOM_DRAWER_RESIZE_HANDLE,
+        Role::Slider,
+        "调整底部面板高度",
+    );
 }
 
 pub fn build_bottom_drawer_header(layout: &WorkspaceLayoutState, view: &mut ViewBuilder<'_>) {
@@ -214,7 +341,16 @@ pub fn build_collab_strip(
     ab_preview_active: bool,
     view: &mut ViewBuilder<'_>,
 ) {
-    let strip_desc = RawNodeDesc::container().row().gap(6.0);
+    build_collab_strip_with_diff(pending_changes, ab_preview_active, None, view);
+}
+
+pub fn build_collab_strip_with_diff(
+    pending_changes: usize,
+    ab_preview_active: bool,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
+    view: &mut ViewBuilder<'_>,
+) {
+    let strip_desc = RawNodeDesc::container().row().gap(4.0);
     view.container(ui_key!("daw_collab_strip"), strip_desc, |row| {
         let status_text = if pending_changes > 0 {
             format!("智能协同 · {} 项待审", pending_changes)
@@ -251,22 +387,34 @@ pub fn build_collab_strip(
             rollback_btn,
             WorkspaceAction::RollbackLastCollab,
         );
+
+        if let Some(overlay) = diff_overlay {
+            let slot_label = match overlay.active_slot {
+                Some(PreviewSlot::BaselineA) => "差异幽灵层 · 基线 A",
+                Some(PreviewSlot::CandidateB) => "差异幽灵层 · 候选 B",
+                None => "差异幽灵层 · 已开启",
+            };
+            row.badge(ui_key!("daw_collab_ghost_badge"), BadgeDesc::label(slot_label));
+        }
     });
 }
 
 pub fn build_toast_capsule(notice: &ToastNotice, view: &mut ViewBuilder<'_>) {
     let row_desc = RawNodeDesc::container()
         .row()
+        .flex_grow(1.0)
+        .padding(Edges::ltrb(8.0, 2.0, 8.0, 2.0))
         .fill(if notice.is_error {
             Token::ERROR_SOFT.raw()
         } else {
             Token::SURFACE_RAISED.raw()
         })
-        .gap(8.0);
+        .gap(6.0);
+    let display_msg = elide_middle_preserving_extension(&notice.message, DEFAULT_TOAST_MAX_CHARS);
     view.container(ui_key!("daw_toast_capsule"), row_desc, |row| {
         row.text(
             ui_key!("daw_toast_msg"),
-            notice.message.clone(),
+            display_msg,
             TextStyle::sized(12.0),
         );
         if let Some(detail) = &notice.detail {
