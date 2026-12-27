@@ -181,6 +181,8 @@ function encodeFramesToMp4(ffmpegBin, framesDir, fps, crf, mp4Path) {
       String(fps),
       "-i",
       path.join(framesDir, "frame_%04d.png"),
+      "-vf",
+      "pad=ceil(iw/2)*2:ceil(ih/2)*2",
       "-c:v",
       "libx264",
       "-pix_fmt",
@@ -434,7 +436,15 @@ async function runCapture(opts) {
 
   try {
     const baseUrl = await waitForControlPlane(runtimeDir, child.pid, 30000);
-    await sleep(500);
+    for (let warm = 0; warm < 4; warm += 1) {
+      try {
+        await httpRequestJson(baseUrl, "GET", "/screenshot", null, 25000);
+        break;
+      } catch {
+        await sleep(500);
+      }
+    }
+    await sleep(300);
 
     const states = (scenario.states ?? []).filter((s) => !opts.only || s.id === opts.only);
     for (const state of states) {
