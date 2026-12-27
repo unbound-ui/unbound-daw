@@ -1,14 +1,16 @@
 use serde_json::json;
+use unbound_daw_core::acoustic::{
+    AcousticReport, BandEnergies, DetailedAcousticReport, SpectralBandProfile,
+};
 use unbound_daw_core::bus::HistoryConfig;
 use unbound_daw_core::id::{PatchNodeId, TrackId};
 use unbound_daw_core::model::Project;
 use unbound_daw_core::patch::NonEmptyString;
-use unbound_daw_core::timebase::{BeatUnit, BpmMilli, SampleRate, TimeSignature, Timebase};
-use unbound_daw_dsp::telemetry::{AcousticReport, BandEnergies};
+use unbound_daw_core::timebase::{BeatUnit, BpmMilli, TimeSignature, Timebase};
 use unbound_daw_dsp::{NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_SVF_FILTER, build_demo_project};
 use unbound_daw_mcp::{
-    AcousticGatePolicy, AcousticGateProfile, ERR_TELEMETRY_RENDER_INVALID, ExtendedAcousticReport,
-    GateVerdictStatus, McpSessionHost, RESOURCE_TELEMETRY_LAST_REPORT, evaluate_acoustic_gate,
+    AcousticGatePolicy, AcousticGateProfile, ERR_TELEMETRY_RENDER_INVALID, GateVerdictStatus,
+    JSONRPC_INVALID_PARAMS, McpSessionHost, RESOURCE_TELEMETRY_LAST_REPORT, evaluate_acoustic_gate,
 };
 
 fn demo_host() -> McpSessionHost {
@@ -59,8 +61,18 @@ fn demo_project_passes_telemetry_and_updates_last_report_resource() {
         .unwrap();
 
     assert_ne!(res["verdict"]["status"], "fail");
-    assert!(res["report"]["frame_count"].as_u64().unwrap() > 0);
-    assert_eq!(res["report"]["nan_inf_count"], 0);
+    assert!(res["report"]["core"]["frame_count"].as_u64().unwrap() > 0);
+    assert_eq!(res["report"]["core"]["nan_inf_count"], 0);
+    assert_eq!(res["report"]["sample_rate_hz"], 48000);
+    assert!(res["report"]["spectral_bands"]["low_mid_dbfs"].is_number());
+    assert!(res["report"]["acoustic_features"]["spectral_centroid_hz"].is_number());
+    assert!(
+        res["report"]["acoustic_features"]["envelope_profile"]["envelope_rms_curve"]
+            .as_array()
+            .unwrap()
+            .len()
+            == 16
+    );
 
     let last = host.read_resource(RESOURCE_TELEMETRY_LAST_REPORT).unwrap();
     assert_eq!(last["available"], true);
@@ -109,9 +121,8 @@ fn silent_project_and_excessive_duration_are_rejected() {
 
 #[test]
 fn clean_mix_fails_hard_clipping_while_saturated_profile_downgrades_to_warning() {
-    let sample_rate = SampleRate::new(48_000).unwrap();
-    let controlled_saturated = ExtendedAcousticReport::from_core_report(
-        AcousticReport {
+    let controlled_saturated = DetailedAcousticReport {
+        core: AcousticReport {
             frame_count: 48_000,
             peak_abs: 0.96,
             peak_dbfs: -0.35,
@@ -129,8 +140,22 @@ fn clean_mix_fails_hard_clipping_while_saturated_profile_downgrades_to_warning()
             approx_lufs: -5.2,
             max_step_delta: 0.4,
         },
-        sample_rate,
-    );
+        sample_rate_hz: 48_000,
+        integrated_lufs: -5.2,
+        lufs_gated: false,
+        true_peak_abs: 0.96,
+        true_peak_dbtp: -0.35,
+        clip_ratio: 120.0 / 96_000.0,
+        spectral_bands: SpectralBandProfile {
+            sub_bass_dbfs: -15.0,
+            bass_dbfs: -11.0,
+            low_mid_dbfs: -10.8,
+            high_mid_dbfs: -10.5,
+            presence_dbfs: -12.0,
+            brilliance_dbfs: -14.0,
+        },
+        acoustic_features: None,
+    };
 
     let clean_verdict =
         evaluate_acoustic_gate(&controlled_saturated, &AcousticGatePolicy::clean_mix());
@@ -215,7 +240,10 @@ fn clean_mix_fails_hard_clipping_while_saturated_profile_downgrades_to_warning()
         .unwrap();
     assert_eq!(hot_clean["verdict"]["status"], "fail");
     assert!(
-        hot_clean["report"]["clip_sample_count"].as_u64().unwrap() > 0
+        hot_clean["report"]["core"]["clip_sample_count"]
+            .as_u64()
+            .unwrap()
+            > 0
             || hot_clean["report"]["true_peak_dbtp"].as_f64().unwrap() > -1.0
     );
 }
@@ -291,4 +319,63 @@ fn custom_policy_band_assertions_and_ab_lowpass_cutoff_attenuate_high_band() {
         high_delta < -1.0,
         "expected high-band attenuation after lowering lowpass cutoff_hz, got delta {high_delta}"
     );
+}
+
+#[test]
+fn unified_gate_policy_rejects_unknown_fields_and_invalid_bounds() {
+    let mut host = demo_host();
+
+    let unknown_err = host
+        .call_tool(
+            "daw_render_telemetry",
+            json!({
+                "target": "current",
+                "sample_rate_hz": 48000,
+                "seed": 1,
+                "start_tick": 0,
+                "end_tick": 1920,
+                "policy": {
+                    "profile": "clean_mix",
+                    "unknown_gate_field": 123
+                }
+            }),
+        )
+        .unwrap_err();
+    assert_eq!(unknown_err.rpc_code(), JSONRPC_INVALID_PARAMS);
+
+    let invalid_policy_err = host
+        .call_tool(
+            "daw_render_telemetry",
+            json!({
+                "target": "current",
+                "sample_rate_hz": 48000,
+                "seed": 1,
+                "start_tick": 0,
+                "end_tick": 1920,
+                "policy": {
+                    "profile": "custom",
+                    "max_clip_ratio": 1.5
+                }
+            }),
+        )
+        .unwrap_err();
+    assert_eq!(invalid_policy_err.rpc_code(), JSONRPC_INVALID_PARAMS);
+
+    let step_delta_res = host
+        .call_tool(
+            "daw_render_telemetry",
+            json!({
+                "target": "current",
+                "sample_rate_hz": 48000,
+                "seed": 1,
+                "start_tick": 0,
+                "end_tick": 1920,
+                "policy": {
+                    "profile": "custom",
+                    "max_step_delta": 0.0001
+                }
+            }),
+        )
+        .unwrap();
+    assert_eq!(step_delta_res["verdict"]["status"], "fail");
 }

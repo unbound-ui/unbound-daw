@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use unbound_daw_core::bus::HistoryEntrySummary;
-use unbound_daw_core::diff::DiffSummary;
+use unbound_daw_core::diff::{DiffOverlaySnapshot, DiffSummary};
 use unbound_daw_core::id::{PreviewSessionId, ProjectRevision, TrackId, TransactionId};
 use unbound_daw_core::model::{BusTarget, Project, Track};
 use unbound_daw_core::patch::NodeSpec;
@@ -10,8 +10,9 @@ use unbound_daw_dsp::registry::DspNodeRegistry;
 
 use crate::error::McpError;
 use crate::protocol::schema::{
-    RESOURCE_DSP_REGISTRY, RESOURCE_PREVIEW_STATUS, RESOURCE_PROJECT_HISTORY,
-    RESOURCE_PROJECT_SNAPSHOT, RESOURCE_PROJECT_TRACKS, RESOURCE_TELEMETRY_LAST_REPORT,
+    RESOURCE_DSP_REGISTRY, RESOURCE_PREVIEW_DIFF_OVERLAY, RESOURCE_PREVIEW_STATUS,
+    RESOURCE_PROJECT_HISTORY, RESOURCE_PROJECT_SNAPSHOT, RESOURCE_PROJECT_TRACKS,
+    RESOURCE_TELEMETRY_LAST_REPORT,
 };
 use crate::service::McpSessionHost;
 use crate::telemetry_gate::TelemetryRenderOutcome;
@@ -148,6 +149,15 @@ pub fn build_preview_status_value(session: Option<&PreviewSession>) -> Result<Va
     }))
 }
 
+pub fn build_preview_diff_overlay_value(
+    overlay: Option<DiffOverlaySnapshot>,
+) -> Result<Value, McpError> {
+    Ok(json!({
+        "active": overlay.is_some(),
+        "overlay": overlay,
+    }))
+}
+
 pub fn build_last_telemetry_value(
     last_report: Option<&TelemetryRenderOutcome>,
 ) -> Result<Value, McpError> {
@@ -170,6 +180,9 @@ pub fn read_resource(host: &McpSessionHost, uri: &str) -> Result<Value, McpError
         RESOURCE_PROJECT_HISTORY => build_history_value(host),
         RESOURCE_DSP_REGISTRY => build_dsp_registry_value(host.registry()),
         RESOURCE_PREVIEW_STATUS => build_preview_status_value(host.active_preview()),
+        RESOURCE_PREVIEW_DIFF_OVERLAY => {
+            build_preview_diff_overlay_value(host.preview_diff_overlay())
+        }
         RESOURCE_TELEMETRY_LAST_REPORT => build_last_telemetry_value(host.last_telemetry()),
         _ => Err(McpError::ResourceNotFound(uri.to_string())),
     }

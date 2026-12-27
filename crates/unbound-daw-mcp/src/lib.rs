@@ -1,4 +1,5 @@
 pub mod error;
+pub mod optimizer;
 pub mod protocol;
 pub mod resources;
 pub mod service;
@@ -16,10 +17,18 @@ pub use error::{
     JSONRPC_INVALID_PARAMS, JSONRPC_INVALID_REQUEST, JSONRPC_METHOD_NOT_FOUND, JSONRPC_PARSE_ERROR,
     McpError, RpcError,
 };
+pub use optimizer::features::{FeatureWeights, TargetAcousticFeatures, compute_feature_distance};
+pub use optimizer::search::extract_param_space;
+pub use optimizer::{
+    DEFAULT_MAX_ITERATIONS, DEFAULT_MAX_TOTAL_RENDER_SECS, DEFAULT_PATIENCE,
+    DEFAULT_TARGET_DISTANCE_THRESHOLD, HARD_MAX_ITERATIONS, OptimizationApplyMode,
+    OptimizationConfig, OptimizationOutcome, OptimizationStatus, OptimizationStopReason,
+    OptimizationTraceEntry, OptimizedParamChange, run_audio_to_patch_optimization,
+};
 pub use protocol::schema::{
-    RESOURCE_DSP_REGISTRY, RESOURCE_PREVIEW_STATUS, RESOURCE_PROJECT_HISTORY,
-    RESOURCE_PROJECT_SNAPSHOT, RESOURCE_PROJECT_TRACKS, RESOURCE_TELEMETRY_LAST_REPORT,
-    all_resource_descriptors, all_tool_descriptors,
+    RESOURCE_DSP_REGISTRY, RESOURCE_PREVIEW_DIFF_OVERLAY, RESOURCE_PREVIEW_STATUS,
+    RESOURCE_PROJECT_HISTORY, RESOURCE_PROJECT_SNAPSHOT, RESOURCE_PROJECT_TRACKS,
+    RESOURCE_TELEMETRY_LAST_REPORT, all_resource_descriptors, all_tool_descriptors,
 };
 pub use protocol::{
     ClientInfo, InitializeParams, InitializeResult, JSONRPC_VERSION, JsonRpcId, JsonRpcRequest,
@@ -30,10 +39,13 @@ pub use protocol::{
 pub use resources::{HistorySnapshotView, PreviewStatusSummary, TrackSummary};
 pub use service::McpSessionHost;
 pub use telemetry_gate::{
-    AcousticDelta, AcousticGatePolicy, AcousticGateProfile, AcousticGateVerdict, BandAssertion,
-    BandAssertions, BandEnergyDeltas, DEFAULT_MAX_RENDER_DURATION_SECS, ExtendedAcousticReport,
-    GateFinding, GateFindingSeverity, GateVerdictStatus, PreviewAcousticComparison,
-    TelemetryRenderOutcome, compute_acoustic_delta, evaluate_acoustic_gate,
+    AcousticDelta, AcousticGatePolicy, AcousticGateProfile, AcousticGateVerdict,
+    AcousticPolicyError, AcousticReport, BandAssertion, BandAssertions, BandEnergies,
+    BandEnergyDeltas, DEFAULT_MAX_RENDER_DURATION_SECS, DetailedAcousticReport, EnvelopeProfile,
+    ExtendedAcousticFeatures, GateFinding, GateFindingSeverity, GateVerdictStatus, PitchEstimate,
+    PreviewAcousticComparison, SpectralBandProfile, TelemetryRenderOutcome,
+    analyze_stereo_detailed_report, compute_acoustic_delta, evaluate_acoustic_gate,
+    extract_extended_acoustic_features,
 };
 pub use tools::ExecutionMode;
 pub use tools::telemetry::{DEFAULT_SAMPLE_RATE_HZ, RenderTarget};
