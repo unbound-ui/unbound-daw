@@ -1,13 +1,21 @@
 pub mod automation;
 pub mod canvas;
+pub mod ghost;
 pub mod hit_test;
+pub mod waveform;
+
+use std::collections::BTreeMap;
 
 use unbound_app::ViewBuilder;
 use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, SegmentedDesc, TextStyle, ui_key,
 };
+use unbound_daw_core::audio_clip::WaveformPeaks;
 use unbound_daw_core::automation::AutomationTarget;
+use unbound_daw_core::automix::AutoMixSessionSnapshot;
 use unbound_daw_core::diff::DiffOverlaySnapshot;
+use unbound_daw_core::id::AudioAssetId;
+use unbound_daw_core::midi_record::MidiRecordingSnapshot;
 use unbound_daw_core::model::Project;
 use unbound_daw_core::timebase::PPQ;
 use unbound_ui::math::{Rect, Vec2};
@@ -18,16 +26,28 @@ use crate::views::viewmodel::{
 };
 
 pub use automation::{
-    AUTOMATION_NODE_RADIUS_PX, AUTOMATION_NODE_SELECTED_RADIUS_PX, build_lane_curve_points,
-    push_automation_overlays,
+    AUTOMATION_INACTIVE_NODE_RADIUS_PX, AUTOMATION_NODE_RADIUS_PX,
+    AUTOMATION_NODE_SELECTED_RADIUS_PX, AUTOMATION_TENSION_HANDLE_HOVER_RADIUS_PX,
+    AUTOMATION_TENSION_HANDLE_RADIUS_PX, AUTOMATION_TENSION_MIN_SEG_WIDTH_PX,
+    automation_curve_draw_color, build_lane_curve_points, clamp_capsule_rect,
+    compute_capsule_width_px, push_automation_overlays, push_automation_overlays_with_theme,
+    push_dashed_polyline,
 };
 pub use canvas::{
-    build_timeline_draw_commands, build_timeline_draw_commands_with_diff,
-    build_timeline_draw_commands_with_theme,
+    build_timeline_draw_commands, build_timeline_draw_commands_full,
+    build_timeline_draw_commands_with_diff, build_timeline_draw_commands_with_theme,
+};
+pub use ghost::{
+    push_automix_track_ghost_overlays, push_clip_ghost_overlays, push_midi_record_overdub_ghost,
 };
 pub use hit_test::{
-    AUTOMATION_HIT_RADIUS_PX, AutomationHit, hit_test_automation_point,
-    hit_test_automation_segment, hit_test_loop_brace, hit_test_timeline_clip,
+    AUTOMATION_HIT_RADIUS_PX, AUTOMATION_TENSION_HIT_RADIUS_PX, AutomationHit,
+    hit_test_automation_point, hit_test_automation_segment, hit_test_automation_tension_handle,
+    hit_test_loop_brace, hit_test_timeline_audio_clip, hit_test_timeline_clip,
+};
+pub use waveform::{
+    WAVEFORM_MIN_BAR_STEP_PX, compute_fade_curve_points, evaluate_fade_envelope,
+    push_track_audio_clips, select_waveform_peak_level,
 };
 
 pub const TIMELINE_RULER_HEIGHT_PX: f32 = 32.0;
@@ -54,13 +74,16 @@ pub fn build_arrangement_timeline_view(
     canvas_height: f32,
     view: &mut ViewBuilder<'_>,
 ) {
-    build_arrangement_timeline_view_with_theme(
+    build_arrangement_timeline_view_full(
         project,
         view_state,
         playhead_tick,
         header_width_px,
         canvas_width,
         canvas_height,
+        None,
+        None,
+        None,
         None,
         true,
         view,
@@ -78,7 +101,7 @@ pub fn build_arrangement_timeline_view_with_diff(
     diff_overlay: Option<&DiffOverlaySnapshot>,
     view: &mut ViewBuilder<'_>,
 ) {
-    build_arrangement_timeline_view_with_theme(
+    build_arrangement_timeline_view_full(
         project,
         view_state,
         playhead_tick,
@@ -86,6 +109,9 @@ pub fn build_arrangement_timeline_view_with_diff(
         canvas_width,
         canvas_height,
         diff_overlay,
+        None,
+        None,
+        None,
         true,
         view,
     );
@@ -100,6 +126,37 @@ pub fn build_arrangement_timeline_view_with_theme(
     canvas_width: f32,
     canvas_height: f32,
     diff_overlay: Option<&DiffOverlaySnapshot>,
+    is_dark: bool,
+    view: &mut ViewBuilder<'_>,
+) {
+    build_arrangement_timeline_view_full(
+        project,
+        view_state,
+        playhead_tick,
+        header_width_px,
+        canvas_width,
+        canvas_height,
+        diff_overlay,
+        None,
+        None,
+        None,
+        is_dark,
+        view,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_arrangement_timeline_view_full(
+    project: &Project,
+    view_state: &TimelineViewState,
+    playhead_tick: u64,
+    header_width_px: f32,
+    canvas_width: f32,
+    canvas_height: f32,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
+    waveform_cache: Option<&BTreeMap<AudioAssetId, WaveformPeaks>>,
+    midi_recording: Option<&MidiRecordingSnapshot>,
+    automix: Option<&AutoMixSessionSnapshot>,
     is_dark: bool,
     view: &mut ViewBuilder<'_>,
 ) {
@@ -253,13 +310,16 @@ pub fn build_arrangement_timeline_view_with_theme(
                 row,
             );
 
-            let commands = build_timeline_draw_commands_with_theme(
+            let commands = build_timeline_draw_commands_full(
                 project,
                 view_state,
                 playhead_tick,
                 canvas_width,
                 canvas_height,
                 diff_overlay,
+                waveform_cache,
+                midi_recording,
+                automix,
                 is_dark,
             );
             row.canvas_draw_list(

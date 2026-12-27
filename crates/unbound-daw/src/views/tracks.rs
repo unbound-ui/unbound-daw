@@ -176,6 +176,15 @@ pub fn build_track_header_list(
                 });
 
                 box_col.row(ui_key!("daw_arr_th_ctrl") ^ seed, |ctrl| {
+                    let arm_btn = ButtonDesc::toggle_button("录", track.record_arm.armed)
+                        .compact()
+                        .with_accessible_name(format!("录音待命 {}", track.name.as_str()));
+                    ctrl.button_action(
+                        ui_key!("daw_arr_th_arm") ^ seed,
+                        arm_btn,
+                        WorkspaceAction::ToggleTrackRecordArm { track_id: track.id },
+                    );
+
                     let mute_btn = ButtonDesc::toggle_button("M", track.mute)
                         .compact()
                         .with_accessible_name(format!("静音 {}", track.name.as_str()));
@@ -193,6 +202,13 @@ pub fn build_track_header_list(
                         solo_btn,
                         WorkspaceAction::ToggleTrackSolo { track_id: track.id },
                     );
+
+                    if track.record_arm.armed {
+                        ctrl.badge(
+                            ui_key!("daw_arr_th_arm_badge") ^ seed,
+                            BadgeDesc::label("待录"),
+                        );
+                    }
 
                     ctrl.badge(
                         ui_key!("daw_arr_th_gain") ^ seed,

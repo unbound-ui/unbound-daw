@@ -1,20 +1,15 @@
-use std::collections::BTreeMap;
-
 use unbound_daw_core::automation::{
-    AutomationCurve, AutomationLane, AutomationPoint, AutomationTarget,
+    AutomationCurve, AutomationPoint, AutomationTarget, MAX_AUTOMATION_TENSION,
+    MIN_AUTOMATION_TENSION,
 };
-use unbound_daw_core::bus::{Actor, Command, Transaction};
-use unbound_daw_core::id::{
-    AutomationLaneId, AutomationPointId, IdAllocator, PatchNodeId, TrackId,
-};
-use unbound_daw_core::model::Project;
-use unbound_daw_core::patch::{FiniteF64, NonEmptyString, ParamKey};
-use unbound_daw_core::timebase::Tick;
+use unbound_daw_core::id::{AutomationLaneId, AutomationPointId, PatchNodeId, TrackId};
+use unbound_daw_core::patch::{FiniteF64, ParamKey};
 
 use crate::views::tracks::format_pan_label;
-use crate::views::viewmodel::{ViewModelError, WorkspaceAction};
+use crate::views::viewmodel::WorkspaceAction;
 
 pub const AUTOMATION_LANE_INNER_PAD_PX: f32 = 5.0;
+pub const AUTOMATION_TENSION_SNAP_EPSILON: f64 = 0.03;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AutomationTargetPreset {
@@ -146,6 +141,19 @@ pub fn format_automation_value(target: &AutomationTarget, value: f64) -> String 
     }
 }
 
+pub fn format_tension_label(tension: f64) -> String {
+    let clamped = if tension.is_finite() {
+        tension.clamp(MIN_AUTOMATION_TENSION, MAX_AUTOMATION_TENSION)
+    } else {
+        0.0
+    };
+    if clamped.abs() < AUTOMATION_TENSION_SNAP_EPSILON {
+        "张力 0.00".to_string()
+    } else {
+        format!("张力 {clamped:+.2}")
+    }
+}
+
 pub fn automation_value_to_y(
     value: f64,
     target: &AutomationTarget,
@@ -201,7 +209,9 @@ pub fn evaluate_automation_segment(
         AutomationCurve::Step => p0_value,
         AutomationCurve::Linear => p0_value + (p1_value - p0_value) * t,
         AutomationCurve::Exponential { tension } => {
-            let k = tension.get().clamp(-1.0, 1.0);
+            let k = tension
+                .get()
+                .clamp(MIN_AUTOMATION_TENSION, MAX_AUTOMATION_TENSION);
             let shaped = if k.abs() < 1e-4 {
                 t
             } else {
@@ -224,12 +234,40 @@ pub struct TransientAutomationPointDrag {
     pub curve: AutomationCurve,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TransientAutomationTensionDrag {
+    pub lane_id: AutomationLaneId,
+    pub left_point_id: AutomationPointId,
+    pub left_tick: u64,
+    pub left_value: f64,
+    pub origin_tension: f64,
+    pub preview_tension: f64,
+}
+
+impl TransientAutomationTensionDrag {
+    pub fn preview_curve(self) -> AutomationCurve {
+        let clamped = self
+            .preview_tension
+            .clamp(MIN_AUTOMATION_TENSION, MAX_AUTOMATION_TENSION);
+        if clamped.abs() < AUTOMATION_TENSION_SNAP_EPSILON {
+            AutomationCurve::Linear
+        } else if let Ok(t) = FiniteF64::new(clamped) {
+            AutomationCurve::Exponential { tension: t }
+        } else {
+            AutomationCurve::Linear
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AutomationOverlayState {
     pub visible: bool,
     pub selected_lane_id: Option<AutomationLaneId>,
     pub selected_point_id: Option<AutomationPointId>,
+    pub hovered_point: Option<(AutomationLaneId, AutomationPointId)>,
+    pub hovered_tension_segment: Option<(AutomationLaneId, AutomationPointId)>,
     pub active_drag: Option<TransientAutomationPointDrag>,
+    pub active_tension_drag: Option<TransientAutomationTensionDrag>,
 }
 
 impl AutomationOverlayState {
@@ -237,6 +275,9 @@ impl AutomationOverlayState {
         self.visible = !self.visible;
         if !self.visible {
             self.active_drag = None;
+            self.active_tension_drag = None;
+            self.hovered_point = None;
+            self.hovered_tension_segment = None;
         }
     }
 
@@ -244,12 +285,31 @@ impl AutomationOverlayState {
         self.selected_lane_id = lane_id;
         self.selected_point_id = None;
         self.active_drag = None;
+        self.active_tension_drag = None;
+    }
+
+    pub fn set_hovered_point(&mut self, hovered: Option<(AutomationLaneId, AutomationPointId)>) {
+        self.hovered_point = hovered;
+        if hovered.is_some() {
+            self.hovered_tension_segment = None;
+        }
+    }
+
+    pub fn set_hovered_tension_segment(
+        &mut self,
+        hovered: Option<(AutomationLaneId, AutomationPointId)>,
+    ) {
+        self.hovered_tension_segment = hovered;
+        if hovered.is_some() {
+            self.hovered_point = None;
+        }
     }
 
     pub fn begin_point_drag(&mut self, lane_id: AutomationLaneId, point: &AutomationPoint) {
         self.visible = true;
         self.selected_lane_id = Some(lane_id);
         self.selected_point_id = Some(point.id);
+        self.active_tension_drag = None;
         self.active_drag = Some(TransientAutomationPointDrag {
             lane_id,
             point_id: point.id,
@@ -297,116 +357,61 @@ impl AutomationOverlayState {
     pub fn cancel_point_drag(&mut self) {
         self.active_drag = None;
     }
-}
 
-fn make_automation_tx(
-    alloc: &mut IdAllocator,
-    actor: Actor,
-    label: &str,
-    commands: Vec<Command>,
-) -> Result<Transaction, ViewModelError> {
-    let id = alloc
-        .allocate_transaction()
-        .map_err(|_| ViewModelError::IdOverflow)?;
-    let label = NonEmptyString::new(label).map_err(|_| ViewModelError::EmptyName)?;
-    Ok(Transaction {
-        id,
-        actor,
-        label,
-        commands,
-    })
-}
-
-pub(crate) fn compile_automation_action(
-    project: &Project,
-    alloc: &mut IdAllocator,
-    action: &WorkspaceAction,
-    actor: Actor,
-) -> Option<Result<Option<Transaction>, ViewModelError>> {
-    match action {
-        WorkspaceAction::EnsureTrackAutomationLane { track_id, target } => {
-            if !project.tracks.contains_key(track_id) {
-                return Some(Err(ViewModelError::TrackNotFound));
-            }
-            if project
-                .automation_lanes
-                .values()
-                .any(|lane| &lane.target == target)
-            {
-                return Some(Ok(None));
-            }
-            let lane_id = match alloc.allocate_automation_lane() {
-                Ok(id) => id,
-                Err(_) => return Some(Err(ViewModelError::IdOverflow)),
-            };
-            let lane = AutomationLane {
-                id: lane_id,
-                target: target.clone(),
-                enabled: true,
-                points: BTreeMap::new(),
-                extra_fields: BTreeMap::new(),
-            };
-            let cmd = Command::UpsertAutomationLane { lane };
-            Some(make_automation_tx(alloc, actor, "新建自动化轨", vec![cmd]).map(Some))
-        }
-        WorkspaceAction::RemoveAutomationLane { lane_id } => {
-            if !project.automation_lanes.contains_key(lane_id) {
-                return Some(Err(ViewModelError::AutomationLaneNotFound));
-            }
-            let cmd = Command::RemoveAutomationLane { lane_id: *lane_id };
-            Some(make_automation_tx(alloc, actor, "删除自动化轨", vec![cmd]).map(Some))
-        }
-        WorkspaceAction::UpsertAutomationPoint {
+    pub fn begin_tension_drag(&mut self, lane_id: AutomationLaneId, left_point: &AutomationPoint) {
+        let origin_tension = match left_point.curve {
+            AutomationCurve::Exponential { tension } => tension
+                .get()
+                .clamp(MIN_AUTOMATION_TENSION, MAX_AUTOMATION_TENSION),
+            AutomationCurve::Linear | AutomationCurve::Step => 0.0,
+        };
+        self.visible = true;
+        self.selected_lane_id = Some(lane_id);
+        self.active_drag = None;
+        self.active_tension_drag = Some(TransientAutomationTensionDrag {
             lane_id,
-            point_id,
-            tick,
-            value,
-            curve,
-        } => {
-            let Some(lane) = project.automation_lanes.get(lane_id) else {
-                return Some(Err(ViewModelError::AutomationLaneNotFound));
-            };
-            if !value.is_finite() {
-                return Some(Err(ViewModelError::InvalidAutomationValue));
-            }
-            let (min, max) = automation_target_range(&lane.target);
-            let clamped = value.clamp(min, max);
-            let Ok(finite_val) = FiniteF64::new(clamped) else {
-                return Some(Err(ViewModelError::InvalidAutomationValue));
-            };
-            let resolved_id = match point_id {
-                Some(existing) => *existing,
-                None => match alloc.allocate_automation_point() {
-                    Ok(id) => id,
-                    Err(_) => return Some(Err(ViewModelError::IdOverflow)),
-                },
-            };
-            let point = AutomationPoint {
-                id: resolved_id,
-                tick: Tick::new(*tick),
-                value: finite_val,
-                curve: *curve,
-                extra_fields: BTreeMap::new(),
-            };
-            let cmd = Command::UpsertAutomationPoint {
-                lane_id: *lane_id,
-                point,
-            };
-            Some(make_automation_tx(alloc, actor, "编辑自动化关键帧", vec![cmd]).map(Some))
+            left_point_id: left_point.id,
+            left_tick: left_point.tick.get(),
+            left_value: left_point.value.get(),
+            origin_tension,
+            preview_tension: origin_tension,
+        });
+    }
+
+    pub fn update_tension_drag_by_dy(&mut self, delta_y_px: f32, lane_height_px: f32) {
+        let Some(mut drag) = self.active_tension_drag else {
+            return;
+        };
+        if !delta_y_px.is_finite() {
+            return;
         }
-        WorkspaceAction::RemoveAutomationPoint { lane_id, point_id } => {
-            let Some(lane) = project.automation_lanes.get(lane_id) else {
-                return Some(Err(ViewModelError::AutomationLaneNotFound));
-            };
-            if !lane.points.contains_key(point_id) {
-                return Some(Err(ViewModelError::AutomationPointNotFound));
-            }
-            let cmd = Command::RemoveAutomationPoint {
-                lane_id: *lane_id,
-                point_id: *point_id,
-            };
-            Some(make_automation_tx(alloc, actor, "删除自动化关键帧", vec![cmd]).map(Some))
+        let scale = lane_height_px.max(24.0) * 0.75;
+        let delta_tension = f64::from(delta_y_px) / f64::from(scale);
+        drag.preview_tension = (drag.origin_tension + delta_tension)
+            .clamp(MIN_AUTOMATION_TENSION, MAX_AUTOMATION_TENSION);
+        self.active_tension_drag = Some(drag);
+    }
+
+    pub fn commit_tension_drag(&mut self) -> Option<WorkspaceAction> {
+        let drag = self.active_tension_drag.take()?;
+        let next_curve = drag.preview_curve();
+        let next_tension = match next_curve {
+            AutomationCurve::Exponential { tension } => tension.get(),
+            AutomationCurve::Linear | AutomationCurve::Step => 0.0,
+        };
+        if (next_tension - drag.origin_tension).abs() < 1e-4 {
+            return None;
         }
-        _ => None,
+        Some(WorkspaceAction::UpsertAutomationPoint {
+            lane_id: drag.lane_id,
+            point_id: Some(drag.left_point_id),
+            tick: drag.left_tick,
+            value: drag.left_value,
+            curve: next_curve,
+        })
+    }
+
+    pub fn cancel_tension_drag(&mut self) {
+        self.active_tension_drag = None;
     }
 }

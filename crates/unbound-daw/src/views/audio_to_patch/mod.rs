@@ -1,3 +1,5 @@
+pub mod spectrum;
+
 use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, ScrollViewConfig, TextStyle,
     ui_key,
@@ -14,7 +16,14 @@ use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::Token;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
+use crate::views::layout::HiDpiLayoutMetrics;
 use crate::views::viewmodel::WorkspaceAction;
+
+pub use spectrum::{
+    SOUND_MATCH_SPECTRUM_HEIGHT_PX, SoundMatchSubScores, build_sound_match_spectrum_commands,
+    resolve_candidate_sub_scores, resolve_spectrum_band_pairs, spectrum_candidate_color,
+    spectrum_reference_color,
+};
 
 pub const KEY_SOUND_MATCH_ROOT: u64 = 0xD2E0_0001;
 pub const KEY_SOUND_MATCH_IMPORT_BTN: u64 = 0xD2E0_0002;
@@ -24,6 +33,7 @@ pub const KEY_SOUND_MATCH_AB_BTN: u64 = 0xD2E0_0005;
 pub const KEY_SOUND_MATCH_APPLY_BTN: u64 = 0xD2E0_0006;
 pub const KEY_SOUND_MATCH_ROLLBACK_BTN: u64 = 0xD2E0_0007;
 pub const KEY_SOUND_MATCH_SCROLL: u64 = 0xD2E0_0008;
+pub const KEY_SOUND_MATCH_SPECTRUM_CANVAS: u64 = 0xD2E0_0009;
 
 pub const fn audio_to_patch_stage_label(stage: AudioToPatchStage) -> &'static str {
     match stage {
@@ -99,19 +109,36 @@ pub fn build_sound_match_progress_commands(
     width: f32,
     height: f32,
 ) -> Vec<Draw2dCommand> {
-    let w = width.max(120.0);
+    build_sound_match_progress_commands_with_theme(snapshot, width, height, true)
+}
+
+pub fn build_sound_match_progress_commands_with_theme(
+    snapshot: Option<&AudioToPatchSessionSnapshot>,
+    width: f32,
+    height: f32,
+    is_dark: bool,
+) -> Vec<Draw2dCommand> {
+    let w = width.clamp(120.0, 240.0);
     let h = height.max(12.0);
     let mut cmds = Vec::with_capacity(6);
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(0.0, 0.0, w, h),
         radii: [4.0; 4],
-        fill: Draw2dColor::Token(Token::SURFACE_SUNKEN),
-        stroke: Draw2dColor::Token(Token::OUTLINE),
+        fill: if is_dark {
+            Draw2dColor::Token(Token::SURFACE_SUNKEN)
+        } else {
+            Draw2dColor::Rgba([234, 240, 247, 255])
+        },
+        stroke: if is_dark {
+            Draw2dColor::Token(Token::OUTLINE)
+        } else {
+            Draw2dColor::Rgba([148, 163, 184, 255])
+        },
         stroke_width: 1.0,
         opacity: 1.0,
     });
 
-    let (ratio, fill_token) = match snapshot {
+    let (ratio, fill_draw) = match snapshot {
         Some(snap) => {
             let progress_ratio = if snap.progress.max_iterations > 0 {
                 (snap.progress.completed_iterations as f32 / snap.progress.max_iterations as f32)
@@ -126,19 +153,21 @@ pub fn build_sound_match_progress_commands(
             } else {
                 0.0
             };
-            let tone = match snap.stage {
-                AudioToPatchStage::Failed => Token::ERROR,
+            let fill = match snap.stage {
+                AudioToPatchStage::Failed => Draw2dColor::Token(Token::ERROR),
                 AudioToPatchStage::ReadyForReview
                 | AudioToPatchStage::PreviewingCandidate
-                | AudioToPatchStage::Applied => Token::SUCCESS,
+                | AudioToPatchStage::Applied => spectrum_candidate_color(is_dark),
                 AudioToPatchStage::AnalyzingReference | AudioToPatchStage::Optimizing => {
-                    Token::PRIMARY
+                    spectrum_reference_color(is_dark)
                 }
-                AudioToPatchStage::Idle | AudioToPatchStage::RolledBack => Token::OUTLINE_STRONG,
+                AudioToPatchStage::Idle | AudioToPatchStage::RolledBack => {
+                    Draw2dColor::Token(Token::OUTLINE_STRONG)
+                }
             };
-            (progress_ratio, tone)
+            (progress_ratio, fill)
         }
-        None => (0.0, Token::OUTLINE_STRONG),
+        None => (0.0, Draw2dColor::Token(Token::OUTLINE_STRONG)),
     };
 
     if ratio > 0.01 {
@@ -146,10 +175,10 @@ pub fn build_sound_match_progress_commands(
         cmds.push(Draw2dCommand::RoundedRect {
             rect: Rect::new(2.0, 2.0, fill_w, (h - 4.0).max(4.0)),
             radii: [3.0; 4],
-            fill: Draw2dColor::Token(fill_token),
+            fill: fill_draw,
             stroke: Draw2dColor::Token(Token::NONE),
             stroke_width: 0.0,
-            opacity: 0.92,
+            opacity: 0.94,
         });
     }
 
@@ -162,6 +191,21 @@ pub fn build_audio_to_patch_panel(
     snapshot: Option<&AudioToPatchSessionSnapshot>,
     view: &mut ViewBuilder<'_>,
 ) {
+    build_audio_to_patch_panel_with_theme(track_id, track_name, snapshot, 960.0, true, view);
+}
+
+pub fn build_audio_to_patch_panel_with_theme(
+    track_id: Option<TrackId>,
+    track_name: &str,
+    snapshot: Option<&AudioToPatchSessionSnapshot>,
+    available_width_px: f32,
+    is_dark: bool,
+    view: &mut ViewBuilder<'_>,
+) {
+    let hidpi = HiDpiLayoutMetrics::for_scale(1.0);
+    let progress_w = hidpi.effective_progress_width(available_width_px);
+    let spectrum_w = (available_width_px - 32.0).clamp(260.0, 440.0);
+
     let root_desc = RawNodeDesc::container()
         .width(Dim::percent(100.0))
         .height(Dim::percent(100.0))
@@ -226,10 +270,11 @@ pub fn build_audio_to_patch_panel(
             .width(Dim::percent(100.0))
             .gap(8.0);
         root.container(ui_key!("daw_sm_prog_row"), prog_desc, |row| {
-            let bar_cmds = build_sound_match_progress_commands(snapshot, 240.0, 14.0);
+            let bar_cmds =
+                build_sound_match_progress_commands_with_theme(snapshot, progress_w, 14.0, is_dark);
             row.canvas_draw_list(
                 KEY_SOUND_MATCH_PROGRESS_CANVAS,
-                Some(Vec2::new(240.0, 14.0)),
+                Some(Vec2::new(progress_w, 14.0)),
                 bar_cmds,
             );
             row.declare_semantic(
@@ -287,6 +332,25 @@ pub fn build_audio_to_patch_panel(
             let Some(snap) = snapshot else {
                 return;
             };
+
+            if let Some(best_cand) = &snap.best_candidate {
+                let spec_cmds = build_sound_match_spectrum_commands(
+                    best_cand,
+                    spectrum_w,
+                    SOUND_MATCH_SPECTRUM_HEIGHT_PX,
+                    is_dark,
+                );
+                body.canvas_draw_list(
+                    KEY_SOUND_MATCH_SPECTRUM_CANVAS,
+                    Some(Vec2::new(spectrum_w, SOUND_MATCH_SPECTRUM_HEIGHT_PX)),
+                    spec_cmds,
+                );
+                body.declare_semantic(
+                    KEY_SOUND_MATCH_SPECTRUM_CANVAS,
+                    Role::Canvas,
+                    "参考音与候选音频谱及分项匹配对比",
+                );
+            }
 
             if let Some(ref_meta) = &snap.reference {
                 body.badge(

@@ -5,6 +5,7 @@ use unbound_app::prelude::{
     TitleBarDesc, ui_key,
 };
 use unbound_daw_core::diff::DiffOverlaySnapshot;
+use unbound_daw_core::midi_record::{MidiRecordMode, MidiRecordingSnapshot};
 use unbound_ui::icons::FluentIcon;
 use unbound_ui::math::Rect;
 use unbound_ui::theme::{ThemeKind, Token};
@@ -12,9 +13,11 @@ use unbound_ui::theme::{ThemeKind, Token};
 use crate::app::DawAppState;
 use crate::bridge::{EngineStatus, TransportState};
 use crate::views::meters::WorkspaceTelemetry;
+use crate::views::viewmodel::WorkspaceAction;
 use crate::views::{
-    DawAction, KEY_BPM_DOWN_BTN, KEY_BPM_UP_BTN, KEY_EXPORT_BTN, KEY_LOOP_BTN, KEY_PLAY_BTN,
-    KEY_REDO_BTN, KEY_STOP_BTN, KEY_THEME_SEGMENTED, KEY_TRANSPORT_BAR, KEY_UNDO_BTN,
+    DawAction, KEY_BPM_DOWN_BTN, KEY_BPM_UP_BTN, KEY_EXPORT_BTN, KEY_LOOP_BTN, KEY_MIDI_PORT_BTN,
+    KEY_PLAY_BTN, KEY_RECORD_BTN, KEY_RECORD_MODE_BTN, KEY_REDO_BTN, KEY_STOP_BTN,
+    KEY_THEME_SEGMENTED, KEY_TRANSPORT_BAR, KEY_UNDO_BTN,
 };
 
 pub fn format_bpm_diff_badge(before_milli: u32, after_milli: u32) -> String {
@@ -61,6 +64,44 @@ pub fn build_title_and_transport_with_diff(
     diff_overlay: Option<&DiffOverlaySnapshot>,
     view: &mut ViewBuilder<'_>,
 ) {
+    build_title_and_transport_full(
+        state,
+        time_sig_numerator,
+        time_sig_denominator,
+        telemetry,
+        diff_overlay,
+        None,
+        view,
+    );
+}
+
+pub fn format_midi_record_mode_label(mode: MidiRecordMode) -> &'static str {
+    match mode {
+        MidiRecordMode::Overdub => "过录",
+        MidiRecordMode::Replace => "覆盖",
+    }
+}
+
+pub fn format_midi_port_label(recording: &MidiRecordingSnapshot) -> String {
+    if let Some(port) = &recording.active_port {
+        port.name.as_str().to_string()
+    } else if recording.available_ports.is_empty() {
+        "未连键盘".to_string()
+    } else {
+        "自动输入".to_string()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_title_and_transport_full(
+    state: &DawAppState,
+    time_sig_numerator: u8,
+    time_sig_denominator: u8,
+    telemetry: Option<&WorkspaceTelemetry>,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
+    midi_recording: Option<&MidiRecordingSnapshot>,
+    view: &mut ViewBuilder<'_>,
+) {
     let header_wrap = RawNodeDesc::container()
         .width(Dim::percent(100.0))
         .fill(Token::SURFACE.raw())
@@ -101,6 +142,65 @@ pub fn build_title_and_transport_with_diff(
                 .compact()
                 .with_accessible_name("循环播放");
             bar.button_action(KEY_LOOP_BTN, loop_btn, DawAction::ToggleLoop);
+
+            if let Some(rec) = midi_recording {
+                let is_rec_active = rec.is_recording() || rec.is_counting_in();
+                let rec_label = if is_rec_active { "停录" } else { "录谱" };
+                let rec_btn = ButtonDesc::toggle_button(rec_label, is_rec_active)
+                    .compact()
+                    .with_accessible_name("MIDI 录制开关");
+                bar.button_action(KEY_RECORD_BTN, rec_btn, WorkspaceAction::ToggleMidiRecord);
+
+                let next_mode = match rec.mode {
+                    MidiRecordMode::Overdub => MidiRecordMode::Replace,
+                    MidiRecordMode::Replace => MidiRecordMode::Overdub,
+                };
+                let mode_btn = ButtonDesc::new(Rect::ZERO, format_midi_record_mode_label(rec.mode))
+                    .with_variant(ButtonVariant::Subtle)
+                    .compact()
+                    .with_accessible_name("切换过录或覆盖录制模式");
+                bar.button_action(
+                    KEY_RECORD_MODE_BTN,
+                    mode_btn,
+                    WorkspaceAction::SetMidiRecordMode(next_mode),
+                );
+
+                let port_btn = ButtonDesc::new(Rect::ZERO, format_midi_port_label(rec))
+                    .with_variant(ButtonVariant::Subtle)
+                    .compact()
+                    .with_accessible_name("切换 MIDI 输入端口");
+                bar.button_action(
+                    KEY_MIDI_PORT_BTN,
+                    port_btn,
+                    WorkspaceAction::CycleMidiInputPort,
+                );
+
+                if rec.is_counting_in() {
+                    let current = rec
+                        .count_in_total_beats
+                        .saturating_sub(rec.count_in_remaining_beats)
+                        .saturating_add(1)
+                        .min(rec.count_in_total_beats.max(1));
+                    let count_text =
+                        format!("预备拍 {}/{}", current, rec.count_in_total_beats.max(1));
+                    bar.badge(
+                        ui_key!("daw_midi_count_in_badge"),
+                        BadgeDesc::label(count_text),
+                    );
+                }
+
+                if rec.active_note_count > 0 || rec.input_pulse_counter > 0 {
+                    let pulse_text = if rec.active_note_count > 0 {
+                        format!("输入中 · {}", rec.active_note_count)
+                    } else {
+                        "输入脉冲".to_string()
+                    };
+                    bar.badge(
+                        ui_key!("daw_midi_pulse_badge"),
+                        BadgeDesc::label(pulse_text),
+                    );
+                }
+            }
 
             let bpm_down = ButtonDesc::new(Rect::ZERO, "-5")
                 .with_variant(ButtonVariant::Subtle)

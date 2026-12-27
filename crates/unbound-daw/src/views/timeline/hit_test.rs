@@ -1,7 +1,8 @@
-use unbound_daw_core::id::{AutomationLaneId, AutomationPointId, ClipId, TrackId};
+use unbound_daw_core::automation::AutomationCurve;
+use unbound_daw_core::id::{AudioClipId, AutomationLaneId, AutomationPointId, ClipId, TrackId};
 use unbound_daw_core::model::Project;
 
-use crate::views::timeline::automation::sorted_lane_points;
+use crate::views::timeline::automation::{AUTOMATION_TENSION_MIN_SEG_WIDTH_PX, sorted_lane_points};
 use crate::views::timeline::{
     CLIP_RESIZE_HANDLE_PX, LOOP_BRACE_HANDLE_PX, TIMELINE_LOOP_LANE_HEIGHT_PX,
     TIMELINE_RULER_HEIGHT_PX,
@@ -12,12 +13,19 @@ use crate::views::viewmodel::{
 };
 
 pub const AUTOMATION_HIT_RADIUS_PX: f32 = 8.0;
+pub const AUTOMATION_TENSION_HIT_RADIUS_PX: f32 = 9.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum AutomationHit {
     Point {
         lane_id: AutomationLaneId,
         point_id: AutomationPointId,
+    },
+    TensionHandle {
+        lane_id: AutomationLaneId,
+        left_point_id: AutomationPointId,
+        right_point_id: AutomationPointId,
+        current_tension: f64,
     },
     Segment {
         lane_id: AutomationLaneId,
@@ -98,6 +106,43 @@ pub fn hit_test_timeline_clip(
     None
 }
 
+pub fn hit_test_timeline_audio_clip(
+    project: &Project,
+    view_state: &TimelineViewState,
+    pointer_x: f32,
+    pointer_y: f32,
+) -> Option<(TrackId, AudioClipId, ClipDragMode)> {
+    if pointer_y < TIMELINE_RULER_HEIGHT_PX {
+        return None;
+    }
+    let track_idx = ((pointer_y - TIMELINE_RULER_HEIGHT_PX + view_state.scroll_y_px)
+        / view_state.track_height_px)
+        .floor();
+    if track_idx < 0.0 {
+        return None;
+    }
+    let track = project.tracks.values().nth(track_idx as usize)?;
+    for clip in track.audio_clips.values() {
+        let x0 = view_state.tick_to_x(clip.start.get());
+        let x1 = view_state.tick_to_x(clip.start.get().saturating_add(clip.duration.get()));
+        if pointer_x >= x0 && pointer_x <= x1 {
+            let mode = if (x1 - x0) >= CLIP_RESIZE_HANDLE_PX * 3.0 {
+                if pointer_x - x0 <= CLIP_RESIZE_HANDLE_PX {
+                    ClipDragMode::ResizeLeft
+                } else if x1 - pointer_x <= CLIP_RESIZE_HANDLE_PX {
+                    ClipDragMode::ResizeRight
+                } else {
+                    ClipDragMode::Move
+                }
+            } else {
+                ClipDragMode::Move
+            };
+            return Some((track.id, clip.id, mode));
+        }
+    }
+    None
+}
+
 pub fn hit_test_automation_point(
     project: &Project,
     view_state: &TimelineViewState,
@@ -136,6 +181,75 @@ pub fn hit_test_automation_point(
         }
     }
     best.map(|(_, lid, pid)| (lid, pid))
+}
+
+pub fn hit_test_automation_tension_handle(
+    project: &Project,
+    view_state: &TimelineViewState,
+    pointer_x: f32,
+    pointer_y: f32,
+) -> Option<AutomationHit> {
+    if !view_state.automation.visible || pointer_y < TIMELINE_RULER_HEIGHT_PX {
+        return None;
+    }
+    let selected_lane_id = view_state.automation.selected_lane_id?;
+    let lane = project.automation_lanes.get(&selected_lane_id)?;
+    if !lane.enabled {
+        return None;
+    }
+    let track_idx = ((pointer_y - TIMELINE_RULER_HEIGHT_PX + view_state.scroll_y_px)
+        / view_state.track_height_px)
+        .floor();
+    if track_idx < 0.0 {
+        return None;
+    }
+    let track = project.tracks.values().nth(track_idx as usize)?;
+    if automation_target_track_id(&lane.target) != Some(track.id) {
+        return None;
+    }
+    let lane_y = TIMELINE_RULER_HEIGHT_PX
+        + (track_idx * view_state.track_height_px - view_state.scroll_y_px);
+    let lane_h = view_state.track_height_px;
+    let max_dist_sq = AUTOMATION_TENSION_HIT_RADIUS_PX * AUTOMATION_TENSION_HIT_RADIUS_PX;
+
+    let sorted = sorted_lane_points(lane, view_state);
+    let mut best: Option<(f32, AutomationHit)> = None;
+    for pair in sorted.windows(2) {
+        let a = pair[0];
+        let b = pair[1];
+        if matches!(a.curve, AutomationCurve::Step) || b.tick <= a.tick {
+            continue;
+        }
+        let ax = view_state.tick_to_x(a.tick);
+        let bx = view_state.tick_to_x(b.tick);
+        if (bx - ax).abs() < AUTOMATION_TENSION_MIN_SEG_WIDTH_PX {
+            continue;
+        }
+        let mx = (ax + bx) * 0.5;
+        let mid_tick = a.tick + (b.tick - a.tick) / 2;
+        let mid_val =
+            evaluate_automation_segment(a.tick, a.value, b.tick, b.value, a.curve, mid_tick);
+        let my = automation_value_to_y(mid_val, &lane.target, lane_y, lane_h);
+        let dx = pointer_x - mx;
+        let dy = pointer_y - my;
+        let dist_sq = dx * dx + dy * dy;
+        if dist_sq <= max_dist_sq && best.is_none_or(|(d, _)| dist_sq < d) {
+            let current_tension = match a.curve {
+                AutomationCurve::Exponential { tension } => tension.get(),
+                AutomationCurve::Linear | AutomationCurve::Step => 0.0,
+            };
+            best = Some((
+                dist_sq,
+                AutomationHit::TensionHandle {
+                    lane_id: lane.id,
+                    left_point_id: a.id,
+                    right_point_id: b.id,
+                    current_tension,
+                },
+            ));
+        }
+    }
+    best.map(|(_, hit)| hit)
 }
 
 pub fn hit_test_automation_segment(

@@ -5,11 +5,16 @@ pub mod timeline;
 
 use thiserror::Error;
 use unbound_app::prelude::DirtyFlags;
+use unbound_daw_core::audio_clip::{AudioAssetRef, AudioClip, AudioFadeCurve};
 use unbound_daw_core::audio_to_patch::AudioToPatchPreviewMode;
 use unbound_daw_core::automation::{AutomationCurve, AutomationTarget};
 use unbound_daw_core::autosave::RecoveryAction;
 use unbound_daw_core::id::{
-    AutomationLaneId, AutomationPointId, ClipId, NoteId, PatchNodeId, SendId, TrackId,
+    AudioAssetId, AudioClipId, AutomationLaneId, AutomationPointId, ClipId, NoteId, PatchNodeId,
+    SendId, TrackId,
+};
+use unbound_daw_core::midi_record::{
+    MidiInputDeviceSelection, MidiQuantizeGrid, MidiRecordMode, RecordedMidiNote,
 };
 use unbound_daw_core::timebase::PPQ;
 use unbound_ui::theme::Token;
@@ -20,10 +25,11 @@ use crate::views::layout::BottomDrawerTab;
 
 pub use actions::compile_workspace_action;
 pub use automation::{
-    AUTOMATION_LANE_INNER_PAD_PX, AutomationOverlayState, AutomationTargetPreset,
-    TransientAutomationPointDrag, automation_target_label, automation_target_range,
-    automation_target_track_id, automation_value_to_y, evaluate_automation_segment,
-    format_automation_value, y_to_automation_value,
+    AUTOMATION_LANE_INNER_PAD_PX, AUTOMATION_TENSION_SNAP_EPSILON, AutomationOverlayState,
+    AutomationTargetPreset, TransientAutomationPointDrag, TransientAutomationTensionDrag,
+    automation_target_label, automation_target_range, automation_target_track_id,
+    automation_value_to_y, evaluate_automation_segment, format_automation_value,
+    format_tension_label, y_to_automation_value,
 };
 pub use piano_roll::{
     DEFAULT_PIANO_SCROLL_TOP_PITCH, MarqueeSelection, NoteDragMode, NoteUpdateSpec,
@@ -208,6 +214,12 @@ pub enum ViewModelError {
     TrackNotFound,
     #[error("片段不存在")]
     ClipNotFound,
+    #[error("音频片段不存在")]
+    AudioClipNotFound,
+    #[error("音频素材不存在")]
+    AudioAssetNotFound,
+    #[error("音频片段参数无效")]
+    InvalidAudioClipParam,
     #[error("音符不存在")]
     NoteNotFound,
     #[error("名称不能为空")]
@@ -310,6 +322,48 @@ pub enum WorkspaceAction {
     },
     ToggleTrackSolo {
         track_id: TrackId,
+    },
+    ToggleTrackRecordArm {
+        track_id: TrackId,
+    },
+    SetTrackRecordInputDevice {
+        track_id: TrackId,
+        device: MidiInputDeviceSelection,
+    },
+    ToggleMidiRecord,
+    SetMidiRecordMode(MidiRecordMode),
+    CycleMidiInputPort,
+    CommitRecordedMidiTake {
+        track_id: TrackId,
+        mode: MidiRecordMode,
+        quantize: MidiQuantizeGrid,
+        start_tick: u64,
+        end_tick: u64,
+        clip_name: String,
+        notes: Vec<RecordedMidiNote>,
+    },
+    RegisterAudioAsset {
+        asset: AudioAssetRef,
+    },
+    AddAudioClip {
+        track_id: TrackId,
+        asset_id: AudioAssetId,
+        name: String,
+        start_tick: u64,
+        duration_ticks: u64,
+        source_offset_frames: u64,
+        gain_db: f64,
+        fade_in_ticks: u64,
+        fade_out_ticks: u64,
+        fade_curve: AudioFadeCurve,
+    },
+    UpdateAudioClip {
+        track_id: TrackId,
+        clip: AudioClip,
+    },
+    RemoveAudioClip {
+        track_id: TrackId,
+        clip_id: AudioClipId,
     },
     SetTrackSendGainDb {
         track_id: TrackId,
