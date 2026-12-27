@@ -16,9 +16,8 @@ use unbound_daw_core::timebase::TimebaseError;
 
 pub use automation::{
     AdsrModStage, CompiledAutomationLane, CompiledAutomationLanePatch, CompiledAutomationMatrix,
-    CompiledAutomationSegment, CompiledModSource, CompiledModulatedTarget,
-    CompiledModulationRoute, CompiledModulator, CompiledParamTarget, compile_automation_lane_patch,
-    evaluate_segment_curve,
+    CompiledAutomationSegment, CompiledModSource, CompiledModulatedTarget, CompiledModulationRoute,
+    CompiledModulator, CompiledParamTarget, compile_automation_lane_patch, evaluate_segment_curve,
 };
 pub use demo::{DEMO_BARS, DEMO_TOTAL_TICKS, build_demo_project};
 pub use kernel::{BlockOutput, KernelEvent, LoopRegion, RenderKernel, SEEK_HARD_FADE_FRAMES};

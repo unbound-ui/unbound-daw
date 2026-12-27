@@ -107,19 +107,22 @@ fn add_wind_track(project: &mut Project) -> (TrackId, PatchNodeId) {
     );
 
     let mut graph = PatchGraph::new(mk_node(out_id.get(), NODE_KIND_OUTPUT, BTreeMap::new()));
-    graph
-        .nodes
-        .insert(wind_id, mk_node(wind_id.get(), NODE_KIND_SYNTH_WIND, wind_params));
+    graph.nodes.insert(
+        wind_id,
+        mk_node(wind_id.get(), NODE_KIND_SYNTH_WIND, wind_params),
+    );
     graph.nodes.insert(
         chorus_id,
         mk_node(chorus_id.get(), NODE_KIND_FX_STEREO_CHORUS, chorus_params),
     );
-    graph
-        .edges
-        .insert(PatchEdgeId::new(8101), mk_edge(8101, wind_id.get(), chorus_id.get()));
-    graph
-        .edges
-        .insert(PatchEdgeId::new(8102), mk_edge(8102, chorus_id.get(), out_id.get()));
+    graph.edges.insert(
+        PatchEdgeId::new(8101),
+        mk_edge(8101, wind_id.get(), chorus_id.get()),
+    );
+    graph.edges.insert(
+        PatchEdgeId::new(8102),
+        mk_edge(8102, chorus_id.get(), out_id.get()),
+    );
 
     let mut notes = BTreeMap::new();
     for (idx, &pitch) in [64_u8, 67, 71, 69].iter().enumerate() {
@@ -759,13 +762,11 @@ fn physical_modeling_pluck_wind_and_spatial_mastering_fx_pass_gate() {
     let first_track = project.tracks.values().next().unwrap();
     let first_send_id = *first_track.sends.keys().next().unwrap();
     assert!(plan.set_track_send_gain(first_track.id, first_send_id, -3.0, true));
-    assert!(
-        plan.set_node_float_param(
-            PatchNodeId::new(8001),
-            param_key_hash("vibrato_depth"),
-            0.35
-        )
-    );
+    assert!(plan.set_node_float_param(
+        PatchNodeId::new(8001),
+        param_key_hash("vibrato_depth"),
+        0.35
+    ));
     let mut kernel = RenderKernel::new(SampleFrame::ZERO);
     let mut blk = BlockOutput::zeroed();
     for _ in 0..16 {

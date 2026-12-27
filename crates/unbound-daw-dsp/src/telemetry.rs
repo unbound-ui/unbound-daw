@@ -776,7 +776,9 @@ fn compute_envelope_profile(
     let mut max_slot = 0.0_f64;
     for (slot_idx, slot) in raw_slots.iter_mut().enumerate() {
         let s_start = (slot_idx * mono.len()) / 16;
-        let s_end = (((slot_idx + 1) * mono.len()) / 16).max(s_start + 1).min(mono.len());
+        let s_end = (((slot_idx + 1) * mono.len()) / 16)
+            .max(s_start + 1)
+            .min(mono.len());
         if s_start < s_end {
             let mut sq = 0.0_f64;
             for &v in &mono[s_start..s_end] {
@@ -924,11 +926,7 @@ fn compute_yin_pitch_estimate(mono: &[f64], sample_rate_hz: f64) -> PitchEstimat
     let voiced_ratio = ((voiced_estimates.len() as f64) / (total_frames as f64)).clamp(0.0, 1.0);
     let total_energy: f64 = voiced_estimates.iter().map(|e| e.1).sum();
     let confidence = if total_energy > 1e-20 {
-        voiced_estimates
-            .iter()
-            .map(|e| e.2 * e.1)
-            .sum::<f64>()
-            / total_energy
+        voiced_estimates.iter().map(|e| e.2 * e.1).sum::<f64>() / total_energy
     } else {
         0.0
     }

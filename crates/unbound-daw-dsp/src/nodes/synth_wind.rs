@@ -302,8 +302,10 @@ impl SynthWind {
         out_r[start..end].fill(0.0);
 
         let norm = 1.0 / (WIND_MAX_VOICES as f64).sqrt();
-        let atk_step = 1.0 / (self.params.attack_ms.clamp(5.0, 1_000.0) * 0.001 * self.sample_rate_hz).max(1.0);
-        let rel_step = 1.0 / (self.params.release_ms.clamp(10.0, 2_000.0) * 0.001 * self.sample_rate_hz).max(1.0);
+        let atk_step = 1.0
+            / (self.params.attack_ms.clamp(5.0, 1_000.0) * 0.001 * self.sample_rate_hz).max(1.0);
+        let rel_step = 1.0
+            / (self.params.release_ms.clamp(10.0, 2_000.0) * 0.001 * self.sample_rate_hz).max(1.0);
 
         let mut breath_buf = [0.0_f64; BLOCK_FRAMES];
         let mut stiff_buf = [0.0_f64; BLOCK_FRAMES];

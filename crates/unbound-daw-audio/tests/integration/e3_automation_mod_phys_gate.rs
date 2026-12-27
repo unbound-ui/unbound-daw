@@ -141,7 +141,11 @@ fn build_e3_full_matrix_project() -> E3Fixture {
         ParamValue::Float(FiniteF64::new(120.0).unwrap()),
     );
 
-    let mut graph = PatchGraph::new(mk_node(out_node_id.get(), NODE_KIND_OUTPUT, BTreeMap::new()));
+    let mut graph = PatchGraph::new(mk_node(
+        out_node_id.get(),
+        NODE_KIND_OUTPUT,
+        BTreeMap::new(),
+    ));
     graph.nodes.insert(
         wind_node_id,
         mk_node(wind_node_id.get(), NODE_KIND_SYNTH_WIND, wind_params),
@@ -378,12 +382,12 @@ fn e3_full_matrix_zero_alloc_1024_blocks_and_incremental_lane_patch() {
     let sr = SampleRate::new(48_000).unwrap();
     let seed = RenderSeed::new(0xE3_8001);
 
-    let plan1 = Box::new(CompiledRenderPlan::compile(&fixture.project, sr, seed, &registry).unwrap());
+    let plan1 =
+        Box::new(CompiledRenderPlan::compile(&fixture.project, sr, seed, &registry).unwrap());
     let mut rev2_proj = (*fixture.project).clone();
     rev2_proj.revision = ProjectRevision::new(2);
-    let plan2 = Box::new(
-        CompiledRenderPlan::compile(&Arc::new(rev2_proj), sr, seed, &registry).unwrap(),
-    );
+    let plan2 =
+        Box::new(CompiledRenderPlan::compile(&Arc::new(rev2_proj), sr, seed, &registry).unwrap());
 
     let mut precompiled_patches = Vec::with_capacity(4);
     for step in 0..4_u64 {
@@ -499,10 +503,8 @@ fn e3_full_matrix_zero_alloc_1024_blocks_and_incremental_lane_patch() {
                 processor.process_block(&mut block);
             } else {
                 let frames = jitter_sizes[(idx as usize) % jitter_sizes.len()];
-                adapter.fill_interleaved_stereo(
-                    &mut host_interleaved[..frames * 2],
-                    &mut processor,
-                );
+                adapter
+                    .fill_interleaved_stereo(&mut host_interleaved[..frames * 2], &mut processor);
             }
         }
     });
@@ -535,7 +537,8 @@ fn e3_dual_path_offline_vs_null_clock_manual_step_zero_diff_and_clean_mix_gate()
     )
     .unwrap();
 
-    let plan = Box::new(CompiledRenderPlan::compile(&fixture.project, sr, seed, &registry).unwrap());
+    let plan =
+        Box::new(CompiledRenderPlan::compile(&fixture.project, sr, seed, &registry).unwrap());
     let (mut controller, processor) = create_audio_bridge(sr, BridgeConfig::standard());
     let mut backend = NullClockBackend::new(NullClockMode::ManualStep, processor);
     backend.start().unwrap();
@@ -564,5 +567,9 @@ fn e3_dual_path_offline_vs_null_clock_manual_step_zero_diff_and_clean_mix_gate()
 
     assert!(offline.report.acoustic_features.is_some());
     let verdict = AcousticGatePolicy::clean_mix().evaluate(&offline.report);
-    assert!(verdict.passed(), "clean_mix findings: {:?}", verdict.findings);
+    assert!(
+        verdict.passed(),
+        "clean_mix findings: {:?}",
+        verdict.findings
+    );
 }

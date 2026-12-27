@@ -415,8 +415,7 @@ impl CompiledModSource {
 }
 
 fn deterministic_sh_value(seed_salt: u64, cycle: i64) -> f64 {
-    let mut z = seed_salt
-        .wrapping_add((cycle as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+    let mut z = seed_salt.wrapping_add((cycle as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
         ^ 0xBF58_476D_1CE4_E5B9;
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
@@ -633,7 +632,12 @@ impl CompiledAutomationMatrix {
         }
     }
 
-    pub fn set_modulator_rate(&mut self, modulator_id: ModulatorId, rate_hz: f64, enabled: bool) -> bool {
+    pub fn set_modulator_rate(
+        &mut self,
+        modulator_id: ModulatorId,
+        rate_hz: f64,
+        enabled: bool,
+    ) -> bool {
         for m in &mut self.modulators {
             if m.id == modulator_id {
                 m.enabled = enabled;
@@ -671,7 +675,11 @@ impl CompiledAutomationMatrix {
         false
     }
 
-    pub fn set_automation_lane_enabled(&mut self, lane_id: AutomationLaneId, enabled: bool) -> bool {
+    pub fn set_automation_lane_enabled(
+        &mut self,
+        lane_id: AutomationLaneId,
+        enabled: bool,
+    ) -> bool {
         for lane in &mut self.lanes {
             if lane.lane_id == lane_id {
                 lane.enabled = enabled;
@@ -827,9 +835,7 @@ fn compile_mod_source(
             sync_beats,
             bipolar,
         } => {
-            let seed_salt = seed
-                .get()
-                .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+            let seed_salt = seed.get().wrapping_mul(0x9E37_79B9_7F4A_7C15)
                 ^ modulator.id.get().wrapping_mul(0xBF58_476D_1CE4_E5B9);
             Some(CompiledModSource::Lfo {
                 waveform: *waveform,
