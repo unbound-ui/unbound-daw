@@ -178,9 +178,7 @@ pub fn hit_test_automation_segment(
                 value: val,
             });
         }
-        let curve_val = if pts.len() == 1 {
-            pts[0].value
-        } else if raw_tick <= pts[0].tick {
+        let curve_val = if pts.len() == 1 || raw_tick <= pts[0].tick {
             pts[0].value
         } else if raw_tick >= pts[pts.len() - 1].tick {
             pts[pts.len() - 1].value

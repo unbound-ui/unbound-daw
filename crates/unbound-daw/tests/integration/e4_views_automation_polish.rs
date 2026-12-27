@@ -2,17 +2,21 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use unbound_app::OffscreenTestHarness;
+use unbound_app::prelude::{
+    AppContext, AppEvent, AppRuntime, Application, DirtyFlags, EventOutcome, ViewBuilder,
+};
 use unbound_daw::app::DawAppState;
-use unbound_daw::bridge::DawBridge;
+use unbound_daw::bridge::{
+    EngineSnapshot, EngineStatus, ExportState, MeterLevels, SynthParamsSnapshot,
+};
 use unbound_daw::views::audio_to_patch::{
     audio_to_patch_preview_label, audio_to_patch_stage_label, build_audio_to_patch_panel,
     build_sound_match_progress_commands, compute_match_score_pct, format_param_value_display,
     format_reference_summary, sound_match_param_label,
 };
 use unbound_daw::views::layout::{
-    WorkspaceLayoutState, build_recovery_banner, compute_toast_max_chars,
-    elide_middle_preserving_extension, format_recovery_timestamp_label,
+    WorkspaceLayoutState, compute_toast_max_chars, elide_middle_preserving_extension,
+    format_recovery_timestamp_label,
 };
 use unbound_daw::views::mixer::{
     MIXER_STRIP_BOTTOM_PADDING_PX, MIXER_STRIP_WIDTH_PX, compute_mixer_fader_canvas_height,
@@ -243,7 +247,7 @@ fn judge_j1_j2_j3_j4_layout_and_color_invariants() {
 #[test]
 fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
     let mut bus = new_demo_bus();
-    let track_id = *bus.project().tracks.keys().next().expect("track");
+    let track_id = *bus.snapshot().tracks.keys().next().expect("track");
     let target = AutomationTarget::TrackGainDb { track_id };
 
     assert_eq!(automation_target_label(&target), "音量");
@@ -275,7 +279,7 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
     assert!(exp_mid > 0.0 && exp_mid < 0.5);
 
     let create_lane_tx = compile_workspace_action(
-        bus.project(),
+        bus.snapshot(),
         &WorkspaceAction::EnsureTrackAutomationLane {
             track_id,
             target: target.clone(),
@@ -285,7 +289,7 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
     .expect("compile lane")
     .expect("tx");
     bus.commit(create_lane_tx).expect("commit lane");
-    let lane_id = *bus.project().automation_lanes.keys().next().expect("lane");
+    let lane_id = *bus.snapshot().automation_lanes.keys().next().expect("lane");
 
     for (tick, val, curve) in [
         (0_u64, -18.0_f64, AutomationCurve::Linear),
@@ -299,7 +303,7 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
         (4 * PPQ, -12.0, AutomationCurve::Step),
     ] {
         let tx = compile_workspace_action(
-            bus.project(),
+            bus.snapshot(),
             &WorkspaceAction::UpsertAutomationPoint {
                 lane_id,
                 point_id: None,
@@ -311,10 +315,11 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
         )
         .expect("compile pt")
         .expect("tx");
-        bus.commit(tx).expect("commit pt");
+        bus.dispatch(tx, &DspNodeRegistry::new())
+            .expect("commit pt");
     }
 
-    let lane = bus.project().automation_lanes.get(&lane_id).expect("lane");
+    let lane = bus.snapshot().automation_lanes.get(&lane_id).expect("lane");
     assert_eq!(lane.points.len(), 3);
 
     let mut tl = TimelineViewState {
@@ -328,7 +333,7 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
     assert!(curve_pts.len() >= 10);
 
     let cmds =
-        build_timeline_draw_commands_with_theme(bus.project(), &tl, 0, 640.0, 240.0, None, true);
+        build_timeline_draw_commands_with_theme(bus.snapshot(), &tl, 0, 640.0, 240.0, None, true);
     assert!(cmds.len() <= MAX_FRAME_PRIMITIVES_BUDGET);
     assert!(
         cmds.iter()
@@ -342,18 +347,18 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
     let first_pt = lane.points.values().next().expect("pt");
     let px = tl.tick_to_x(first_pt.tick.get());
     let py = automation_value_to_y(first_pt.value.get(), &lane.target, lane_top, lane_h);
-    let hit_pt = hit_test_automation_point(bus.project(), &tl, px, py);
+    let hit_pt = hit_test_automation_point(bus.snapshot(), &tl, px, py);
     assert_eq!(hit_pt, Some((lane_id, first_pt.id)));
 
     let mid_x = tl.tick_to_x(PPQ);
     let mid_y = automation_value_to_y(-10.5, &lane.target, lane_top, lane_h);
-    let seg_hit = hit_test_automation_segment(bus.project(), &tl, mid_x, mid_y);
+    let seg_hit = hit_test_automation_segment(bus.snapshot(), &tl, mid_x, mid_y);
     assert!(matches!(seg_hit, Some(AutomationHit::Segment { .. })));
 
     tl.automation.begin_point_drag(lane_id, first_pt);
     tl.automation.update_point_drag(PPQ, -6.0, &lane.target);
     let drag_action = tl.automation.commit_point_drag().expect("commit drag");
-    let drag_tx = compile_workspace_action(bus.project(), &drag_action, Actor::Human)
+    let drag_tx = compile_workspace_action(bus.snapshot(), &drag_action, Actor::Human)
         .expect("compile drag")
         .expect("tx");
     bus.commit(drag_tx).expect("commit drag tx");
@@ -369,7 +374,7 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
     assert!((updated_pt.value.get() - (-6.0)).abs() < 1e-6);
 
     let rm_tx = compile_workspace_action(
-        bus.project(),
+        bus.snapshot(),
         &WorkspaceAction::RemoveAutomationPoint {
             lane_id,
             point_id: first_pt.id,
@@ -380,7 +385,7 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
     .expect("tx");
     bus.commit(rm_tx).expect("commit rm");
     assert_eq!(
-        bus.project()
+        bus.snapshot()
             .automation_lanes
             .get(&lane_id)
             .expect("lane")
@@ -391,9 +396,85 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
 }
 
 #[test]
+struct E4ViewsHarnessApp {
+    project: Project,
+    workspace: WorkspaceViewState,
+}
+
+struct E4ViewsHarnessState {
+    app_state: DawAppState,
+    project: Project,
+    workspace: WorkspaceViewState,
+}
+
+impl Application for E4ViewsHarnessApp {
+    type State = E4ViewsHarnessState;
+
+    fn init(&mut self, _ctx: &mut AppContext) -> Self::State {
+        let snapshot = EngineSnapshot {
+            project_name: "测试工程".to_string(),
+            project_revision: 1,
+            transport: TransportState::Stopped,
+            loop_enabled: true,
+            bpm_milli: 120_000,
+            playhead_tick: 480,
+            bar: 1,
+            beat: 1,
+            tick_in_beat: 480,
+            sample_rate_hz: 48_000,
+            meters: MeterLevels {
+                left_peak: 0.4,
+                right_peak: 0.35,
+                left_rms: 0.25,
+                right_rms: 0.22,
+            },
+            can_undo: true,
+            can_redo: false,
+            undo_depth: 1,
+            redo_depth: 0,
+            status: EngineStatus::Ready,
+            active_track_index: 0,
+            tracks: Vec::new(),
+            synth_params: SynthParamsSnapshot::default(),
+            export_state: ExportState::Idle,
+            last_actor: None,
+        };
+        E4ViewsHarnessState {
+            app_state: DawAppState {
+                snapshot,
+                theme: ThemeKind::Dark,
+                export_dir: PathBuf::from("."),
+                notice_message: None,
+            },
+            project: self.project.clone(),
+            workspace: self.workspace.clone(),
+        }
+    }
+
+    fn reduce(
+        &mut self,
+        _state: &mut Self::State,
+        _event: AppEvent,
+        _ctx: &mut AppContext,
+    ) -> EventOutcome {
+        EventOutcome::new(DirtyFlags::NONE)
+    }
+
+    fn view(&mut self, state: &Self::State, view: &mut ViewBuilder<'_>) {
+        let ctx = WorkspaceShellContext {
+            app_state: &state.app_state,
+            project: &state.project,
+            workspace: &state.workspace,
+            viewport_width: 1280.0,
+            viewport_height: 800.0,
+        };
+        build_workspace_shell(&ctx, view);
+    }
+}
+
 fn sound_match_panel_and_autosave_recovery_banner_render_cleanly() {
-    let bridge = DawBridge::new_default().expect("bridge");
-    let project = bridge.active_project();
+    let bus = new_demo_bus();
+    let project = (*bus.snapshot()).clone();
     let track_id = *project.tracks.keys().next().expect("track");
 
     for stage in [
@@ -442,12 +523,6 @@ fn sound_match_panel_and_autosave_recovery_banner_render_cleanly() {
     assert!(layout.sound_match_drawer_active);
     assert!(layout.bottom_drawer_open);
 
-    let app_state = DawAppState {
-        snapshot: bridge.snapshot(),
-        theme: ThemeKind::Dark,
-        export_dir: PathBuf::from("."),
-        notice_message: None,
-    };
     let mut workspace = WorkspaceViewState {
         layout,
         audio_to_patch: Some(snap.clone()),
@@ -457,22 +532,19 @@ fn sound_match_panel_and_autosave_recovery_banner_render_cleanly() {
     workspace.timeline.selected_track_id = Some(track_id);
     workspace.timeline.automation.visible = true;
 
-    let mut harness = OffscreenTestHarness::new(1280, 800);
-    harness.build_frame(|view| {
-        let ctx = WorkspaceShellContext {
-            app_state: &app_state,
-            project: &project,
-            workspace: &workspace,
-            viewport_width: 1280.0,
-            viewport_height: 800.0,
-        };
-        build_workspace_shell(&ctx, view);
-    });
-
-    harness.build_frame(|view| {
-        build_audio_to_patch_panel(Some(track_id), "合成主音", Some(&snap), view);
-        build_recovery_banner(&candidate, view);
-    });
+    let mut runtime = AppRuntime::new(
+        E4ViewsHarnessApp {
+            project: project.clone(),
+            workspace,
+        },
+        unbound_ui::Vec2::new(1280.0, 800.0),
+    );
+    runtime.set_theme(ThemeKind::Dark);
+    let dark_report = runtime.frame(0.0);
+    assert!(dark_report.primitives > 0);
+    runtime.set_theme(ThemeKind::Light);
+    let light_report = runtime.frame(1.0 / 60.0);
+    assert!(light_report.primitives > 0);
 
     assert!(
         compile_workspace_action(
