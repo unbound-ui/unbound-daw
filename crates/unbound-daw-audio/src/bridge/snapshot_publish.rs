@@ -1,0 +1,125 @@
+use unbound_daw_dsp::{BLOCK_FRAMES, BlockOutput, linear_to_dbfs};
+
+use super::AudioRenderProcessor;
+use crate::snapshot::{ChannelMeterSnapshot, EngineSnapshot, MAX_METER_BUSES, MAX_METER_TRACKS};
+
+impl AudioRenderProcessor {
+    pub(super) fn publish_snapshot(&mut self, out: &BlockOutput) {
+        let mut peak_l = 0.0_f64;
+        let mut peak_r = 0.0_f64;
+        let mut sq_l = 0.0_f64;
+        let mut sq_r = 0.0_f64;
+        let mut low_sq = 0.0_f64;
+        let mut mid_sq = 0.0_f64;
+        let mut high_sq = 0.0_f64;
+
+        for i in 0..BLOCK_FRAMES {
+            let l = f64::from(out.left[i]);
+            let r = f64::from(out.right[i]);
+
+            let clean_l = if l.is_finite() {
+                let a = l.abs();
+                if a > peak_l {
+                    peak_l = a;
+                }
+                if a >= 1.0 {
+                    self.clip_count = self.clip_count.saturating_add(1);
+                }
+                sq_l += l * l;
+                l
+            } else {
+                self.nan_inf_count = self.nan_inf_count.saturating_add(1);
+                0.0
+            };
+
+            let clean_r = if r.is_finite() {
+                let a = r.abs();
+                if a > peak_r {
+                    peak_r = a;
+                }
+                if a >= 1.0 {
+                    self.clip_count = self.clip_count.saturating_add(1);
+                }
+                sq_r += r * r;
+                r
+            } else {
+                self.nan_inf_count = self.nan_inf_count.saturating_add(1);
+                0.0
+            };
+
+            let mono = 0.5 * (clean_l + clean_r);
+            let (low, mid, high) = self.crossover.process_mono(mono);
+            low_sq += low * low;
+            mid_sq += mid * mid;
+            high_sq += high * high;
+        }
+
+        let frames_f64 = BLOCK_FRAMES as f64;
+        let rms_l = (sq_l / frames_f64).sqrt();
+        let rms_r = (sq_r / frames_f64).sqrt();
+
+        let mut track_meters = [ChannelMeterSnapshot::silent(); MAX_METER_TRACKS];
+        let mut track_meter_count = 0usize;
+        let mut bus_meters = [ChannelMeterSnapshot::silent(); MAX_METER_BUSES];
+        let mut bus_meter_count = 0usize;
+
+        if let Some(active) = self.active_plan.as_deref() {
+            for meter in active.track_meters().take(MAX_METER_TRACKS) {
+                track_meters[track_meter_count] = ChannelMeterSnapshot {
+                    id: meter.id,
+                    peak_dbfs_l: linear_to_dbfs(f64::from(meter.peak_l)) as f32,
+                    peak_dbfs_r: linear_to_dbfs(f64::from(meter.peak_r)) as f32,
+                    rms_dbfs_l: linear_to_dbfs(f64::from(meter.rms_l)) as f32,
+                    rms_dbfs_r: linear_to_dbfs(f64::from(meter.rms_r)) as f32,
+                    clipped: meter.clipped,
+                };
+                track_meter_count += 1;
+            }
+            for meter in active.bus_meters().take(MAX_METER_BUSES) {
+                bus_meters[bus_meter_count] = ChannelMeterSnapshot {
+                    id: meter.id,
+                    peak_dbfs_l: linear_to_dbfs(f64::from(meter.peak_l)) as f32,
+                    peak_dbfs_r: linear_to_dbfs(f64::from(meter.peak_r)) as f32,
+                    rms_dbfs_l: linear_to_dbfs(f64::from(meter.rms_l)) as f32,
+                    rms_dbfs_r: linear_to_dbfs(f64::from(meter.rms_r)) as f32,
+                    clipped: meter.clipped,
+                };
+                bus_meter_count += 1;
+            }
+        }
+
+        let snapshot = EngineSnapshot {
+            playhead_frame: self.kernel.playhead().get(),
+            active_revision: self.active_plan.as_ref().map_or(0, |p| p.revision().get()),
+            is_playing: self.is_playing,
+            loop_enabled: self.kernel.loop_region().is_some(),
+            peak_l: peak_l as f32,
+            peak_r: peak_r as f32,
+            rms_l: rms_l as f32,
+            rms_r: rms_r as f32,
+            master_peak_dbfs_l: linear_to_dbfs(peak_l) as f32,
+            master_peak_dbfs_r: linear_to_dbfs(peak_r) as f32,
+            master_rms_dbfs_l: linear_to_dbfs(rms_l) as f32,
+            master_rms_dbfs_r: linear_to_dbfs(rms_r) as f32,
+            clip_count: self.clip_count,
+            nan_inf_count: self.nan_inf_count,
+            xrun_count: self.xrun_count,
+            block_counter: self.block_counter,
+            swap_deferred_count: self.swap_deferred_count,
+            low_energy_dbfs: linear_to_dbfs((low_sq / frames_f64).sqrt()) as f32,
+            mid_energy_dbfs: linear_to_dbfs((mid_sq / frames_f64).sqrt()) as f32,
+            high_energy_dbfs: linear_to_dbfs((high_sq / frames_f64).sqrt()) as f32,
+            track_meter_count: track_meter_count as u8,
+            track_meters,
+            bus_meter_count: bus_meter_count as u8,
+            bus_meters,
+            cpu_load_ratio: self.cpu_load_ratio,
+            cpu_load_peak_ratio: self.cpu_load_peak_ratio,
+            last_callback_frames: self.last_callback_frames,
+            callback_frame_min: self.callback_frame_min,
+            callback_frame_max: self.callback_frame_max,
+        };
+        self.last_snapshot = snapshot;
+        self.snapshot_tx.write(snapshot);
+    }
+}
