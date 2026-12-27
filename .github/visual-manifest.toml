@@ -63,26 +63,26 @@ regression_issue_number = 0
 regression_label = "visual-regression"
 
 [[visual_boards]]
-id = "epoch2-workspace"
-name = "Epoch 2 多轨编曲、混音与智能协同工作区"
+id = "epoch3-workspace"
+name = "Epoch 3 物理建模、混音台、视觉 Diff 幽灵态与统一声学门禁工作区"
 watch_paths = ["crates/unbound-daw/src/**", ".github/visual-scenarios/**"]
 issue_number = 0
 
 [[surfaces]]
 id = "daw-workspace"
-board = "epoch2-workspace"
+board = "epoch3-workspace"
 name = "DAW 全功能工作区"
-description = "Epoch 2 多轨编曲时间轴、钢琴卷帘与力度轨、多轨混音台与对数 dBFS 电平表、白盒参数抽屉及智能协同 A/B 回滚"
+description = "Epoch 3 小节标尺与 Loop Brace、多轨混音台与 FX 槽位、物理建模白盒参数、时间轴与滑块变更幽灵叠加态及统一 LUFS 导出回执"
 viewport = "1920x1080"
 overlay = false
 states = [
-  { id = "timeline_pianoroll", description = "多轨编曲时间轴与钢琴卷帘 + 力度轨（深色与浅色双主题）", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch2-workspace.json --only timeline_pianoroll --themes dark,light" },
-  { id = "mixer_meters", description = "播放中多轨混音台与对数 dBFS 三色电平表快照", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch2-workspace.json --only mixer_meters" },
-  { id = "whitebox_params", description = "白盒音源与效果器参数抽屉", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch2-workspace.json --only whitebox_params" },
-  { id = "collab_diff_ab", description = "智能协同变更对比与 A/B 试听状态反馈", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch2-workspace.json --only collab_diff_ab" },
-  { id = "export_done", description = "5 轨白盒 + FX 立体声 WAV 导出完成回执", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch2-workspace.json --only export_done" },
+  { id = "timeline_ruler_loop", description = "小节标尺、Loop Brace、深色轨道区分度、主总线 dB 标尺与钢琴卷帘（深色与浅色双主题）", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch3-workspace.json --only timeline_ruler_loop --themes dark,light" },
+  { id = "mixer_console_live", description = "播放中多轨混音台推子、声像、FX 槽位、抽屉拉高与对数电平跳动", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch3-workspace.json --only mixer_console_live" },
+  { id = "whitebox_phys_fx", description = "白盒物理建模音源与 FX 参数抽屉及底部安全内边距", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch3-workspace.json --only whitebox_phys_fx" },
+  { id = "collab_diff_ghost", description = "时间轴与混音台滑块视觉变更对比幽灵态叠加（零内部词）", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch3-workspace.json --only collab_diff_ghost" },
+  { id = "export_unified_lufs", description = "端到端 WAV 导出完成回执且胶囊响度与声学报告完全一致", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch3-workspace.json --only export_unified_lufs" },
 ]
 flows = [
-  { id = "transport_mixer_live", description = "播放走带、多轨混音台对数电平跳动与智能协同 A/B 回滚录屏", media = "mp4", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch2-workspace.json --only transport_mixer_live" },
-  { id = "wav_export_e2e", description = "端到端触发 5 轨白盒 + FX 立体声 WAV 导出并确认状态回执录屏", media = "mp4", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch2-workspace.json --only wav_export_e2e" },
+  { id = "daw_e3_interactive_flow", description = "推子与 FX、抽屉拉高、Loop Brace、变更对比幽灵态、A/B 试听与回滚交互录屏", media = "mp4", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch3-workspace.json --only daw_e3_interactive_flow" },
+  { id = "wav_export_e2e_v3", description = "多轨白盒、物理建模与 FX 端到端 WAV 导出及回执录屏", media = "mp4", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch3-workspace.json --only wav_export_e2e_v3" },
 ]
