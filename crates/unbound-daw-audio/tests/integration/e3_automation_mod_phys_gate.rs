@@ -220,8 +220,10 @@ fn build_e3_full_matrix_project() -> E3Fixture {
             color_index: 5,
             output_target: BusTarget::Master,
             sends: BTreeMap::new(),
+            record_arm: Default::default(),
             patch: graph,
             clips,
+            audio_clips: BTreeMap::new(),
             extra_fields: BTreeMap::new(),
         },
     );

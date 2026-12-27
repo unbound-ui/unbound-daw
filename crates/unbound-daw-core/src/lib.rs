@@ -1,10 +1,13 @@
 pub mod acoustic;
+pub mod audio_clip;
 pub mod audio_to_patch;
 pub mod automation;
+pub mod automix;
 pub mod autosave;
 pub mod bus;
 pub mod diff;
 pub mod id;
+pub mod midi_record;
 pub mod model;
 pub mod patch;
 pub mod persistence;
@@ -21,6 +24,11 @@ pub use acoustic::{
     SATURATED_MAX_CLIP_RATIO, SATURATED_MAX_LUFS, SATURATED_MAX_TRUE_PEAK_DBTP, SATURATED_MIN_LUFS,
     SILENCE_DBFS, SpectralBandProfile, compute_acoustic_delta,
 };
+pub use audio_clip::{
+    AudioAssetRef, AudioClip, AudioFadeCurve, MAX_AUDIO_ASSET_CHANNELS,
+    MAX_AUDIO_ASSET_SAMPLE_RATE_HZ, MIN_AUDIO_ASSET_CHANNELS, MIN_AUDIO_ASSET_SAMPLE_RATE_HZ,
+    WAVEFORM_PYRAMID_BUCKET_SIZES, WaveformPeakBucket, WaveformPeakLevel, WaveformPeaks,
+};
 pub use audio_to_patch::{
     AudioToPatchCandidateView, AudioToPatchParamDelta, AudioToPatchPreviewMode,
     AudioToPatchProgress, AudioToPatchSessionId, AudioToPatchSessionSnapshot, AudioToPatchStage,
@@ -30,6 +38,16 @@ pub use automation::{
     AutomationCurve, AutomationLane, AutomationPoint, AutomationTarget, LfoWaveform,
     MAX_AUTOMATION_TENSION, MAX_MODULATION_DEPTH, MIN_AUTOMATION_TENSION, MIN_MODULATION_DEPTH,
     ModSourceSpec, ModulationRoute, Modulator,
+};
+pub use automix::{
+    AutoMixAdjustmentScope, AutoMixCandidateView, AutoMixConfigError, AutoMixMaskingFinding,
+    AutoMixProgress, AutoMixSessionSnapshot, AutoMixStage, AutoMixTarget, AutoMixTrackAdjustment,
+    AutoMixTrackRole, AutoMixTrackStemSummary, DEFAULT_AUTOMIX_DYNAMICS_WEIGHT,
+    DEFAULT_AUTOMIX_LOUDNESS_WEIGHT, DEFAULT_AUTOMIX_LUFS_TOLERANCE_DB,
+    DEFAULT_AUTOMIX_MASKING_PENALTY_WEIGHT, DEFAULT_AUTOMIX_MAX_TRUE_PEAK_DBTP,
+    DEFAULT_AUTOMIX_REGULARIZATION_WEIGHT, DEFAULT_AUTOMIX_TARGET_LUFS,
+    MAX_AUTOMIX_LUFS_TOLERANCE_DB, MAX_AUTOMIX_MAX_TRUE_PEAK_DBTP, MAX_AUTOMIX_TARGET_LUFS,
+    MIN_AUTOMIX_MAX_TRUE_PEAK_DBTP, MIN_AUTOMIX_TARGET_LUFS, SpectralBandKind,
 };
 pub use autosave::{
     AUTOSAVE_MANIFEST_VERSION_V1, AutosaveError, AutosaveManifest, AutosavePolicy,
@@ -47,9 +65,15 @@ pub use diff::{
     build_diff_overlay_snapshot, compute_detailed_project_diff, compute_project_diff,
 };
 pub use id::{
-    AutomationLaneId, AutomationPointId, BusId, ClipId, IdAllocator, IdError, ModulationRouteId,
-    ModulatorId, NoteId, PatchEdgeId, PatchNodeId, PreviewSessionId, ProjectRevision, SendId,
-    TrackId, TransactionId,
+    AudioAssetId, AudioClipId, AutoMixSessionId, AutomationLaneId, AutomationPointId, BusId,
+    ClipId, IdAllocator, IdError, ModulationRouteId, ModulatorId, NoteId, PatchEdgeId, PatchNodeId,
+    PreviewSessionId, ProjectRevision, SendId, TrackId, TransactionId,
+};
+pub use midi_record::{
+    CountInBars, DEFAULT_COUNT_IN_BARS, MAX_COUNT_IN_BARS, MAX_MIDI_INPUT_CHANNEL,
+    MidiInputDeviceSelection, MidiPortDescriptor, MidiQuantizeGrid, MidiRecordError,
+    MidiRecordMode, MidiRecordSessionState, MidiRecordingSnapshot, RecordedMidiNote,
+    TrackRecordArm, quantize_recorded_notes,
 };
 pub use model::{
     BusKind, BusSend, BusTarget, GainDb, MAX_TRACK_COLOR_INDEX, MAX_TRACK_GAIN_DB, MAX_TRACK_PAN,

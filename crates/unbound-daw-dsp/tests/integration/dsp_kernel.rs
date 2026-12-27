@@ -111,8 +111,10 @@ fn build_single_synth_project(
             color_index: 0,
             output_target: unbound_daw_core::model::BusTarget::Master,
             sends: std::collections::BTreeMap::new(),
+            record_arm: Default::default(),
             patch: graph,
             clips,
+            audio_clips: std::collections::BTreeMap::new(),
             extra_fields: BTreeMap::new(),
         },
     );
@@ -401,8 +403,10 @@ fn multi_track_all_nodes_reproducible_bit_for_bit() {
                 color_index: 0,
                 output_target: unbound_daw_core::model::BusTarget::Master,
                 sends: std::collections::BTreeMap::new(),
+                record_arm: Default::default(),
                 patch: graph,
                 clips,
+                audio_clips: std::collections::BTreeMap::new(),
                 extra_fields: BTreeMap::new(),
             },
         );

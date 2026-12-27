@@ -9,9 +9,11 @@ workspace = true
 [features]
 default = []
 cpal-backend = ["dep:cpal"]
+midi-hardware = ["dep:midir"]
 
 [dependencies]
 cpal = { workspace = true, optional = true }
+midir = { workspace = true, optional = true }
 rtrb.workspace = true
 thiserror.workspace = true
 triple_buffer.workspace = true

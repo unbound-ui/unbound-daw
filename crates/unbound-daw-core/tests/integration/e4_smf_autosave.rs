@@ -132,8 +132,10 @@ fn build_two_track_project(bpm_milli: u32, numerator: u8, beat_unit: BeatUnit) -
                 color_index: 0,
                 output_target: BusTarget::Master,
                 sends: BTreeMap::new(),
+                record_arm: Default::default(),
                 patch,
                 clips,
+                audio_clips: BTreeMap::new(),
                 extra_fields: BTreeMap::new(),
             },
         );

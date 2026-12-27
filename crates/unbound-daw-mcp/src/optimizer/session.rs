@@ -857,6 +857,11 @@ impl AudioToPatchSession {
             gate_status: eval.verdict.status,
             feasible: eval.feasible,
             param_changes,
+            reference_band_levels: Vec::new(),
+            candidate_band_levels: Vec::new(),
+            pitch_match_pct: None,
+            brightness_match_pct: None,
+            loudness_match_pct: None,
             report: eval.report,
             verdict: eval.verdict.clone(),
         };

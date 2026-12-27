@@ -9,8 +9,10 @@ workspace = true
 [features]
 default = []
 cpal-backend = ["unbound-daw-audio/cpal-backend"]
+native-file-dialog = ["dep:rfd"]
 
 [dependencies]
+rfd = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

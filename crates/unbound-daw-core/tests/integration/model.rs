@@ -156,8 +156,10 @@ fn model_allows_polyphony_and_adjacent_clips_but_rejects_overlaps_and_oob_notes(
             color_index: 0,
             output_target: unbound_daw_core::model::BusTarget::Master,
             sends: std::collections::BTreeMap::new(),
+            record_arm: Default::default(),
             patch,
             clips,
+            audio_clips: BTreeMap::new(),
             extra_fields: BTreeMap::new(),
         },
     );

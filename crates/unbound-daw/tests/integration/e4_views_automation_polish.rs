@@ -122,6 +122,11 @@ fn sample_sound_match_snapshot(
             before: ParamValue::Float(FiniteF64::new(1_200.0).expect("f64")),
             after: ParamValue::Float(FiniteF64::new(3_400.0).expect("f64")),
         }],
+        reference_band_levels: Vec::new(),
+        candidate_band_levels: Vec::new(),
+        pitch_match_pct: None,
+        brightness_match_pct: None,
+        loudness_match_pct: None,
         report,
         verdict,
     };

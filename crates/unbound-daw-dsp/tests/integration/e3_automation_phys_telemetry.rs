@@ -166,8 +166,10 @@ fn add_wind_track(project: &mut Project) -> (TrackId, PatchNodeId) {
             color_index: 5,
             output_target: BusTarget::Master,
             sends: BTreeMap::new(),
+            record_arm: Default::default(),
             patch: graph,
             clips,
+            audio_clips: BTreeMap::new(),
             extra_fields: BTreeMap::new(),
         },
     );

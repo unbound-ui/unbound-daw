@@ -219,6 +219,11 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         | BusError::ModulatorNotFound(_)
         | BusError::ModulatorInUse(_)
         | BusError::ModulationRouteNotFound(_)
+        | BusError::AudioAssetNotFound(_)
+        | BusError::DuplicateAudioAssetId(_)
+        | BusError::AudioAssetInUse(_)
+        | BusError::AudioClipNotFound { .. }
+        | BusError::DuplicateAudioClipId { .. }
         | BusError::RevisionNotFound(_)
         | BusError::Id(_) => ERR_ENTITY_OR_ID,
         BusError::EmptyTransaction
@@ -226,6 +231,7 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         | BusError::InvalidClipSplitPoint { .. }
         | BusError::MissingSplitNoteId { .. }
         | BusError::MissingDuplicateNoteId { .. }
+        | BusError::InsufficientAllocatedNoteIds { .. }
         | BusError::Model(_) => ERR_MODEL_OR_PATCH_INVARIANT,
     }
 }
@@ -256,6 +262,11 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         BusError::ModulatorNotFound(_) => "modulator_not_found",
         BusError::ModulatorInUse(_) => "modulator_in_use",
         BusError::ModulationRouteNotFound(_) => "modulation_route_not_found",
+        BusError::AudioAssetNotFound(_) => "audio_asset_not_found",
+        BusError::DuplicateAudioAssetId(_) => "duplicate_audio_asset_id",
+        BusError::AudioAssetInUse(_) => "audio_asset_in_use",
+        BusError::AudioClipNotFound { .. } => "audio_clip_not_found",
+        BusError::DuplicateAudioClipId { .. } => "duplicate_audio_clip_id",
         BusError::RevisionNotFound(_) => "revision_not_found",
         BusError::Id(_) => "id_allocator_error",
         BusError::EmptyTransaction => "empty_transaction",
@@ -263,6 +274,7 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         BusError::InvalidClipSplitPoint { .. } => "invalid_clip_split_point",
         BusError::MissingSplitNoteId { .. } => "missing_split_note_id",
         BusError::MissingDuplicateNoteId { .. } => "missing_duplicate_note_id",
+        BusError::InsufficientAllocatedNoteIds { .. } => "insufficient_allocated_note_ids",
         BusError::Model(_) => "model_invariant_violation",
     }
 }

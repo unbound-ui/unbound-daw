@@ -3,15 +3,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Deserializer, Serialize};
 use thiserror::Error;
 
+use crate::audio_clip::{AudioAssetRef, AudioClip};
 use crate::automation::{
     AutomationCurve, AutomationLane, AutomationTarget, MAX_AUTOMATION_TENSION,
     MAX_MODULATION_DEPTH, MIN_AUTOMATION_TENSION, MIN_MODULATION_DEPTH, ModSourceSpec,
     ModulationRoute, Modulator,
 };
 use crate::id::{
-    AutomationLaneId, AutomationPointId, BusId, ClipId, IdAllocator, ModulationRouteId,
-    ModulatorId, NoteId, ProjectRevision, SendId, TrackId,
+    AudioAssetId, AudioClipId, AutomationLaneId, AutomationPointId, BusId, ClipId, IdAllocator,
+    ModulationRouteId, ModulatorId, NoteId, ProjectRevision, SendId, TrackId,
 };
+use crate::midi_record::TrackRecordArm;
 use crate::patch::{
     FiniteF64, NodeRegistry, NonEmptyString, ParamSpec, PatchError, PatchGraph, ValueError,
 };
@@ -149,6 +151,50 @@ pub enum ModelError {
     InvalidModulationDepth {
         route_id: ModulationRouteId,
         depth: FiniteF64,
+    },
+    #[error("midi input channel {0} is out of allowed range 0..=15")]
+    InvalidInputMidiChannel(u8),
+    #[error("audio asset map key {} does not match asset id {}", key.get(), asset_id.get())]
+    AudioAssetIdMismatch {
+        key: AudioAssetId,
+        asset_id: AudioAssetId,
+    },
+    #[error("audio clip map key {} does not match clip id {} on track {}", key.get(), clip_id.get(), track_id.get())]
+    AudioClipIdMismatch {
+        track_id: TrackId,
+        key: AudioClipId,
+        clip_id: AudioClipId,
+    },
+    #[error("audio clip {} on track {} references missing audio asset {}", clip_id.get(), track_id.get(), asset_id.get())]
+    DanglingAudioAsset {
+        track_id: TrackId,
+        clip_id: AudioClipId,
+        asset_id: AudioAssetId,
+    },
+    #[error("track {} has overlapping audio clips {} and {}", track_id.get(), first_clip.get(), second_clip.get())]
+    OverlappingAudioClips {
+        track_id: TrackId,
+        first_clip: AudioClipId,
+        second_clip: AudioClipId,
+    },
+    #[error("audio asset {} has invalid metadata: {reason}", asset_id.get())]
+    InvalidAudioAssetMeta {
+        asset_id: AudioAssetId,
+        reason: String,
+    },
+    #[error("audio clip {} source_offset_frames {source_offset_frames} out of bounds for asset {} frame_count {asset_frame_count}", clip_id.get(), asset_id.get())]
+    AudioClipSourceOffsetOutOfBounds {
+        clip_id: AudioClipId,
+        asset_id: AudioAssetId,
+        source_offset_frames: u64,
+        asset_frame_count: u64,
+    },
+    #[error("audio clip {} fades ({fade_in_ticks} + {fade_out_ticks}) exceed duration {duration_ticks}", clip_id.get())]
+    InvalidAudioClipFades {
+        clip_id: AudioClipId,
+        fade_in_ticks: u64,
+        fade_out_ticks: u64,
+        duration_ticks: u64,
     },
 }
 
@@ -399,8 +445,12 @@ pub struct Track {
     pub output_target: BusTarget,
     #[serde(default)]
     pub sends: BTreeMap<SendId, BusSend>,
+    #[serde(default)]
+    pub record_arm: TrackRecordArm,
     pub patch: PatchGraph,
     pub clips: BTreeMap<ClipId, MidiClip>,
+    #[serde(default)]
+    pub audio_clips: BTreeMap<AudioClipId, AudioClip>,
     #[serde(flatten)]
     pub extra_fields: BTreeMap<String, serde_json::Value>,
 }
@@ -410,6 +460,8 @@ impl Track {
         if self.color_index > MAX_TRACK_COLOR_INDEX {
             return Err(ModelError::InvalidTrackColorIndex(self.color_index));
         }
+
+        self.record_arm.validate()?;
 
         for (&key, send) in &self.sends {
             if key != send.id {
@@ -452,6 +504,32 @@ impl Track {
                 });
             }
         }
+
+        let mut audio_clip_ranges: Vec<(TickRange, AudioClipId)> =
+            Vec::with_capacity(self.audio_clips.len());
+        for (&key, clip) in &self.audio_clips {
+            if key != clip.id {
+                return Err(ModelError::AudioClipIdMismatch {
+                    track_id: self.id,
+                    key,
+                    clip_id: clip.id,
+                });
+            }
+            audio_clip_ranges.push((clip.tick_range()?, clip.id));
+        }
+
+        audio_clip_ranges.sort_by_key(|(range, id)| (range.start(), range.end(), *id));
+        for pair in audio_clip_ranges.windows(2) {
+            let (first_range, first_clip) = pair[0];
+            let (second_range, second_clip) = pair[1];
+            if first_range.overlaps(second_range) {
+                return Err(ModelError::OverlappingAudioClips {
+                    track_id: self.id,
+                    first_clip,
+                    second_clip,
+                });
+            }
+        }
         Ok(())
     }
 }
@@ -477,6 +555,8 @@ pub struct Project {
     pub modulators: BTreeMap<ModulatorId, Modulator>,
     #[serde(default)]
     pub modulation_routes: BTreeMap<ModulationRouteId, ModulationRoute>,
+    #[serde(default)]
+    pub audio_assets: BTreeMap<AudioAssetId, AudioAssetRef>,
     #[serde(flatten)]
     pub extra_fields: BTreeMap<String, serde_json::Value>,
 }
@@ -496,6 +576,7 @@ impl Project {
             automation_lanes: BTreeMap::new(),
             modulators: BTreeMap::new(),
             modulation_routes: BTreeMap::new(),
+            audio_assets: BTreeMap::new(),
             extra_fields: BTreeMap::new(),
         }
     }
@@ -511,6 +592,17 @@ impl Project {
         }
 
         let mut max_id = 0_u64;
+
+        for (&key, asset) in &self.audio_assets {
+            if key != asset.id {
+                return Err(ModelError::AudioAssetIdMismatch {
+                    key,
+                    asset_id: asset.id,
+                });
+            }
+            max_id = max_id.max(asset.id.get());
+            asset.validate()?;
+        }
 
         for (&key, bus) in &self.buses {
             if key != bus.id {
@@ -576,6 +668,17 @@ impl Project {
                 for &note_id in clip.notes.keys() {
                     max_id = max_id.max(note_id.get());
                 }
+            }
+            for (&audio_clip_id, audio_clip) in &track.audio_clips {
+                max_id = max_id.max(audio_clip_id.get());
+                let asset = self.audio_assets.get(&audio_clip.asset_id).ok_or(
+                    ModelError::DanglingAudioAsset {
+                        track_id: track.id,
+                        clip_id: audio_clip.id,
+                        asset_id: audio_clip.asset_id,
+                    },
+                )?;
+                audio_clip.validate(asset)?;
             }
             track.validate(registry)?;
         }
