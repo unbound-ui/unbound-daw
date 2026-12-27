@@ -55,6 +55,7 @@ pub struct WorkspaceLayoutState {
     pub bottom_drawer_open: bool,
     pub bottom_drawer_tab: BottomDrawerTab,
     pub sound_match_drawer_active: bool,
+    pub automix_drawer_active: bool,
     pub bottom_drawer_height_px: f32,
     pub track_header_width_px: f32,
     pub right_inspector_open: bool,
@@ -68,6 +69,7 @@ impl Default for WorkspaceLayoutState {
             bottom_drawer_open: true,
             bottom_drawer_tab: BottomDrawerTab::PianoRoll,
             sound_match_drawer_active: false,
+            automix_drawer_active: false,
             bottom_drawer_height_px: DEFAULT_BOTTOM_DRAWER_HEIGHT_PX,
             track_header_width_px: DEFAULT_TRACK_HEADER_WIDTH_PX,
             right_inspector_open: true,
@@ -85,11 +87,19 @@ impl WorkspaceLayoutState {
     pub fn select_bottom_tab(&mut self, tab: BottomDrawerTab) {
         self.bottom_drawer_tab = tab;
         self.sound_match_drawer_active = false;
+        self.automix_drawer_active = false;
         self.bottom_drawer_open = true;
     }
 
     pub fn select_sound_match_tab(&mut self) {
         self.sound_match_drawer_active = true;
+        self.automix_drawer_active = false;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_automix_tab(&mut self) {
+        self.automix_drawer_active = true;
+        self.sound_match_drawer_active = false;
         self.bottom_drawer_open = true;
     }
 

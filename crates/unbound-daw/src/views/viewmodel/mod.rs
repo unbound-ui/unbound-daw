@@ -16,6 +16,7 @@ use unbound_daw_core::id::{
 use unbound_daw_core::midi_record::{
     MidiInputDeviceSelection, MidiQuantizeGrid, MidiRecordMode, RecordedMidiNote,
 };
+use unbound_daw_core::preview::PreviewSlot;
 use unbound_daw_core::timebase::PPQ;
 use unbound_ui::theme::Token;
 use unbound_ui::widgets::Draw2dColor;
@@ -459,6 +460,7 @@ pub enum WorkspaceAction {
     },
     SetBottomDrawerTab(BottomDrawerTab),
     SelectSoundMatchTab,
+    SelectAutoMixTab,
     ToggleBottomDrawer,
     SetBottomDrawerHeight(f32),
     ToggleRightInspector,
@@ -503,5 +505,14 @@ pub enum WorkspaceAction {
         candidate_index: usize,
     },
     RollbackAudioToPatch,
+    StartAutoMix,
+    SetAutoMixPreviewSlot {
+        slot: PreviewSlot,
+        candidate_index: Option<usize>,
+    },
+    ApplyAutoMixCandidate {
+        candidate_index: Option<usize>,
+    },
+    RollbackAutoMix,
     TriggerRecoveryAction(RecoveryAction),
 }

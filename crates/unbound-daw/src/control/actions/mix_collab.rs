@@ -325,6 +325,7 @@ pub(crate) fn try_execute(
                 .and_then(Value::as_bool)
                 .unwrap_or(true);
             let snap = bridge.automix_start(target_lufs, max_iterations, run_immediately)?;
+            workspace.layout.select_automix_tab();
             workspace.automix = Some(snap);
             workspace.diff_overlay = bridge.diff_overlay_snapshot();
             bridge.snapshot()

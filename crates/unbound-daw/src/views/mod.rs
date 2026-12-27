@@ -1,4 +1,5 @@
 pub mod audio_to_patch;
+pub mod automix;
 pub mod file_dialog;
 pub mod layout;
 pub mod meters;
@@ -265,6 +266,14 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                                 selected_track,
                                 track_name,
                                 ctx.workspace.audio_to_patch.as_ref(),
+                                geom.timeline_width,
+                                dark,
+                                drawer,
+                            );
+                        } else if ctx.workspace.layout.automix_drawer_active {
+                            automix::build_automix_panel_with_theme(
+                                ctx.project,
+                                ctx.workspace.automix.as_ref(),
                                 geom.timeline_width,
                                 dark,
                                 drawer,

@@ -128,6 +128,10 @@ impl DawApp {
                 self.workspace.layout.select_sound_match_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectAutoMixTab => {
+                self.workspace.layout.select_automix_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::ToggleBottomDrawer => {
                 self.workspace.layout.toggle_bottom_drawer();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
@@ -266,6 +270,15 @@ impl DawApp {
                 self.handle_apply_audio_to_patch(state, Some(candidate_index))
             }
             WorkspaceAction::RollbackAudioToPatch => self.handle_rollback_audio_to_patch(state),
+            WorkspaceAction::StartAutoMix => self.handle_start_automix(state),
+            WorkspaceAction::SetAutoMixPreviewSlot {
+                slot,
+                candidate_index,
+            } => self.handle_preview_automix(state, slot, candidate_index),
+            WorkspaceAction::ApplyAutoMixCandidate { candidate_index } => {
+                self.handle_apply_automix(state, candidate_index)
+            }
+            WorkspaceAction::RollbackAutoMix => self.handle_rollback_automix(state),
             WorkspaceAction::TriggerRecoveryAction(action) => {
                 self.handle_recovery_action(state, action)
             }

@@ -59,14 +59,22 @@ fn run_desktop_window(app: DawApp, initial_theme: unbound_ui::theme::ThemeKind) 
             )
             .with_control_extension(|runtime, method, params| {
                 let cmd = method.strip_prefix("app.").unwrap_or(method);
-                let (app, state) = runtime.application_and_state_mut();
                 if cmd == "daw.inspect" {
+                    let (app, state) = runtime.application_and_state_mut();
                     let summary = app.inspect_summary(state);
                     return serde_json::to_value(summary).map_err(|err| err.to_string());
                 }
-                let summary = app
-                    .execute_control(state, cmd, &params)
-                    .map_err(|err| err.to_string())?;
+                let (summary, desired_theme) = {
+                    let (app, state) = runtime.application_and_state_mut();
+                    let summary = app
+                        .execute_control(state, cmd, &params)
+                        .map_err(|err| err.to_string())?;
+                    (summary, state.theme)
+                };
+                if cmd == "daw.theme.set" {
+                    let _ = runtime.set_theme(desired_theme);
+                }
+                runtime.invalidate();
                 serde_json::to_value(summary).map_err(|err| err.to_string())
             })
             .with_frame_callback(move |runtime| {

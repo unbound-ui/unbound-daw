@@ -231,3 +231,90 @@ fn control_plane_registers_e5_commands() {
         );
     }
 }
+
+#[test]
+fn automix_drawer_tab_switching_and_panel_render() {
+    let dir = std::env::temp_dir().join(format!(
+        "unbound_daw_e5_automix_drawer_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+
+    let cfg = LaunchConfig {
+        export_dir: dir.clone(),
+        ..LaunchConfig::default()
+    };
+    let app = DawApp::new(cfg).expect("init app");
+    let mut runtime =
+        unbound_app::prelude::AppRuntime::new(app, unbound_ui::math::Vec2::new(1280.0, 800.0));
+    runtime.set_theme(unbound_ui::theme::ThemeKind::Dark);
+    let _ = runtime.frame(0.0);
+
+    {
+        let (app, state) = runtime.application_and_state_mut();
+        let tab_res = app
+            .execute_control(state, "daw.drawer.tab", &json!({ "tab": "智能混音" }))
+            .expect("switch to automix tab by zh label");
+        assert!(tab_res.automix_drawer_active);
+        assert!(!tab_res.sound_match_drawer_active);
+        assert_eq!(tab_res.active_drawer_tab, "automix");
+
+        let back_res = app
+            .execute_control(state, "daw.drawer.tab", &json!({ "tab": "mixer" }))
+            .expect("switch back to mixer");
+        assert!(!back_res.automix_drawer_active);
+        assert_eq!(back_res.active_drawer_tab, "mixer");
+
+        let start_res = app
+            .execute_control(
+                state,
+                "daw.automix.start",
+                &json!({ "target_lufs": -14.0, "max_iterations": 2, "run_immediately": false }),
+            )
+            .expect("start automix");
+        assert!(start_res.automix_drawer_active);
+        assert_eq!(start_res.active_drawer_tab, "automix");
+
+        for _ in 0..8 {
+            let step_res = app
+                .execute_control(state, "daw.automix.step", &json!({ "max_steps": 1 }))
+                .expect("step automix");
+            if matches!(
+                step_res.automix_stage.as_deref(),
+                Some("ready_for_review") | Some("previewing_candidate")
+            ) {
+                break;
+            }
+        }
+        let preview_res = app
+            .execute_control(
+                state,
+                "daw.automix.preview",
+                &json!({ "slot": "candidate_b" }),
+            )
+            .expect("preview candidate_b");
+        assert!(preview_res.automix_drawer_active);
+    }
+
+    runtime.invalidate();
+    assert!(runtime.has_pending_dirty());
+    let report = runtime.frame(0.0);
+    assert!(report.primitives > 0);
+
+    {
+        let (app, state) = runtime.application_and_state_mut();
+        let _ = app
+            .execute_control(state, "daw.automix.apply", &json!({}))
+            .expect("apply automix");
+        let _ = app
+            .execute_control(state, "daw.automix.rollback", &json!({}))
+            .expect("rollback automix");
+    }
+    runtime.invalidate();
+    assert!(runtime.has_pending_dirty());
+    let after_rollback = runtime.frame(0.0);
+    assert!(after_rollback.primitives > 0);
+
+    let _ = std::fs::remove_dir_all(dir);
+}

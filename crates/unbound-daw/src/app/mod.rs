@@ -1,4 +1,5 @@
 mod actions;
+mod automix_actions;
 mod collab;
 mod events;
 mod shortcuts;
