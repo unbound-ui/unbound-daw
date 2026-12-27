@@ -173,6 +173,13 @@ pub fn save_atomic(path: &Path, project: &Project) -> Result<(), PersistError> {
 
 pub fn save_envelope_atomic(path: &Path, envelope: &ProjectEnvelope) -> Result<(), PersistError> {
     let payload = encode_envelope_json(envelope)?;
+    write_bytes_atomic(path, payload.as_bytes()).map_err(|source| PersistError::AtomicWrite {
+        target: path.to_path_buf(),
+        source,
+    })
+}
+
+pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let parent = match path.parent() {
         Some(dir) if !dir.as_os_str().is_empty() => dir,
         _ => Path::new("."),
@@ -190,24 +197,27 @@ pub fn save_envelope_atomic(path: &Path, envelope: &ProjectEnvelope) -> Result<(
             .write(true)
             .create_new(true)
             .open(&tmp_path)?;
-        file.write_all(payload.as_bytes())?;
+        file.write_all(bytes)?;
         file.flush()?;
         file.sync_all()?;
         drop(file);
-        fs::rename(&tmp_path, path)?;
+        replace_file_atomic(&tmp_path, path, parent, file_name, pid, seq)?;
+        sync_file_write_handle(path)?;
         sync_parent_dir(parent)?;
         Ok(())
     })();
 
     if let Err(source) = write_result {
         let _ = fs::remove_file(&tmp_path);
-        return Err(PersistError::AtomicWrite {
-            target: path.to_path_buf(),
-            source,
-        });
+        return Err(source);
     }
 
     Ok(())
+}
+
+pub fn sync_file_write_handle(path: &Path) -> std::io::Result<()> {
+    let file = OpenOptions::new().write(true).open(path)?;
+    file.sync_all()
 }
 
 pub fn load_file(path: &Path, registry: &dyn NodeRegistry) -> Result<LoadOutcome, PersistError> {
@@ -228,6 +238,49 @@ fn collect_unknown_fields(
             path: path.to_owned(),
             key: key.clone(),
         });
+    }
+}
+
+#[cfg(unix)]
+fn replace_file_atomic(
+    tmp_path: &Path,
+    target: &Path,
+    _parent: &Path,
+    _file_name: &str,
+    _pid: u32,
+    _seq: u64,
+) -> std::io::Result<()> {
+    fs::rename(tmp_path, target)
+}
+
+#[cfg(not(unix))]
+fn replace_file_atomic(
+    tmp_path: &Path,
+    target: &Path,
+    parent: &Path,
+    file_name: &str,
+    pid: u32,
+    seq: u64,
+) -> std::io::Result<()> {
+    match fs::rename(tmp_path, target) {
+        Ok(()) => Ok(()),
+        Err(first_err) => {
+            if !target.exists() {
+                return Err(first_err);
+            }
+            let backup_path = parent.join(format!(".{file_name}.bak.{pid}.{seq}"));
+            fs::rename(target, &backup_path)?;
+            match fs::rename(tmp_path, target) {
+                Ok(()) => {
+                    let _ = fs::remove_file(&backup_path);
+                    Ok(())
+                }
+                Err(second_err) => {
+                    let _ = fs::rename(&backup_path, target);
+                    Err(second_err)
+                }
+            }
+        }
     }
 }
 
