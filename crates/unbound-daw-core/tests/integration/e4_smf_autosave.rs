@@ -53,6 +53,9 @@ fn unique_temp_dir(label: &str) -> PathBuf {
     dir
 }
 
+type NoteSpec = (u64, u64, u8, u8);
+type TrackNotes = (String, Vec<NoteSpec>);
+
 fn build_two_track_project(bpm_milli: u32, numerator: u8, beat_unit: BeatUnit) -> Project {
     let timebase = Timebase::new(
         BpmMilli::new(bpm_milli).expect("bpm"),
@@ -63,7 +66,7 @@ fn build_two_track_project(bpm_milli: u32, numerator: u8, beat_unit: BeatUnit) -
         timebase,
     );
 
-    let track_specs: [(&str, &[(u64, u64, u8, u8)]); 2] = [
+    let track_specs: [(&str, &[NoteSpec]); 2] = [
         (
             "Lead Synth",
             &[
@@ -139,7 +142,7 @@ fn build_two_track_project(bpm_milli: u32, numerator: u8, beat_unit: BeatUnit) -
     project
 }
 
-fn collect_track_notes(project: &Project) -> Vec<(String, Vec<(u64, u64, u8, u8)>)> {
+fn collect_track_notes(project: &Project) -> Vec<TrackNotes> {
     let mut out = Vec::new();
     for track in project.tracks.values() {
         let mut notes = Vec::new();
