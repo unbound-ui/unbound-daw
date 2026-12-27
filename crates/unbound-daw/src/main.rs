@@ -88,17 +88,6 @@ fn main() -> ExitCode {
     let mut applied_theme = None;
     let options = WindowedRunOptions::with_capabilities(host_capabilities, window_config, app)
         .with_control_plane_config(ControlPlaneConfig::default())
-        .with_control_extension(move |runtime, name, params| {
-            let (app_ref, state_ref) = runtime.application_and_state_mut();
-            if name == "app.control.inspect" {
-                let summary = app_ref.inspect_summary(state_ref);
-                return serde_json::to_value(summary).map_err(|err| err.to_string());
-            }
-            let summary = app_ref
-                .execute_control(state_ref, name, &params)
-                .map_err(|err| err.to_string())?;
-            serde_json::to_value(summary).map_err(|err| err.to_string())
-        })
         .with_frame_callback(move |runtime| {
             let desired = runtime.state().theme;
             if applied_theme != Some(desired) {

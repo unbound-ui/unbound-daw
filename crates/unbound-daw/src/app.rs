@@ -251,27 +251,27 @@ impl DawApp {
         match action {
             WorkspaceAction::SetBottomDrawerTab(tab) => {
                 self.workspace.layout.select_bottom_tab(tab);
-                return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
             WorkspaceAction::ToggleBottomDrawer => {
                 self.workspace.layout.toggle_bottom_drawer();
-                return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
             WorkspaceAction::SetBottomDrawerHeight(height) => {
                 self.workspace.layout.resize_bottom_drawer(height);
-                return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
             WorkspaceAction::ToggleRightInspector => {
                 self.workspace.layout.toggle_right_inspector();
-                return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
             WorkspaceAction::SetTimelineQuantize(grid) => {
                 self.workspace.timeline.quantize_grid = grid;
-                return DirtyFlags::PAINT;
+                DirtyFlags::PAINT
             }
             WorkspaceAction::SetPianoRollQuantize(grid) => {
                 self.workspace.piano_roll.quantize_grid = grid;
-                return DirtyFlags::PAINT;
+                DirtyFlags::PAINT
             }
             WorkspaceAction::SelectTrack { track_id } => {
                 self.workspace.timeline.selected_track_id = Some(track_id);
@@ -282,16 +282,16 @@ impl DawApp {
                 if let Some(idx) = project.tracks.keys().position(|id| *id == track_id) {
                     let _ = self.dispatch_bridge(state, UiEngineCommand::SelectTrack(idx));
                 }
-                return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
             WorkspaceAction::SelectClip { track_id, clip_id } => {
                 self.workspace.timeline.selected_track_id = Some(track_id);
                 self.workspace.timeline.selected_clip_id = Some(clip_id);
-                return DirtyFlags::PAINT;
+                DirtyFlags::PAINT
             }
             WorkspaceAction::SeekTick(tick) => {
                 let _ = self.dispatch_bridge(state, UiEngineCommand::SeekTick(tick));
-                return DirtyFlags::PAINT;
+                DirtyFlags::PAINT
             }
             WorkspaceAction::LiveNoteOn {
                 track_id,
@@ -309,7 +309,7 @@ impl DawApp {
                         },
                     );
                 }
-                return DirtyFlags::PAINT;
+                DirtyFlags::PAINT
             }
             WorkspaceAction::LiveNoteOff { track_id, pitch } => {
                 let project = self.bridge.active_project();
@@ -322,14 +322,14 @@ impl DawApp {
                         },
                     );
                 }
-                return DirtyFlags::PAINT;
+                DirtyFlags::PAINT
             }
             WorkspaceAction::SetSynthParamFine { key, value } => {
-                return self.apply_action(state, DawAction::SetSynthParam { key, value });
+                self.apply_action(state, DawAction::SetSynthParam { key, value })
             }
             WorkspaceAction::ResetSynthParam { key } => {
                 let value = default_synth_param(key);
-                return self.apply_action(state, DawAction::SetSynthParam { key, value });
+                self.apply_action(state, DawAction::SetSynthParam { key, value })
             }
             WorkspaceAction::OpenCollabDiff => {
                 let status = self.bridge.collab_status();
@@ -368,7 +368,7 @@ impl DawApp {
                         }
                     }
                 }
-                return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
             WorkspaceAction::ToggleCollabAbPreview => {
                 let current = self.bridge.collab_status();
@@ -411,7 +411,7 @@ impl DawApp {
                         });
                     }
                 }
-                return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
             WorkspaceAction::RollbackLastCollab => {
                 let current = self.bridge.collab_status();
@@ -439,7 +439,7 @@ impl DawApp {
                         });
                     }
                 }
-                return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
             ref tx_action => {
                 let project = self.bridge.active_project();
@@ -458,7 +458,7 @@ impl DawApp {
                         state.notice_message = Some(err.to_string());
                     }
                 }
-                return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
         }
     }
