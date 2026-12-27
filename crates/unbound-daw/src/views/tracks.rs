@@ -3,6 +3,7 @@ use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, CardDesc, Dim, DividerDesc, RawNodeDesc, Role, TextStyle,
     ui_key,
 };
+use unbound_daw_core::audio_record::AudioRecordState;
 use unbound_daw_core::model::Track;
 use unbound_ui::icons::FluentIcon;
 use unbound_ui::math::{Rect, Vec2};
@@ -11,6 +12,7 @@ use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::app::DawAppState;
 use crate::bridge::LOOP_LENGTH_TICKS;
+use crate::views::project_ux::track_audio_record_badges;
 use crate::views::viewmodel::{
     MAX_TRACK_COLOR_INDEX, TRACK_COLOR_COUNT, WorkspaceAction, track_color_draw, track_color_label,
 };
@@ -108,6 +110,22 @@ pub fn build_track_header_list(
     tracks: &[&Track],
     selected_track_id: Option<unbound_daw_core::id::TrackId>,
     header_width_px: f32,
+    view: &mut ViewBuilder<'_>,
+) {
+    build_track_header_list_with_audio_record(
+        tracks,
+        selected_track_id,
+        header_width_px,
+        None,
+        view,
+    );
+}
+
+pub fn build_track_header_list_with_audio_record(
+    tracks: &[&Track],
+    selected_track_id: Option<unbound_daw_core::id::TrackId>,
+    header_width_px: f32,
+    audio_record_state: Option<&AudioRecordState>,
     view: &mut ViewBuilder<'_>,
 ) {
     let col_desc = RawNodeDesc::container()
@@ -208,6 +226,18 @@ pub fn build_track_header_list(
                             ui_key!("daw_arr_th_arm_badge") ^ seed,
                             BadgeDesc::label("待录"),
                         );
+                    }
+
+                    if let Some(rec_state) = audio_record_state {
+                        for (b_idx, label) in track_audio_record_badges(rec_state, track.id)
+                            .into_iter()
+                            .enumerate()
+                        {
+                            ctrl.badge(
+                                ui_key!("daw_arr_th_audio_rec_badge") ^ seed ^ (b_idx as u64 + 1),
+                                BadgeDesc::label(label),
+                            );
+                        }
                     }
 
                     ctrl.badge(

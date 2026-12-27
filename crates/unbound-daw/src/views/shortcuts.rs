@@ -66,6 +66,94 @@ pub struct ShortcutContext {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TextInputFieldKind {
+    ProjectTitle,
+    TrackRename,
+    AutomationValueInput,
+    SearchFilter,
+    ParamNumericInput,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TextInputFocusTracker {
+    active_input_key: Option<u64>,
+    active_field_kind: Option<TextInputFieldKind>,
+}
+
+impl TextInputFocusTracker {
+    pub fn focus(&mut self, widget_key: u64, kind: TextInputFieldKind) -> bool {
+        let next_key = Some(widget_key);
+        let next_kind = Some(kind);
+        if self.active_input_key == next_key && self.active_field_kind == next_kind {
+            return false;
+        }
+        self.active_input_key = next_key;
+        self.active_field_kind = next_kind;
+        true
+    }
+
+    pub fn blur(&mut self, widget_key: u64) -> bool {
+        if self.active_input_key == Some(widget_key) {
+            self.active_input_key = None;
+            self.active_field_kind = None;
+            return true;
+        }
+        false
+    }
+
+    pub fn clear(&mut self) -> bool {
+        if self.active_input_key.is_some() || self.active_field_kind.is_some() {
+            self.active_input_key = None;
+            self.active_field_kind = None;
+            return true;
+        }
+        false
+    }
+
+    pub fn sync(&mut self, widget_key: Option<u64>, kind: Option<TextInputFieldKind>) -> bool {
+        match (widget_key, kind) {
+            (Some(key), Some(field_kind)) => self.focus(key, field_kind),
+            (Some(key), None) => self.focus(key, TextInputFieldKind::SearchFilter),
+            (None, _) => self.clear(),
+        }
+    }
+
+    pub fn apply_shortcut_command(&mut self, command: ShortcutCommand) -> bool {
+        if command == ShortcutCommand::CancelActiveEdit {
+            self.clear()
+        } else {
+            false
+        }
+    }
+
+    pub const fn is_text_input_focused(&self) -> bool {
+        self.active_input_key.is_some()
+    }
+
+    pub const fn active_input_key(&self) -> Option<u64> {
+        self.active_input_key
+    }
+
+    pub const fn active_field_kind(&self) -> Option<TextInputFieldKind> {
+        self.active_field_kind
+    }
+}
+
+pub const fn build_shortcut_context(
+    focus: &TextInputFocusTracker,
+    has_selected_clip: bool,
+    has_selected_automation_point: bool,
+    recording_active: bool,
+) -> ShortcutContext {
+    ShortcutContext {
+        text_input_focused: focus.is_text_input_focused(),
+        has_selected_clip,
+        has_selected_automation_point,
+        recording_active,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShortcutCommand {
     TogglePlayStop,
     StopTransport,
