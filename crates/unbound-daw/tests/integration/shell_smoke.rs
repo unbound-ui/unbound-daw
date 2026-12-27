@@ -10,7 +10,7 @@ use unbound_daw::views::{
     DawAction, KEY_BPM_UP_BTN, KEY_EXPORT_BTN, KEY_PLAY_BTN, KEY_STATUS_BAR, KEY_STOP_BTN,
     KEY_UNDO_BTN, KEY_WORKSPACE_ROW,
 };
-use unbound_daw_dsp::{analyze_stereo_slices, read_wav_stereo};
+use unbound_daw_dsp::{analyze_stereo_slices_detailed, read_wav_stereo};
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::ThemeKind;
 
@@ -40,12 +40,14 @@ fn theme_config_validates_strictly_and_defaults_to_dark() {
             "/tmp/daw-out",
             "--theme",
             "light",
+            "--mcp-stdio",
         ],
         Some("dark"),
     )
     .expect("valid args");
     assert_eq!(cfg.theme, ThemeKind::Light);
     assert_eq!(cfg.export_dir, std::path::PathBuf::from("/tmp/daw-out"));
+    assert!(cfg.mcp_stdio);
 }
 
 #[test]
@@ -55,6 +57,7 @@ fn headless_cold_start_playback_meters_and_export_wav() {
         theme: ThemeKind::Dark,
         export_dir: export_dir.clone(),
         headless_check: false,
+        mcp_stdio: false,
     };
     let app = DawApp::new(config).expect("init daw app");
     let mut runtime = AppRuntime::new(app, Vec2::new(1280.0, 800.0));
@@ -65,6 +68,7 @@ fn headless_cold_start_playback_meters_and_export_wav() {
     assert!(report.primitives > 0);
     assert_eq!(runtime.state().snapshot.transport, TransportState::Stopped);
     assert_eq!(runtime.state().snapshot.playhead_tick, 0);
+    assert_eq!(runtime.state().snapshot.tracks.len(), 5);
 
     let play_rect = runtime
         .widget_rect(KEY_PLAY_BTN)
@@ -88,6 +92,10 @@ fn headless_cold_start_playback_meters_and_export_wav() {
     assert!(runtime.state().snapshot.meters.right_peak > 0.0);
 
     let (app_ref, state_ref) = runtime.application_and_state_mut();
+    let inspect = app_ref.inspect_summary(state_ref);
+    assert!(inspect.track_meter_count >= 5);
+    assert!(inspect.bus_meter_count >= 3);
+
     app_ref
         .dispatch_bridge(state_ref, UiEngineCommand::SeekTick(1920))
         .expect("seek tick");
@@ -106,7 +114,7 @@ fn headless_cold_start_playback_meters_and_export_wav() {
         .dispatch_bridge(
             state_ref,
             UiEngineCommand::LiveNoteOn {
-                track_index: 0,
+                track_index: 2,
                 pitch: 64,
                 velocity: 112,
             },
@@ -121,7 +129,7 @@ fn headless_cold_start_playback_meters_and_export_wav() {
         .dispatch_bridge(
             state_ref,
             UiEngineCommand::LiveNoteOff {
-                track_index: 0,
+                track_index: 2,
                 pitch: 64,
             },
         )
@@ -140,10 +148,15 @@ fn headless_cold_start_playback_meters_and_export_wav() {
             assert_eq!(raw.len() as u64, *bytes);
 
             let (sr, left, right) = read_wav_stereo(path).expect("decode exported wav");
-            let acoustic = analyze_stereo_slices(&left, &right, sr);
-            assert!(acoustic.peak_abs > 0.01, "exported wav must be non-silent");
-            assert_eq!(acoustic.nan_inf_count, 0);
-            assert_eq!(acoustic.clip_sample_count, 0);
+            let detailed = analyze_stereo_slices_detailed(&left, &right, sr);
+            assert!(
+                detailed.base.peak_abs > 0.01,
+                "exported wav must be non-silent"
+            );
+            assert_eq!(detailed.base.nan_inf_count, 0);
+            assert_eq!(detailed.base.clip_sample_count, 0);
+            assert!(detailed.integrated_lufs.is_finite());
+            assert!(detailed.true_peak_dbtp <= 0.0);
         }
         other => panic!("expected completed wav export, got {other:?}"),
     }
@@ -158,6 +171,7 @@ fn keyboard_a11y_focus_and_shortcuts_work() {
         theme: ThemeKind::Dark,
         export_dir: export_dir.clone(),
         headless_check: false,
+        mcp_stdio: false,
     };
     let app = DawApp::new(config).expect("init daw app");
     let mut harness = KeyboardA11yHarness::new(app, 1280, 800);

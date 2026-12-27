@@ -8,7 +8,7 @@ const MIN_WAV_BYTES = 45;
 
 const REPO_ROOT = process.cwd();
 const MANIFEST_PATH = path.join(REPO_ROOT, ".github", "visual-manifest.toml");
-const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "epoch1-shell.json");
+const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "epoch2-workspace.json");
 
 function extractInlineEntries(tomlText, key) {
   const blockMatch = tomlText.match(new RegExp(`${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`, "m"));
@@ -174,10 +174,17 @@ function createValidFixture(baseDir) {
     path.join(baseDir, "driver-health.json"),
     JSON.stringify({ ok: true, errors: [], skippedActions: 0 }),
   );
-  for (const name of ["idle-dark.webp", "idle-light.webp", "playing_snapshot-dark.webp", "export_done-dark.webp"]) {
+  for (const name of [
+    "timeline_pianoroll-dark.webp",
+    "timeline_pianoroll-light.webp",
+    "mixer_meters-dark.webp",
+    "whitebox_params-dark.webp",
+    "collab_diff_ab-dark.webp",
+    "export_done-dark.webp",
+  ]) {
     fs.writeFileSync(path.join(baseDir, name), Buffer.alloc(1024, 0x57));
   }
-  for (const name of ["transport_meter_live.mp4", "wav_export_e2e.mp4"]) {
+  for (const name of ["transport_mixer_live.mp4", "wav_export_e2e.mp4"]) {
     fs.writeFileSync(path.join(baseDir, name), Buffer.alloc(4096, 0x4d));
   }
   const wav = Buffer.alloc(128, 0);
@@ -224,7 +231,7 @@ function runSelfTest() {
 
     const emptyMediaDir = path.join(tmpRoot, "empty-media");
     createValidFixture(emptyMediaDir);
-    fs.writeFileSync(path.join(emptyMediaDir, "idle-dark.webp"), Buffer.alloc(0));
+    fs.writeFileSync(path.join(emptyMediaDir, "timeline_pianoroll-dark.webp"), Buffer.alloc(0));
     if (verifyArtifactBundle(emptyMediaDir).length === 0) {
       throw new Error("expected empty media file to fail");
     }

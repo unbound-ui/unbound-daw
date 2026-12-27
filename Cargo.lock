@@ -2419,6 +2419,7 @@ dependencies = [
  "unbound-daw-audio",
  "unbound-daw-core",
  "unbound-daw-dsp",
+ "unbound-daw-mcp",
  "unbound-ui",
 ]
 

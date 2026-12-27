@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 2,
+  "board": "epoch2-workspace",
+  "surface": "daw-workspace",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "themes": ["dark", "light"],
+  "exportDir": ".visual-artifacts/exports",
+  "states": [
+    {
+      "id": "timeline_pianoroll",
+      "media": "webp",
+      "themes": ["dark", "light"],
+      "settleMs": 800,
+      "steps": [
+        { "action": "wait_ready" }
+      ]
+    },
+    {
+      "id": "mixer_meters",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 1000,
+      "steps": [
+        { "action": "click", "label": "混音台" },
+        { "action": "click", "label": "播放" },
+        { "action": "wait_ms", "ms": 900 }
+      ]
+    },
+    {
+      "id": "whitebox_params",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 800,
+      "steps": [
+        { "action": "click", "label": "白盒参数" },
+        { "action": "wait_ms", "ms": 500 }
+      ]
+    },
+    {
+      "id": "collab_diff_ab",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 800,
+      "steps": [
+        { "action": "click", "label": "变更对比" },
+        { "action": "wait_ms", "ms": 400 },
+        { "action": "click", "label": "A/B 试听" },
+        { "action": "wait_ms", "ms": 400 }
+      ]
+    },
+    {
+      "id": "export_done",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 800,
+      "steps": [
+        { "action": "click", "label": "导出 WAV" },
+        { "action": "wait_ms", "ms": 700 }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "transport_mixer_live",
+      "media": "mp4",
+      "fps": 18,
+      "maxDurationSec": 20,
+      "crf": 28,
+      "steps": [
+        { "action": "click", "label": "混音台" },
+        { "action": "click", "label": "播放" },
+        { "action": "wait_ms", "ms": 1400 },
+        { "action": "click", "label": "变更对比" },
+        { "action": "wait_ms", "ms": 800 },
+        { "action": "click", "label": "A/B 试听" },
+        { "action": "wait_ms", "ms": 800 },
+        { "action": "click", "label": "一键回滚" },
+        { "action": "wait_ms", "ms": 600 },
+        { "action": "click", "label": "停止" }
+      ]
+    },
+    {
+      "id": "wav_export_e2e",
+      "media": "mp4",
+      "fps": 18,
+      "maxDurationSec": 20,
+      "crf": 28,
+      "steps": [
+        { "action": "click", "label": "导出 WAV" },
+        { "action": "wait_ms", "ms": 1200 }
+      ]
+    }
+  ]
+}

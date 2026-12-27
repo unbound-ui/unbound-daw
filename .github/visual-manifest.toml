@@ -63,24 +63,26 @@ regression_issue_number = 0
 regression_label = "visual-regression"
 
 [[visual_boards]]
-id = "epoch1-shell"
-name = "Epoch 1 最小可演奏桌面壳"
+id = "epoch2-workspace"
+name = "Epoch 2 多轨编曲、混音与智能协同工作区"
 watch_paths = ["crates/unbound-daw/src/**", ".github/visual-scenarios/**"]
 issue_number = 0
 
 [[surfaces]]
-id = "daw-shell"
-board = "epoch1-shell"
-name = "DAW 主工作区壳层"
-description = "Epoch 1 最小可演奏 DAW 桌面壳（传输控制、音轨与音符预览、白盒合成器、立体声电平表与状态栏）"
+id = "daw-workspace"
+board = "epoch2-workspace"
+name = "DAW 全功能工作区"
+description = "Epoch 2 多轨编曲时间轴、钢琴卷帘与力度轨、多轨混音台与对数 dBFS 电平表、白盒参数抽屉及智能协同 A/B 回滚"
 viewport = "1920x1080"
 overlay = false
 states = [
-  { id = "idle", description = "冷启动空闲态（深色与浅色双主题）", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch1-shell.json --only idle --themes dark,light" },
-  { id = "playing_snapshot", description = "播放中动态时间码与立体声电平表快照", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch1-shell.json --only playing_snapshot" },
-  { id = "export_done", description = "完成立体声 WAV 导出后的状态反馈", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch1-shell.json --only export_done" },
+  { id = "timeline_pianoroll", description = "多轨编曲时间轴与钢琴卷帘 + 力度轨（深色与浅色双主题）", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch2-workspace.json --only timeline_pianoroll --themes dark,light" },
+  { id = "mixer_meters", description = "播放中多轨混音台与对数 dBFS 三色电平表快照", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch2-workspace.json --only mixer_meters" },
+  { id = "whitebox_params", description = "白盒音源与效果器参数抽屉", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch2-workspace.json --only whitebox_params" },
+  { id = "collab_diff_ab", description = "智能协同变更对比与 A/B 试听状态反馈", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch2-workspace.json --only collab_diff_ab" },
+  { id = "export_done", description = "5 轨白盒 + FX 立体声 WAV 导出完成回执", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch2-workspace.json --only export_done" },
 ]
 flows = [
-  { id = "transport_meter_live", description = "播放与循环切换、参数调节与电平表实时跳动录屏", media = "mp4", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch1-shell.json --only transport_meter_live" },
-  { id = "wav_export_e2e", description = "端到端触发 WAV 导出并确认状态栏回执录屏", media = "mp4", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch1-shell.json --only wav_export_e2e" },
+  { id = "transport_mixer_live", description = "播放走带、多轨混音台对数电平跳动与智能协同 A/B 回滚录屏", media = "mp4", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch2-workspace.json --only transport_mixer_live" },
+  { id = "wav_export_e2e", description = "端到端触发 5 轨白盒 + FX 立体声 WAV 导出并确认状态回执录屏", media = "mp4", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch2-workspace.json --only wav_export_e2e" },
 ]

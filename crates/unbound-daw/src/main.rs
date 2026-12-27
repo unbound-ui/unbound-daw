@@ -1,3 +1,4 @@
+use std::io;
 use std::process::ExitCode;
 
 use unbound_app::control_plane::ControlPlaneConfig;
@@ -6,6 +7,9 @@ use unbound_app::prelude::{
 };
 use unbound_daw::app::DawApp;
 use unbound_daw::config::parse_launch_config_from_env;
+use unbound_daw_core::bus::HistoryConfig;
+use unbound_daw_dsp::build_demo_project;
+use unbound_daw_mcp::{McpSessionHost, run_stdio_loop};
 use unbound_ui::math::Vec2;
 
 fn run_headless_smoke(app: DawApp) -> Result<(), String> {
@@ -20,6 +24,18 @@ fn run_headless_smoke(app: DawApp) -> Result<(), String> {
     Ok(())
 }
 
+fn run_headless_collab_stdio() -> Result<(), String> {
+    let demo = build_demo_project().map_err(|err| err.to_string())?;
+    let history = HistoryConfig::new(128).map_err(|err| err.to_string())?;
+    let mut host =
+        McpSessionHost::from_project((*demo).clone(), history).map_err(|err| err.to_string())?;
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    let _ =
+        run_stdio_loop(&mut host, stdin.lock(), stdout.lock()).map_err(|err| err.to_string())?;
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let launch_config = match parse_launch_config_from_env() {
         Ok(cfg) => cfg,
@@ -28,6 +44,16 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+
+    if launch_config.mcp_stdio {
+        return match run_headless_collab_stdio() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("无头智能协同会话失败：{err}");
+                ExitCode::FAILURE
+            }
+        };
+    }
 
     let initial_theme = launch_config.theme;
     let headless_check = launch_config.headless_check;
@@ -62,6 +88,17 @@ fn main() -> ExitCode {
     let mut applied_theme = None;
     let options = WindowedRunOptions::with_capabilities(host_capabilities, window_config, app)
         .with_control_plane_config(ControlPlaneConfig::default())
+        .with_control_extension(move |runtime, name, params| {
+            let (app_ref, state_ref) = runtime.application_and_state_mut();
+            if name == "app.control.inspect" {
+                let summary = app_ref.inspect_summary(state_ref);
+                return serde_json::to_value(summary).map_err(|err| err.to_string());
+            }
+            let summary = app_ref
+                .execute_control(state_ref, name, &params)
+                .map_err(|err| err.to_string())?;
+            serde_json::to_value(summary).map_err(|err| err.to_string())
+        })
         .with_frame_callback(move |runtime| {
             let desired = runtime.state().theme;
             if applied_theme != Some(desired) {
