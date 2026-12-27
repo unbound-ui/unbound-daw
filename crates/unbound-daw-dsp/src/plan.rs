@@ -3,12 +3,16 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 
 use unbound_daw_core::id::{
-    AutomationLaneId, BusId, ModulationRouteId, ModulatorId, PatchNodeId, ProjectRevision, SendId,
-    TrackId,
+    AudioAssetId, AutomationLaneId, BusId, ModulationRouteId, ModulatorId, PatchNodeId,
+    ProjectRevision, SendId, TrackId,
 };
 use unbound_daw_core::model::{BusKind, BusTarget, MixerBus, ModelError, Project, SendTap, Track};
-use unbound_daw_core::patch::{ParamKey, ParamValue, PatchGraph, PatchNode, PortKind};
-use unbound_daw_core::timebase::{RoundingMode, SampleRate};
+use unbound_daw_core::patch::{
+    ParamKey, ParamValue, PatchGraph, PatchNode, PortDirection, PortKind,
+};
+use unbound_daw_core::timebase::{RoundingMode, SampleRate, Tick};
+
+use crate::audio_clip::{AudioAssetStore, CompiledAudioClip, resample_stereo_sinc};
 
 use crate::automation::{
     CompiledAutomationLanePatch, CompiledAutomationMatrix, CompiledParamTarget,
@@ -30,6 +34,8 @@ use crate::{
     NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WIND,
     RenderSeed,
 };
+
+type ResampledStereoCache = BTreeMap<AudioAssetId, (Arc<[f32]>, Arc<[f32]>)>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum MidiEventKind {
@@ -144,6 +150,10 @@ pub struct CompiledTrack {
     pub nodes: Vec<CompiledNode>,
     pub output_buffer_idx: usize,
     pub events: Vec<ScheduledMidiEvent>,
+    pub audio_clips: Vec<CompiledAudioClip>,
+    pub has_audio_clip_injection_node: bool,
+    pub audio_clip_l: [f64; BLOCK_FRAMES],
+    pub audio_clip_r: [f64; BLOCK_FRAMES],
     pub scratch_l: Vec<[f64; BLOCK_FRAMES]>,
     pub scratch_r: Vec<[f64; BLOCK_FRAMES]>,
     pub in_mix_l: [f64; BLOCK_FRAMES],
@@ -200,6 +210,22 @@ impl CompiledTrack {
             return;
         }
         let end_frame = start_frame.saturating_add(len as u64);
+        if !self.audio_clips.is_empty() {
+            self.audio_clip_l[block_offset..block_offset + len].fill(0.0);
+            self.audio_clip_r[block_offset..block_offset + len].fill(0.0);
+            for clip in &self.audio_clips {
+                if clip.start_frame >= end_frame {
+                    break;
+                }
+                clip.mix_into(
+                    start_frame,
+                    block_offset,
+                    len,
+                    &mut self.audio_clip_l,
+                    &mut self.audio_clip_r,
+                );
+            }
+        }
         let first_idx = self.events.partition_point(|e| e.frame < start_frame);
         let mut ev_idx = first_idx;
         let mut local_cursor = 0usize;
@@ -239,13 +265,23 @@ impl CompiledTrack {
         if len == 0 {
             return;
         }
+        if !self.audio_clips.is_empty() {
+            self.audio_clip_l[block_offset..block_offset + len].fill(0.0);
+            self.audio_clip_r[block_offset..block_offset + len].fill(0.0);
+        }
         self.process_graph_slice(block_offset, block_offset + len);
     }
 
     fn process_graph_slice(&mut self, start: usize, end: usize) {
+        let has_clips = !self.audio_clips.is_empty();
         for node in &mut self.nodes {
-            self.in_mix_l[start..end].fill(0.0);
-            self.in_mix_r[start..end].fill(0.0);
+            if has_clips && node.receives_external_input {
+                self.in_mix_l[start..end].copy_from_slice(&self.audio_clip_l[start..end]);
+                self.in_mix_r[start..end].copy_from_slice(&self.audio_clip_r[start..end]);
+            } else {
+                self.in_mix_l[start..end].fill(0.0);
+                self.in_mix_r[start..end].fill(0.0);
+            }
             for &src_buf in &node.input_buffers {
                 let src_l = &self.scratch_l[src_buf];
                 let src_r = &self.scratch_r[src_buf];
@@ -258,6 +294,13 @@ impl CompiledTrack {
             let out_l = &mut self.scratch_l[out_idx];
             let out_r = &mut self.scratch_r[out_idx];
             node.process_with_bypass(&self.in_mix_l, &self.in_mix_r, out_l, out_r, start, end);
+        }
+        if has_clips && !self.has_audio_clip_injection_node {
+            let out_idx = self.output_buffer_idx;
+            for i in start..end {
+                self.scratch_l[out_idx][i] += self.audio_clip_l[i];
+                self.scratch_r[out_idx][i] += self.audio_clip_r[i];
+            }
         }
     }
 }
@@ -451,6 +494,22 @@ impl CompiledRenderPlan {
         seed: RenderSeed,
         registry: &DspNodeRegistry,
     ) -> Result<Self, DspError> {
+        Self::compile_with_assets(
+            project,
+            sample_rate,
+            seed,
+            registry,
+            &AudioAssetStore::new(),
+        )
+    }
+
+    pub fn compile_with_assets(
+        project: &Arc<Project>,
+        sample_rate: SampleRate,
+        seed: RenderSeed,
+        registry: &DspNodeRegistry,
+        assets: &AudioAssetStore,
+    ) -> Result<Self, DspError> {
         project.validate(registry)?;
 
         let bus_topo_ids = topo_sort_buses(&project.buses)?;
@@ -460,6 +519,7 @@ impl CompiledRenderPlan {
         }
 
         let (track_audibility, bus_audibility) = compute_solo_mute_audibility(project);
+        let mut resampled_cache: ResampledStereoCache = BTreeMap::new();
 
         let mut tracks = Vec::with_capacity(project.tracks.len());
         for track in project.tracks.values() {
@@ -472,6 +532,8 @@ impl CompiledRenderPlan {
                 audible,
                 &bus_idx_by_id,
                 registry,
+                assets,
+                &mut resampled_cache,
             )?);
         }
 
@@ -991,6 +1053,7 @@ fn compile_patch_nodes(
     Ok((nodes, output_buffer_idx))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn compile_track(
     track: &Track,
     project: &Project,
@@ -999,8 +1062,10 @@ fn compile_track(
     audible: bool,
     bus_idx_by_id: &BTreeMap<BusId, usize>,
     registry: &DspNodeRegistry,
+    assets: &AudioAssetStore,
+    resampled_cache: &mut ResampledStereoCache,
 ) -> Result<CompiledTrack, DspError> {
-    let (nodes, output_buffer_idx) = compile_patch_nodes(
+    let (mut nodes, output_buffer_idx) = compile_patch_nodes(
         &track.patch,
         sample_rate,
         seed,
@@ -1008,6 +1073,113 @@ fn compile_track(
         registry,
         false,
     )?;
+
+    let mut has_root_audio_in = false;
+    for node in &mut nodes {
+        if node.input_buffers.is_empty()
+            && node_accepts_audio_input(&track.patch, node.node_id, registry)
+        {
+            node.receives_external_input = true;
+            has_root_audio_in = true;
+        }
+    }
+    if !has_root_audio_in {
+        for node in &mut nodes {
+            if node_accepts_audio_input(&track.patch, node.node_id, registry) {
+                node.receives_external_input = true;
+                break;
+            }
+        }
+    }
+    let has_audio_clip_injection_node = nodes.iter().any(|n| n.receives_external_input);
+
+    let mut audio_clips = Vec::new();
+    for clip in track.audio_clips.values() {
+        if clip.muted {
+            continue;
+        }
+        let Some(decoded) = assets.get(clip.asset_id) else {
+            continue;
+        };
+        let end_tick = clip
+            .start
+            .checked_add(clip.duration)
+            .ok_or(unbound_daw_core::timebase::TimebaseError::Overflow)?;
+        let start_frame = project
+            .timebase
+            .tick_to_sample(clip.start, sample_rate, RoundingMode::Nearest)?
+            .get();
+        let raw_end_frame = project
+            .timebase
+            .tick_to_sample(end_tick, sample_rate, RoundingMode::Nearest)?
+            .get();
+        let end_frame = raw_end_frame.max(start_frame.saturating_add(1));
+        let clip_frames = end_frame - start_frame;
+
+        let (left, right, source_offset_frames) = if decoded.sample_rate_hz == sample_rate.get() {
+            (
+                Arc::clone(&decoded.left),
+                Arc::clone(&decoded.right),
+                clip.source_offset_frames,
+            )
+        } else {
+            let (rl, rr) = if let Some(cached) = resampled_cache.get(&clip.asset_id) {
+                (Arc::clone(&cached.0), Arc::clone(&cached.1))
+            } else {
+                let (l_vec, r_vec) = resample_stereo_sinc(
+                    &decoded.left,
+                    &decoded.right,
+                    decoded.sample_rate_hz,
+                    sample_rate.get(),
+                );
+                let pair: (Arc<[f32]>, Arc<[f32]>) = (Arc::from(l_vec), Arc::from(r_vec));
+                resampled_cache.insert(clip.asset_id, (Arc::clone(&pair.0), Arc::clone(&pair.1)));
+                pair
+            };
+            let scaled_offset = ((u128::from(clip.source_offset_frames)
+                * u128::from(sample_rate.get())
+                + (u128::from(decoded.sample_rate_hz) / 2))
+                / u128::from(decoded.sample_rate_hz)) as u64;
+            (rl, rr, scaled_offset)
+        };
+
+        let fade_in_frames = if clip.fade_in_ticks == 0 {
+            0
+        } else {
+            let fi_tick = Tick::new(clip.start.get().saturating_add(clip.fade_in_ticks));
+            let fi_frame = project
+                .timebase
+                .tick_to_sample(fi_tick, sample_rate, RoundingMode::Nearest)?
+                .get();
+            fi_frame.saturating_sub(start_frame).min(clip_frames)
+        };
+        let fade_out_frames = if clip.fade_out_ticks == 0 {
+            0
+        } else {
+            let fo_tick = Tick::new(end_tick.get().saturating_sub(clip.fade_out_ticks));
+            let fo_frame = project
+                .timebase
+                .tick_to_sample(fo_tick, sample_rate, RoundingMode::Nearest)?
+                .get();
+            end_frame
+                .saturating_sub(fo_frame)
+                .min(clip_frames.saturating_sub(fade_in_frames))
+        };
+
+        audio_clips.push(CompiledAudioClip {
+            clip_id: clip.id,
+            start_frame,
+            end_frame,
+            source_offset_frames,
+            gain_linear: db_to_linear(clip.gain_db.get()),
+            fade_in_frames,
+            fade_out_frames,
+            fade_curve: clip.fade_curve,
+            left,
+            right,
+        });
+    }
+    audio_clips.sort_by_key(|c| (c.start_frame, c.clip_id.get()));
 
     let mut events = Vec::new();
     for clip in track.clips.values() {
@@ -1100,6 +1272,10 @@ fn compile_track(
         nodes,
         output_buffer_idx,
         events,
+        audio_clips,
+        has_audio_clip_injection_node,
+        audio_clip_l: [0.0; BLOCK_FRAMES],
+        audio_clip_r: [0.0; BLOCK_FRAMES],
         scratch_l: vec![[0.0; BLOCK_FRAMES]; scratch_count],
         scratch_r: vec![[0.0; BLOCK_FRAMES]; scratch_count],
         in_mix_l: [0.0; BLOCK_FRAMES],
@@ -1111,6 +1287,22 @@ fn compile_track(
             ..ChannelBlockMeter::default()
         },
     })
+}
+
+fn node_accepts_audio_input(
+    graph: &PatchGraph,
+    node_id: PatchNodeId,
+    registry: &DspNodeRegistry,
+) -> bool {
+    let Some(node) = graph.nodes.get(&node_id) else {
+        return false;
+    };
+    let Some(spec) = unbound_daw_core::patch::NodeRegistry::lookup(registry, &node.kind) else {
+        return false;
+    };
+    spec.ports
+        .iter()
+        .any(|p| p.direction == PortDirection::Input && p.kind == PortKind::Audio)
 }
 
 fn compile_bus(

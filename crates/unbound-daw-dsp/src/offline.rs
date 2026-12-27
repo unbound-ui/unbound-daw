@@ -8,6 +8,7 @@ use hound::{SampleFormat, WavReader, WavSpec, WavWriter};
 use unbound_daw_core::model::Project;
 use unbound_daw_core::timebase::{SampleFrame, SampleRate};
 
+use crate::audio_clip::AudioAssetStore;
 use crate::kernel::{BlockOutput, RenderKernel};
 use crate::plan::CompiledRenderPlan;
 use crate::registry::DspNodeRegistry;
@@ -60,6 +61,7 @@ impl OfflineRenderer {
         start: SampleFrame,
         end: SampleFrame,
         registry: &DspNodeRegistry,
+        assets: &AudioAssetStore,
     ) -> Result<(Vec<f32>, Vec<f32>), DspError> {
         if end.get() <= start.get() {
             return Err(DspError::InvalidRenderRange {
@@ -73,7 +75,8 @@ impl OfflineRenderer {
                 end: end.get(),
             })?;
 
-        let mut plan = CompiledRenderPlan::compile(project, sample_rate, seed, registry)?;
+        let mut plan =
+            CompiledRenderPlan::compile_with_assets(project, sample_rate, seed, registry, assets)?;
         let mut kernel = RenderKernel::new(start);
         let mut block = BlockOutput::zeroed();
         let mut left = Vec::with_capacity(total_frames);
@@ -98,8 +101,28 @@ impl OfflineRenderer {
         end: SampleFrame,
         registry: &DspNodeRegistry,
     ) -> Result<RenderedStereoBuffer, DspError> {
+        Self::render_buffer_with_assets(
+            project,
+            sample_rate,
+            seed,
+            start,
+            end,
+            registry,
+            &AudioAssetStore::new(),
+        )
+    }
+
+    pub fn render_buffer_with_assets(
+        project: &Arc<Project>,
+        sample_rate: SampleRate,
+        seed: RenderSeed,
+        start: SampleFrame,
+        end: SampleFrame,
+        registry: &DspNodeRegistry,
+        assets: &AudioAssetStore,
+    ) -> Result<RenderedStereoBuffer, DspError> {
         let (left, right) =
-            Self::render_raw_stereo(project, sample_rate, seed, start, end, registry)?;
+            Self::render_raw_stereo(project, sample_rate, seed, start, end, registry, assets)?;
         let report = analyze_stereo_slices(&left, &right, sample_rate);
         Ok(RenderedStereoBuffer {
             sample_rate,
@@ -117,8 +140,28 @@ impl OfflineRenderer {
         end: SampleFrame,
         registry: &DspNodeRegistry,
     ) -> Result<RenderedDetailedStereoBuffer, DspError> {
+        Self::render_buffer_detailed_with_assets(
+            project,
+            sample_rate,
+            seed,
+            start,
+            end,
+            registry,
+            &AudioAssetStore::new(),
+        )
+    }
+
+    pub fn render_buffer_detailed_with_assets(
+        project: &Arc<Project>,
+        sample_rate: SampleRate,
+        seed: RenderSeed,
+        start: SampleFrame,
+        end: SampleFrame,
+        registry: &DspNodeRegistry,
+        assets: &AudioAssetStore,
+    ) -> Result<RenderedDetailedStereoBuffer, DspError> {
         let (left, right) =
-            Self::render_raw_stereo(project, sample_rate, seed, start, end, registry)?;
+            Self::render_raw_stereo(project, sample_rate, seed, start, end, registry, assets)?;
         let report = analyze_stereo_slices_detailed(&left, &right, sample_rate);
         Ok(RenderedDetailedStereoBuffer {
             sample_rate,
@@ -134,13 +177,30 @@ impl OfflineRenderer {
         output_path: &Path,
         registry: &DspNodeRegistry,
     ) -> Result<AcousticReport, DspError> {
-        let buffer = Self::render_buffer(
+        Self::render_to_wav_with_assets(
+            project,
+            config,
+            output_path,
+            registry,
+            &AudioAssetStore::new(),
+        )
+    }
+
+    pub fn render_to_wav_with_assets(
+        project: &Arc<Project>,
+        config: OfflineRenderConfig,
+        output_path: &Path,
+        registry: &DspNodeRegistry,
+        assets: &AudioAssetStore,
+    ) -> Result<AcousticReport, DspError> {
+        let buffer = Self::render_buffer_with_assets(
             project,
             config.sample_rate,
             config.seed,
             config.start,
             config.end,
             registry,
+            assets,
         )?;
         write_wav_atomic(
             output_path,
@@ -158,13 +218,30 @@ impl OfflineRenderer {
         output_path: &Path,
         registry: &DspNodeRegistry,
     ) -> Result<DetailedAcousticReport, DspError> {
-        let buffer = Self::render_buffer_detailed(
+        Self::render_to_wav_detailed_with_assets(
+            project,
+            config,
+            output_path,
+            registry,
+            &AudioAssetStore::new(),
+        )
+    }
+
+    pub fn render_to_wav_detailed_with_assets(
+        project: &Arc<Project>,
+        config: OfflineRenderConfig,
+        output_path: &Path,
+        registry: &DspNodeRegistry,
+        assets: &AudioAssetStore,
+    ) -> Result<DetailedAcousticReport, DspError> {
+        let buffer = Self::render_buffer_detailed_with_assets(
             project,
             config.sample_rate,
             config.seed,
             config.start,
             config.end,
             registry,
+            assets,
         )?;
         write_wav_atomic(
             output_path,

@@ -1,3 +1,4 @@
+pub mod audio_clip;
 pub mod automation;
 pub mod demo;
 pub mod kernel;
@@ -8,6 +9,7 @@ pub mod registry;
 pub mod smoother;
 pub mod telemetry;
 pub mod wav_import;
+pub mod waveform;
 
 use thiserror::Error;
 use unbound_daw_core::id::PatchNodeId;
@@ -15,6 +17,11 @@ use unbound_daw_core::model::ModelError;
 use unbound_daw_core::patch::{PatchError, ValueError};
 use unbound_daw_core::timebase::TimebaseError;
 
+pub use audio_clip::{
+    AudioAssetStore, AudioClipLoadError, CompiledAudioClip, DecodedAudioAsset,
+    MAX_AUDIO_CLIP_DURATION_SECS, MAX_AUDIO_CLIP_WAV_BYTES, decode_audio_asset_wav,
+    decode_audio_asset_wav_bytes, evaluate_fade_gain, resample_stereo_sinc,
+};
 pub use automation::{
     AdsrModStage, CompiledAutomationLane, CompiledAutomationLanePatch, CompiledAutomationMatrix,
     CompiledAutomationSegment, CompiledModSource, CompiledModulatedTarget, CompiledModulationRoute,
@@ -65,6 +72,7 @@ pub use wav_import::{
     MIN_REFERENCE_WAV_DURATION_SECS, MIN_REFERENCE_WAV_SAMPLE_RATE_HZ, ReferenceWavImportConfig,
     WavImportError, import_reference_wav, resample_mono_sinc,
 };
+pub use waveform::{build_waveform_peaks, query_waveform_envelope};
 
 pub const BLOCK_FRAMES: usize = 128;
 
