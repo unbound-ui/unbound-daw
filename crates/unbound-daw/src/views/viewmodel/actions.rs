@@ -51,23 +51,28 @@ fn build_minimal_output_patch(alloc: &mut IdAllocator) -> Result<PatchGraph, Vie
     }))
 }
 
+#[derive(Default)]
+struct TrackParamPatch {
+    mute: Option<bool>,
+    solo: Option<bool>,
+    gain_db: Option<GainDb>,
+    pan: Option<Pan>,
+}
+
 fn track_params_tx(
     alloc: &mut IdAllocator,
     actor: Actor,
     label: &str,
     track_id: TrackId,
-    mute: Option<bool>,
-    solo: Option<bool>,
-    gain_db: Option<GainDb>,
-    pan: Option<Pan>,
+    patch: TrackParamPatch,
 ) -> Result<Option<Transaction>, ViewModelError> {
     let cmd = Command::SetTrackParams {
         track_id,
         name: None,
-        mute,
-        solo,
-        gain_db,
-        pan,
+        mute: patch.mute,
+        solo: patch.solo,
+        gain_db: patch.gain_db,
+        pan: patch.pan,
     };
     make_transaction(alloc, actor, label, vec![cmd]).map(Some)
 }
@@ -137,10 +142,10 @@ pub fn compile_workspace_action(
                 actor,
                 "调节轨道音量",
                 *track_id,
-                None,
-                None,
-                Some(gain),
-                None,
+                TrackParamPatch {
+                    gain_db: Some(gain),
+                    ..TrackParamPatch::default()
+                },
             )
         }
         WorkspaceAction::SetTrackPan { track_id, pan } => {
@@ -153,10 +158,10 @@ pub fn compile_workspace_action(
                 actor,
                 "调节轨道声像",
                 *track_id,
-                None,
-                None,
-                None,
-                Some(clamped),
+                TrackParamPatch {
+                    pan: Some(clamped),
+                    ..TrackParamPatch::default()
+                },
             )
         }
         WorkspaceAction::ToggleTrackMute { track_id } => {
@@ -166,10 +171,10 @@ pub fn compile_workspace_action(
                 actor,
                 "切换静音",
                 *track_id,
-                Some(!track.mute),
-                None,
-                None,
-                None,
+                TrackParamPatch {
+                    mute: Some(!track.mute),
+                    ..TrackParamPatch::default()
+                },
             )
         }
         WorkspaceAction::ToggleTrackSolo { track_id } => {
@@ -179,10 +184,10 @@ pub fn compile_workspace_action(
                 actor,
                 "切换独奏",
                 *track_id,
-                None,
-                Some(!track.solo),
-                None,
-                None,
+                TrackParamPatch {
+                    solo: Some(!track.solo),
+                    ..TrackParamPatch::default()
+                },
             )
         }
         WorkspaceAction::SetTrackSendGainDb {

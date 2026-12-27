@@ -32,10 +32,9 @@ use unbound_daw_core::diff::{
     DiffOverlaySnapshot, DiffSummary, GhostChangeKind, GhostClipOverlay, GhostNoteOverlay,
     GhostParamOverlay, build_diff_overlay_snapshot,
 };
-use unbound_daw_core::id::{BusId, ClipId, NoteId, PatchNodeId, ProjectRevision, SendId, TrackId};
+use unbound_daw_core::id::{BusId, ClipId, NoteId, PatchNodeId, ProjectRevision, SendId};
 use unbound_daw_core::model::{
-    BusKind, BusSend, BusTarget, GainDb, MidiClip, MidiNote, MidiPitch, MidiVelocity, Pan, Project,
-    SendTap,
+    BusKind, BusSend, BusTarget, GainDb, MidiClip, MidiNote, MidiPitch, MidiVelocity, Pan, SendTap,
 };
 use unbound_daw_core::patch::{NodeKindId, NonEmptyString, PatchGraph, PatchNode};
 use unbound_daw_core::preview::PreviewSlot;
@@ -49,7 +48,7 @@ use unbound_daw_dsp::{
 use unbound_ui::theme::Token;
 
 fn new_demo_bus() -> TransactionBus {
-    let project = build_demo_project().expect("demo project");
+    let project = (*build_demo_project().expect("demo project")).clone();
     let registry = DspNodeRegistry::new();
     TransactionBus::new(project, HistoryConfig::new(64).expect("history"), &registry)
         .expect("init bus")
@@ -296,7 +295,7 @@ fn diff_ghost_overlay_renders_within_budget_and_formats_badges() {
 
     let bus = new_demo_bus();
     let before = bus.snapshot();
-    let mut after = before.clone();
+    let mut after = (*before).clone();
     after.timebase = Timebase::new(
         BpmMilli::new(124_000).expect("bpm"),
         TimeSignature::new(4, BeatUnit::Quarter).expect("sig"),

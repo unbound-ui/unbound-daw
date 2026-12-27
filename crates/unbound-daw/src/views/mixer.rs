@@ -420,7 +420,13 @@ pub fn build_mixer_strip_draw_commands(
     let bar_w = ((width - 20.0) * 0.5).clamp(8.0, 22.0);
     let left_x = 8.0;
     let right_x = left_x + bar_w + 4.0;
-    push_stereo_meter_bars(&mut cmds, left_x, right_x, bar_y, bar_w, bar_h, peak_l, peak_r);
+    push_stereo_meter_bars(
+        &mut cmds,
+        [(left_x, peak_l), (right_x, peak_r)],
+        bar_y,
+        bar_w,
+        bar_h,
+    );
     cmds
 }
 
@@ -518,13 +524,10 @@ pub fn build_mixer_strip_with_fader_draw_commands(
     let meter_right_x = meter_left_x + bar_w + 4.0;
     push_stereo_meter_bars(
         &mut cmds,
-        meter_left_x,
-        meter_right_x,
+        [(meter_left_x, peak_l), (meter_right_x, peak_r)],
         track_y,
         bar_w,
         track_h,
-        peak_l,
-        peak_r,
     );
 
     cmds
@@ -532,18 +535,15 @@ pub fn build_mixer_strip_with_fader_draw_commands(
 
 fn push_stereo_meter_bars(
     cmds: &mut Vec<Draw2dCommand>,
-    left_x: f32,
-    right_x: f32,
+    bars: [(f32, f32); 2],
     bar_y: f32,
     bar_w: f32,
     bar_h: f32,
-    peak_l: f32,
-    peak_r: f32,
 ) {
     let yellow_norm = dbfs_to_meter_norm(METER_YELLOW_THRESHOLD_DBFS);
     let red_norm = dbfs_to_meter_norm(METER_RED_THRESHOLD_DBFS);
 
-    for (x, peak) in [(left_x, peak_l), (right_x, peak_r)] {
+    for (x, peak) in bars {
         cmds.push(Draw2dCommand::Rect {
             rect: Rect::new(x, bar_y, bar_w, bar_h),
             fill: Draw2dColor::Token(Token::SURFACE),
