@@ -1,11 +1,17 @@
 pub mod audio_backend;
+pub mod audio_clips;
+pub mod automix;
 pub mod collab;
 pub mod dispatch;
 pub mod export;
+pub mod file_dialog;
+pub mod midi_record;
+pub mod port;
 pub mod smf_autosave;
 pub mod sound_match;
 pub mod types;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -13,30 +19,40 @@ use unbound_daw_audio::{
     AudioEngineController, BridgeConfig, EngineSnapshot as AudioEngineSnapshot, MidiInputConsumer,
     MidiInputProducer, create_audio_bridge, create_midi_input_queue,
 };
+use unbound_daw_core::audio_clip::WaveformPeaks;
 use unbound_daw_core::audio_to_patch::{
     AudioToPatchPreviewMode, AudioToPatchSessionSnapshot, ReferenceAudioMeta,
 };
+use unbound_daw_core::automix::AutoMixSessionSnapshot;
 use unbound_daw_core::autosave::{
     AutosavePolicy, AutosaveSlotEntry, RecoveryAction, RecoveryCandidate,
 };
 use unbound_daw_core::bus::{Actor, Command, HistoryConfig, Transaction};
 use unbound_daw_core::diff::{DetailedProjectDiff, DiffOverlaySnapshot};
-use unbound_daw_core::id::{IdAllocator, PatchNodeId, TrackId};
+use unbound_daw_core::id::{AudioAssetId, IdAllocator, PatchNodeId, TrackId};
+use unbound_daw_core::midi_record::{MidiQuantizeGrid, MidiRecordMode, MidiRecordingSnapshot};
 use unbound_daw_core::model::Project;
 use unbound_daw_core::preview::PreviewSlot;
 use unbound_daw_core::timebase::SampleRate;
 use unbound_daw_dsp::{
-    AcousticReport, DetailedAcousticReport, DspNodeDescriptor, NODE_KIND_OUTPUT, build_demo_project,
+    AcousticReport, AudioAssetStore, DetailedAcousticReport, DspNodeDescriptor, NODE_KIND_OUTPUT,
+    build_demo_project,
 };
 use unbound_daw_mcp::McpSessionHost;
 
 use crate::bridge::audio_backend::{ActiveAudioBackend, build_workspace_telemetry, init_backend};
+use crate::bridge::midi_record::MidiRecordBridgeState;
 use crate::bridge::smf_autosave::default_autosave_dir;
 use crate::views::meters::WorkspaceTelemetry;
 
+pub use crate::bridge::audio_clips::AudioClipImportResult;
+pub use crate::bridge::automix::DEFAULT_AUTOMIX_ITERATIONS;
 pub use crate::bridge::export::{
     ACOUSTIC_REPORT_FILE_NAME, ExportAcousticArtifact, format_export_toast_detail,
 };
+#[cfg(feature = "native-file-dialog")]
+pub use crate::bridge::file_dialog::NativeRfdFileDialogAdapter;
+pub use crate::bridge::file_dialog::default_file_dialog_port;
 pub use crate::bridge::smf_autosave::{DEFAULT_AUTOSAVE_PROJECT_KEY, DEFAULT_SMF_FILE_NAME};
 pub use crate::bridge::sound_match::DEFAULT_SOUND_MATCH_ITERATIONS;
 pub use crate::bridge::types::{
@@ -71,6 +87,9 @@ pub struct ShellEngineBridge {
     pub(crate) reference_wav_path: Option<PathBuf>,
     pub(crate) reference_audio_meta: Option<ReferenceAudioMeta>,
     pub(crate) audio_to_patch_paused: bool,
+    pub(crate) audio_assets: AudioAssetStore,
+    pub(crate) waveform_peaks: BTreeMap<AudioAssetId, WaveformPeaks>,
+    pub(crate) midi_record: MidiRecordBridgeState,
 }
 
 impl ShellEngineBridge {
@@ -135,6 +154,9 @@ impl ShellEngineBridge {
             reference_wav_path: None,
             reference_audio_meta: None,
             audio_to_patch_paused: false,
+            audio_assets: AudioAssetStore::new(),
+            waveform_peaks: BTreeMap::new(),
+            midi_record: MidiRecordBridgeState::new(),
         };
         bridge.sync_after_mutation(true, true)?;
         Ok(bridge)
@@ -351,5 +373,91 @@ impl UiEngineBridge for ShellEngineBridge {
 
     fn audio_to_patch_rollback(&mut self) -> Result<EngineSnapshot, BridgeError> {
         self.audio_to_patch_rollback_impl()
+    }
+
+    fn waveform_peaks(&self) -> BTreeMap<AudioAssetId, WaveformPeaks> {
+        self.waveform_peaks.clone()
+    }
+
+    fn import_audio_clip_wav(
+        &mut self,
+        track_id: TrackId,
+        path: &Path,
+        start_tick: u64,
+    ) -> Result<AudioClipImportResult, BridgeError> {
+        self.import_audio_clip_wav_impl(track_id, path, start_tick)
+    }
+
+    fn midi_recording_snapshot(&self) -> MidiRecordingSnapshot {
+        self.midi_recording_snapshot_impl()
+    }
+
+    fn cycle_midi_input_port(&mut self) -> MidiRecordingSnapshot {
+        self.cycle_midi_input_port_impl()
+    }
+
+    fn set_midi_record_mode(&mut self, mode: MidiRecordMode) -> MidiRecordingSnapshot {
+        self.set_midi_record_mode_impl(mode)
+    }
+
+    fn set_midi_record_quantize(&mut self, grid: MidiQuantizeGrid) -> MidiRecordingSnapshot {
+        self.set_midi_record_quantize_impl(grid)
+    }
+
+    fn toggle_midi_record(
+        &mut self,
+        track_id: TrackId,
+    ) -> Result<MidiRecordingSnapshot, BridgeError> {
+        self.toggle_midi_record_impl(track_id)
+    }
+
+    fn inject_midi_loopback_note(
+        &mut self,
+        track_id: TrackId,
+        pitch: u8,
+        velocity: u8,
+        start_tick: u64,
+        duration_ticks: u64,
+    ) -> Result<MidiRecordingSnapshot, BridgeError> {
+        self.inject_midi_loopback_note_impl(track_id, pitch, velocity, start_tick, duration_ticks)
+    }
+
+    fn automix_snapshot(&self) -> Option<AutoMixSessionSnapshot> {
+        self.host.active_automix_snapshot()
+    }
+
+    fn automix_start(
+        &mut self,
+        target_lufs: Option<f64>,
+        max_iterations: usize,
+        run_immediately: bool,
+    ) -> Result<AutoMixSessionSnapshot, BridgeError> {
+        self.automix_start_impl(target_lufs, max_iterations, run_immediately)
+    }
+
+    fn automix_step(
+        &mut self,
+        max_steps: usize,
+    ) -> Result<Option<AutoMixSessionSnapshot>, BridgeError> {
+        self.automix_step_impl(max_steps)
+    }
+
+    fn automix_preview(
+        &mut self,
+        slot: PreviewSlot,
+        candidate_index: Option<usize>,
+    ) -> Result<AutoMixSessionSnapshot, BridgeError> {
+        self.automix_preview_impl(slot, candidate_index)
+    }
+
+    fn automix_apply(
+        &mut self,
+        candidate_index: Option<usize>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.automix_apply_impl(candidate_index)
+    }
+
+    fn automix_rollback(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.automix_rollback_impl()
     }
 }

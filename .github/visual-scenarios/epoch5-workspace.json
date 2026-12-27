@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 2,
+  "board": "epoch5-workspace",
+  "surface": "daw-e5-workspace",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "themes": ["dark", "light"],
+  "dwellMs": 200,
+  "exportDir": ".visual-artifacts/exports",
+  "states": [
+    {
+      "id": "timeline_audio_clip_waveform",
+      "media": "webp",
+      "themes": ["dark", "light"],
+      "settleMs": 600,
+      "steps": [
+        { "action": "wait_ready" },
+        { "action": "control", "name": "daw.export.wav", "params": { "file_name": "e5-seed-clip.wav" } },
+        { "action": "control", "name": "daw.audio_clip.import", "params": { "track_index": 0, "file_name": "e5-seed-clip.wav", "start_tick": 960 } },
+        { "action": "control", "name": "daw.transport.loop_region", "params": { "enabled": true, "start_tick": 960, "end_tick": 7680 } },
+        { "action": "wait_ms", "ms": 300 }
+      ]
+    },
+    {
+      "id": "midi_record_hud_active",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 600,
+      "steps": [
+        { "action": "control", "name": "daw.midi.port.cycle", "params": {} },
+        { "action": "control", "name": "daw.midi.record.mode", "params": { "mode": "overdub", "quantize": "sixteenth" } },
+        { "action": "control", "name": "daw.midi.record.toggle", "params": { "track_index": 0 } },
+        { "action": "control", "name": "daw.midi.loopback.inject", "params": { "track_index": 0, "pitch": 64, "velocity": 108, "start_tick": 480, "duration_ticks": 480 } },
+        { "action": "control", "name": "daw.midi.loopback.inject", "params": { "track_index": 0, "pitch": 67, "velocity": 102, "start_tick": 960, "duration_ticks": 480 } },
+        { "action": "wait_ms", "ms": 300 }
+      ]
+    },
+    {
+      "id": "automix_panel_ready",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 600,
+      "steps": [
+        { "action": "control", "name": "daw.midi.record.toggle", "params": { "track_index": 0 } },
+        { "action": "control", "name": "daw.automix.start", "params": { "target_lufs": -14.0, "max_iterations": 4, "run_immediately": true } },
+        { "action": "control", "name": "daw.automix.preview", "params": { "slot": "candidate_b" } },
+        { "action": "control", "name": "daw.drawer.height", "params": { "height_px": 330.0 } },
+        { "action": "wait_ms", "ms": 400 }
+      ]
+    },
+    {
+      "id": "mixer_and_export_clean",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 600,
+      "steps": [
+        { "action": "control", "name": "daw.automix.rollback", "params": {} },
+        { "action": "control", "name": "daw.drawer.tab", "params": { "tab": "mixer" } },
+        { "action": "control", "name": "daw.drawer.height", "params": { "height_px": 320.0 } },
+        { "action": "control", "name": "daw.export.wav", "params": { "file_name": "unbound-daw-mixdown.wav" } },
+        { "action": "wait_ms", "ms": 400 }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "daw_e5_full_workflow",
+      "media": "mp4",
+      "fps": 15,
+      "dwellMs": 200,
+      "maxDurationSec": 20,
+      "crf": 28,
+      "steps": [
+        { "action": "control", "name": "daw.theme.set", "params": { "theme": "dark" } },
+        { "action": "control", "name": "daw.drawer.tab", "params": { "tab": "pianoroll" } },
+        { "action": "wait_ms", "ms": 200 },
+        { "action": "control", "name": "daw.midi.port.cycle", "params": {} },
+        { "action": "control", "name": "daw.midi.record.toggle", "params": { "track_index": 0 } },
+        { "action": "control", "name": "daw.midi.loopback.inject", "params": { "track_index": 0, "pitch": 72, "velocity": 112, "start_tick": 1440, "duration_ticks": 480 } },
+        { "action": "wait_ms", "ms": 250 },
+        { "action": "control", "name": "daw.midi.record.toggle", "params": { "track_index": 0 } },
+        { "action": "control", "name": "daw.automix.start", "params": { "target_lufs": -14.0, "max_iterations": 4, "run_immediately": true } },
+        { "action": "wait_ms", "ms": 300 },
+        { "action": "control", "name": "daw.automix.preview", "params": { "slot": "candidate_b" } },
+        { "action": "wait_ms", "ms": 250 },
+        { "action": "control", "name": "daw.automix.preview", "params": { "slot": "baseline_a" } },
+        { "action": "wait_ms", "ms": 250 },
+        { "action": "control", "name": "daw.automix.apply", "params": {} },
+        { "action": "wait_ms", "ms": 250 },
+        { "action": "control", "name": "daw.automix.rollback", "params": {} },
+        { "action": "control", "name": "daw.drawer.tab", "params": { "tab": "mixer" } },
+        { "action": "control", "name": "daw.export.wav", "params": { "file_name": "unbound-daw-mixdown.wav" } },
+        { "action": "wait_ms", "ms": 300 }
+      ]
+    }
+  ]
+}

@@ -103,7 +103,7 @@ pub enum FileDialogOutcome {
     Unavailable(String),
 }
 
-pub trait FileDialogPort {
+pub trait FileDialogPort: Send {
     fn pick_file(&mut self, request: &FileDialogRequest) -> FileDialogOutcome;
 }
 

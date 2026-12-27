@@ -8,7 +8,7 @@ const MIN_WAV_BYTES = 45;
 
 const REPO_ROOT = process.cwd();
 const MANIFEST_PATH = path.join(REPO_ROOT, ".github", "visual-manifest.toml");
-const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "epoch4-workspace.json");
+const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "epoch5-workspace.json");
 
 function extractInlineEntries(tomlText, key) {
   const blockMatch = tomlText.match(new RegExp(`${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`, "m"));
@@ -193,18 +193,15 @@ function createValidFixture(baseDir) {
     JSON.stringify({ ok: true, errors: [], skippedActions: 0 }),
   );
   for (const name of [
-    "timeline_pad_cyan_align-dark.webp",
-    "timeline_pad_cyan_align-light.webp",
-    "mixer_fx_sends_compact-dark.webp",
-    "whitebox_drawer_padding-dark.webp",
-    "export_filename_full-dark.webp",
-    "timeline_automation_curve-dark.webp",
-    "sound_match_panel_ready-dark.webp",
-    "autosave_recovery_banner-dark.webp",
+    "timeline_audio_clip_waveform-dark.webp",
+    "timeline_audio_clip_waveform-light.webp",
+    "midi_record_hud_active-dark.webp",
+    "automix_panel_ready-dark.webp",
+    "mixer_and_export_clean-dark.webp",
   ]) {
     fs.writeFileSync(path.join(baseDir, name), Buffer.alloc(1024, 0x57));
   }
-  for (const name of ["daw_e4_automation_and_match_flow.mp4"]) {
+  for (const name of ["daw_e5_full_workflow.mp4"]) {
     fs.writeFileSync(path.join(baseDir, name), Buffer.alloc(4096, 0x4d));
   }
   const wav = Buffer.alloc(128, 0);
@@ -264,7 +261,7 @@ function runSelfTest() {
 
     const emptyMediaDir = path.join(tmpRoot, "empty-media");
     createValidFixture(emptyMediaDir);
-    fs.writeFileSync(path.join(emptyMediaDir, "timeline_pad_cyan_align-dark.webp"), Buffer.alloc(0));
+    fs.writeFileSync(path.join(emptyMediaDir, "timeline_audio_clip_waveform-dark.webp"), Buffer.alloc(0));
     if (verifyArtifactBundle(emptyMediaDir).length === 0) {
       throw new Error("expected empty media file to fail");
     }

@@ -193,11 +193,12 @@ impl ShellEngineBridge {
 
     pub(crate) fn sync_compiled_plan(&mut self) -> Result<(), BridgeError> {
         let project = self.host.active_audio_snapshot();
-        let plan = CompiledRenderPlan::compile(
+        let plan = CompiledRenderPlan::compile_with_assets(
             &project,
             self.sample_rate,
             DEFAULT_RENDER_SEED,
             self.host.registry(),
+            &self.audio_assets,
         )?;
         self.controller.push_plan(Box::new(plan))?;
         self.controller.drain_retired_plans();

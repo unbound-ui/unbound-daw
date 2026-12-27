@@ -1,5 +1,4 @@
 pub mod actions;
-pub mod e4_actions;
 pub mod inspect;
 
 use serde_json::{Value, json};
@@ -220,6 +219,6 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
             json!({ "type": "object", "required": ["theme"], "properties": { "theme": { "type": "string", "enum": ["dark", "light"] } } }),
         ),
     ];
-    cmds.extend(e4_actions::e4_control_commands());
+    cmds.extend(actions::extra_control_commands());
     cmds
 }
