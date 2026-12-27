@@ -1,7 +1,7 @@
 use std::fs::{self, OpenOptions};
-use std::sync::Arc;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use unbound_daw_core::model::Project;

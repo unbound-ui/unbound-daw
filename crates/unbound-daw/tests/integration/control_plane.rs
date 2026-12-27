@@ -278,7 +278,7 @@ fn wav_export_unifies_ui_capsule_and_acoustic_report_json() {
     let artifact: ExportAcousticArtifact =
         serde_json::from_str(&raw).expect("parse acoustic-report.json");
 
-    assert_eq!(artifact.wav_bytes, wav_bytes);
+    assert_eq!(artifact.bytes, wav_bytes);
     assert_eq!(artifact.clip_sample_count, 0);
     assert_eq!(artifact.nan_inf_count, 0);
     assert!(artifact.integrated_lufs.is_finite());
