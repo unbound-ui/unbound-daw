@@ -5,4 +5,5 @@ static ALLOC: AllocDisabler = AllocDisabler;
 
 mod cpal_and_adapter;
 mod e3_automation_mod_phys_gate;
+mod e4_midi_input;
 mod realtime_bridge_and_null_clock;

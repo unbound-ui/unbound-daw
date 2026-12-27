@@ -154,12 +154,9 @@ fn smf_contracts_defaults_roundtrip_and_stub_signatures() {
     let registry = StaticNodeRegistry::new();
     assert_eq!(
         import_smf_bytes(&[], &import_opts, &registry),
-        Err(SmfError::NotImplemented)
+        Err(SmfError::UnexpectedEof)
     );
-    assert_eq!(
-        export_smf_bytes(&project, &export_opts),
-        Err(SmfError::NotImplemented)
-    );
+    assert!(export_smf_bytes(&project, &export_opts).is_ok());
 }
 
 #[test]
@@ -247,22 +244,20 @@ fn autosave_contracts_fnv1a_policy_roundtrip_and_stub_signatures() {
         TimeSignature::new(4, BeatUnit::Quarter).unwrap(),
     );
     let project = Project::new(NonEmptyString::new("AutosaveStub").unwrap(), timebase);
-    let dir = PathBuf::from(".");
+    let dir = std::env::temp_dir().join("unbound_daw_wave0_contract_missing_dir");
     assert!(matches!(
-        write_autosave_slot(&dir, "k", None, &project, &policy, 1000),
-        Err(AutosaveError::NotImplemented)
+        write_autosave_slot(&dir, "k", None, &project, &invalid_zero, 1000),
+        Err(AutosaveError::InvalidPolicy(_))
     ));
-    assert!(matches!(
-        mark_clean_shutdown(&dir, ProjectRevision::new(1)),
-        Err(AutosaveError::NotImplemented)
-    ));
-    assert!(matches!(
-        detect_recovery_candidate(&dir, &registry),
-        Err(AutosaveError::NotImplemented)
-    ));
+    assert!(mark_clean_shutdown(&dir, ProjectRevision::new(1)).is_ok());
+    assert!(
+        detect_recovery_candidate(&dir, &registry)
+            .unwrap()
+            .is_none()
+    );
     assert!(matches!(
         apply_recovery_action(&dir, RecoveryAction::Recover, &registry),
-        Err(AutosaveError::NotImplemented)
+        Err(AutosaveError::NoRecoveryCandidate)
     ));
 }
 
