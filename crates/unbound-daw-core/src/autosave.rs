@@ -95,7 +95,7 @@ pub enum RecoveryAction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecoveryOutcome {
     Recovered {
-        outcome: LoadOutcome,
+        outcome: Box<LoadOutcome>,
         slot: AutosaveSlotEntry,
     },
     Discarded {
