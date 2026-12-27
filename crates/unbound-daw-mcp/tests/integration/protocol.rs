@@ -87,12 +87,12 @@ fn initialize_ping_list_tools_and_resources_roundtrip() {
     let tools_resp: Value = serde_json::from_str(lines[2]).unwrap();
     let tools = tools_resp["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), all_tool_descriptors().len());
-    assert!(tools.len() >= 26);
+    assert!(tools.len() >= 28);
 
     let res_resp: Value = serde_json::from_str(lines[3]).unwrap();
     let resources = res_resp["result"]["resources"].as_array().unwrap();
     assert_eq!(resources.len(), all_resource_descriptors().len());
-    assert_eq!(resources.len(), 6);
+    assert_eq!(resources.len(), 7);
 
     let read_resp: Value = serde_json::from_str(lines[4]).unwrap();
     let text = read_resp["result"]["contents"][0]["text"].as_str().unwrap();

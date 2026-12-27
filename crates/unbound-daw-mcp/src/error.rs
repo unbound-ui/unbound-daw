@@ -1,10 +1,12 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use thiserror::Error;
+use unbound_daw_core::acoustic::AcousticPolicyError;
 use unbound_daw_core::bus::BusError;
 use unbound_daw_core::id::ProjectRevision;
 use unbound_daw_core::model::ModelError;
 use unbound_daw_core::patch::{PatchError, ValueError};
+use unbound_daw_core::persistence::PersistError;
 use unbound_daw_core::timebase::TimebaseError;
 use unbound_daw_dsp::DspError;
 
@@ -66,6 +68,8 @@ pub enum McpError {
     PreviewSessionMissing,
     #[error("invalid telemetry render parameters: {0}")]
     TelemetryInvalid(String),
+    #[error("acoustic policy error: {0}")]
+    AcousticPolicy(#[from] AcousticPolicyError),
     #[error("bus error: {0}")]
     Bus(#[from] BusError),
     #[error("dsp error: {0}")]
@@ -78,6 +82,8 @@ pub enum McpError {
     Value(#[from] ValueError),
     #[error("timebase error: {0}")]
     Timebase(#[from] TimebaseError),
+    #[error("persistence error: {0}")]
+    Persist(#[from] PersistError),
     #[error("serialization error: {0}")]
     Serde(#[from] serde_json::Error),
     #[error("internal error: {0}")]
@@ -104,7 +110,9 @@ impl McpError {
             Self::ParseError(_) => JSONRPC_PARSE_ERROR,
             Self::InvalidRequest(_) => JSONRPC_INVALID_REQUEST,
             Self::MethodNotFound(_) => JSONRPC_METHOD_NOT_FOUND,
-            Self::InvalidParams { .. } | Self::Serde(_) => JSONRPC_INVALID_PARAMS,
+            Self::InvalidParams { .. } | Self::AcousticPolicy(_) | Self::Serde(_) => {
+                JSONRPC_INVALID_PARAMS
+            }
             Self::BaseRevisionConflict { .. } => ERR_BASE_REVISION_CONFLICT,
             Self::ResourceNotFound(_) | Self::EntityNotFound(_) => ERR_ENTITY_OR_ID,
             Self::PreviewSessionConflict(_) | Self::PreviewSessionMissing => {
@@ -114,7 +122,7 @@ impl McpError {
             Self::Model(_) | Self::Patch(_) | Self::Value(_) => ERR_MODEL_OR_PATCH_INVARIANT,
             Self::Bus(bus_err) => bus_error_rpc_code(bus_err),
             Self::Dsp(dsp_err) => dsp_error_rpc_code(dsp_err),
-            Self::Internal(_) => JSONRPC_INTERNAL_ERROR,
+            Self::Persist(_) | Self::Internal(_) => JSONRPC_INTERNAL_ERROR,
         }
     }
 
@@ -123,7 +131,9 @@ impl McpError {
             Self::ParseError(_) => "parse_error",
             Self::InvalidRequest(_) => "invalid_request",
             Self::MethodNotFound(_) => "method_not_found",
-            Self::InvalidParams { .. } | Self::Serde(_) => "invalid_params",
+            Self::InvalidParams { .. } | Self::AcousticPolicy(_) | Self::Serde(_) => {
+                "invalid_params"
+            }
             Self::ResourceNotFound(_) => "resource_not_found",
             Self::EntityNotFound(_) => "entity_not_found",
             Self::BaseRevisionConflict { .. } => "base_revision_conflict",
@@ -136,6 +146,7 @@ impl McpError {
             Self::Timebase(_) => "timebase_error",
             Self::Bus(bus_err) => bus_error_machine_code(bus_err),
             Self::Dsp(dsp_err) => dsp_error_machine_code(dsp_err),
+            Self::Persist(_) => "persistence_error",
             Self::Internal(_) => "internal_error",
         }
     }
@@ -149,6 +160,9 @@ impl McpError {
             } => {
                 data.insert("field".to_string(), json!(field));
             }
+            Self::AcousticPolicy(AcousticPolicyError::InvalidField { field, .. }) => {
+                data.insert("field".to_string(), json!(field));
+            }
             Self::BaseRevisionConflict { expected, actual } => {
                 data.insert("expected_revision".to_string(), json!(expected.get()));
                 data.insert("actual_revision".to_string(), json!(actual.get()));
@@ -156,6 +170,19 @@ impl McpError {
             Self::Bus(BusError::BaseRevisionConflict { expected, actual }) => {
                 data.insert("expected_revision".to_string(), json!(expected.get()));
                 data.insert("actual_revision".to_string(), json!(actual.get()));
+            }
+            Self::Bus(BusError::RevisionConflict(conflict)) => {
+                data.insert(
+                    "expected_revision".to_string(),
+                    json!(conflict.expected_revision.get()),
+                );
+                data.insert(
+                    "actual_revision".to_string(),
+                    json!(conflict.actual_revision.get()),
+                );
+                if let Ok(conflict_value) = serde_json::to_value(conflict) {
+                    data.insert("conflict".to_string(), conflict_value);
+                }
             }
             Self::Bus(BusError::RevisionNotFound(rev)) => {
                 data.insert("target_revision".to_string(), json!(rev.get()));
@@ -205,8 +232,9 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
 
 fn bus_error_machine_code(err: &BusError) -> &'static str {
     match err {
-        BusError::BaseRevisionConflict { .. } => "base_revision_conflict",
-        BusError::RevisionConflict(_) => "revision_conflict",
+        BusError::BaseRevisionConflict { .. } | BusError::RevisionConflict(_) => {
+            "base_revision_conflict"
+        }
         BusError::TrackNotFound(_) => "track_not_found",
         BusError::DuplicateTrackId(_) => "duplicate_track_id",
         BusError::ClipNotFound { .. } => "clip_not_found",

@@ -1,4 +1,6 @@
 mod acoustic_telemetry;
+mod audio_to_patch;
+mod concurrency_diff_overlay;
 mod preview_rollback;
 mod protocol;
 mod transactions;
