@@ -8,6 +8,7 @@ use unbound_daw_core::timebase::{Tick, TickDuration, TickRange};
 use unbound_daw_dsp::NODE_KIND_OUTPUT;
 
 pub use crate::views::viewmodel::WorkspaceAction;
+use crate::views::viewmodel::automation::compile_automation_action;
 use crate::views::viewmodel::{MAX_TRACK_COLOR_INDEX, ViewModelError, check_clip_overlap};
 
 fn get_track<'a>(
@@ -84,6 +85,10 @@ pub fn compile_workspace_action(
     actor: Actor,
 ) -> Result<Option<Transaction>, ViewModelError> {
     let mut alloc = project.id_allocator.clone();
+
+    if let Some(auto_result) = compile_automation_action(project, &mut alloc, action, actor) {
+        return auto_result;
+    }
 
     match action {
         WorkspaceAction::AddTrack { name, color_index } => {
@@ -501,23 +506,6 @@ pub fn compile_workspace_action(
                 .collect();
             make_transaction(&mut alloc, actor, "删除音符", commands).map(Some)
         }
-        WorkspaceAction::SelectTrack { .. }
-        | WorkspaceAction::InspectFxNode { .. }
-        | WorkspaceAction::SeekTick(_)
-        | WorkspaceAction::SelectClip { .. }
-        | WorkspaceAction::LiveNoteOn { .. }
-        | WorkspaceAction::LiveNoteOff { .. }
-        | WorkspaceAction::SetSynthParamFine { .. }
-        | WorkspaceAction::ResetSynthParam { .. }
-        | WorkspaceAction::SetBottomDrawerTab(_)
-        | WorkspaceAction::ToggleBottomDrawer
-        | WorkspaceAction::SetBottomDrawerHeight(_)
-        | WorkspaceAction::ToggleRightInspector
-        | WorkspaceAction::SetTimelineQuantize(_)
-        | WorkspaceAction::SetPianoRollQuantize(_)
-        | WorkspaceAction::OpenCollabDiff
-        | WorkspaceAction::ToggleCollabAbPreview
-        | WorkspaceAction::RollbackLastCollab
-        | WorkspaceAction::ToggleDiffGhostOverlay => Ok(None),
+        _ => Ok(None),
     }
 }

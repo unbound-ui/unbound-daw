@@ -1,6 +1,7 @@
 use serde_json::Value;
 use unbound_app::prelude::{
-    BadgeDesc, CardDesc, Dim, DividerDesc, RawNodeDesc, SliderDesc, TextStyle, ui_key,
+    BadgeDesc, CardDesc, Dim, DividerDesc, RawNodeDesc, ScrollViewConfig, SliderDesc, TextStyle,
+    ui_key,
 };
 use unbound_app::{Edges, ViewBuilder};
 use unbound_daw_core::diff::DiffOverlaySnapshot;
@@ -18,6 +19,8 @@ use crate::views::{
 };
 
 pub const WHITEBOX_DRAWER_PADDING_BOTTOM_PX: f32 = 16.0;
+pub const WHITEBOX_MIN_BOTTOM_MARGIN_PX: f32 = 12.0;
+pub const KEY_WHITEBOX_DRAWER_SCROLL: u64 = 0xD2F0_0001;
 
 pub fn default_synth_param(key: SynthParamKey) -> f32 {
     let defaults = SynthParamsSnapshot::default();
@@ -281,75 +284,92 @@ pub fn build_whitebox_drawer_panel_with_diff(
         .height(Dim::percent(100.0))
         .padding(Edges::ltrb(
             8.0,
-            4.0,
+            2.0,
             8.0,
             WHITEBOX_DRAWER_PADDING_BOTTOM_PX,
         ))
-        .gap(6.0);
+        .gap(3.0);
     view.container(ui_key!("daw_whitebox_drawer"), wrap_desc, |wrap| {
         wrap.text(
             ui_key!("daw_whitebox_drawer_title"),
             format!("白盒参数 · {track_name}（滚轮/Shift 微调 · 双击复位）"),
-            TextStyle::sized(13.0),
+            TextStyle::sized(12.0),
         );
-        let grid_desc = RawNodeDesc::container()
-            .row()
-            .width(Dim::percent(100.0))
-            .gap(12.0);
-        wrap.container(ui_key!("daw_whitebox_drawer_cols"), grid_desc, |cols| {
-            let left_desc = RawNodeDesc::container().flex_grow(1.0).gap(4.0);
-            cols.container(ui_key!("daw_whitebox_col_l"), left_desc, |col| {
-                build_workspace_param_slider(
-                    col,
-                    KEY_SYNTH_CUTOFF ^ 0x10,
-                    params.cutoff_hz,
-                    SynthParamKey::CutoffHz,
-                    diff_overlay
-                        .and_then(|d| find_synth_param_diff(d, track_id, SynthParamKey::CutoffHz)),
-                );
-                build_workspace_param_slider(
-                    col,
-                    KEY_SYNTH_RESONANCE ^ 0x10,
-                    params.resonance,
-                    SynthParamKey::Resonance,
-                    diff_overlay
-                        .and_then(|d| find_synth_param_diff(d, track_id, SynthParamKey::Resonance)),
-                );
-                build_workspace_param_slider(
-                    col,
-                    KEY_SYNTH_ATTACK ^ 0x10,
-                    params.attack_ms,
-                    SynthParamKey::AttackMs,
-                    diff_overlay
-                        .and_then(|d| find_synth_param_diff(d, track_id, SynthParamKey::AttackMs)),
-                );
-            });
-            let right_desc = RawNodeDesc::container().flex_grow(1.0).gap(4.0);
-            cols.container(ui_key!("daw_whitebox_col_r"), right_desc, |col| {
-                build_workspace_param_slider(
-                    col,
-                    KEY_SYNTH_DECAY ^ 0x10,
-                    params.decay_ms,
-                    SynthParamKey::DecayMs,
-                    diff_overlay
-                        .and_then(|d| find_synth_param_diff(d, track_id, SynthParamKey::DecayMs)),
-                );
-                build_workspace_param_slider(
-                    col,
-                    KEY_SYNTH_SUSTAIN ^ 0x10,
-                    params.sustain,
-                    SynthParamKey::Sustain,
-                    diff_overlay
-                        .and_then(|d| find_synth_param_diff(d, track_id, SynthParamKey::Sustain)),
-                );
-                build_workspace_param_slider(
-                    col,
-                    KEY_SYNTH_RELEASE ^ 0x10,
-                    params.release_ms,
-                    SynthParamKey::ReleaseMs,
-                    diff_overlay
-                        .and_then(|d| find_synth_param_diff(d, track_id, SynthParamKey::ReleaseMs)),
-                );
+        let scroll_cfg = ScrollViewConfig {
+            desc: Some(
+                RawNodeDesc::container()
+                    .width(Dim::percent(100.0))
+                    .flex_grow(1.0)
+                    .padding(Edges::ltrb(0.0, 0.0, 0.0, 4.0)),
+            ),
+            ..ScrollViewConfig::vertical()
+        };
+        wrap.scroll_view(KEY_WHITEBOX_DRAWER_SCROLL, scroll_cfg, |sv| {
+            let grid_desc = RawNodeDesc::container()
+                .row()
+                .width(Dim::percent(100.0))
+                .gap(12.0);
+            sv.container(ui_key!("daw_whitebox_drawer_cols"), grid_desc, |cols| {
+                let left_desc = RawNodeDesc::container().flex_grow(1.0).gap(2.0);
+                cols.container(ui_key!("daw_whitebox_col_l"), left_desc, |col| {
+                    build_workspace_param_slider(
+                        col,
+                        KEY_SYNTH_CUTOFF ^ 0x10,
+                        params.cutoff_hz,
+                        SynthParamKey::CutoffHz,
+                        diff_overlay.and_then(|d| {
+                            find_synth_param_diff(d, track_id, SynthParamKey::CutoffHz)
+                        }),
+                    );
+                    build_workspace_param_slider(
+                        col,
+                        KEY_SYNTH_RESONANCE ^ 0x10,
+                        params.resonance,
+                        SynthParamKey::Resonance,
+                        diff_overlay.and_then(|d| {
+                            find_synth_param_diff(d, track_id, SynthParamKey::Resonance)
+                        }),
+                    );
+                    build_workspace_param_slider(
+                        col,
+                        KEY_SYNTH_ATTACK ^ 0x10,
+                        params.attack_ms,
+                        SynthParamKey::AttackMs,
+                        diff_overlay.and_then(|d| {
+                            find_synth_param_diff(d, track_id, SynthParamKey::AttackMs)
+                        }),
+                    );
+                });
+                let right_desc = RawNodeDesc::container().flex_grow(1.0).gap(2.0);
+                cols.container(ui_key!("daw_whitebox_col_r"), right_desc, |col| {
+                    build_workspace_param_slider(
+                        col,
+                        KEY_SYNTH_DECAY ^ 0x10,
+                        params.decay_ms,
+                        SynthParamKey::DecayMs,
+                        diff_overlay.and_then(|d| {
+                            find_synth_param_diff(d, track_id, SynthParamKey::DecayMs)
+                        }),
+                    );
+                    build_workspace_param_slider(
+                        col,
+                        KEY_SYNTH_SUSTAIN ^ 0x10,
+                        params.sustain,
+                        SynthParamKey::Sustain,
+                        diff_overlay.and_then(|d| {
+                            find_synth_param_diff(d, track_id, SynthParamKey::Sustain)
+                        }),
+                    );
+                    build_workspace_param_slider(
+                        col,
+                        KEY_SYNTH_RELEASE ^ 0x10,
+                        params.release_ms,
+                        SynthParamKey::ReleaseMs,
+                        diff_overlay.and_then(|d| {
+                            find_synth_param_diff(d, track_id, SynthParamKey::ReleaseMs)
+                        }),
+                    );
+                });
             });
         });
     });
@@ -401,7 +421,7 @@ fn build_workspace_param_slider(
     let row_desc = RawNodeDesc::container()
         .row()
         .width(Dim::percent(100.0))
-        .gap(8.0);
+        .gap(6.0);
     view.container(header_key, row_desc, |row| {
         row.text(label_key, label, TextStyle::sized(12.0));
         row.badge(badge_key, BadgeDesc::label(readout));

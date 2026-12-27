@@ -2,6 +2,7 @@ use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, SegmentedDesc, TextStyle, ui_key,
 };
 use unbound_app::{Edges, ViewBuilder};
+use unbound_daw_core::autosave::{RecoveryAction, RecoveryCandidate};
 use unbound_daw_core::diff::DiffOverlaySnapshot;
 use unbound_daw_core::preview::PreviewSlot;
 use unbound_ui::math::{Rect, Vec2};
@@ -19,6 +20,8 @@ pub const MAX_TRACK_HEADER_WIDTH_PX: f32 = 340.0;
 pub const DEFAULT_TRACK_HEADER_WIDTH_PX: f32 = 236.0;
 pub const DEFAULT_RIGHT_METER_WIDTH_PX: f32 = 196.0;
 pub const DEFAULT_TOAST_MAX_CHARS: usize = 44;
+pub const MIN_TOAST_MAX_CHARS: usize = 18;
+pub const TOAST_CHAR_WIDTH_ESTIMATE_PX: f32 = 7.8;
 
 pub const KEY_BOTTOM_DRAWER_ROOT: u64 = 0xD2A0_0001;
 pub const KEY_BOTTOM_DRAWER_TABS: u64 = 0xD2A0_0002;
@@ -28,6 +31,10 @@ pub const KEY_COLLAB_DIFF_BTN: u64 = 0xD2A0_0005;
 pub const KEY_COLLAB_AB_BTN: u64 = 0xD2A0_0006;
 pub const KEY_COLLAB_ROLLBACK_BTN: u64 = 0xD2A0_0007;
 pub const KEY_BOTTOM_DRAWER_RESIZE_HANDLE: u64 = 0xD2A0_0008;
+pub const KEY_BOTTOM_DRAWER_SOUND_MATCH_BTN: u64 = 0xD2A0_0009;
+pub const KEY_RECOVERY_BANNER: u64 = 0xD2A0_000A;
+pub const KEY_RECOVERY_RESTORE_BTN: u64 = 0xD2A0_000B;
+pub const KEY_RECOVERY_DISCARD_BTN: u64 = 0xD2A0_000C;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum BottomDrawerTab {
@@ -84,6 +91,7 @@ pub struct WorkspacePanelGeometry {
 pub struct WorkspaceLayoutState {
     pub bottom_drawer_open: bool,
     pub bottom_drawer_tab: BottomDrawerTab,
+    pub sound_match_drawer_active: bool,
     pub bottom_drawer_height_px: f32,
     pub track_header_width_px: f32,
     pub right_inspector_open: bool,
@@ -96,6 +104,7 @@ impl Default for WorkspaceLayoutState {
         Self {
             bottom_drawer_open: true,
             bottom_drawer_tab: BottomDrawerTab::PianoRoll,
+            sound_match_drawer_active: false,
             bottom_drawer_height_px: DEFAULT_BOTTOM_DRAWER_HEIGHT_PX,
             track_header_width_px: DEFAULT_TRACK_HEADER_WIDTH_PX,
             right_inspector_open: true,
@@ -112,6 +121,12 @@ impl WorkspaceLayoutState {
 
     pub fn select_bottom_tab(&mut self, tab: BottomDrawerTab) {
         self.bottom_drawer_tab = tab;
+        self.sound_match_drawer_active = false;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_sound_match_tab(&mut self) {
+        self.sound_match_drawer_active = true;
         self.bottom_drawer_open = true;
     }
 
@@ -187,6 +202,15 @@ impl WorkspaceLayoutState {
     }
 }
 
+pub fn compute_toast_max_chars(avail_px: f32) -> usize {
+    if !avail_px.is_finite() || avail_px <= 0.0 {
+        return DEFAULT_TOAST_MAX_CHARS;
+    }
+    let usable = (avail_px - 20.0).max(120.0);
+    let estimated = (usable / TOAST_CHAR_WIDTH_ESTIMATE_PX).floor() as usize;
+    estimated.clamp(MIN_TOAST_MAX_CHARS, 72)
+}
+
 pub fn elide_middle_preserving_extension(text: &str, max_chars: usize) -> String {
     let chars: Vec<char> = text.chars().collect();
     if chars.len() <= max_chars || max_chars < 8 {
@@ -245,6 +269,50 @@ fn elide_filename_middle(name: &str, max_chars: usize) -> String {
     format!("{head_str}...{tail_str}")
 }
 
+pub fn format_recovery_timestamp_label(saved_at_unix_ms: u64) -> String {
+    let total_secs = saved_at_unix_ms / 1_000;
+    let hours = (total_secs / 3_600) % 24;
+    let mins = (total_secs / 60) % 60;
+    format!("{hours:02}:{mins:02}")
+}
+
+pub fn build_recovery_banner(candidate: &RecoveryCandidate, view: &mut ViewBuilder<'_>) {
+    let banner_desc = RawNodeDesc::container()
+        .row()
+        .width(Dim::percent(100.0))
+        .padding(Edges::ltrb(8.0, 3.0, 8.0, 3.0))
+        .fill(Token::WARNING_SOFT.raw())
+        .gap(6.0);
+    view.container(KEY_RECOVERY_BANNER, banner_desc, |row| {
+        let time_label = format_recovery_timestamp_label(candidate.saved_at_unix_ms);
+        let text = format!(
+            "检测到未保存的工程快照 · {}（{}）",
+            candidate.project_name, time_label
+        );
+        row.text(ui_key!("daw_recovery_msg"), text, TextStyle::sized(12.0));
+
+        let restore_btn = ButtonDesc::new(Rect::ZERO, "恢复工程")
+            .with_variant(ButtonVariant::Primary)
+            .compact()
+            .with_accessible_name("恢复自动保存的工程快照");
+        row.button_action(
+            KEY_RECOVERY_RESTORE_BTN,
+            restore_btn,
+            WorkspaceAction::TriggerRecoveryAction(RecoveryAction::Recover),
+        );
+
+        let discard_btn = ButtonDesc::new(Rect::ZERO, "忽略")
+            .with_variant(ButtonVariant::Subtle)
+            .compact()
+            .with_accessible_name("忽略并清理自动保存快照");
+        row.button_action(
+            KEY_RECOVERY_DISCARD_BTN,
+            discard_btn,
+            WorkspaceAction::TriggerRecoveryAction(RecoveryAction::Discard),
+        );
+    });
+}
+
 pub fn build_bottom_drawer_resize_handle(width_px: f32, view: &mut ViewBuilder<'_>) {
     let w = width_px.max(120.0);
     let h = BOTTOM_DRAWER_RESIZE_HANDLE_PX;
@@ -288,7 +356,7 @@ pub fn build_bottom_drawer_header(layout: &WorkspaceLayoutState, view: &mut View
         .width(Dim::percent(100.0))
         .height(Dim::px(32.0))
         .fill(Token::SURFACE_RAISED.raw())
-        .gap(8.0);
+        .gap(6.0);
     view.container(ui_key!("daw_drawer_header"), header_desc, |row| {
         let seg = SegmentedDesc::new(
             Rect::ZERO,
@@ -303,6 +371,15 @@ pub fn build_bottom_drawer_header(layout: &WorkspaceLayoutState, view: &mut View
             WorkspaceAction::SetBottomDrawerTab(BottomDrawerTab::from_index(idx))
         });
         row.declare_semantic(KEY_BOTTOM_DRAWER_TABS, Role::TabList, "底部工作区页签");
+
+        let sm_btn = ButtonDesc::toggle_button("音色匹配", layout.sound_match_drawer_active)
+            .compact()
+            .with_accessible_name("打开音色匹配面板");
+        row.button_action(
+            KEY_BOTTOM_DRAWER_SOUND_MATCH_BTN,
+            sm_btn,
+            WorkspaceAction::SelectSoundMatchTab,
+        );
 
         let toggle_label = if layout.bottom_drawer_open {
             "折叠面板"
@@ -350,7 +427,7 @@ pub fn build_collab_strip_with_diff(
     diff_overlay: Option<&DiffOverlaySnapshot>,
     view: &mut ViewBuilder<'_>,
 ) {
-    let strip_desc = RawNodeDesc::container().row().gap(4.0);
+    let strip_desc = RawNodeDesc::container().row().gap(3.0);
     view.container(ui_key!("daw_collab_strip"), strip_desc, |row| {
         let status_text = if pending_changes > 0 {
             format!("智能协同 · {} 项待审", pending_changes)
@@ -403,23 +480,40 @@ pub fn build_collab_strip_with_diff(
 }
 
 pub fn build_toast_capsule(notice: &ToastNotice, view: &mut ViewBuilder<'_>) {
+    build_toast_capsule_for_width(notice, 520.0, view);
+}
+
+pub fn build_toast_capsule_for_width(
+    notice: &ToastNotice,
+    avail_px: f32,
+    view: &mut ViewBuilder<'_>,
+) {
     let row_desc = RawNodeDesc::container()
         .row()
         .flex_grow(1.0)
-        .padding(Edges::ltrb(8.0, 2.0, 8.0, 2.0))
+        .padding(Edges::ltrb(6.0, 2.0, 6.0, 2.0))
         .fill(if notice.is_error {
             Token::ERROR_SOFT.raw()
         } else {
             Token::SURFACE_RAISED.raw()
         })
-        .gap(6.0);
-    let display_msg = elide_middle_preserving_extension(&notice.message, DEFAULT_TOAST_MAX_CHARS);
+        .gap(4.0);
+    let detail_reserve_px = notice
+        .detail
+        .as_ref()
+        .map(|d| (d.chars().count() as f32 * 6.5 + 24.0).min(180.0))
+        .unwrap_or(0.0);
+    let max_chars = compute_toast_max_chars((avail_px - detail_reserve_px).max(160.0));
+    let display_msg = elide_middle_preserving_extension(&notice.message, max_chars);
     view.container(ui_key!("daw_toast_capsule"), row_desc, |row| {
-        row.text(
-            ui_key!("daw_toast_msg"),
-            display_msg,
-            TextStyle::sized(12.0),
-        );
+        let msg_wrap = RawNodeDesc::container().flex_grow(1.0);
+        row.container(ui_key!("daw_toast_msg_wrap"), msg_wrap, |mw| {
+            mw.text(
+                ui_key!("daw_toast_msg"),
+                display_msg,
+                TextStyle::sized(12.0),
+            );
+        });
         if let Some(detail) = &notice.detail {
             row.badge(
                 ui_key!("daw_toast_detail"),
