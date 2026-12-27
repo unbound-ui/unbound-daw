@@ -234,7 +234,7 @@ pub fn build_audio_to_patch_panel(
             );
             row.declare_semantic(
                 KEY_SOUND_MATCH_PROGRESS_CANVAS,
-                Role::ProgressBar,
+                Role::Meter,
                 "音色匹配寻优进度",
             );
 
