@@ -1,7 +1,7 @@
 use std::f64::consts::TAU;
 use std::fs::{self, File};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use hound::{SampleFormat, WavSpec, WavWriter};
@@ -19,8 +19,9 @@ fn temp_wav_path(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!("unbound_daw_e4_wav_{tag}_{pid}_{seq}.wav"))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_sine_wav(
-    path: &PathBuf,
+    path: &Path,
     sample_rate: u32,
     channels: u16,
     bits_per_sample: u16,
@@ -41,7 +42,7 @@ fn write_sine_wav(
         let t = (frame as f64) / f64::from(sample_rate);
         let base = (TAU * freq_hz * t).sin() * amplitude;
         for ch in 0..channels {
-            let scale = if ch % 2 == 0 { 1.0 } else { 0.5 };
+            let scale = if ch.is_multiple_of(2) { 1.0 } else { 0.5 };
             let v = (base * scale).clamp(-1.0, 1.0);
             match (sample_format, bits_per_sample) {
                 (SampleFormat::Int, 8) => {

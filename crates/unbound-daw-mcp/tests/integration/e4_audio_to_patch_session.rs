@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
@@ -76,7 +76,7 @@ fn send_stdio_request(host: &mut McpSessionHost, payload: Value) -> Value {
     serde_json::from_str(text).unwrap()
 }
 
-fn write_silent_pcm16_wav(path: &PathBuf, sample_rate: u32, frames: u32) {
+fn write_silent_pcm16_wav(path: &Path, sample_rate: u32, frames: u32) {
     let data_bytes = frames * 2;
     let riff_size = 36 + data_bytes;
     let byte_rate = sample_rate * 2;

@@ -360,10 +360,7 @@ where
     let mut mono = Vec::with_capacity(initial_cap);
     let mut truncated = false;
 
-    loop {
-        let Some(first_res) = samples.next() else {
-            break;
-        };
+    while let Some(first_res) = samples.next() {
         let frame_idx = mono.len();
         if frame_idx >= max_allowed_frames {
             if config.truncate_on_duration_exceeded {
