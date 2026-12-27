@@ -480,8 +480,10 @@ fn stepped_and_immediate_sessions_with_same_seed_are_byte_identical() {
     let mut host_b = demo_host();
     let (track_id, filter_node_id) = find_filter_node(&host_a);
 
-    let mut target = TargetAcousticFeatures::default();
-    target.spectral_centroid_hz = Some(1400.0);
+    let target = TargetAcousticFeatures {
+        spectral_centroid_hz: Some(1400.0),
+        ..Default::default()
+    };
 
     let immediate = host_a
         .call_tool(
