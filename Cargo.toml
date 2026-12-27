@@ -24,7 +24,7 @@ serde_json = "1"
 thiserror = "2"
 triple_buffer = "9"
 
-# 对齐 dev/test 编译档：工作区 crate 保持 opt-level = 0 与行号表（兼顾极速增量编译与完整 panic 堆栈）；第三方依赖在 dev 与 test 下统一采用 opt-level = 2、debug = 0，确保 Cargo 100% 复用同一份已编译依赖且消除巨型 PDB。
+# 四档编译基线（rust-desktop-app）：dev 保留工作区行号表、test 关闭调试信息防 Windows 4 GiB PDB 爆棚；第三方依赖在 dev/test 统一 opt-level = 2、debug = 0 实现 100% 复用。
 [profile.dev]
 debug = "line-tables-only"
 opt-level = 0
@@ -34,21 +34,25 @@ opt-level = 2
 debug = 0
 
 [profile.test]
-debug = "line-tables-only"
+debug = 0
 opt-level = 0
 
 [profile.test.package."*"]
 opt-level = 2
 debug = 0
 
-# 三档 Release 分流：`[profile.release]` 面向日常本地验证（关闭跨 crate LTO、16 路 CGU 并行、开启增量与 debug=0）；`[profile.rel-diag]` 保留行号表用于崩溃堆栈排查；`[profile.dist]` 面向正式发包启用并行 ThinLTO 与符号剥离。
+# Release 分流：`[profile.release]` 面向日常本地快编（工作区 O1、外部依赖 O3、32 路 CGU 并行、关 LTO、开增量、debug = 0）；`[profile.rel-diag]` 保留行号表用于崩溃排查；`[profile.dist]` 面向正式发包启用 O3 + ThinLTO 并保留行号表且不剥离符号，供发版流水线独立归档调试符号。
 [profile.release]
+opt-level = 1
 lto = "off"
-codegen-units = 16
+codegen-units = 32
 incremental = true
 debug = 0
 panic = "unwind"
 strip = false
+
+[profile.release.package."*"]
+opt-level = 3
 
 [profile.rel-diag]
 inherits = "release"
@@ -56,8 +60,9 @@ debug = "line-tables-only"
 
 [profile.dist]
 inherits = "release"
+opt-level = 3
 lto = "thin"
 codegen-units = 16
 incremental = false
-debug = 0
-strip = true
+debug = "line-tables-only"
+strip = false
