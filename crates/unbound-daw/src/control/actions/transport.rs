@@ -66,6 +66,11 @@ pub(crate) fn try_execute(
                 "sound_match" | "audio_to_patch" | "音色匹配"
             ) {
                 workspace.layout.select_sound_match_tab();
+            } else if matches!(
+                tab_raw.trim().to_ascii_lowercase().as_str(),
+                "automix" | "auto_mix" | "智能混音"
+            ) {
+                workspace.layout.select_automix_tab();
             } else {
                 let tab = parse_drawer_tab(tab_raw)
                     .ok_or_else(|| BridgeError::InvalidParam(format!("未知抽屉页签：{tab_raw}")))?;

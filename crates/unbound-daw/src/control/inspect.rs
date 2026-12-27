@@ -69,6 +69,7 @@ pub struct ControlInspectSummary {
     pub track_count: usize,
     pub active_drawer_tab: String,
     pub sound_match_drawer_active: bool,
+    pub automix_drawer_active: bool,
     pub bottom_drawer_open: bool,
     pub bottom_drawer_height_px: f32,
     pub right_inspector_open: bool,
@@ -136,6 +137,7 @@ impl ControlInspectSummary {
             track_count: snapshot.tracks.len(),
             active_drawer_tab: drawer_tab_slug(BottomDrawerTab::PianoRoll).to_string(),
             sound_match_drawer_active: false,
+            automix_drawer_active: false,
             bottom_drawer_open: true,
             bottom_drawer_height_px: DEFAULT_BOTTOM_DRAWER_HEIGHT_PX,
             right_inspector_open: true,
@@ -198,8 +200,11 @@ impl ControlInspectSummary {
         summary.loop_start_tick = project.loop_region.map(|r| r.start().get());
         summary.loop_end_tick = project.loop_region.map(|r| r.end().get());
         summary.sound_match_drawer_active = workspace.layout.sound_match_drawer_active;
+        summary.automix_drawer_active = workspace.layout.automix_drawer_active;
         summary.active_drawer_tab = if workspace.layout.sound_match_drawer_active {
             "sound_match".to_string()
+        } else if workspace.layout.automix_drawer_active {
+            "automix".to_string()
         } else {
             drawer_tab_slug(workspace.layout.bottom_drawer_tab).to_string()
         };

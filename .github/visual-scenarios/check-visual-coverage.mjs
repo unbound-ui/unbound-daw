@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -112,6 +113,7 @@ export function verifyArtifactBundle(artifactsDir, scenarioPath = SCENARIO_PATH)
     }
   }
 
+  const stateHashes = new Map();
   for (const state of scenario.states ?? []) {
     const themes = state.themes ?? ["dark"];
     for (const theme of themes) {
@@ -125,9 +127,18 @@ export function verifyArtifactBundle(artifactsDir, scenarioPath = SCENARIO_PATH)
       const stat = fs.statSync(target);
       if (stat.size === 0) {
         errors.push(`empty state artifact: ${path.basename(target)}`);
+        continue;
       }
       if (stat.size > MAX_WEBP_BYTES) {
         errors.push(`oversized webp artifact (${stat.size} bytes): ${path.basename(target)}`);
+      }
+      const digest = crypto.createHash("sha256").update(fs.readFileSync(target)).digest("hex");
+      const label = `${state.id} (${theme})`;
+      const existing = stateHashes.get(digest);
+      if (existing) {
+        errors.push(`duplicate state artifact detected (identical SHA-256 ${digest.slice(0, 12)}): ${existing} and ${label}`);
+      } else {
+        stateHashes.set(digest, label);
       }
     }
   }
@@ -192,14 +203,15 @@ function createValidFixture(baseDir) {
     path.join(baseDir, "driver-health.json"),
     JSON.stringify({ ok: true, errors: [], skippedActions: 0 }),
   );
-  for (const name of [
+  const stateFiles = [
     "timeline_audio_clip_waveform-dark.webp",
     "timeline_audio_clip_waveform-light.webp",
     "midi_record_hud_active-dark.webp",
     "automix_panel_ready-dark.webp",
     "mixer_and_export_clean-dark.webp",
-  ]) {
-    fs.writeFileSync(path.join(baseDir, name), Buffer.alloc(1024, 0x57));
+  ];
+  for (let idx = 0; idx < stateFiles.length; idx += 1) {
+    fs.writeFileSync(path.join(baseDir, stateFiles[idx]), Buffer.alloc(1024, 0x50 + idx));
   }
   for (const name of ["daw_e5_full_workflow.mp4"]) {
     fs.writeFileSync(path.join(baseDir, name), Buffer.alloc(4096, 0x4d));
@@ -272,11 +284,22 @@ function runSelfTest() {
     if (verifyArtifactBundle(smallWavDir).length === 0) {
       throw new Error("expected wav <= 44 bytes to fail");
     }
+
+    const dupStateDir = path.join(tmpRoot, "dup-state");
+    createValidFixture(dupStateDir);
+    fs.copyFileSync(
+      path.join(dupStateDir, "automix_panel_ready-dark.webp"),
+      path.join(dupStateDir, "mixer_and_export_clean-dark.webp"),
+    );
+    const dupErrors = verifyArtifactBundle(dupStateDir);
+    if (!dupErrors.some((e) => e.includes("duplicate state artifact"))) {
+      throw new Error("expected duplicate state artifact SHA-256 to fail");
+    }
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 
-  console.log("visual coverage self-test passed (1 positive + 4 negative cases)");
+  console.log("visual coverage self-test passed (1 positive + 5 negative cases)");
 }
 
 function main() {

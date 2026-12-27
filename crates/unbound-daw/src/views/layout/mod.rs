@@ -43,6 +43,7 @@ pub const KEY_RECOVERY_BANNER: u64 = 0xD2A0_000A;
 pub const KEY_RECOVERY_RESTORE_BTN: u64 = 0xD2A0_000B;
 pub const KEY_RECOVERY_DISCARD_BTN: u64 = 0xD2A0_000C;
 pub const KEY_RECOVERY_KEEP_BACKUP_BTN: u64 = 0xD2A0_000D;
+pub const KEY_BOTTOM_DRAWER_AUTOMIX_BTN: u64 = 0xD2A0_000E;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum BottomDrawerTab {
