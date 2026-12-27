@@ -241,8 +241,13 @@ pub fn save_project_bundle(
 
         if written_hashes.insert(hash.clone()) {
             let needs_write = match fs::metadata(&target_path) {
-                Ok(meta) => !meta.is_file() || meta.len() != raw_bytes.len() as u64,
-                Err(_) => true,
+                Ok(meta) if meta.is_file() && meta.len() == raw_bytes.len() as u64 => {
+                    match fs::read(&target_path) {
+                        Ok(existing) => sha256_hex(&existing) != hash,
+                        Err(_) => true,
+                    }
+                }
+                _ => true,
             };
             if needs_write {
                 write_bytes_atomic(&target_path, raw_bytes).map_err(|source| BundleError::Io {
@@ -252,8 +257,10 @@ pub fn save_project_bundle(
             }
         }
 
+        let content_fnv1a_64 = fnv1a_64(raw_bytes);
         if let Some(proj_asset) = bundled_project.audio_assets.get_mut(&asset_id) {
             proj_asset.relative_path = rel_path.clone();
+            proj_asset.content_fnv1a_64 = content_fnv1a_64;
         }
 
         manifest_assets.insert(
@@ -264,7 +271,7 @@ pub fn save_project_bundle(
                 bundle_rel_path: rel_path,
                 sha256_hex: hash,
                 byte_len: raw_bytes.len() as u64,
-                content_fnv1a_64: fnv1a_64(raw_bytes),
+                content_fnv1a_64,
                 extra_fields: BTreeMap::new(),
             },
         );
@@ -372,7 +379,10 @@ fn load_project_bundle_inner(
         match fs::read(&asset_path) {
             Ok(bytes) => {
                 let actual_sha256 = sha256_hex(&bytes);
-                if bytes.len() as u64 != entry.byte_len || actual_sha256 != entry.sha256_hex {
+                if bytes.len() as u64 != entry.byte_len
+                    || actual_sha256 != entry.sha256_hex
+                    || fnv1a_64(&bytes) != entry.content_fnv1a_64
+                {
                     return Err(BundleError::AssetChecksumMismatch {
                         asset_id,
                         bundle_rel_path: entry.bundle_rel_path.clone(),
@@ -400,6 +410,23 @@ fn load_project_bundle_inner(
                 return Err(BundleError::Io {
                     path: asset_path,
                     source,
+                });
+            }
+        }
+    }
+
+    for (&asset_id, asset_ref) in &outcome.project.audio_assets {
+        if !manifest.assets.contains_key(&asset_id) {
+            if lenient {
+                missing_assets.push(MissingBundledAsset {
+                    asset_id,
+                    bundle_rel_path: asset_ref.relative_path.clone(),
+                    expected_sha256: String::new(),
+                });
+            } else {
+                return Err(BundleError::MissingAsset {
+                    asset_id,
+                    bundle_rel_path: asset_ref.relative_path.clone(),
                 });
             }
         }

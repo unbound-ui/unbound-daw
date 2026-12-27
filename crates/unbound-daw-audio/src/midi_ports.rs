@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use thiserror::Error;
+use unbound_daw_core::audio_record::MidiHotplugEvent;
 use unbound_daw_core::midi_record::MidiPortDescriptor;
 use unbound_daw_core::patch::NonEmptyString;
 
@@ -97,6 +98,23 @@ impl MidiPortWatcher {
             removed,
             current,
         })
+    }
+
+    pub fn poll_hotplug_events(
+        &mut self,
+        backend: &dyn MidiPortBackend,
+        active_port_id: Option<&str>,
+    ) -> Result<Vec<MidiHotplugEvent>, MidiPortError> {
+        let delta = self.poll_diff(backend)?;
+        let mut events = Vec::with_capacity(delta.removed.len() + delta.added.len());
+        for port in delta.removed {
+            let was_active = active_port_id == Some(port.port_id.as_str());
+            events.push(MidiHotplugEvent::Disconnected { port, was_active });
+        }
+        for port in delta.added {
+            events.push(MidiHotplugEvent::Connected { port });
+        }
+        Ok(events)
     }
 
     pub fn current_ports(&self) -> Vec<MidiPortDescriptor> {

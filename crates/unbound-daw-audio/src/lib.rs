@@ -1,8 +1,12 @@
+pub mod audio_capture_virtual;
+pub mod audio_input;
 pub mod backend;
 pub mod bridge;
 pub mod command;
 #[cfg(feature = "cpal-backend")]
 pub mod cpal_backend;
+#[cfg(feature = "cpal-backend")]
+pub mod cpal_input;
 pub mod midi_input;
 pub mod midi_ports;
 pub mod midi_recorder;
@@ -12,6 +16,15 @@ pub mod null_clock;
 pub mod ring_adapter;
 pub mod snapshot;
 
+pub use audio_capture_virtual::{
+    AudioCaptureStateMachine, DEFAULT_VIRTUAL_AUDIO_INPUT_ID, DEFAULT_VIRTUAL_AUDIO_INPUT_NAME,
+    VirtualAudioInjectHandle, VirtualAudioInputStream, VirtualLoopbackAudioInputBackend,
+};
+pub use audio_input::{
+    AudioCaptureConsumer, AudioCaptureCounters, AudioCaptureTelemetry, AudioInputBackend,
+    AudioInputBackendKind, AudioInputConfig, AudioInputStream, AudioRecorderTap,
+    DEFAULT_AUDIO_CAPTURE_RING_FRAMES, create_audio_capture_ring,
+};
 pub use backend::{AudioBackend, AudioError};
 pub use bridge::{
     AudioEngineController, AudioRenderProcessor, BridgeConfig, PLAN_CROSSFADE_FRAMES,
@@ -20,6 +33,8 @@ pub use bridge::{
 pub use command::EngineCommand;
 #[cfg(feature = "cpal-backend")]
 pub use cpal_backend::CpalBackend;
+#[cfg(feature = "cpal-backend")]
+pub use cpal_input::{CpalAudioInputBackend, CpalAudioInputStream};
 pub use midi_input::{
     MidiChannelFilter, MidiDrainStats, MidiInputConsumer, MidiInputEvent, MidiInputProducer,
     MidiInputRoute, create_midi_input_queue,

@@ -1,0 +1,430 @@
+use std::collections::BTreeMap;
+
+use crate::diff::{ProjectDiff, compute_project_diff};
+use crate::midi_record::TrackRecordArm;
+use crate::model::{BusTarget, MixerBus, Project, Track};
+use crate::patch::{NodeRegistry, PatchGraph};
+
+use super::apply_arrangement::apply_arrangement_command;
+use super::command::{Command, Transaction};
+use super::error::BusError;
+
+pub(crate) fn apply_transaction_to_snapshot(
+    base: &Project,
+    tx: &Transaction,
+    registry: &dyn NodeRegistry,
+) -> Result<(Project, ProjectDiff), BusError> {
+    if tx.commands.is_empty() {
+        return Err(BusError::EmptyTransaction);
+    }
+
+    let mut working = base.clone();
+    working.id_allocator.ensure_above(tx.id.get())?;
+
+    for command in &tx.commands {
+        apply_command(&mut working, command)?;
+    }
+
+    working.validate(registry)?;
+    let diff = compute_project_diff(base, &working);
+    Ok((working, diff))
+}
+
+fn ensure_patch_ids(project: &mut Project, patch: &PatchGraph) -> Result<(), BusError> {
+    for &node_id in patch.nodes.keys() {
+        project.id_allocator.ensure_above(node_id.get())?;
+    }
+    for &edge_id in patch.edges.keys() {
+        project.id_allocator.ensure_above(edge_id.get())?;
+    }
+    Ok(())
+}
+
+fn apply_command(project: &mut Project, command: &Command) -> Result<(), BusError> {
+    match command {
+        Command::RenameProject { name } => {
+            project.name = name.clone();
+        }
+        Command::SetTimebase { timebase } => {
+            project.timebase = *timebase;
+        }
+        Command::SetLoopRegion { enabled, range } => {
+            project.loop_enabled = *enabled;
+            project.loop_region = *range;
+        }
+        Command::AddTrack {
+            track_id,
+            name,
+            gain_db,
+            pan,
+            patch,
+        } => {
+            if project.tracks.contains_key(track_id) {
+                return Err(BusError::DuplicateTrackId(*track_id));
+            }
+            project.id_allocator.ensure_above(track_id.get())?;
+            ensure_patch_ids(project, patch)?;
+            project.tracks.insert(
+                *track_id,
+                Track {
+                    id: *track_id,
+                    name: name.clone(),
+                    mute: false,
+                    solo: false,
+                    gain_db: *gain_db,
+                    pan: *pan,
+                    color_index: 0,
+                    output_target: BusTarget::Master,
+                    sends: BTreeMap::new(),
+                    record_arm: TrackRecordArm::default(),
+                    patch: patch.clone(),
+                    clips: BTreeMap::new(),
+                    audio_clips: BTreeMap::new(),
+                    extra_fields: BTreeMap::new(),
+                },
+            );
+        }
+        Command::RemoveTrack { track_id } => {
+            project
+                .tracks
+                .remove(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+        }
+        Command::SetTrackParams {
+            track_id,
+            name,
+            mute,
+            solo,
+            gain_db,
+            pan,
+        } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            if let Some(name) = name {
+                track.name = name.clone();
+            }
+            if let Some(mute) = mute {
+                track.mute = *mute;
+            }
+            if let Some(solo) = solo {
+                track.solo = *solo;
+            }
+            if let Some(gain_db) = gain_db {
+                track.gain_db = *gain_db;
+            }
+            if let Some(pan) = pan {
+                track.pan = *pan;
+            }
+        }
+        Command::SetTrackColor {
+            track_id,
+            color_index,
+        } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            track.color_index = *color_index;
+        }
+        Command::SetTrackOutput {
+            track_id,
+            output_target,
+        } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            track.output_target = *output_target;
+        }
+        Command::UpsertTrackSend { track_id, send } => {
+            project.id_allocator.ensure_above(send.id.get())?;
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            track.sends.insert(send.id, send.clone());
+        }
+        Command::RemoveTrackSend { track_id, send_id } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            track.sends.remove(send_id).ok_or(BusError::SendNotFound {
+                track_id: *track_id,
+                send_id: *send_id,
+            })?;
+        }
+        Command::ReplaceTrackPatch { track_id, patch } => {
+            ensure_patch_ids(project, patch)?;
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            track.patch = patch.clone();
+        }
+        Command::SetPatchNodeParam {
+            track_id,
+            node_id,
+            key,
+            value,
+        } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            let node = track
+                .patch
+                .nodes
+                .get_mut(node_id)
+                .ok_or(BusError::PatchNodeNotFound {
+                    track_id: *track_id,
+                    node_id: *node_id,
+                })?;
+            node.params.insert(key.clone(), value.clone());
+        }
+        Command::SetPatchNodeBypass {
+            track_id,
+            node_id,
+            bypass,
+        } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            let node = track
+                .patch
+                .nodes
+                .get_mut(node_id)
+                .ok_or(BusError::PatchNodeNotFound {
+                    track_id: *track_id,
+                    node_id: *node_id,
+                })?;
+            node.bypass = *bypass;
+        }
+        Command::AddBus {
+            bus_id,
+            name,
+            kind,
+            gain_db,
+            pan,
+            output_target,
+            fx_chain,
+        } => {
+            if project.buses.contains_key(bus_id) {
+                return Err(BusError::DuplicateBusId(*bus_id));
+            }
+            project.id_allocator.ensure_above(bus_id.get())?;
+            ensure_patch_ids(project, fx_chain)?;
+            project.buses.insert(
+                *bus_id,
+                MixerBus {
+                    id: *bus_id,
+                    name: name.clone(),
+                    kind: *kind,
+                    mute: false,
+                    solo: false,
+                    gain_db: *gain_db,
+                    pan: *pan,
+                    output_target: *output_target,
+                    fx_chain: fx_chain.clone(),
+                    extra_fields: BTreeMap::new(),
+                },
+            );
+        }
+        Command::RemoveBus { bus_id } => {
+            if !project.buses.contains_key(bus_id) {
+                return Err(BusError::BusNotFound(*bus_id));
+            }
+            let referenced_by_track = project.tracks.values().any(|track| {
+                track.output_target == BusTarget::Bus(*bus_id)
+                    || track.sends.values().any(|send| send.target_bus == *bus_id)
+            });
+            let referenced_by_bus = project.buses.iter().any(|(other_id, bus)| {
+                other_id != bus_id && bus.output_target == BusTarget::Bus(*bus_id)
+            });
+            if referenced_by_track || referenced_by_bus {
+                return Err(BusError::BusInUse(*bus_id));
+            }
+            project.buses.remove(bus_id);
+        }
+        Command::SetBusParams {
+            bus_id,
+            name,
+            mute,
+            solo,
+            gain_db,
+            pan,
+            output_target,
+        } => {
+            let bus = project
+                .buses
+                .get_mut(bus_id)
+                .ok_or(BusError::BusNotFound(*bus_id))?;
+            if let Some(name) = name {
+                bus.name = name.clone();
+            }
+            if let Some(mute) = mute {
+                bus.mute = *mute;
+            }
+            if let Some(solo) = solo {
+                bus.solo = *solo;
+            }
+            if let Some(gain_db) = gain_db {
+                bus.gain_db = *gain_db;
+            }
+            if let Some(pan) = pan {
+                bus.pan = *pan;
+            }
+            if let Some(output_target) = output_target {
+                bus.output_target = *output_target;
+            }
+        }
+        Command::ReplaceBusFx { bus_id, fx_chain } => {
+            ensure_patch_ids(project, fx_chain)?;
+            let bus = project
+                .buses
+                .get_mut(bus_id)
+                .ok_or(BusError::BusNotFound(*bus_id))?;
+            bus.fx_chain = fx_chain.clone();
+        }
+        Command::SetBusFxParam {
+            bus_id,
+            node_id,
+            key,
+            value,
+        } => {
+            let bus = project
+                .buses
+                .get_mut(bus_id)
+                .ok_or(BusError::BusNotFound(*bus_id))?;
+            let node =
+                bus.fx_chain
+                    .nodes
+                    .get_mut(node_id)
+                    .ok_or(BusError::BusPatchNodeNotFound {
+                        bus_id: *bus_id,
+                        node_id: *node_id,
+                    })?;
+            node.params.insert(key.clone(), value.clone());
+        }
+        Command::SetBusFxBypass {
+            bus_id,
+            node_id,
+            bypass,
+        } => {
+            let bus = project
+                .buses
+                .get_mut(bus_id)
+                .ok_or(BusError::BusNotFound(*bus_id))?;
+            let node =
+                bus.fx_chain
+                    .nodes
+                    .get_mut(node_id)
+                    .ok_or(BusError::BusPatchNodeNotFound {
+                        bus_id: *bus_id,
+                        node_id: *node_id,
+                    })?;
+            node.bypass = *bypass;
+        }
+        Command::ReplaceMasterFx { master_fx } => {
+            if let Some(graph) = master_fx {
+                ensure_patch_ids(project, graph)?;
+            }
+            project.master_fx = master_fx.clone();
+        }
+        Command::SetMasterFxParam {
+            node_id,
+            key,
+            value,
+        } => {
+            let master_fx = project.master_fx.as_mut().ok_or(BusError::MasterFxNotSet)?;
+            let node = master_fx
+                .nodes
+                .get_mut(node_id)
+                .ok_or(BusError::MasterFxNodeNotFound(*node_id))?;
+            node.params.insert(key.clone(), value.clone());
+        }
+        Command::SetMasterFxBypass { node_id, bypass } => {
+            let master_fx = project.master_fx.as_mut().ok_or(BusError::MasterFxNotSet)?;
+            let node = master_fx
+                .nodes
+                .get_mut(node_id)
+                .ok_or(BusError::MasterFxNodeNotFound(*node_id))?;
+            node.bypass = *bypass;
+        }
+        Command::UpsertAutomationLane { lane } => {
+            project.id_allocator.ensure_above(lane.id.get())?;
+            for &point_id in lane.points.keys() {
+                project.id_allocator.ensure_above(point_id.get())?;
+            }
+            project.automation_lanes.insert(lane.id, lane.clone());
+        }
+        Command::RemoveAutomationLane { lane_id } => {
+            project
+                .automation_lanes
+                .remove(lane_id)
+                .ok_or(BusError::AutomationLaneNotFound(*lane_id))?;
+        }
+        Command::UpsertAutomationPoint { lane_id, point } => {
+            project.id_allocator.ensure_above(point.id.get())?;
+            let lane = project
+                .automation_lanes
+                .get_mut(lane_id)
+                .ok_or(BusError::AutomationLaneNotFound(*lane_id))?;
+            lane.points.insert(point.id, point.clone());
+        }
+        Command::RemoveAutomationPoint { lane_id, point_id } => {
+            let lane = project
+                .automation_lanes
+                .get_mut(lane_id)
+                .ok_or(BusError::AutomationLaneNotFound(*lane_id))?;
+            lane.points
+                .remove(point_id)
+                .ok_or(BusError::AutomationPointNotFound {
+                    lane_id: *lane_id,
+                    point_id: *point_id,
+                })?;
+        }
+        Command::UpsertModulator { modulator } => {
+            project.id_allocator.ensure_above(modulator.id.get())?;
+            project.modulators.insert(modulator.id, modulator.clone());
+        }
+        Command::RemoveModulator { modulator_id } => {
+            if !project.modulators.contains_key(modulator_id) {
+                return Err(BusError::ModulatorNotFound(*modulator_id));
+            }
+            let in_use = project
+                .modulation_routes
+                .values()
+                .any(|route| route.source_id == *modulator_id);
+            if in_use {
+                return Err(BusError::ModulatorInUse(*modulator_id));
+            }
+            project.modulators.remove(modulator_id);
+        }
+        Command::UpsertModulationRoute { route } => {
+            project.id_allocator.ensure_above(route.id.get())?;
+            project.modulation_routes.insert(route.id, route.clone());
+        }
+        Command::RemoveModulationRoute { route_id } => {
+            project
+                .modulation_routes
+                .remove(route_id)
+                .ok_or(BusError::ModulationRouteNotFound(*route_id))?;
+        }
+        Command::SetTrackRecordArm {
+            track_id,
+            record_arm,
+        } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            track.record_arm = record_arm.clone();
+        }
+        other => apply_arrangement_command(project, other)?,
+    }
+    Ok(())
+}

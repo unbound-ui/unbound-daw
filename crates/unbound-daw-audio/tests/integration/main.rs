@@ -7,4 +7,5 @@ mod cpal_and_adapter;
 mod e3_automation_mod_phys_gate;
 mod e4_midi_input;
 mod e5_midi_record_and_audio_clip;
+mod e6_audio_capture_and_midi_hotplug;
 mod realtime_bridge_and_null_clock;

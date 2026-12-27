@@ -18,6 +18,12 @@ pub enum AudioError {
     ManualStepUnsupported,
     #[error("no audio output device available")]
     NoOutputDevice,
+    #[error("no audio input device available")]
+    NoInputDevice,
+    #[error("audio input device '{0}' not found")]
+    InputDeviceNotFound(String),
+    #[error("audio input device '{0}' is already open")]
+    InputDeviceAlreadyOpen(String),
     #[error("unsupported audio stream configuration: {0}")]
     UnsupportedStreamConfig(String),
     #[error("failed to build audio stream: {0}")]
