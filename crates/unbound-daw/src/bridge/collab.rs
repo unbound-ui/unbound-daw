@@ -72,7 +72,11 @@ impl ShellEngineBridge {
     }
 
     pub(crate) fn build_diff_overlay(&self) -> Option<DiffOverlaySnapshot> {
-        self.host.preview_diff_overlay()
+        self.host.preview_diff_overlay().or_else(|| {
+            self.host
+                .active_audio_to_patch_snapshot()
+                .and_then(|snap| snap.diff_overlay)
+        })
     }
 
     pub(crate) fn collab_begin_preview_impl(

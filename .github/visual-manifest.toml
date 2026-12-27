@@ -63,26 +63,27 @@ regression_issue_number = 0
 regression_label = "visual-regression"
 
 [[visual_boards]]
-id = "epoch3-workspace"
-name = "Epoch 3 物理建模、混音台、视觉 Diff 幽灵态与统一声学门禁工作区"
+id = "epoch4-workspace"
+name = "Epoch 4 自动化曲线、音色匹配、SMF/自动保存恢复与 J1-J4 精修工作区"
 watch_paths = ["crates/unbound-daw/src/**", ".github/visual-scenarios/**"]
 issue_number = 0
 
 [[surfaces]]
 id = "daw-workspace"
-board = "epoch3-workspace"
-name = "DAW 全功能工作区"
-description = "Epoch 3 小节标尺与 Loop Brace、多轨混音台与 FX 槽位、物理建模白盒参数、时间轴与滑块变更幽灵叠加态及统一 LUFS 导出回执"
+board = "epoch4-workspace"
+name = "DAW Epoch 4 全功能工作区"
+description = "Epoch 4 J1-J4 视觉精修回归（Pad 青色对齐、混音台紧凑 FX/发送、白盒抽屉安全底距、完整导出文件名胶囊）与新交互闭环（时间轴自动化曲线、音色匹配寻优与 A/B 试听、崩溃恢复横幅）"
 viewport = "1920x1080"
 overlay = false
 states = [
-  { id = "timeline_ruler_loop", description = "小节标尺、Loop Brace、深色轨道区分度、主总线 dB 标尺与钢琴卷帘（深色与浅色双主题）", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch3-workspace.json --only timeline_ruler_loop --themes dark,light" },
-  { id = "mixer_console_live", description = "播放中多轨混音台推子、声像、FX 槽位、抽屉拉高与对数电平跳动", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch3-workspace.json --only mixer_console_live" },
-  { id = "whitebox_phys_fx", description = "白盒物理建模音源与 FX 参数抽屉及底部安全内边距", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch3-workspace.json --only whitebox_phys_fx" },
-  { id = "collab_diff_ghost", description = "时间轴与混音台滑块视觉变更对比幽灵态叠加（零内部词）", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch3-workspace.json --only collab_diff_ghost" },
-  { id = "export_unified_lufs", description = "端到端 WAV 导出完成回执且胶囊响度与声学报告完全一致", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch3-workspace.json --only export_unified_lufs" },
+  { id = "timeline_pad_cyan_align", description = "J4 Pad 音轨青色轨道头与片段对齐及 Loop Brace（深色与浅色双主题）", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only timeline_pad_cyan_align --themes dark,light" },
+  { id = "mixer_fx_sends_compact", description = "J2 混音台紧凑 FX 槽位、发送量与播放中对数电平跳动", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only mixer_fx_sends_compact" },
+  { id = "whitebox_drawer_padding", description = "J3 白盒参数抽屉底部安全内边距与滑块完整无裁切", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only whitebox_drawer_padding" },
+  { id = "export_filename_full", description = "J1 导出完成胶囊完整显示 WAV 文件名且响度与声学报告一致", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only export_filename_full" },
+  { id = "timeline_automation_curve", description = "Epoch 4 时间轴自动化曲线叠加层、关键帧节点与线性/指数插值曲线", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only timeline_automation_curve" },
+  { id = "sound_match_panel_ready", description = "Epoch 4 音色匹配抽屉参考音导入、寻优完成、候选列表与 A/B 试听态", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only sound_match_panel_ready" },
+  { id = "autosave_recovery_banner", description = "Epoch 4 启动崩溃自动保存恢复横幅与立即恢复/忽略动作", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only autosave_recovery_banner" },
 ]
 flows = [
-  { id = "daw_e3_interactive_flow", description = "推子与 FX、抽屉拉高、Loop Brace、变更对比幽灵态、A/B 试听与回滚交互录屏", media = "mp4", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch3-workspace.json --only daw_e3_interactive_flow" },
-  { id = "wav_export_e2e_v3", description = "多轨白盒、物理建模与 FX 端到端 WAV 导出及回执录屏", media = "mp4", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch3-workspace.json --only wav_export_e2e_v3" },
+  { id = "daw_e4_automation_and_match_flow", description = "Epoch 4 自动化曲线编辑、音色匹配寻优 A/B 试听应用回滚与 WAV 导出闭环录屏", media = "mp4", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only daw_e4_automation_and_match_flow" },
 ]

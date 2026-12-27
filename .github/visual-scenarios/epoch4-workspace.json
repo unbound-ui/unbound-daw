@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 2,
+  "board": "epoch4-workspace",
+  "surface": "daw-workspace",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "themes": ["dark", "light"],
+  "exportDir": ".visual-artifacts/exports",
+  "states": [
+    {
+      "id": "timeline_pad_cyan_align",
+      "media": "webp",
+      "themes": ["dark", "light"],
+      "settleMs": 800,
+      "steps": [
+        { "action": "wait_ready" },
+        { "action": "control", "name": "daw.transport.loop_region", "params": { "enabled": true, "start_tick": 960, "end_tick": 7680 } },
+        { "action": "wait_ms", "ms": 300 }
+      ]
+    },
+    {
+      "id": "mixer_fx_sends_compact",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 900,
+      "steps": [
+        { "action": "control", "name": "daw.drawer.tab", "params": { "tab": "mixer" } },
+        { "action": "control", "name": "daw.drawer.height", "params": { "height_px": 340.0 } },
+        { "action": "control", "name": "daw.mixer.set_gain", "params": { "track_index": 0, "gain_db": -2.5 } },
+        { "action": "control", "name": "daw.mixer.set_pan", "params": { "track_index": 1, "pan": -0.2 } },
+        { "action": "control", "name": "daw.transport.play", "params": {} },
+        { "action": "wait_ms", "ms": 800 }
+      ]
+    },
+    {
+      "id": "whitebox_drawer_padding",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 800,
+      "steps": [
+        { "action": "control", "name": "daw.transport.stop", "params": {} },
+        { "action": "control", "name": "daw.drawer.tab", "params": { "tab": "whitebox" } },
+        { "action": "control", "name": "daw.drawer.height", "params": { "height_px": 310.0 } },
+        { "action": "control", "name": "daw.synth.set_param", "params": { "key": "cutoff_hz", "value": 3600.0 } },
+        { "action": "wait_ms", "ms": 400 }
+      ]
+    },
+    {
+      "id": "export_filename_full",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 800,
+      "steps": [
+        { "action": "control", "name": "daw.export.wav", "params": { "file_name": "unbound-daw-mixdown.wav" } },
+        { "action": "wait_ms", "ms": 600 }
+      ]
+    },
+    {
+      "id": "timeline_automation_curve",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 800,
+      "steps": [
+        { "action": "control", "name": "daw.automation.ensure_lane", "params": { "track_index": 0, "target": "track_gain_db" } },
+        { "action": "control", "name": "daw.automation.upsert_point", "params": { "tick": 0, "value": -8.0, "curve": "linear" } },
+        { "action": "control", "name": "daw.automation.upsert_point", "params": { "tick": 3840, "value": -1.5, "curve": "exponential" } },
+        { "action": "control", "name": "daw.automation.upsert_point", "params": { "tick": 7680, "value": -4.0, "curve": "linear" } },
+        { "action": "wait_ms", "ms": 400 }
+      ]
+    },
+    {
+      "id": "sound_match_panel_ready",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 900,
+      "steps": [
+        { "action": "control", "name": "daw.audio_to_patch.import_ref", "params": { "file_name": "unbound-daw-mixdown.wav" } },
+        { "action": "control", "name": "daw.audio_to_patch.start", "params": { "track_index": 0, "max_iterations": 6, "run_immediately": true } },
+        { "action": "control", "name": "daw.audio_to_patch.preview", "params": { "mode": "candidate_patch", "candidate_index": 0 } },
+        { "action": "control", "name": "daw.drawer.height", "params": { "height_px": 320.0 } },
+        { "action": "wait_ms", "ms": 500 }
+      ]
+    },
+    {
+      "id": "autosave_recovery_banner",
+      "media": "webp",
+      "themes": ["dark"],
+      "settleMs": 800,
+      "steps": [
+        { "action": "control", "name": "daw.audio_to_patch.rollback", "params": {} },
+        { "action": "control", "name": "daw.autosave.simulate_recovery", "params": {} },
+        { "action": "wait_ms", "ms": 400 }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "daw_e4_automation_and_match_flow",
+      "media": "mp4",
+      "fps": 18,
+      "maxDurationSec": 20,
+      "crf": 28,
+      "steps": [
+        { "action": "control", "name": "daw.autosave.dismiss", "params": {} },
+        { "action": "control", "name": "daw.automation.ensure_lane", "params": { "track_index": 0, "target": "track_gain_db" } },
+        { "action": "control", "name": "daw.automation.upsert_point", "params": { "tick": 960, "value": -6.0, "curve": "linear" } },
+        { "action": "control", "name": "daw.automation.upsert_point", "params": { "tick": 5760, "value": -1.0, "curve": "exponential" } },
+        { "action": "wait_ms", "ms": 600 },
+        { "action": "control", "name": "daw.audio_to_patch.import_ref", "params": { "file_name": "unbound-daw-mixdown.wav" } },
+        { "action": "control", "name": "daw.audio_to_patch.start", "params": { "track_index": 0, "max_iterations": 6, "run_immediately": true } },
+        { "action": "wait_ms", "ms": 700 },
+        { "action": "control", "name": "daw.audio_to_patch.preview", "params": { "mode": "candidate_patch", "candidate_index": 0 } },
+        { "action": "wait_ms", "ms": 600 },
+        { "action": "control", "name": "daw.audio_to_patch.preview", "params": { "mode": "original_patch" } },
+        { "action": "wait_ms", "ms": 500 },
+        { "action": "control", "name": "daw.audio_to_patch.apply", "params": { "candidate_index": 0 } },
+        { "action": "wait_ms", "ms": 500 },
+        { "action": "control", "name": "daw.audio_to_patch.rollback", "params": {} },
+        { "action": "control", "name": "daw.export.wav", "params": { "file_name": "unbound-daw-mixdown.wav" } },
+        { "action": "wait_ms", "ms": 800 }
+      ]
+    }
+  ]
+}

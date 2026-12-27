@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use unbound_daw_core::audio_to_patch::{AudioToPatchPreviewMode, AudioToPatchStage};
 use unbound_daw_core::model::Project;
 use unbound_daw_core::preview::PreviewSlot;
 use unbound_daw_dsp::DetailedAcousticReport;
@@ -12,6 +13,27 @@ use crate::control::{drawer_tab_slug, sanitize_dbfs, theme_label};
 use crate::views::WorkspaceViewState;
 use crate::views::layout::{BottomDrawerTab, DEFAULT_BOTTOM_DRAWER_HEIGHT_PX};
 use crate::views::meters::{WorkspaceTelemetry, linear_to_dbfs};
+
+fn stage_slug(stage: AudioToPatchStage) -> &'static str {
+    match stage {
+        AudioToPatchStage::Idle => "idle",
+        AudioToPatchStage::AnalyzingReference => "analyzing_reference",
+        AudioToPatchStage::Optimizing => "optimizing",
+        AudioToPatchStage::ReadyForReview => "ready_for_review",
+        AudioToPatchStage::PreviewingCandidate => "previewing_candidate",
+        AudioToPatchStage::Applied => "applied",
+        AudioToPatchStage::RolledBack => "rolled_back",
+        AudioToPatchStage::Failed => "failed",
+    }
+}
+
+fn preview_mode_slug(mode: AudioToPatchPreviewMode) -> &'static str {
+    match mode {
+        AudioToPatchPreviewMode::OriginalPatch => "original_patch",
+        AudioToPatchPreviewMode::CandidatePatch => "candidate_patch",
+        AudioToPatchPreviewMode::ReferenceAudio => "reference_audio",
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ControlInspectSummary {
@@ -32,6 +54,7 @@ pub struct ControlInspectSummary {
     pub active_track_index: usize,
     pub track_count: usize,
     pub active_drawer_tab: String,
+    pub sound_match_drawer_active: bool,
     pub bottom_drawer_open: bool,
     pub bottom_drawer_height_px: f32,
     pub right_inspector_open: bool,
@@ -58,6 +81,15 @@ pub struct ControlInspectSummary {
     pub diff_ghost_param_count: usize,
     pub diff_ghost_clip_count: usize,
     pub diff_ghost_note_count: usize,
+    pub automation_overlay_visible: bool,
+    pub automation_lane_count: usize,
+    pub automation_point_count: usize,
+    pub recovery_banner_visible: bool,
+    pub audio_to_patch_stage: Option<String>,
+    pub audio_to_patch_preview_mode: Option<String>,
+    pub audio_to_patch_candidate_count: usize,
+    pub audio_to_patch_best_confidence: Option<f64>,
+    pub midi_input_drained_count: u64,
     pub last_actor: Option<String>,
 }
 
@@ -81,6 +113,7 @@ impl ControlInspectSummary {
             active_track_index: snapshot.active_track_index,
             track_count: snapshot.tracks.len(),
             active_drawer_tab: drawer_tab_slug(BottomDrawerTab::PianoRoll).to_string(),
+            sound_match_drawer_active: false,
             bottom_drawer_open: true,
             bottom_drawer_height_px: DEFAULT_BOTTOM_DRAWER_HEIGHT_PX,
             right_inspector_open: true,
@@ -107,10 +140,20 @@ impl ControlInspectSummary {
             diff_ghost_param_count: 0,
             diff_ghost_clip_count: 0,
             diff_ghost_note_count: 0,
+            automation_overlay_visible: false,
+            automation_lane_count: 0,
+            automation_point_count: 0,
+            recovery_banner_visible: false,
+            audio_to_patch_stage: None,
+            audio_to_patch_preview_mode: None,
+            audio_to_patch_candidate_count: 0,
+            audio_to_patch_best_confidence: None,
+            midi_input_drained_count: 0,
             last_actor: snapshot.last_actor.clone(),
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn from_workspace(
         snapshot: &EngineSnapshot,
         project: &Project,
@@ -119,11 +162,17 @@ impl ControlInspectSummary {
         telemetry: &WorkspaceTelemetry,
         collab: &CollabStatusSummary,
         detailed_export: Option<&DetailedAcousticReport>,
+        midi_input_drained_count: u64,
     ) -> Self {
         let mut summary = Self::from_snapshot(snapshot, theme);
         summary.loop_start_tick = project.loop_region.map(|r| r.start().get());
         summary.loop_end_tick = project.loop_region.map(|r| r.end().get());
-        summary.active_drawer_tab = drawer_tab_slug(workspace.layout.bottom_drawer_tab).to_string();
+        summary.sound_match_drawer_active = workspace.layout.sound_match_drawer_active;
+        summary.active_drawer_tab = if workspace.layout.sound_match_drawer_active {
+            "sound_match".to_string()
+        } else {
+            drawer_tab_slug(workspace.layout.bottom_drawer_tab).to_string()
+        };
         summary.bottom_drawer_open = workspace.layout.bottom_drawer_open;
         summary.bottom_drawer_height_px = workspace.layout.bottom_drawer_height_px;
         summary.right_inspector_open = workspace.layout.right_inspector_open;
@@ -153,6 +202,23 @@ impl ControlInspectSummary {
             summary.diff_ghost_clip_count = overlay.clip_overlays.len();
             summary.diff_ghost_note_count = overlay.note_overlays.len();
         }
+        summary.automation_overlay_visible = workspace.timeline.automation.visible;
+        summary.automation_lane_count = project.automation_lanes.len();
+        summary.automation_point_count = project
+            .automation_lanes
+            .values()
+            .map(|lane| lane.points.len())
+            .sum();
+        summary.recovery_banner_visible = workspace.recovery_candidate.is_some();
+        if let Some(a2p) = &workspace.audio_to_patch {
+            summary.audio_to_patch_stage = Some(stage_slug(a2p.stage).to_string());
+            summary.audio_to_patch_preview_mode =
+                Some(preview_mode_slug(a2p.preview_mode).to_string());
+            summary.audio_to_patch_candidate_count = a2p.candidates.len();
+            summary.audio_to_patch_best_confidence =
+                a2p.best_candidate.as_ref().map(|c| c.confidence);
+        }
+        summary.midi_input_drained_count = midi_input_drained_count;
         summary
     }
 }
