@@ -2,8 +2,8 @@ use rtrb::{Consumer, Producer, RingBuffer};
 use triple_buffer::{Input, Output, TripleBuffer};
 use unbound_daw_core::timebase::{SampleFrame, SampleRate};
 use unbound_daw_dsp::{
-    BLOCK_FRAMES, BlockOutput, CompiledRenderPlan, KernelEvent, RenderKernel, ThreeBandCrossover,
-    linear_to_dbfs,
+    BLOCK_FRAMES, BlockOutput, CompiledAutomationLanePatch, CompiledRenderPlan, KernelEvent,
+    RenderKernel, ThreeBandCrossover, linear_to_dbfs,
 };
 
 use crate::backend::AudioError;
@@ -12,6 +12,7 @@ use crate::snapshot::{ChannelMeterSnapshot, EngineSnapshot, MAX_METER_BUSES, MAX
 
 pub const PLAN_CROSSFADE_FRAMES: usize = 64;
 const EVENT_SCRATCH_CAP: usize = 256;
+const MIN_AUTOMATION_PATCH_QUEUE_CAPACITY: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BridgeConfig {
@@ -45,6 +46,8 @@ impl BridgeConfig {
 pub struct AudioEngineController {
     plan_tx: Producer<Box<CompiledRenderPlan>>,
     retired_rx: Consumer<Box<CompiledRenderPlan>>,
+    lane_patch_tx: Producer<Box<CompiledAutomationLanePatch>>,
+    retired_lane_rx: Consumer<Box<CompiledAutomationLanePatch>>,
     cmd_tx: Producer<EngineCommand>,
     snapshot_rx: Output<EngineSnapshot>,
 }
@@ -73,6 +76,32 @@ impl AudioEngineController {
             .map_err(|_| AudioError::PlanQueueFull)
     }
 
+    pub fn drain_retired_automation_patches(&mut self) -> usize {
+        let mut drained = 0usize;
+        while let Ok(patch) = self.retired_lane_rx.pop() {
+            drop(patch);
+            drained += 1;
+        }
+        drained
+    }
+
+    pub fn push_automation_patch(
+        &mut self,
+        patch: Box<CompiledAutomationLanePatch>,
+    ) -> Result<(), AudioError> {
+        self.drain_retired_automation_patches();
+        self.push_automation_patch_without_drain(patch)
+    }
+
+    pub fn push_automation_patch_without_drain(
+        &mut self,
+        patch: Box<CompiledAutomationLanePatch>,
+    ) -> Result<(), AudioError> {
+        self.lane_patch_tx
+            .push(patch)
+            .map_err(|_| AudioError::AutomationPatchQueueFull)
+    }
+
     pub fn send_command(&mut self, command: EngineCommand) -> Result<(), AudioError> {
         self.cmd_tx
             .push(command)
@@ -88,6 +117,8 @@ pub struct AudioRenderProcessor {
     sample_rate: SampleRate,
     plan_rx: Consumer<Box<CompiledRenderPlan>>,
     retired_tx: Producer<Box<CompiledRenderPlan>>,
+    lane_patch_rx: Consumer<Box<CompiledAutomationLanePatch>>,
+    retired_lane_tx: Producer<Box<CompiledAutomationLanePatch>>,
     cmd_rx: Consumer<EngineCommand>,
     snapshot_tx: Input<EngineSnapshot>,
     active_plan: Option<Box<CompiledRenderPlan>>,
@@ -160,6 +191,7 @@ impl AudioRenderProcessor {
     pub fn process_block(&mut self, out: &mut BlockOutput) {
         self.try_retire_old_plan();
         self.try_swap_plan();
+        self.try_apply_automation_patches();
 
         let mut event_count = 0usize;
         while event_count < EVENT_SCRATCH_CAP {
@@ -219,6 +251,16 @@ impl AudioRenderProcessor {
                         active.set_track_gain_pan(track_id, gain_db, pan);
                     }
                 }
+                EngineCommand::SetTrackSendGain {
+                    track_id,
+                    send_id,
+                    gain_db,
+                    enabled,
+                } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.set_track_send_gain(track_id, send_id, gain_db, enabled);
+                    }
+                }
                 EngineCommand::SetBusGainPan {
                     bus_id,
                     gain_db,
@@ -240,6 +282,29 @@ impl AudioRenderProcessor {
                 EngineCommand::SetNodeBypass { node_id, bypass } => {
                     if let Some(active) = self.active_plan.as_deref_mut() {
                         active.set_node_bypass(node_id, bypass);
+                    }
+                }
+                EngineCommand::SetModulatorRate {
+                    modulator_id,
+                    rate_hz,
+                    enabled,
+                } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.set_modulator_rate(modulator_id, rate_hz, enabled);
+                    }
+                }
+                EngineCommand::SetModulationRouteDepth {
+                    route_id,
+                    depth,
+                    enabled,
+                } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.set_modulation_route_depth(route_id, depth, enabled);
+                    }
+                }
+                EngineCommand::SetAutomationLaneEnabled { lane_id, enabled } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.set_automation_lane_enabled(lane_id, enabled);
                     }
                 }
             }
@@ -283,6 +348,18 @@ impl AudioRenderProcessor {
 
         self.block_counter = self.block_counter.saturating_add(1);
         self.publish_snapshot(out);
+    }
+
+    fn try_apply_automation_patches(&mut self) {
+        while !self.retired_lane_tx.is_full() {
+            let Ok(mut patch) = self.lane_patch_rx.pop() else {
+                break;
+            };
+            if let Some(active) = self.active_plan.as_deref_mut() {
+                active.apply_automation_lane_patch(&mut patch);
+            }
+            let _ = self.retired_lane_tx.push(patch);
+        }
     }
 
     fn try_retire_old_plan(&mut self) {
@@ -443,6 +520,14 @@ pub fn create_audio_bridge(
 ) -> (AudioEngineController, AudioRenderProcessor) {
     let (plan_tx, plan_rx) = RingBuffer::new(config.plan_queue_capacity.max(1));
     let (retired_tx, retired_rx) = RingBuffer::new(config.retired_queue_capacity.max(1));
+    let patch_cap = config
+        .plan_queue_capacity
+        .max(MIN_AUTOMATION_PATCH_QUEUE_CAPACITY);
+    let retired_patch_cap = config
+        .retired_queue_capacity
+        .max(MIN_AUTOMATION_PATCH_QUEUE_CAPACITY);
+    let (lane_patch_tx, lane_patch_rx) = RingBuffer::new(patch_cap);
+    let (retired_lane_tx, retired_lane_rx) = RingBuffer::new(retired_patch_cap);
     let (cmd_tx, cmd_rx) = RingBuffer::new(config.command_queue_capacity.max(1));
     let initial_snapshot = EngineSnapshot::initial();
     let (snapshot_tx, snapshot_rx) = TripleBuffer::new(&initial_snapshot).split();
@@ -450,6 +535,8 @@ pub fn create_audio_bridge(
     let controller = AudioEngineController {
         plan_tx,
         retired_rx,
+        lane_patch_tx,
+        retired_lane_rx,
         cmd_tx,
         snapshot_rx,
     };
@@ -458,6 +545,8 @@ pub fn create_audio_bridge(
         sample_rate,
         plan_rx,
         retired_tx,
+        lane_patch_rx,
+        retired_lane_tx,
         cmd_rx,
         snapshot_tx,
         active_plan: None,

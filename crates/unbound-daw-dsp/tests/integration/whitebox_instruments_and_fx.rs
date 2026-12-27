@@ -406,6 +406,7 @@ fn all_six_fx_nodes_and_bypass_crossfade_and_full_chain() {
             room_size: 0.7,
             damping: 0.4,
             pre_delay_ms: 10.0,
+            low_cut_hz: 80.0,
             width: 0.9,
             mix: 1.0,
         },
