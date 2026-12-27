@@ -3,16 +3,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use unbound_app::prelude::{
-    AppContext, AppEvent, AppRuntime, Application, DirtyFlags, EventOutcome, ViewBuilder,
+    AppContext, AppEvent, AppRuntime, Application, DirtyFlags, EventOutcome, Vec2, ViewBuilder,
 };
 use unbound_daw::app::DawAppState;
 use unbound_daw::bridge::{
     EngineSnapshot, EngineStatus, ExportState, MeterLevels, SynthParamsSnapshot,
 };
 use unbound_daw::views::audio_to_patch::{
-    audio_to_patch_preview_label, audio_to_patch_stage_label, build_audio_to_patch_panel,
-    build_sound_match_progress_commands, compute_match_score_pct, format_param_value_display,
-    format_reference_summary, sound_match_param_label,
+    audio_to_patch_preview_label, audio_to_patch_stage_label, build_sound_match_progress_commands,
+    compute_match_score_pct, format_param_value_display, format_reference_summary,
+    sound_match_param_label,
 };
 use unbound_daw::views::layout::{
     WorkspaceLayoutState, compute_toast_max_chars, elide_middle_preserving_extension,
@@ -52,7 +52,9 @@ use unbound_daw_core::autosave::{AutosaveSlotEntry, RecoveryAction, RecoveryCand
 use unbound_daw_core::bus::{Actor, HistoryConfig, TransactionBus};
 use unbound_daw_core::id::{PatchNodeId, ProjectRevision, TrackId};
 use unbound_daw_core::patch::{FiniteF64, ParamValue};
+use unbound_daw_core::project::Project;
 use unbound_daw_core::timebase::PPQ;
+use unbound_daw_core::transport::TransportState;
 use unbound_daw_dsp::{DspNodeRegistry, build_demo_project};
 use unbound_ui::theme::ThemeKind;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
@@ -279,7 +281,7 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
     assert!(exp_mid > 0.0 && exp_mid < 0.5);
 
     let create_lane_tx = compile_workspace_action(
-        bus.snapshot(),
+        &bus.snapshot(),
         &WorkspaceAction::EnsureTrackAutomationLane {
             track_id,
             target: target.clone(),
@@ -288,7 +290,8 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
     )
     .expect("compile lane")
     .expect("tx");
-    bus.commit(create_lane_tx).expect("commit lane");
+    bus.dispatch(create_lane_tx, &DspNodeRegistry::new())
+        .expect("commit lane");
     let lane_id = *bus.snapshot().automation_lanes.keys().next().expect("lane");
 
     for (tick, val, curve) in [
@@ -303,7 +306,7 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
         (4 * PPQ, -12.0, AutomationCurve::Step),
     ] {
         let tx = compile_workspace_action(
-            bus.snapshot(),
+            &bus.snapshot(),
             &WorkspaceAction::UpsertAutomationPoint {
                 lane_id,
                 point_id: None,
@@ -333,7 +336,7 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
     assert!(curve_pts.len() >= 10);
 
     let cmds =
-        build_timeline_draw_commands_with_theme(bus.snapshot(), &tl, 0, 640.0, 240.0, None, true);
+        build_timeline_draw_commands_with_theme(&bus.snapshot(), &tl, 0, 640.0, 240.0, None, true);
     assert!(cmds.len() <= MAX_FRAME_PRIMITIVES_BUDGET);
     assert!(
         cmds.iter()
@@ -347,23 +350,24 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
     let first_pt = lane.points.values().next().expect("pt");
     let px = tl.tick_to_x(first_pt.tick.get());
     let py = automation_value_to_y(first_pt.value.get(), &lane.target, lane_top, lane_h);
-    let hit_pt = hit_test_automation_point(bus.snapshot(), &tl, px, py);
+    let hit_pt = hit_test_automation_point(&bus.snapshot(), &tl, px, py);
     assert_eq!(hit_pt, Some((lane_id, first_pt.id)));
 
     let mid_x = tl.tick_to_x(PPQ);
     let mid_y = automation_value_to_y(-10.5, &lane.target, lane_top, lane_h);
-    let seg_hit = hit_test_automation_segment(bus.snapshot(), &tl, mid_x, mid_y);
+    let seg_hit = hit_test_automation_segment(&bus.snapshot(), &tl, mid_x, mid_y);
     assert!(matches!(seg_hit, Some(AutomationHit::Segment { .. })));
 
     tl.automation.begin_point_drag(lane_id, first_pt);
     tl.automation.update_point_drag(PPQ, -6.0, &lane.target);
     let drag_action = tl.automation.commit_point_drag().expect("commit drag");
-    let drag_tx = compile_workspace_action(bus.snapshot(), &drag_action, Actor::Human)
+    let drag_tx = compile_workspace_action(&bus.snapshot(), &drag_action, Actor::Human)
         .expect("compile drag")
         .expect("tx");
-    bus.commit(drag_tx).expect("commit drag tx");
+    bus.dispatch(drag_tx, &DspNodeRegistry::new())
+        .expect("commit drag tx");
     let updated_pt = bus
-        .project()
+        .snapshot()
         .automation_lanes
         .get(&lane_id)
         .expect("lane")
@@ -374,7 +378,7 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
     assert!((updated_pt.value.get() - (-6.0)).abs() < 1e-6);
 
     let rm_tx = compile_workspace_action(
-        bus.snapshot(),
+        &bus.snapshot(),
         &WorkspaceAction::RemoveAutomationPoint {
             lane_id,
             point_id: first_pt.id,
@@ -383,7 +387,8 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
     )
     .expect("compile rm")
     .expect("tx");
-    bus.commit(rm_tx).expect("commit rm");
+    bus.dispatch(rm_tx, &DspNodeRegistry::new())
+        .expect("commit rm");
     assert_eq!(
         bus.snapshot()
             .automation_lanes
@@ -395,7 +400,6 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
     );
 }
 
-#[test]
 struct E4ViewsHarnessApp {
     project: Project,
     workspace: WorkspaceViewState,
@@ -472,6 +476,7 @@ impl Application for E4ViewsHarnessApp {
     }
 }
 
+#[test]
 fn sound_match_panel_and_autosave_recovery_banner_render_cleanly() {
     let bus = new_demo_bus();
     let project = (*bus.snapshot()).clone();
@@ -537,7 +542,7 @@ fn sound_match_panel_and_autosave_recovery_banner_render_cleanly() {
             project: project.clone(),
             workspace,
         },
-        unbound_ui::Vec2::new(1280.0, 800.0),
+        Vec2::new(1280.0, 800.0),
     );
     runtime.set_theme(ThemeKind::Dark);
     let dark_report = runtime.frame(0.0);
