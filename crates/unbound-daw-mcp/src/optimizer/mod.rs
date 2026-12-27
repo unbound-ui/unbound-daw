@@ -1,5 +1,6 @@
 pub mod features;
 pub mod search;
+pub mod session;
 
 use std::sync::Arc;
 
@@ -27,11 +28,17 @@ pub const HARD_MAX_ITERATIONS: usize = 128;
 pub const DEFAULT_TARGET_DISTANCE_THRESHOLD: f64 = 0.15;
 pub const DEFAULT_PATIENCE: usize = 6;
 pub const DEFAULT_MAX_TOTAL_RENDER_SECS: f64 = 120.0;
+pub use session::{
+    AudioToPatchInputSource, AudioToPatchSession, AudioToPatchSessionConfig,
+    DEFAULT_STEP_BATCH_SIZE, MAX_SESSION_CANDIDATES, MAX_STEP_BATCH_SIZE,
+    compute_candidate_confidence,
+};
+
 pub const DEFAULT_SINGLE_RENDER_MAX_SECS: f64 = 10.0;
 
-const MIN_IMPROVEMENT: f64 = 1e-4;
-const INITIAL_STEP_SIZE: f64 = 0.25;
-const MIN_STEP_SIZE: f64 = 0.01;
+pub(crate) const MIN_IMPROVEMENT: f64 = 1e-4;
+pub(crate) const INITIAL_STEP_SIZE: f64 = 0.25;
+pub(crate) const MIN_STEP_SIZE: f64 = 0.01;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -110,11 +117,11 @@ pub struct OptimizationOutcome {
     pub trace: Vec<OptimizationTraceEntry>,
 }
 
-struct EvalResult {
-    report: DetailedAcousticReport,
-    verdict: AcousticGateVerdict,
-    distance: f64,
-    feasible: bool,
+pub(crate) struct EvalResult {
+    pub(crate) report: DetailedAcousticReport,
+    pub(crate) verdict: AcousticGateVerdict,
+    pub(crate) distance: f64,
+    pub(crate) feasible: bool,
 }
 
 struct SearchState {
@@ -389,7 +396,7 @@ pub fn run_audio_to_patch_optimization(
     ))
 }
 
-fn validate_config(config: &OptimizationConfig) -> Result<(), McpError> {
+pub(crate) fn validate_config(config: &OptimizationConfig) -> Result<(), McpError> {
     config.target_features.validate()?;
     config.weights.validate()?;
     config.policy.validate()?;
@@ -425,7 +432,7 @@ fn has_budget(state: &SearchState, config: &OptimizationConfig, single_render_se
         && (state.total_render_secs + single_render_secs) <= config.max_total_render_secs + 1e-9
 }
 
-fn evaluate_snapshot(
+pub(crate) fn evaluate_snapshot(
     project: &Arc<Project>,
     config: &OptimizationConfig,
     start: unbound_daw_core::timebase::SampleFrame,
@@ -514,7 +521,7 @@ fn evaluate_and_record(
     Ok(state.best_feasible && state.best_distance <= config.target_distance_threshold)
 }
 
-fn generate_dimension_probes(
+pub(crate) fn generate_dimension_probes(
     param: &OptimizableParam,
     current_unit: f64,
     current_val: &ParamValue,

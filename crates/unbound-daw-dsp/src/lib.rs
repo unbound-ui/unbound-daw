@@ -7,6 +7,7 @@ pub mod plan;
 pub mod registry;
 pub mod smoother;
 pub mod telemetry;
+pub mod wav_import;
 
 use thiserror::Error;
 use unbound_daw_core::id::PatchNodeId;
@@ -56,6 +57,13 @@ pub use telemetry::{
     SILENCE_DBFS, SixBandCrossover, SpectralBandProfile, ThreeBandCrossover,
     analyze_interleaved_stereo, analyze_interleaved_stereo_detailed, analyze_stereo_slices,
     analyze_stereo_slices_detailed, compute_acoustic_delta, linear_to_dbfs,
+};
+pub use wav_import::{
+    DEFAULT_ANALYSIS_SAMPLE_RATE_HZ, DEFAULT_MAX_REFERENCE_WAV_DURATION_SECS,
+    HARD_MAX_REFERENCE_WAV_BYTES, HARD_MAX_REFERENCE_WAV_DURATION_SECS, ImportedReferenceAudio,
+    MAX_REFERENCE_WAV_BYTES, MAX_REFERENCE_WAV_CHANNELS, MAX_REFERENCE_WAV_SAMPLE_RATE_HZ,
+    MIN_REFERENCE_WAV_DURATION_SECS, MIN_REFERENCE_WAV_SAMPLE_RATE_HZ, ReferenceWavImportConfig,
+    WavImportError, import_reference_wav, resample_mono_sinc,
 };
 
 pub const BLOCK_FRAMES: usize = 128;
