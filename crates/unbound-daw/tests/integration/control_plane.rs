@@ -64,8 +64,7 @@ fn human_and_agent_edits_share_symmetric_undo_redo_and_export() {
     let config = LaunchConfig {
         theme: ThemeKind::Dark,
         export_dir: export_dir.clone(),
-        headless_check: false,
-        mcp_stdio: false,
+        ..LaunchConfig::default()
     };
     let app = DawApp::new(config).expect("init daw app");
     let mut runtime = AppRuntime::new(app, Vec2::new(1280.0, 800.0));
@@ -247,8 +246,7 @@ fn wav_export_unifies_ui_capsule_and_acoustic_report_json() {
     let config = LaunchConfig {
         theme: ThemeKind::Dark,
         export_dir: export_dir.clone(),
-        headless_check: false,
-        mcp_stdio: false,
+        ..LaunchConfig::default()
     };
     let app = DawApp::new(config).expect("init daw app");
     let mut runtime = AppRuntime::new(app, Vec2::new(1280.0, 800.0));
@@ -296,14 +294,18 @@ fn wav_export_unifies_ui_capsule_and_acoustic_report_json() {
         .as_deref()
         .expect("export toast detail");
     let expected_lufs = format!("{:.1} LUFS", artifact.integrated_lufs);
-    let expected_peak = format!("{:.1} dB", artifact.peak_dbfs);
+    let expected_tp = format!("{:.1} dBTP", artifact.true_peak_dbtp);
     assert!(
         detail.contains(&expected_lufs),
         "toast detail `{detail}` missing `{expected_lufs}`"
     );
     assert!(
-        detail.contains(&expected_peak),
-        "toast detail `{detail}` missing `{expected_peak}`"
+        detail.contains(&expected_tp),
+        "toast detail `{detail}` missing `{expected_tp}`"
+    );
+    assert_eq!(
+        summary.export_loudness_badge.as_deref(),
+        Some(artifact.acoustic_summary.format_compact_loudness().as_str())
     );
 
     let _ = fs::remove_dir_all(&export_dir);

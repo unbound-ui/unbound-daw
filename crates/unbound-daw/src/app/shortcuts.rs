@@ -6,7 +6,8 @@ use crate::views::DawAction;
 use crate::views::file_dialog::{FileDialogKind, FileDialogOutcome, FileDialogRequest};
 use crate::views::layout::{BottomDrawerTab, ToastNotice};
 use crate::views::shortcuts::{
-    ShortcutCommand, ShortcutContext, ShortcutKey, ShortcutModifiers, resolve_global_shortcut,
+    ShortcutCommand, ShortcutKey, ShortcutModifiers, build_shortcut_context,
+    resolve_global_shortcut,
 };
 use crate::views::viewmodel::{MAX_PIXELS_PER_TICK, MIN_PIXELS_PER_TICK, WorkspaceAction};
 
@@ -58,21 +59,19 @@ impl DawApp {
             modifiers.shift,
             modifiers.alt,
         );
-        let ctx = ShortcutContext {
-            text_input_focused: false,
-            has_selected_clip: self.workspace.timeline.selected_clip_id.is_some(),
-            has_selected_automation_point: self
-                .workspace
+        let ctx = build_shortcut_context(
+            &self.workspace.text_input_focus,
+            self.workspace.timeline.selected_clip_id.is_some(),
+            self.workspace
                 .timeline
                 .automation
                 .selected_point_id
                 .is_some(),
-            recording_active: self
-                .workspace
+            self.workspace
                 .midi_recording
                 .as_ref()
                 .is_some_and(|s| s.is_recording()),
-        };
+        );
 
         let Some(cmd) = resolve_global_shortcut(shortcut_key, shortcut_mods, ctx) else {
             return DirtyFlags::NONE;
@@ -165,6 +164,10 @@ impl DawApp {
                 self.run_file_dialog(state, FileDialogKind::ExportWav)
             }
             ShortcutCommand::CancelActiveEdit => {
+                let _ = self
+                    .workspace
+                    .text_input_focus
+                    .apply_shortcut_command(ShortcutCommand::CancelActiveEdit);
                 self.workspace.timeline.drag_preview = None;
                 self.workspace.timeline.loop_drag_preview = None;
                 self.workspace.piano_roll.note_drag = None;
@@ -227,8 +230,11 @@ impl DawApp {
                             file_name,
                         })
                     }
-                    FileDialogKind::OpenProject | FileDialogKind::SaveProject => {
-                        Ok(self.bridge.snapshot())
+                    FileDialogKind::OpenProject => {
+                        return self.handle_open_project_bundle_path(state, &path);
+                    }
+                    FileDialogKind::SaveProject => {
+                        return self.handle_save_project_bundle_path(state, &path);
                     }
                 };
                 match res {

@@ -119,6 +119,9 @@ impl ShellEngineBridge {
         };
 
         let peaks = decoded.peaks.clone();
+        if let Ok(raw_bytes) = std::fs::read(path) {
+            self.audio_asset_raw_bytes.insert(asset_id, raw_bytes);
+        }
         self.audio_assets.insert(Arc::new(decoded));
         self.waveform_peaks.insert(asset_id, peaks);
 

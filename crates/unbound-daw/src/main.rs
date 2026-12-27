@@ -12,9 +12,9 @@ use unbound_daw_mcp::{McpSessionHost, run_stdio_loop};
 use unbound_ui::math::Vec2;
 use unbound_ui::platform::PlatformWindow;
 
-fn run_headless_smoke(app: DawApp) -> Result<(), String> {
+fn run_headless_smoke(app: DawApp, width: u32, height: u32) -> Result<(), String> {
     let initial_theme = app.initial_theme();
-    let mut runtime = AppRuntime::new(app, Vec2::new(1280.0, 800.0));
+    let mut runtime = AppRuntime::new(app, Vec2::new(width as f32, height as f32));
     runtime.set_theme(initial_theme);
     runtime.enable_debug_sanitizers(true);
     let report = runtime.frame(0.0);
@@ -37,11 +37,16 @@ fn run_headless_collab_stdio() -> Result<(), String> {
 }
 
 #[allow(clippy::large_unopt_stack_frames)]
-fn run_desktop_window(app: DawApp, initial_theme: unbound_ui::theme::ThemeKind) -> ExitCode {
+fn run_desktop_window(
+    app: DawApp,
+    initial_theme: unbound_ui::theme::ThemeKind,
+    width: u32,
+    height: u32,
+) -> ExitCode {
     let window_config = WindowConfig {
         title: "Unbound DAW".to_string(),
-        width: 1280,
-        height: 800,
+        width,
+        height,
         ..Default::default()
     };
 
@@ -123,6 +128,8 @@ fn main() -> ExitCode {
 
     let initial_theme = launch_config.theme;
     let headless_check = launch_config.headless_check;
+    let window_width = launch_config.window_width;
+    let window_height = launch_config.window_height;
     let app = match DawApp::new(launch_config) {
         Ok(app) => app,
         Err(err) => {
@@ -132,7 +139,7 @@ fn main() -> ExitCode {
     };
 
     if headless_check {
-        return match run_headless_smoke(app) {
+        return match run_headless_smoke(app, window_width, window_height) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("无头冒烟检查失败：{err}");
@@ -141,5 +148,5 @@ fn main() -> ExitCode {
         };
     }
 
-    run_desktop_window(app, initial_theme)
+    run_desktop_window(app, initial_theme, window_width, window_height)
 }

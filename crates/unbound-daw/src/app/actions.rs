@@ -311,6 +311,12 @@ impl DawApp {
                 self.workspace.midi_recording = Some(self.bridge.cycle_midi_input_port());
                 DirtyFlags::PAINT
             }
+            WorkspaceAction::RequestOpenProject => self.handle_request_open_project(state),
+            WorkspaceAction::RequestSaveProject => self.handle_request_save_project(state),
+            WorkspaceAction::CycleAudioInputDevice => self.handle_cycle_audio_input_device(),
+            WorkspaceAction::SetTextInputFocus { widget_key, kind } => {
+                self.handle_set_text_input_focus(widget_key, kind)
+            }
             ref tx_action => {
                 let is_ensure_lane =
                     matches!(tx_action, WorkspaceAction::EnsureTrackAutomationLane { .. });
@@ -319,6 +325,7 @@ impl DawApp {
                     Ok(Some(tx)) => match self.bridge.dispatch_transaction(tx) {
                         Ok(snapshot) => {
                             state.snapshot = snapshot;
+                            self.workspace.project_bundle.mark_dirty();
                             if is_ensure_lane {
                                 self.workspace.timeline.automation.visible = true;
                                 let updated = self.bridge.active_project();

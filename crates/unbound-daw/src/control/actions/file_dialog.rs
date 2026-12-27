@@ -10,6 +10,9 @@ use crate::views::file_dialog::{
     FileDialogKind, FileDialogOutcome, FileDialogPort, FileDialogRequest, HeadlessFileDialogStub,
 };
 use crate::views::layout::ToastNotice;
+use crate::views::project_ux::{
+    ProjectBundleUiSummary, build_bundle_loaded_toast, build_bundle_saved_toast,
+};
 
 pub(crate) fn file_dialog_control_commands() -> Vec<ControlCommandSpec> {
     vec![mutating_cmd(
@@ -96,12 +99,30 @@ pub(crate) fn try_execute(
                 workspace.waveform_peaks = bridge.waveform_peaks();
                 bridge.snapshot()
             }
-            FileDialogKind::OpenProject | FileDialogKind::SaveProject => {
-                workspace.layout.toast_notice = Some(ToastNotice {
-                    message: format!("已选择工程路径：{}", selected.display()),
-                    detail: None,
-                    is_error: false,
-                });
+            FileDialogKind::OpenProject => {
+                let loaded = bridge.load_project_bundle(&selected)?;
+                let project_name = loaded.outcome.project.name.as_str().to_string();
+                let file_name = selected
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("project.udaw");
+                workspace.project_bundle =
+                    ProjectBundleUiSummary::from_loaded_bundle(project_name, &loaded);
+                workspace.layout.toast_notice = Some(build_bundle_loaded_toast(file_name, &loaded));
+                workspace.waveform_peaks = bridge.waveform_peaks();
+                bridge.snapshot()
+            }
+            FileDialogKind::SaveProject => {
+                let (saved_path, manifest) = bridge.save_project_bundle(&selected)?;
+                let project_name = bridge.active_project().name.as_str().to_string();
+                let file_name = saved_path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("project.udaw");
+                workspace.project_bundle =
+                    ProjectBundleUiSummary::from_saved_manifest(project_name, &manifest);
+                workspace.layout.toast_notice =
+                    Some(build_bundle_saved_toast(file_name, &manifest));
                 bridge.snapshot()
             }
         },
