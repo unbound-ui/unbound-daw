@@ -5,11 +5,16 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::audio_clip::{AudioAssetRef, AudioClip};
 use crate::automation::{AutomationLane, AutomationPoint, ModulationRoute, Modulator};
 use crate::diff::{ProjectDiff, compute_project_diff};
 use crate::id::{
-    AutomationLaneId, AutomationPointId, BusId, ClipId, IdError, ModulationRouteId, ModulatorId,
-    NoteId, PatchNodeId, ProjectRevision, SendId, TrackId, TransactionId,
+    AudioAssetId, AudioClipId, AutomationLaneId, AutomationPointId, BusId, ClipId, IdError,
+    ModulationRouteId, ModulatorId, NoteId, PatchNodeId, ProjectRevision, SendId, TrackId,
+    TransactionId,
+};
+use crate::midi_record::{
+    MidiQuantizeGrid, MidiRecordMode, RecordedMidiNote, TrackRecordArm, apply_recorded_midi_take,
 };
 use crate::model::{
     BusKind, BusSend, BusTarget, GainDb, MidiClip, MidiNote, MixerBus, ModelError, Pan, Project,
@@ -238,6 +243,38 @@ pub enum Command {
     RemoveModulationRoute {
         route_id: ModulationRouteId,
     },
+    SetTrackRecordArm {
+        track_id: TrackId,
+        record_arm: TrackRecordArm,
+    },
+    CommitRecordedMidiTake {
+        track_id: TrackId,
+        mode: MidiRecordMode,
+        quantize: MidiQuantizeGrid,
+        take_range: TickRange,
+        notes: Vec<RecordedMidiNote>,
+        new_clip_id: ClipId,
+        clip_name: NonEmptyString,
+        allocated_note_ids: Vec<NoteId>,
+    },
+    RegisterAudioAsset {
+        asset: AudioAssetRef,
+    },
+    RemoveAudioAsset {
+        asset_id: AudioAssetId,
+    },
+    AddAudioClip {
+        track_id: TrackId,
+        clip: AudioClip,
+    },
+    UpdateAudioClip {
+        track_id: TrackId,
+        clip: AudioClip,
+    },
+    RemoveAudioClip {
+        track_id: TrackId,
+        clip_id: AudioClipId,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -357,6 +394,24 @@ pub enum BusError {
     ModulatorInUse(ModulatorId),
     #[error("modulation route {} not found", .0.get())]
     ModulationRouteNotFound(ModulationRouteId),
+    #[error("audio asset {} not found", .0.get())]
+    AudioAssetNotFound(AudioAssetId),
+    #[error("audio asset {} already exists", .0.get())]
+    DuplicateAudioAssetId(AudioAssetId),
+    #[error("audio asset {} is still referenced by an audio clip", .0.get())]
+    AudioAssetInUse(AudioAssetId),
+    #[error("audio clip {} not found on track {}", clip_id.get(), track_id.get())]
+    AudioClipNotFound {
+        track_id: TrackId,
+        clip_id: AudioClipId,
+    },
+    #[error("audio clip {} already exists on track {}", clip_id.get(), track_id.get())]
+    DuplicateAudioClipId {
+        track_id: TrackId,
+        clip_id: AudioClipId,
+    },
+    #[error("insufficient allocated note ids: required {required}, provided {provided}")]
+    InsufficientAllocatedNoteIds { required: usize, provided: usize },
     #[error("preview base revision {} conflicts with current revision {}", expected.get(), actual.get())]
     BaseRevisionConflict {
         expected: ProjectRevision,
@@ -706,8 +761,10 @@ fn apply_command(project: &mut Project, command: &Command) -> Result<(), BusErro
                     color_index: 0,
                     output_target: BusTarget::Master,
                     sends: BTreeMap::new(),
+                    record_arm: TrackRecordArm::default(),
                     patch: patch.clone(),
                     clips: BTreeMap::new(),
+                    audio_clips: BTreeMap::new(),
                     extra_fields: BTreeMap::new(),
                 },
             );
@@ -1210,6 +1267,100 @@ fn apply_command(project: &mut Project, command: &Command) -> Result<(), BusErro
                 .remove(route_id)
                 .ok_or(BusError::ModulationRouteNotFound(*route_id))?;
         }
+        Command::SetTrackRecordArm {
+            track_id,
+            record_arm,
+        } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            track.record_arm = record_arm.clone();
+        }
+        Command::CommitRecordedMidiTake {
+            track_id,
+            mode,
+            quantize,
+            take_range,
+            notes,
+            new_clip_id,
+            clip_name,
+            allocated_note_ids,
+        } => {
+            apply_recorded_midi_take(
+                project,
+                *track_id,
+                *mode,
+                *quantize,
+                *take_range,
+                notes,
+                *new_clip_id,
+                clip_name,
+                allocated_note_ids,
+            )?;
+        }
+        Command::RegisterAudioAsset { asset } => {
+            if project.audio_assets.contains_key(&asset.id) {
+                return Err(BusError::DuplicateAudioAssetId(asset.id));
+            }
+            project.id_allocator.ensure_above(asset.id.get())?;
+            project.audio_assets.insert(asset.id, asset.clone());
+        }
+        Command::RemoveAudioAsset { asset_id } => {
+            if !project.audio_assets.contains_key(asset_id) {
+                return Err(BusError::AudioAssetNotFound(*asset_id));
+            }
+            let in_use = project.tracks.values().any(|track| {
+                track
+                    .audio_clips
+                    .values()
+                    .any(|clip| clip.asset_id == *asset_id)
+            });
+            if in_use {
+                return Err(BusError::AudioAssetInUse(*asset_id));
+            }
+            project.audio_assets.remove(asset_id);
+        }
+        Command::AddAudioClip { track_id, clip } => {
+            project.id_allocator.ensure_above(clip.id.get())?;
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            if track.audio_clips.contains_key(&clip.id) {
+                return Err(BusError::DuplicateAudioClipId {
+                    track_id: *track_id,
+                    clip_id: clip.id,
+                });
+            }
+            track.audio_clips.insert(clip.id, clip.clone());
+        }
+        Command::UpdateAudioClip { track_id, clip } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            if !track.audio_clips.contains_key(&clip.id) {
+                return Err(BusError::AudioClipNotFound {
+                    track_id: *track_id,
+                    clip_id: clip.id,
+                });
+            }
+            track.audio_clips.insert(clip.id, clip.clone());
+        }
+        Command::RemoveAudioClip { track_id, clip_id } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            track
+                .audio_clips
+                .remove(clip_id)
+                .ok_or(BusError::AudioClipNotFound {
+                    track_id: *track_id,
+                    clip_id: *clip_id,
+                })?;
+        }
     }
     Ok(())
 }
@@ -1480,6 +1631,58 @@ pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef>
                 set.insert(ConflictEntityRef {
                     entity_kind: "modulation_route".to_string(),
                     entity_id: route_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::SetTrackRecordArm { track_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "track".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: Some("record_arm".to_string()),
+                });
+            }
+            Command::CommitRecordedMidiTake {
+                track_id,
+                new_clip_id,
+                ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "track".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: None,
+                });
+                set.insert(ConflictEntityRef {
+                    entity_kind: "clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), new_clip_id.get()),
+                    path: None,
+                });
+            }
+            Command::RegisterAudioAsset { asset } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "audio_asset".to_string(),
+                    entity_id: asset.id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::RemoveAudioAsset { asset_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "audio_asset".to_string(),
+                    entity_id: asset_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::AddAudioClip { track_id, clip }
+            | Command::UpdateAudioClip { track_id, clip } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "audio_clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), clip.id.get()),
+                    path: None,
+                });
+            }
+            Command::RemoveAudioClip { track_id, clip_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "audio_clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), clip_id.get()),
                     path: None,
                 });
             }

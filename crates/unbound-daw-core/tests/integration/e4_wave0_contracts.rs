@@ -332,6 +332,11 @@ fn audio_to_patch_contracts_roundtrip_and_snake_case_enums() {
             before: ParamValue::Float(FiniteF64::new(1_200.0).unwrap()),
             after: ParamValue::Float(FiniteF64::new(2_450.0).unwrap()),
         }],
+        reference_band_levels: Vec::new(),
+        candidate_band_levels: Vec::new(),
+        pitch_match_pct: None,
+        brightness_match_pct: None,
+        loudness_match_pct: None,
         report,
         verdict: AcousticGateVerdict {
             status: GateVerdictStatus::Pass,

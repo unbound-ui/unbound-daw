@@ -44,6 +44,9 @@ define_id!(AutomationLaneId);
 define_id!(AutomationPointId);
 define_id!(ModulatorId);
 define_id!(ModulationRouteId);
+define_id!(AudioAssetId);
+define_id!(AudioClipId);
+define_id!(AutoMixSessionId);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -152,6 +155,18 @@ impl IdAllocator {
 
     pub fn allocate_modulation_route(&mut self) -> Result<ModulationRouteId, IdError> {
         self.allocate_raw().map(ModulationRouteId)
+    }
+
+    pub fn allocate_audio_asset(&mut self) -> Result<AudioAssetId, IdError> {
+        self.allocate_raw().map(AudioAssetId)
+    }
+
+    pub fn allocate_audio_clip(&mut self) -> Result<AudioClipId, IdError> {
+        self.allocate_raw().map(AudioClipId)
+    }
+
+    pub fn allocate_automix_session(&mut self) -> Result<AutoMixSessionId, IdError> {
+        self.allocate_raw().map(AutoMixSessionId)
     }
 }
 

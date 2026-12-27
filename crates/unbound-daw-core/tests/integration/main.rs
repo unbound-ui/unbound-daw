@@ -2,6 +2,8 @@ mod bus;
 mod e3_wave0_contracts;
 mod e4_smf_autosave;
 mod e4_wave0_contracts;
+mod e5_audio_clip_midi_record;
+mod e5_wave0_contracts;
 mod model;
 mod patch;
 mod persistence;

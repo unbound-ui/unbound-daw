@@ -89,7 +89,9 @@ fn synth_track(id: u64, pitch: u8, gain_db: f64, target: BusTarget) -> Track {
         pan: Pan::new(0.0).unwrap(),
         output_target: target,
         sends: BTreeMap::new(),
+        record_arm: Default::default(),
         clips,
+        audio_clips: BTreeMap::new(),
         patch: graph,
         extra_fields: BTreeMap::new(),
     }

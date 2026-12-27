@@ -29,4 +29,6 @@ workspace-members = ["unbound-daw"]
 [final-excludes]
 third-party = [
     { name = "cpal" },
+    { name = "midir" },
+    { name = "rfd" },
 ]

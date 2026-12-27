@@ -88,7 +88,9 @@ fn mk_track(id: u64, name: &str, patch: PatchGraph, clip: MidiClip) -> Track {
         pan: Pan::new(0.0).unwrap(),
         output_target: BusTarget::Master,
         sends: BTreeMap::new(),
+        record_arm: Default::default(),
         clips,
+        audio_clips: BTreeMap::new(),
         patch,
         extra_fields: BTreeMap::new(),
     }

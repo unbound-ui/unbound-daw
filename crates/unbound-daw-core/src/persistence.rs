@@ -131,6 +131,11 @@ pub fn decode_json(input: &str, registry: &dyn NodeRegistry) -> Result<LoadOutco
         &mut warnings,
     );
 
+    for (asset_id, asset) in &envelope.project.audio_assets {
+        let asset_path = format!("$.project.audio_assets.{}", asset_id.get());
+        collect_unknown_fields(&asset_path, &asset.extra_fields, &mut warnings);
+    }
+
     for (track_id, track) in &envelope.project.tracks {
         let track_path = format!("$.project.tracks.{}", track_id.get());
         collect_unknown_fields(&track_path, &track.extra_fields, &mut warnings);
@@ -154,6 +159,10 @@ pub fn decode_json(input: &str, registry: &dyn NodeRegistry) -> Result<LoadOutco
                 let note_path = format!("{clip_path}.notes.{}", note_id.get());
                 collect_unknown_fields(&note_path, &note.extra_fields, &mut warnings);
             }
+        }
+        for (audio_clip_id, audio_clip) in &track.audio_clips {
+            let audio_clip_path = format!("{track_path}.audio_clips.{}", audio_clip_id.get());
+            collect_unknown_fields(&audio_clip_path, &audio_clip.extra_fields, &mut warnings);
         }
     }
 

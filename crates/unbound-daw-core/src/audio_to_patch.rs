@@ -92,6 +92,16 @@ pub struct AudioToPatchCandidateView {
     pub gate_status: GateVerdictStatus,
     pub feasible: bool,
     pub param_changes: Vec<AudioToPatchParamDelta>,
+    #[serde(default)]
+    pub reference_band_levels: Vec<f32>,
+    #[serde(default)]
+    pub candidate_band_levels: Vec<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pitch_match_pct: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brightness_match_pct: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loudness_match_pct: Option<f32>,
     pub report: DetailedAcousticReport,
     pub verdict: AcousticGateVerdict,
 }

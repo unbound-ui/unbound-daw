@@ -440,8 +440,10 @@ pub fn import_smf_bytes(
             color_index,
             output_target: BusTarget::Master,
             sends: BTreeMap::new(),
+            record_arm: crate::midi_record::TrackRecordArm::default(),
             patch,
             clips,
+            audio_clips: BTreeMap::new(),
             extra_fields: BTreeMap::new(),
         };
         project.tracks.insert(track_id, track);

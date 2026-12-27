@@ -96,8 +96,10 @@ fn build_sample_project() -> Project {
             color_index: 0,
             output_target: unbound_daw_core::model::BusTarget::Master,
             sends: std::collections::BTreeMap::new(),
+            record_arm: Default::default(),
             patch,
             clips,
+            audio_clips: BTreeMap::new(),
             extra_fields: BTreeMap::new(),
         },
     );
