@@ -8,6 +8,8 @@ pub mod plan;
 pub mod registry;
 pub mod smoother;
 pub mod telemetry;
+pub mod tempo;
+pub mod time_stretch;
 pub mod wav_import;
 pub mod waveform;
 
@@ -15,6 +17,7 @@ use thiserror::Error;
 use unbound_daw_core::id::PatchNodeId;
 use unbound_daw_core::model::ModelError;
 use unbound_daw_core::patch::{PatchError, ValueError};
+use unbound_daw_core::tempo_map::TempoMapError;
 use unbound_daw_core::timebase::TimebaseError;
 
 pub use audio_clip::{
@@ -25,7 +28,8 @@ pub use audio_clip::{
 pub use automation::{
     AdsrModStage, CompiledAutomationLane, CompiledAutomationLanePatch, CompiledAutomationMatrix,
     CompiledAutomationSegment, CompiledModSource, CompiledModulatedTarget, CompiledModulationRoute,
-    CompiledModulator, CompiledParamTarget, compile_automation_lane_patch, evaluate_segment_curve,
+    CompiledModulator, CompiledParamTarget, compile_automation_lane_patch,
+    compile_automation_lane_patch_with_tempo, evaluate_segment_curve,
 };
 pub use demo::{DEMO_BARS, DEMO_TOTAL_TICKS, build_demo_project};
 pub use kernel::{BlockOutput, KernelEvent, LoopRegion, RenderKernel, SEEK_HARD_FADE_FRAMES};
@@ -59,11 +63,16 @@ pub use smoother::{DENORMAL_FLUSH_THRESHOLD, ParamSmoother, flush_denormal, para
 pub use telemetry::{
     AcousticDelta, AcousticGatePolicy, AcousticGateProfile, AcousticGateVerdict,
     AcousticPolicyError, AcousticReport, BandAssertion, BandAssertions, BandEnergies,
-    BandEnergyDeltas, DetailedAcousticReport, EnvelopeProfile, ExtendedAcousticFeatures,
-    GateFinding, GateFindingSeverity, GateVerdictStatus, KWeightingFilter, PitchEstimate,
-    SILENCE_DBFS, SixBandCrossover, SpectralBandProfile, ThreeBandCrossover,
-    analyze_interleaved_stereo, analyze_interleaved_stereo_detailed, analyze_stereo_slices,
-    analyze_stereo_slices_detailed, compute_acoustic_delta, linear_to_dbfs,
+    BandEnergyDeltas, DetailedAcousticReport, EnvelopeProfile, ExportAcousticSummary,
+    ExtendedAcousticFeatures, GateFinding, GateFindingSeverity, GateVerdictStatus,
+    KWeightingFilter, PitchEstimate, SILENCE_DBFS, SixBandCrossover, SpectralBandProfile,
+    ThreeBandCrossover, analyze_interleaved_stereo, analyze_interleaved_stereo_detailed,
+    analyze_stereo_slices, analyze_stereo_slices_detailed, compute_acoustic_delta, linear_to_dbfs,
+};
+pub use tempo::TempoIntegrator;
+pub use time_stretch::{
+    WsolaConfig, WsolaStretcher, clamp_stretch_ratio, resolve_clip_stretch_ratio,
+    stretch_stereo_wsola, wsola_window_len,
 };
 pub use wav_import::{
     DEFAULT_ANALYSIS_SAMPLE_RATE_HZ, DEFAULT_MAX_REFERENCE_WAV_DURATION_SECS,
@@ -133,6 +142,8 @@ pub enum DspError {
     Patch(#[from] PatchError),
     #[error(transparent)]
     Timebase(#[from] TimebaseError),
+    #[error(transparent)]
+    TempoMap(#[from] TempoMapError),
     #[error(transparent)]
     Value(#[from] ValueError),
     #[error("unsupported node kind '{0}'")]

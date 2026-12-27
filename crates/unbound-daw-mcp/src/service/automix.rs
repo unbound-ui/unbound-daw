@@ -125,15 +125,15 @@ impl McpSessionHost {
             let active_slot = preview_session_id.map(|_| PreviewSlot::CandidateB);
             session.sync_review_overlay(preview_session_id, active_slot, Some(overlay));
             if let (Some(cfg), Some(best)) = (session.config(), session.candidate(0)) {
-                self.last_telemetry = Some(TelemetryRenderOutcome {
-                    target: "automix_session".to_string(),
-                    sample_rate_hz: cfg.sample_rate.get(),
-                    seed: cfg.render_seed.get(),
-                    start_tick: cfg.tick_range.start().get(),
-                    end_tick: cfg.tick_range.end().get(),
-                    report: best.report,
-                    verdict: best.verdict.clone(),
-                });
+                self.last_telemetry = Some(TelemetryRenderOutcome::new(
+                    "automix_session",
+                    cfg.sample_rate.get(),
+                    cfg.render_seed.get(),
+                    cfg.tick_range.start().get(),
+                    cfg.tick_range.end().get(),
+                    best.report,
+                    best.verdict.clone(),
+                ));
             }
         }
         Ok(())

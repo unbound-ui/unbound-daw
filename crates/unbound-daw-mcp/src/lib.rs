@@ -46,16 +46,18 @@ pub use protocol::{
     ServerCapabilities, ServerInfo, ToolCallParams, ToolCallResult, ToolContent, ToolDescriptor,
     decode_request_line, encode_response_line,
 };
-pub use resources::{HistorySnapshotView, PreviewStatusSummary, TrackSummary};
+pub use resources::{
+    AudioClipStretchSummary, HistorySnapshotView, PreviewStatusSummary, TrackSummary,
+};
 pub use service::McpSessionHost;
 pub use telemetry_gate::{
     AcousticDelta, AcousticGatePolicy, AcousticGateProfile, AcousticGateVerdict,
     AcousticPolicyError, AcousticReport, BandAssertion, BandAssertions, BandEnergies,
     BandEnergyDeltas, DEFAULT_MAX_RENDER_DURATION_SECS, DetailedAcousticReport, EnvelopeProfile,
-    ExtendedAcousticFeatures, GateFinding, GateFindingSeverity, GateVerdictStatus, PitchEstimate,
-    PreviewAcousticComparison, SpectralBandProfile, TelemetryRenderOutcome,
-    analyze_stereo_detailed_report, compute_acoustic_delta, evaluate_acoustic_gate,
-    extract_extended_acoustic_features,
+    ExportAcousticSummary, ExtendedAcousticFeatures, GateFinding, GateFindingSeverity,
+    GateVerdictStatus, PitchEstimate, PreviewAcousticComparison, SpectralBandProfile,
+    TelemetryRenderOutcome, analyze_stereo_detailed_report, build_export_acoustic_summary,
+    compute_acoustic_delta, evaluate_acoustic_gate, extract_extended_acoustic_features,
 };
 pub use tools::ExecutionMode;
 pub use tools::telemetry::{DEFAULT_SAMPLE_RATE_HZ, RenderTarget};

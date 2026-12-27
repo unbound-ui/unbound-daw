@@ -1,0 +1,399 @@
+mod clip_compile;
+mod compiler;
+mod factory;
+mod runtime;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use unbound_daw_core::id::{
+    AutomationLaneId, BusId, ModulationRouteId, ModulatorId, PatchNodeId, ProjectRevision, SendId,
+    TrackId,
+};
+use unbound_daw_core::model::{ModelError, Project};
+use unbound_daw_core::timebase::SampleRate;
+
+use crate::audio_clip::AudioAssetStore;
+use crate::automation::{
+    CompiledAutomationLanePatch, CompiledAutomationMatrix, CompiledParamTarget,
+};
+use crate::nodes::{SoftLimiter, SoftLimiterParams};
+use crate::tempo::TempoIntegrator;
+use crate::{BLOCK_FRAMES, DspError, DspNodeRegistry, RenderSeed};
+
+use compiler::{
+    ResampledStereoCache, compile_bus, compile_fx_chain, compile_track,
+    compute_solo_mute_audibility, topo_sort_buses,
+};
+pub use runtime::{
+    ChannelBlockMeter, CompiledBus, CompiledFxChain, CompiledNode, CompiledSend, CompiledTrack,
+    MasterDcBlocker, MidiEventKind, ScheduledMidiEvent, equal_power_pan_gains,
+};
+
+#[derive(Debug, Clone)]
+pub struct CompiledRenderPlan {
+    revision: ProjectRevision,
+    sample_rate: SampleRate,
+    seed: RenderSeed,
+    pub(crate) tempo_integrator: TempoIntegrator,
+    pub(crate) tracks: Vec<CompiledTrack>,
+    pub(crate) buses: Vec<CompiledBus>,
+    pub(crate) master_fx: Option<CompiledFxChain>,
+    pub(crate) automation: CompiledAutomationMatrix,
+    pub(crate) master_l: [f64; BLOCK_FRAMES],
+    pub(crate) master_r: [f64; BLOCK_FRAMES],
+    pub(crate) dc_blocker: MasterDcBlocker,
+    pub(crate) safety_limiter: SoftLimiter,
+}
+
+impl CompiledRenderPlan {
+    pub fn compile(
+        project: &Arc<Project>,
+        sample_rate: SampleRate,
+        seed: RenderSeed,
+        registry: &DspNodeRegistry,
+    ) -> Result<Self, DspError> {
+        Self::compile_with_assets(
+            project,
+            sample_rate,
+            seed,
+            registry,
+            &AudioAssetStore::new(),
+        )
+    }
+
+    pub fn compile_with_assets(
+        project: &Arc<Project>,
+        sample_rate: SampleRate,
+        seed: RenderSeed,
+        registry: &DspNodeRegistry,
+        assets: &AudioAssetStore,
+    ) -> Result<Self, DspError> {
+        project.validate(registry)?;
+
+        let tempo_integrator = TempoIntegrator::from_project(project, sample_rate)?;
+        let bus_topo_ids = topo_sort_buses(&project.buses)?;
+        let mut bus_idx_by_id: BTreeMap<BusId, usize> = BTreeMap::new();
+        for (idx, &bus_id) in bus_topo_ids.iter().enumerate() {
+            bus_idx_by_id.insert(bus_id, idx);
+        }
+
+        let (track_audibility, bus_audibility) = compute_solo_mute_audibility(project);
+        let mut resampled_cache: ResampledStereoCache = BTreeMap::new();
+
+        let mut tracks = Vec::with_capacity(project.tracks.len());
+        for track in project.tracks.values() {
+            let audible = track_audibility.get(&track.id).copied().unwrap_or(false);
+            tracks.push(compile_track(
+                track,
+                &tempo_integrator,
+                sample_rate,
+                seed,
+                audible,
+                &bus_idx_by_id,
+                registry,
+                assets,
+                &mut resampled_cache,
+            )?);
+        }
+
+        let mut buses = Vec::with_capacity(bus_topo_ids.len());
+        for &bus_id in &bus_topo_ids {
+            let bus = project
+                .buses
+                .get(&bus_id)
+                .ok_or(ModelError::DanglingBusOutputBus {
+                    bus_id,
+                    target_bus_id: bus_id,
+                })?;
+            let audible = bus_audibility.get(&bus_id).copied().unwrap_or(false);
+            buses.push(compile_bus(
+                bus,
+                sample_rate,
+                seed,
+                audible,
+                &bus_idx_by_id,
+                registry,
+            )?);
+        }
+
+        let master_fx = match &project.master_fx {
+            Some(graph) => Some(compile_fx_chain(
+                graph,
+                sample_rate,
+                seed,
+                0xA5A5_5A5A,
+                registry,
+            )?),
+            None => None,
+        };
+
+        let automation = CompiledAutomationMatrix::compile(
+            project,
+            &tracks,
+            &buses,
+            master_fx.as_ref(),
+            &tempo_integrator,
+            seed,
+            registry,
+        )?;
+        let sr_hz = f64::from(sample_rate.get());
+        Ok(Self {
+            revision: project.revision,
+            sample_rate,
+            seed,
+            tempo_integrator,
+            tracks,
+            buses,
+            master_fx,
+            automation,
+            master_l: [0.0; BLOCK_FRAMES],
+            master_r: [0.0; BLOCK_FRAMES],
+            dc_blocker: MasterDcBlocker::new(sample_rate),
+            safety_limiter: SoftLimiter::with_ceiling_and_sample_rate(
+                SoftLimiterParams {
+                    threshold_db: -0.5,
+                    drive_db: 0.0,
+                    output_gain_db: 0.0,
+                },
+                0.995,
+                sr_hz,
+            ),
+        })
+    }
+
+    pub const fn revision(&self) -> ProjectRevision {
+        self.revision
+    }
+
+    pub fn tempo_integrator(&self) -> &TempoIntegrator {
+        &self.tempo_integrator
+    }
+
+    pub const fn sample_rate(&self) -> SampleRate {
+        self.sample_rate
+    }
+
+    pub const fn seed(&self) -> RenderSeed {
+        self.seed
+    }
+
+    pub fn track_count(&self) -> usize {
+        self.tracks.len()
+    }
+
+    pub fn bus_count(&self) -> usize {
+        self.buses.len()
+    }
+
+    pub fn track_audible(&self, track_id: TrackId) -> Option<bool> {
+        self.tracks
+            .iter()
+            .find(|t| t.id == track_id)
+            .map(|t| t.audible)
+    }
+
+    pub fn bus_audible(&self, bus_id: BusId) -> Option<bool> {
+        self.buses
+            .iter()
+            .find(|b| b.id == bus_id)
+            .map(|b| b.audible)
+    }
+
+    pub fn track_meters(&self) -> impl Iterator<Item = ChannelBlockMeter> + '_ {
+        self.tracks.iter().map(|t| t.meter)
+    }
+
+    pub fn bus_meters(&self) -> impl Iterator<Item = ChannelBlockMeter> + '_ {
+        self.buses.iter().map(|b| b.meter)
+    }
+
+    pub fn set_track_gain_pan(&mut self, track_id: TrackId, gain_db: f64, pan: f64) -> bool {
+        for (track_idx, track) in self.tracks.iter_mut().enumerate() {
+            if track.id == track_id {
+                track.set_gain_pan(gain_db, pan);
+                self.automation
+                    .update_base_value(CompiledParamTarget::TrackGainDb { track_idx }, gain_db);
+                self.automation
+                    .update_base_value(CompiledParamTarget::TrackPan { track_idx }, pan);
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn set_track_send_gain(
+        &mut self,
+        track_id: TrackId,
+        send_id: SendId,
+        gain_db: f64,
+        enabled: bool,
+    ) -> bool {
+        for (track_idx, track) in self.tracks.iter_mut().enumerate() {
+            if track.id == track_id {
+                for (send_idx, send) in track.sends.iter_mut().enumerate() {
+                    if send.id == send_id {
+                        send.set_gain(gain_db, enabled);
+                        self.automation.update_base_value(
+                            CompiledParamTarget::TrackSendGainDb {
+                                track_idx,
+                                send_idx,
+                            },
+                            gain_db,
+                        );
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    pub fn set_bus_gain_pan(&mut self, bus_id: BusId, gain_db: f64, pan: f64) -> bool {
+        for (bus_idx, bus) in self.buses.iter_mut().enumerate() {
+            if bus.id == bus_id {
+                bus.set_gain_pan(gain_db, pan);
+                self.automation
+                    .update_base_value(CompiledParamTarget::BusGainDb { bus_idx }, gain_db);
+                self.automation
+                    .update_base_value(CompiledParamTarget::BusPan { bus_idx }, pan);
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn set_node_float_param(
+        &mut self,
+        node_id: PatchNodeId,
+        param_hash: u64,
+        value: f64,
+    ) -> bool {
+        for (track_idx, track) in self.tracks.iter_mut().enumerate() {
+            for (node_idx, node) in track.nodes.iter_mut().enumerate() {
+                if node.node_id == node_id {
+                    self.automation.update_base_value(
+                        CompiledParamTarget::TrackNodeParam {
+                            track_idx,
+                            node_idx,
+                            param_hash,
+                        },
+                        value,
+                    );
+                    return node.processor.set_float_param_by_hash(param_hash, value);
+                }
+            }
+        }
+        for (bus_idx, bus) in self.buses.iter_mut().enumerate() {
+            for (node_idx, node) in bus.nodes.iter_mut().enumerate() {
+                if node.node_id == node_id {
+                    self.automation.update_base_value(
+                        CompiledParamTarget::BusNodeParam {
+                            bus_idx,
+                            node_idx,
+                            param_hash,
+                        },
+                        value,
+                    );
+                    return node.processor.set_float_param_by_hash(param_hash, value);
+                }
+            }
+        }
+        if let Some(master) = &mut self.master_fx {
+            for (node_idx, node) in master.nodes.iter_mut().enumerate() {
+                if node.node_id == node_id {
+                    self.automation.update_base_value(
+                        CompiledParamTarget::MasterNodeParam {
+                            node_idx,
+                            param_hash,
+                        },
+                        value,
+                    );
+                    return node.processor.set_float_param_by_hash(param_hash, value);
+                }
+            }
+        }
+        false
+    }
+
+    pub fn set_modulator_rate(
+        &mut self,
+        modulator_id: ModulatorId,
+        rate_hz: f64,
+        enabled: bool,
+    ) -> bool {
+        self.automation
+            .set_modulator_rate(modulator_id, rate_hz, enabled)
+    }
+
+    pub fn set_modulation_route_depth(
+        &mut self,
+        route_id: ModulationRouteId,
+        depth: f64,
+        enabled: bool,
+    ) -> bool {
+        self.automation
+            .set_modulation_route_depth(route_id, depth, enabled)
+    }
+
+    pub fn set_automation_lane_enabled(
+        &mut self,
+        lane_id: AutomationLaneId,
+        enabled: bool,
+    ) -> bool {
+        self.automation
+            .set_automation_lane_enabled(lane_id, enabled)
+    }
+
+    pub fn apply_automation_lane_patch(&mut self, patch: &mut CompiledAutomationLanePatch) -> bool {
+        self.automation.apply_lane_patch(patch)
+    }
+
+    pub fn set_node_bypass(&mut self, node_id: PatchNodeId, bypass: bool) -> bool {
+        for track in &mut self.tracks {
+            for node in &mut track.nodes {
+                if node.node_id == node_id {
+                    node.set_bypass(bypass);
+                    return true;
+                }
+            }
+        }
+        for bus in &mut self.buses {
+            for node in &mut bus.nodes {
+                if node.node_id == node_id {
+                    node.set_bypass(bypass);
+                    return true;
+                }
+            }
+        }
+        if let Some(master) = &mut self.master_fx {
+            for node in &mut master.nodes {
+                if node.node_id == node_id {
+                    node.set_bypass(bypass);
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    pub fn release_sequence_notes(&mut self) {
+        for track in &mut self.tracks {
+            track.release_sequence_notes();
+        }
+        self.automation.release_all_adsr();
+    }
+
+    pub fn all_notes_off(&mut self) {
+        for track in &mut self.tracks {
+            track.all_notes_off();
+        }
+        self.automation.release_all_adsr();
+    }
+
+    pub fn hard_fade(&mut self, fade_frames: usize) {
+        for track in &mut self.tracks {
+            track.hard_fade(fade_frames);
+        }
+    }
+}

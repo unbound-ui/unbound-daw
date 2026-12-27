@@ -293,6 +293,7 @@ fn dsp_error_rpc_code(err: &DspError) -> i64 {
         DspError::InvalidLoopRange { .. }
         | DspError::InvalidRenderRange { .. }
         | DspError::Timebase(_)
+        | DspError::TempoMap(_)
         | DspError::Value(_) => ERR_TELEMETRY_RENDER_INVALID,
         DspError::Io(_) | DspError::Wav(_) => JSONRPC_INTERNAL_ERROR,
     }
@@ -307,6 +308,7 @@ fn dsp_error_machine_code(err: &DspError) -> &'static str {
         DspError::InvalidLoopRange { .. } => "invalid_loop_range",
         DspError::InvalidRenderRange { .. } => "invalid_render_range",
         DspError::Timebase(_) => "dsp_timebase_error",
+        DspError::TempoMap(_) => "dsp_tempo_map_error",
         DspError::Value(_) => "dsp_value_error",
         DspError::Io(_) => "dsp_io_error",
         DspError::Wav(_) => "dsp_wav_error",

@@ -2,10 +2,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use unbound_daw_core::bus::HistoryEntrySummary;
 use unbound_daw_core::diff::{DiffOverlaySnapshot, DiffSummary};
-use unbound_daw_core::id::{PreviewSessionId, ProjectRevision, TrackId, TransactionId};
+use unbound_daw_core::id::{
+    AudioClipId, PreviewSessionId, ProjectRevision, TrackId, TransactionId,
+};
 use unbound_daw_core::model::{BusTarget, Project, Track};
 use unbound_daw_core::patch::NodeSpec;
 use unbound_daw_core::preview::{PreviewSession, PreviewSlot};
+use unbound_daw_core::tempo_map::AudioStretchMode;
 use unbound_daw_dsp::registry::DspNodeRegistry;
 
 use crate::error::McpError;
@@ -16,6 +19,17 @@ use crate::protocol::schema::{
 };
 use crate::service::McpSessionHost;
 use crate::telemetry_gate::TelemetryRenderOutcome;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AudioClipStretchSummary {
+    pub clip_id: AudioClipId,
+    pub name: String,
+    pub start_tick: u64,
+    pub duration_ticks: u64,
+    pub stretch_mode: AudioStretchMode,
+    pub stretch_ratio_milli: u32,
+    pub source_bpm_milli: Option<u32>,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TrackSummary {
@@ -29,6 +43,9 @@ pub struct TrackSummary {
     pub output_target: BusTarget,
     pub send_count: usize,
     pub clip_count: usize,
+    pub audio_clip_count: usize,
+    pub stretched_audio_clip_count: usize,
+    pub audio_clips: Vec<AudioClipStretchSummary>,
     pub note_count: usize,
     pub patch_node_count: usize,
     pub patch_node_kinds: Vec<String>,
@@ -43,6 +60,23 @@ impl TrackSummary {
             .values()
             .map(|node| node.kind.as_str().to_string())
             .collect();
+        let audio_clips: Vec<AudioClipStretchSummary> = track
+            .audio_clips
+            .values()
+            .map(|clip| AudioClipStretchSummary {
+                clip_id: clip.id,
+                name: clip.name.as_str().to_string(),
+                start_tick: clip.start.get(),
+                duration_ticks: clip.duration.get(),
+                stretch_mode: clip.stretch_mode,
+                stretch_ratio_milli: clip.stretch_ratio_milli.get(),
+                source_bpm_milli: clip.source_bpm_milli.map(|bpm| bpm.get()),
+            })
+            .collect();
+        let stretched_audio_clip_count = audio_clips
+            .iter()
+            .filter(|clip| clip.stretch_mode == AudioStretchMode::Wsola)
+            .count();
         Self {
             track_id: track.id,
             name: track.name.as_str().to_string(),
@@ -54,6 +88,9 @@ impl TrackSummary {
             output_target: track.output_target,
             send_count: track.sends.len(),
             clip_count: track.clips.len(),
+            audio_clip_count: audio_clips.len(),
+            stretched_audio_clip_count,
+            audio_clips,
             note_count,
             patch_node_count: track.patch.nodes.len(),
             patch_node_kinds,
@@ -99,9 +136,12 @@ impl PreviewStatusSummary {
 }
 
 pub fn build_project_snapshot_value(project: &Project) -> Result<Value, McpError> {
+    let effective_tempo_map = project.effective_tempo_map();
     Ok(json!({
         "revision": project.revision,
         "name": project.name,
+        "has_custom_tempo_map": project.tempo_map.is_some(),
+        "effective_tempo_map": effective_tempo_map,
         "project": project,
     }))
 }
