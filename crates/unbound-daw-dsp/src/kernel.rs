@@ -2,10 +2,13 @@ use unbound_daw_core::id::TrackId;
 use unbound_daw_core::model::{MidiPitch, MidiVelocity, SendTap};
 use unbound_daw_core::timebase::SampleFrame;
 
-use crate::plan::{ChannelBlockMeter, CompiledRenderPlan};
+use crate::automation::{CompiledAutomationMatrix, CompiledParamTarget};
+use crate::nodes::db_to_linear;
+use crate::plan::{ChannelBlockMeter, CompiledRenderPlan, equal_power_pan_gains};
 use crate::{BLOCK_FRAMES, DspError};
 
 pub const SEEK_HARD_FADE_FRAMES: usize = 64;
+const AUTO_SUBBLOCK_FRAMES: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LoopRegion {
@@ -120,17 +123,19 @@ impl RenderKernel {
                     pitch,
                     velocity,
                 } => {
-                    for track in &mut plan.tracks {
+                    for (track_idx, track) in plan.tracks.iter_mut().enumerate() {
                         if track.id == track_id {
                             track.trigger_live_note_on(pitch.get(), velocity.get());
+                            plan.automation.trigger_live_note_on(track_idx);
                             break;
                         }
                     }
                 }
                 KernelEvent::LiveNoteOff { track_id, pitch } => {
-                    for track in &mut plan.tracks {
+                    for (track_idx, track) in plan.tracks.iter_mut().enumerate() {
                         if track.id == track_id {
                             track.trigger_live_note_off(pitch.get());
+                            plan.automation.trigger_live_note_off(track_idx);
                             break;
                         }
                     }
@@ -143,9 +148,26 @@ impl RenderKernel {
             self.playhead_frame = target_frame.get();
         }
 
+        let has_automation = !plan.automation.is_empty();
+        if has_automation {
+            fill_block_frames(
+                &mut plan.automation.block_frames,
+                self.playhead_frame,
+                self.loop_region,
+                is_playing,
+            );
+            let sr_hz = f64::from(plan.sample_rate().get());
+            plan.automation
+                .prepare_modulators(&plan.tracks, sr_hz, is_playing);
+        }
+
         if !is_playing {
-            for track in &mut plan.tracks {
-                track.render_tail_only(0, BLOCK_FRAMES);
+            if has_automation {
+                render_tracks_paused_with_automation(plan);
+            } else {
+                for track in &mut plan.tracks {
+                    track.render_tail_only(0, BLOCK_FRAMES);
+                }
             }
         } else {
             let mut cursor = 0usize;
@@ -164,8 +186,12 @@ impl RenderKernel {
                 };
 
                 let seg_start_frame = self.playhead_frame;
-                for track in &mut plan.tracks {
-                    track.render_segment(seg_start_frame, cursor, seg_len);
+                if has_automation {
+                    render_tracks_playing_with_automation(plan, seg_start_frame, cursor, seg_len);
+                } else {
+                    for track in &mut plan.tracks {
+                        track.render_segment(seg_start_frame, cursor, seg_len);
+                    }
                 }
 
                 self.playhead_frame = self.playhead_frame.saturating_add(seg_len as u64);
@@ -185,17 +211,46 @@ impl RenderKernel {
         plan.master_l.fill(0.0);
         plan.master_r.fill(0.0);
 
-        for track in &mut plan.tracks {
+        let track_count = plan.tracks.len();
+        for track_idx in 0..track_count {
+            let gain_target_idx = if has_automation {
+                plan.automation
+                    .find_target(CompiledParamTarget::TrackGainDb { track_idx })
+            } else {
+                None
+            };
+            let pan_target_idx = if has_automation {
+                plan.automation
+                    .find_target(CompiledParamTarget::TrackPan { track_idx })
+            } else {
+                None
+            };
+
+            let track = &mut plan.tracks[track_idx];
             let out_idx = track.output_buffer_idx;
-            let raw_l = &track.scratch_l[out_idx];
-            let raw_r = &track.scratch_r[out_idx];
 
             for i in 0..BLOCK_FRAMES {
-                let g = track.gain_smoother.next();
-                let pl = track.pan_l_smoother.next();
-                let pr = track.pan_r_smoother.next();
-                track.post_l[i] = raw_l[i] * g * pl;
-                track.post_r[i] = raw_r[i] * g * pr;
+                let g = if let Some(t_idx) = gain_target_idx
+                    && let Some(db) = plan.automation.evaluate_target_at(t_idx, i)
+                {
+                    let lin = db_to_linear(db.clamp(-96.0, 12.0));
+                    track.gain_smoother.reset(lin);
+                    lin
+                } else {
+                    track.gain_smoother.next()
+                };
+                let (pl, pr) = if let Some(t_idx) = pan_target_idx
+                    && let Some(pan) = plan.automation.evaluate_target_at(t_idx, i)
+                {
+                    let (l_g, r_g) = equal_power_pan_gains(pan);
+                    track.pan_l_smoother.reset(l_g);
+                    track.pan_r_smoother.reset(r_g);
+                    (l_g, r_g)
+                } else {
+                    (track.pan_l_smoother.next(), track.pan_r_smoother.next())
+                };
+                track.post_l[i] = track.scratch_l[out_idx][i] * g * pl;
+                track.post_r[i] = track.scratch_r[out_idx][i] * g * pr;
             }
 
             track.meter = if track.audible {
@@ -211,22 +266,57 @@ impl RenderKernel {
                 continue;
             }
 
-            for send in &track.sends {
-                if !send.enabled || send.gain_linear == 0.0 {
+            let send_count = track.sends.len();
+            for send_idx in 0..send_count {
+                let send_target_idx = if has_automation {
+                    plan.automation
+                        .find_target(CompiledParamTarget::TrackSendGainDb {
+                            track_idx,
+                            send_idx,
+                        })
+                } else {
+                    None
+                };
+                let send = &mut plan.tracks[track_idx].sends[send_idx];
+                if !send.enabled {
                     continue;
                 }
-                let target_bus = &mut plan.buses[send.target_bus_idx];
-                let (src_l, src_r) = match send.tap {
-                    SendTap::PreFader => (raw_l, raw_r),
-                    SendTap::PostFader => (&track.post_l, &track.post_r),
-                };
-                let sg = send.gain_linear;
+                if send_target_idx.is_none()
+                    && send.gain_linear == 0.0
+                    && send.gain_smoother.is_settled()
+                {
+                    continue;
+                }
+                let target_bus_idx = send.target_bus_idx;
+                let tap = send.tap;
+                let target_bus = &mut plan.buses[target_bus_idx];
+                let track_ref = &mut plan.tracks[track_idx];
+                let send_ref = &mut track_ref.sends[send_idx];
+                let out_idx = track_ref.output_buffer_idx;
+
                 for i in 0..BLOCK_FRAMES {
-                    target_bus.input_l[i] += src_l[i] * sg;
-                    target_bus.input_r[i] += src_r[i] * sg;
+                    let sg = if let Some(t_idx) = send_target_idx
+                        && let Some(db) = plan.automation.evaluate_target_at(t_idx, i)
+                    {
+                        let lin = db_to_linear(db.clamp(-96.0, 12.0));
+                        send_ref.gain_smoother.reset(lin);
+                        lin
+                    } else {
+                        send_ref.gain_smoother.next()
+                    };
+                    let (src_l, src_r) = match tap {
+                        SendTap::PreFader => (
+                            track_ref.scratch_l[out_idx][i],
+                            track_ref.scratch_r[out_idx][i],
+                        ),
+                        SendTap::PostFader => (track_ref.post_l[i], track_ref.post_r[i]),
+                    };
+                    target_bus.input_l[i] += src_l * sg;
+                    target_bus.input_r[i] += src_r * sg;
                 }
             }
 
+            let track = &plan.tracks[track_idx];
             match track.output_target {
                 Some(bus_idx) => {
                     let target_bus = &mut plan.buses[bus_idx];
@@ -246,19 +336,57 @@ impl RenderKernel {
 
         let bus_count = plan.buses.len();
         for idx in 0..bus_count {
+            let bus_gain_target = if has_automation {
+                plan.automation
+                    .find_target(CompiledParamTarget::BusGainDb { bus_idx: idx })
+            } else {
+                None
+            };
+            let bus_pan_target = if has_automation {
+                plan.automation
+                    .find_target(CompiledParamTarget::BusPan { bus_idx: idx })
+            } else {
+                None
+            };
+            let has_bus_node_auto = has_automation && has_bus_node_targets(&plan.automation, idx);
+
             let (left_slice, right_slice) = plan.buses.split_at_mut(idx + 1);
             let bus = &mut left_slice[idx];
-            bus.process_fx_chain();
+            if has_bus_node_auto {
+                let mut offset = 0usize;
+                while offset < BLOCK_FRAMES {
+                    let sub_end = (offset + AUTO_SUBBLOCK_FRAMES).min(BLOCK_FRAMES);
+                    apply_bus_node_params(&mut plan.automation, idx, bus, offset);
+                    bus.process_fx_chain_range(offset, sub_end);
+                    offset = sub_end;
+                }
+            } else {
+                bus.process_fx_chain();
+            }
 
             let out_idx = bus.output_buffer_idx;
-            let raw_l = &bus.scratch_l[out_idx];
-            let raw_r = &bus.scratch_r[out_idx];
             for i in 0..BLOCK_FRAMES {
-                let g = bus.gain_smoother.next();
-                let pl = bus.pan_l_smoother.next();
-                let pr = bus.pan_r_smoother.next();
-                bus.post_l[i] = raw_l[i] * g * pl;
-                bus.post_r[i] = raw_r[i] * g * pr;
+                let g = if let Some(t_idx) = bus_gain_target
+                    && let Some(db) = plan.automation.evaluate_target_at(t_idx, i)
+                {
+                    let lin = db_to_linear(db.clamp(-96.0, 12.0));
+                    bus.gain_smoother.reset(lin);
+                    lin
+                } else {
+                    bus.gain_smoother.next()
+                };
+                let (pl, pr) = if let Some(t_idx) = bus_pan_target
+                    && let Some(pan) = plan.automation.evaluate_target_at(t_idx, i)
+                {
+                    let (l_g, r_g) = equal_power_pan_gains(pan);
+                    bus.pan_l_smoother.reset(l_g);
+                    bus.pan_r_smoother.reset(r_g);
+                    (l_g, r_g)
+                } else {
+                    (bus.pan_l_smoother.next(), bus.pan_r_smoother.next())
+                };
+                bus.post_l[i] = bus.scratch_l[out_idx][i] * g * pl;
+                bus.post_r[i] = bus.scratch_r[out_idx][i] * g * pr;
             }
 
             bus.meter = if bus.audible {
@@ -292,7 +420,22 @@ impl RenderKernel {
         }
 
         if let Some(master_fx) = &mut plan.master_fx {
-            master_fx.process_in_place(&mut plan.master_l, &mut plan.master_r);
+            if has_automation && has_master_node_targets(&plan.automation) {
+                let mut offset = 0usize;
+                while offset < BLOCK_FRAMES {
+                    let sub_end = (offset + AUTO_SUBBLOCK_FRAMES).min(BLOCK_FRAMES);
+                    apply_master_node_params(&mut plan.automation, master_fx, offset);
+                    master_fx.process_in_place_range(
+                        &mut plan.master_l,
+                        &mut plan.master_r,
+                        offset,
+                        sub_end,
+                    );
+                    offset = sub_end;
+                }
+            } else {
+                master_fx.process_in_place(&mut plan.master_l, &mut plan.master_r);
+            }
         }
 
         plan.dc_blocker
@@ -301,6 +444,187 @@ impl RenderKernel {
         for i in 0..BLOCK_FRAMES {
             out.left[i] = plan.safety_limiter.process_sample(plan.master_l[i]) as f32;
             out.right[i] = plan.safety_limiter.process_sample(plan.master_r[i]) as f32;
+        }
+    }
+}
+
+fn fill_block_frames(
+    out_frames: &mut [u64; BLOCK_FRAMES],
+    start_playhead: u64,
+    loop_region: Option<LoopRegion>,
+    is_playing: bool,
+) {
+    if !is_playing {
+        out_frames.fill(start_playhead);
+        return;
+    }
+    let mut playhead = start_playhead;
+    let mut cursor = 0usize;
+    while cursor < BLOCK_FRAMES {
+        let remaining = BLOCK_FRAMES - cursor;
+        let (seg_len, wrapped_to) = match loop_region {
+            Some(region) if playhead < region.end().get() => {
+                let dist = region.end().get() - playhead;
+                if dist <= (remaining as u64) {
+                    (dist as usize, Some(region.start().get()))
+                } else {
+                    (remaining, None)
+                }
+            }
+            _ => (remaining, None),
+        };
+        for offset in 0..seg_len {
+            out_frames[cursor + offset] = playhead.saturating_add(offset as u64);
+        }
+        playhead = playhead.saturating_add(seg_len as u64);
+        cursor += seg_len;
+        if let Some(loop_start) = wrapped_to {
+            playhead = loop_start;
+        }
+    }
+}
+
+fn has_track_node_targets(automation: &CompiledAutomationMatrix, track_idx: usize) -> bool {
+    automation.targets.iter().any(|t| {
+        matches!(
+            t.target,
+            CompiledParamTarget::TrackNodeParam { track_idx: ti, .. } if ti == track_idx
+        )
+    })
+}
+
+fn has_bus_node_targets(automation: &CompiledAutomationMatrix, bus_idx: usize) -> bool {
+    automation.targets.iter().any(|t| {
+        matches!(
+            t.target,
+            CompiledParamTarget::BusNodeParam { bus_idx: bi, .. } if bi == bus_idx
+        )
+    })
+}
+
+fn has_master_node_targets(automation: &CompiledAutomationMatrix) -> bool {
+    automation
+        .targets
+        .iter()
+        .any(|t| matches!(t.target, CompiledParamTarget::MasterNodeParam { .. }))
+}
+
+fn apply_track_node_params(
+    automation: &mut CompiledAutomationMatrix,
+    track_idx: usize,
+    track: &mut crate::plan::CompiledTrack,
+    sample_idx: usize,
+) {
+    let target_count = automation.targets.len();
+    for t_idx in 0..target_count {
+        if let CompiledParamTarget::TrackNodeParam {
+            track_idx: ti,
+            node_idx,
+            param_hash,
+        } = automation.targets[t_idx].target
+            && ti == track_idx
+            && let Some(val) = automation.evaluate_target_at(t_idx, sample_idx)
+        {
+            track.nodes[node_idx]
+                .processor
+                .set_float_param_by_hash(param_hash, val);
+        }
+    }
+}
+
+fn apply_bus_node_params(
+    automation: &mut CompiledAutomationMatrix,
+    bus_idx: usize,
+    bus: &mut crate::plan::CompiledBus,
+    sample_idx: usize,
+) {
+    let target_count = automation.targets.len();
+    for t_idx in 0..target_count {
+        if let CompiledParamTarget::BusNodeParam {
+            bus_idx: bi,
+            node_idx,
+            param_hash,
+        } = automation.targets[t_idx].target
+            && bi == bus_idx
+            && let Some(val) = automation.evaluate_target_at(t_idx, sample_idx)
+        {
+            bus.nodes[node_idx]
+                .processor
+                .set_float_param_by_hash(param_hash, val);
+        }
+    }
+}
+
+fn apply_master_node_params(
+    automation: &mut CompiledAutomationMatrix,
+    master_fx: &mut crate::plan::CompiledFxChain,
+    sample_idx: usize,
+) {
+    let target_count = automation.targets.len();
+    for t_idx in 0..target_count {
+        if let CompiledParamTarget::MasterNodeParam {
+            node_idx,
+            param_hash,
+        } = automation.targets[t_idx].target
+            && let Some(val) = automation.evaluate_target_at(t_idx, sample_idx)
+        {
+            master_fx.nodes[node_idx]
+                .processor
+                .set_float_param_by_hash(param_hash, val);
+        }
+    }
+}
+
+fn render_tracks_paused_with_automation(plan: &mut CompiledRenderPlan) {
+    let track_count = plan.tracks.len();
+    for track_idx in 0..track_count {
+        if has_track_node_targets(&plan.automation, track_idx) {
+            let mut offset = 0usize;
+            while offset < BLOCK_FRAMES {
+                let sub_end = (offset + AUTO_SUBBLOCK_FRAMES).min(BLOCK_FRAMES);
+                apply_track_node_params(
+                    &mut plan.automation,
+                    track_idx,
+                    &mut plan.tracks[track_idx],
+                    offset,
+                );
+                plan.tracks[track_idx].render_tail_only(offset, sub_end - offset);
+                offset = sub_end;
+            }
+        } else {
+            plan.tracks[track_idx].render_tail_only(0, BLOCK_FRAMES);
+        }
+    }
+}
+
+fn render_tracks_playing_with_automation(
+    plan: &mut CompiledRenderPlan,
+    seg_start_frame: u64,
+    block_offset: usize,
+    seg_len: usize,
+) {
+    let track_count = plan.tracks.len();
+    for track_idx in 0..track_count {
+        if has_track_node_targets(&plan.automation, track_idx) {
+            let mut local = 0usize;
+            while local < seg_len {
+                let sub_len = (seg_len - local).min(AUTO_SUBBLOCK_FRAMES);
+                let sample_idx = block_offset + local;
+                apply_track_node_params(
+                    &mut plan.automation,
+                    track_idx,
+                    &mut plan.tracks[track_idx],
+                    sample_idx,
+                );
+                plan.tracks[track_idx].render_segment(
+                    seg_start_frame.saturating_add(local as u64),
+                    sample_idx,
+                    sub_len,
+                );
+                local += sub_len;
+            }
+        } else {
+            plan.tracks[track_idx].render_segment(seg_start_frame, block_offset, seg_len);
         }
     }
 }

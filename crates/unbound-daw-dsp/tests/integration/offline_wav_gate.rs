@@ -53,9 +53,9 @@ fn demo_project_passes_headless_acoustic_gate_and_bit_exact_repeatability() {
     let disk_report = analyze_stereo_slices_detailed(&left_a, &right_a, sr);
     let gate_res = AcousticGatePolicy::clean_mix().evaluate(&disk_report);
     assert!(
-        gate_res.passed,
+        gate_res.passed(),
         "demo project failed clean_mix acoustic gate: {:?} (report: lufs={}, gated={}, dbtp={}, rms={}, dc_l={}, dc_r={})",
-        gate_res.violations,
+        gate_res.findings,
         disk_report.integrated_lufs,
         disk_report.lufs_gated,
         disk_report.true_peak_dbtp,

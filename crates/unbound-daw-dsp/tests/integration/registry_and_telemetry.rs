@@ -48,8 +48,8 @@ fn registry_freezes_thirteen_node_kinds_with_metadata_and_rejects_invalid() {
     assert_serde::<DspNodeDescriptor>();
     assert_eq!(BLOCK_FRAMES, 128);
     let registry = DspNodeRegistry::new();
-    assert_eq!(DspNodeRegistry::node_kinds().len(), 13);
-    assert_eq!(registry.all_descriptors().count(), 13);
+    assert_eq!(DspNodeRegistry::node_kinds().len(), 16);
+    assert_eq!(registry.all_descriptors().count(), 16);
 
     for &kind in DspNodeRegistry::node_kinds() {
         let id = NodeKindId::new(kind).unwrap();
@@ -308,9 +308,9 @@ fn telemetry_measures_lufs_true_peak_six_bands_and_gate_policies() {
     assert!(anom_rep.core.max_step_delta >= 2.3);
 
     let clean_gate = AcousticGatePolicy::clean_mix().evaluate(&anom_rep);
-    assert!(!clean_gate.passed);
-    assert!(!clean_gate.violations.is_empty());
+    assert!(!clean_gate.passed());
+    assert!(!clean_gate.findings.is_empty());
 
-    let creative_gate = AcousticGatePolicy::saturated_creative().evaluate(&sine_rep);
-    assert!(creative_gate.passed);
+    let creative_gate = AcousticGatePolicy::saturated_sound_design().evaluate(&sine_rep);
+    assert!(creative_gate.passed());
 }

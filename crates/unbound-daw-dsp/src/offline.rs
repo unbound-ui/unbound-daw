@@ -11,7 +11,9 @@ use unbound_daw_core::timebase::{SampleFrame, SampleRate};
 use crate::kernel::{BlockOutput, RenderKernel};
 use crate::plan::CompiledRenderPlan;
 use crate::registry::DspNodeRegistry;
-use crate::telemetry::{AcousticReport, analyze_stereo_slices};
+use crate::telemetry::{
+    AcousticReport, DetailedAcousticReport, analyze_stereo_slices, analyze_stereo_slices_detailed,
+};
 use crate::{BLOCK_FRAMES, DspError, RenderSeed};
 
 static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -40,17 +42,25 @@ pub struct RenderedStereoBuffer {
     pub report: AcousticReport,
 }
 
+#[derive(Debug, Clone)]
+pub struct RenderedDetailedStereoBuffer {
+    pub sample_rate: SampleRate,
+    pub left: Vec<f32>,
+    pub right: Vec<f32>,
+    pub report: DetailedAcousticReport,
+}
+
 pub struct OfflineRenderer;
 
 impl OfflineRenderer {
-    pub fn render_buffer(
+    fn render_raw_stereo(
         project: &Arc<Project>,
         sample_rate: SampleRate,
         seed: RenderSeed,
         start: SampleFrame,
         end: SampleFrame,
         registry: &DspNodeRegistry,
-    ) -> Result<RenderedStereoBuffer, DspError> {
+    ) -> Result<(Vec<f32>, Vec<f32>), DspError> {
         if end.get() <= start.get() {
             return Err(DspError::InvalidRenderRange {
                 start: start.get(),
@@ -77,9 +87,40 @@ impl OfflineRenderer {
             right.extend_from_slice(&block.right[..take]);
             rendered += take;
         }
+        Ok((left, right))
+    }
 
+    pub fn render_buffer(
+        project: &Arc<Project>,
+        sample_rate: SampleRate,
+        seed: RenderSeed,
+        start: SampleFrame,
+        end: SampleFrame,
+        registry: &DspNodeRegistry,
+    ) -> Result<RenderedStereoBuffer, DspError> {
+        let (left, right) =
+            Self::render_raw_stereo(project, sample_rate, seed, start, end, registry)?;
         let report = analyze_stereo_slices(&left, &right, sample_rate);
         Ok(RenderedStereoBuffer {
+            sample_rate,
+            left,
+            right,
+            report,
+        })
+    }
+
+    pub fn render_buffer_detailed(
+        project: &Arc<Project>,
+        sample_rate: SampleRate,
+        seed: RenderSeed,
+        start: SampleFrame,
+        end: SampleFrame,
+        registry: &DspNodeRegistry,
+    ) -> Result<RenderedDetailedStereoBuffer, DspError> {
+        let (left, right) =
+            Self::render_raw_stereo(project, sample_rate, seed, start, end, registry)?;
+        let report = analyze_stereo_slices_detailed(&left, &right, sample_rate);
+        Ok(RenderedDetailedStereoBuffer {
             sample_rate,
             left,
             right,
@@ -94,6 +135,30 @@ impl OfflineRenderer {
         registry: &DspNodeRegistry,
     ) -> Result<AcousticReport, DspError> {
         let buffer = Self::render_buffer(
+            project,
+            config.sample_rate,
+            config.seed,
+            config.start,
+            config.end,
+            registry,
+        )?;
+        write_wav_atomic(
+            output_path,
+            config.sample_rate,
+            config.format,
+            &buffer.left,
+            &buffer.right,
+        )?;
+        Ok(buffer.report)
+    }
+
+    pub fn render_to_wav_detailed(
+        project: &Arc<Project>,
+        config: OfflineRenderConfig,
+        output_path: &Path,
+        registry: &DspNodeRegistry,
+    ) -> Result<DetailedAcousticReport, DspError> {
+        let buffer = Self::render_buffer_detailed(
             project,
             config.sample_rate,
             config.seed,
