@@ -840,7 +840,7 @@ pub fn execute_workspace_control_action(
                 .and_then(Value::as_u64)
                 .and_then(|v| u8::try_from(v).ok());
             if let Some(grid_idx) = params.get("quantize_index").and_then(Value::as_u64) {
-                workspace.piano_roll.quantize = QuantizeGrid::from_index(grid_idx as usize);
+                workspace.piano_roll.quantize_grid = QuantizeGrid::from_index(grid_idx as usize);
             }
             let project = bridge.active_project();
             let tx = compile_workspace_action(

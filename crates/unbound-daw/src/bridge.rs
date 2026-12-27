@@ -22,8 +22,8 @@ use unbound_daw_core::timebase::{
 };
 use unbound_daw_dsp::{
     AcousticReport, BLOCK_FRAMES, BlockOutput, CompiledRenderPlan, DetailedAcousticReport,
-    DspError, DspNodeDescriptor, DspNodeRegistry, LoopRegion, NODE_KIND_FX_SVF_FILTER,
-    NODE_KIND_OUTPUT, OfflineRenderConfig, OfflineRenderer, RenderSeed, SILENCE_DBFS, WavFormat,
+    DspError, DspNodeDescriptor, LoopRegion, NODE_KIND_FX_SVF_FILTER, NODE_KIND_OUTPUT,
+    OfflineRenderConfig, OfflineRenderer, RenderSeed, SILENCE_DBFS, WavFormat,
     analyze_stereo_slices_detailed, build_demo_project, param_key_hash, read_wav_stereo,
 };
 use unbound_daw_mcp::{McpError, McpSessionHost};

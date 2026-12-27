@@ -266,11 +266,11 @@ impl DawApp {
                 return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
             }
             WorkspaceAction::SetTimelineQuantize(grid) => {
-                self.workspace.timeline.quantize = grid;
+                self.workspace.timeline.quantize_grid = grid;
                 return DirtyFlags::PAINT;
             }
             WorkspaceAction::SetPianoRollQuantize(grid) => {
-                self.workspace.piano_roll.quantize = grid;
+                self.workspace.piano_roll.quantize_grid = grid;
                 return DirtyFlags::PAINT;
             }
             WorkspaceAction::SelectTrack { track_id } => {
