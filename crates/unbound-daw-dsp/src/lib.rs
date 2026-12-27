@@ -4,6 +4,7 @@ pub mod demo;
 pub mod kernel;
 pub mod nodes;
 pub mod offline;
+pub mod phase_vocoder;
 pub mod plan;
 pub mod registry;
 pub mod smoother;
@@ -46,6 +47,7 @@ pub use offline::{
     OfflineRenderConfig, OfflineRenderer, RenderedDetailedStereoBuffer, RenderedStereoBuffer,
     WavFormat, read_wav_stereo,
 };
+pub use phase_vocoder::{PhaseVocoderConfig, PhaseVocoderStretcher, stretch_stereo_phase_vocoder};
 pub use plan::{
     ChannelBlockMeter, CompiledBus, CompiledFxChain, CompiledNode, CompiledRenderPlan,
     CompiledSend, CompiledTrack, MasterDcBlocker, MidiEventKind, ScheduledMidiEvent,
@@ -72,7 +74,7 @@ pub use telemetry::{
 pub use tempo::TempoIntegrator;
 pub use time_stretch::{
     WsolaConfig, WsolaStretcher, clamp_stretch_ratio, resolve_clip_stretch_ratio,
-    stretch_stereo_wsola, wsola_window_len,
+    stretch_stereo_with_mode, stretch_stereo_wsola, wsola_window_len,
 };
 pub use wav_import::{
     DEFAULT_ANALYSIS_SAMPLE_RATE_HZ, DEFAULT_MAX_REFERENCE_WAV_DURATION_SECS,

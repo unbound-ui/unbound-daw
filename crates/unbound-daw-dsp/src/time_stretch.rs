@@ -295,6 +295,33 @@ pub fn stretch_stereo_wsola(
     (out_l, out_r)
 }
 
+pub fn stretch_stereo_with_mode(
+    mode: AudioStretchMode,
+    src_l: &[f32],
+    src_r: &[f32],
+    sample_rate_hz: u32,
+    stretch_ratio: f64,
+) -> (Vec<f32>, Vec<f32>) {
+    let src_len = src_l.len().min(src_r.len());
+    match mode {
+        AudioStretchMode::Off => (src_l[..src_len].to_vec(), src_r[..src_len].to_vec()),
+        AudioStretchMode::Wsola => stretch_stereo_wsola(
+            &src_l[..src_len],
+            &src_r[..src_len],
+            sample_rate_hz,
+            stretch_ratio,
+        ),
+        AudioStretchMode::TransientPhaseVocoder => {
+            crate::phase_vocoder::stretch_stereo_phase_vocoder(
+                &src_l[..src_len],
+                &src_r[..src_len],
+                sample_rate_hz,
+                stretch_ratio,
+            )
+        }
+    }
+}
+
 fn sample_stereo_clamped(src_l: &[f32], src_r: &[f32], src_len: usize, pos: isize) -> (f64, f64) {
     if pos < 0 || (pos as usize) >= src_len {
         return (0.0, 0.0);

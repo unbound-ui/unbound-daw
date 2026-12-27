@@ -283,7 +283,7 @@ fn smf_running_status_note_on_vel_zero_and_non_960_ppq_mapping() {
 fn smf_warnings_and_unclosed_note_policies() {
     let registry = build_registry();
     let trk: Vec<u8> = vec![
-        0x00, 0xFF, 0x51, 0x03, 0x00, 0x03, 0xE8, 0x00, 0xFF, 0x58, 0x04, 7, 5, 24, 8, 0x00, 0x90,
+        0x00, 0xFF, 0x51, 0x03, 0x00, 0x03, 0xE8, 0x00, 0xFF, 0x58, 0x04, 7, 6, 24, 8, 0x00, 0x90,
         60, 100, 0x00, 0x80, 60, 0, 0x10, 0x90, 62, 90, 0x10, 0xB0, 1, 64,
     ];
     let bytes = make_smf(0, 960, &[(*b"MTrk", &trk)]);
@@ -303,7 +303,7 @@ fn smf_warnings_and_unclosed_note_policies() {
     assert!(trim_out.report.warnings.contains(
         &SmfImportWarning::UnsupportedTimeSignatureDenominator {
             numerator: 7,
-            denominator_power: 5,
+            denominator_power: 6,
         }
     ));
     assert!(

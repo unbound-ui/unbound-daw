@@ -13,6 +13,8 @@ pub const MAX_AUDIO_STRETCH_RATIO: f64 = 2.0;
 pub const DEFAULT_AUDIO_STRETCH_RATIO_MILLI: u32 = 1_000;
 pub const MIN_AUDIO_STRETCH_RATIO_MILLI: u32 = 500;
 pub const MAX_AUDIO_STRETCH_RATIO_MILLI: u32 = 2_000;
+pub const TEMPO_WRITE_MIN_BPM_MILLI: u32 = 20_000;
+pub const TEMPO_WRITE_MAX_BPM_MILLI: u32 = 300_000;
 
 const LINEAR_BPM_EPSILON: f64 = 1e-9;
 
@@ -70,6 +72,7 @@ pub enum AudioStretchMode {
     #[default]
     Off,
     Wsola,
+    TransientPhaseVocoder,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]

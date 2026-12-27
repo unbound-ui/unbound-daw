@@ -237,7 +237,8 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         | BusError::MissingSplitNoteId { .. }
         | BusError::MissingDuplicateNoteId { .. }
         | BusError::InsufficientAllocatedNoteIds { .. }
-        | BusError::Model(_) => ERR_MODEL_OR_PATCH_INVARIANT,
+        | BusError::Model(_)
+        | BusError::TempoWrite(_) => ERR_MODEL_OR_PATCH_INVARIANT,
     }
 }
 
@@ -281,6 +282,7 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         BusError::MissingDuplicateNoteId { .. } => "missing_duplicate_note_id",
         BusError::InsufficientAllocatedNoteIds { .. } => "insufficient_allocated_note_ids",
         BusError::Model(_) => "model_invariant_violation",
+        BusError::TempoWrite(_) => "tempo_write_violation",
     }
 }
 

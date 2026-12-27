@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::midi_record::apply_recorded_midi_take;
 use crate::model::{MidiClip, Project};
+use crate::tempo_ops::apply_tempo_ops_to_project;
 
 use super::clip_ops::{apply_duplicate_midi_clip, apply_split_midi_clip};
 use super::command::Command;
@@ -263,6 +264,44 @@ pub(super) fn apply_arrangement_command(
                     track_id: *track_id,
                     clip_id: *clip_id,
                 })?;
+        }
+        Command::ApplyTempoWriteOp { op } => {
+            apply_tempo_ops_to_project(project, std::slice::from_ref(op), &[])?;
+        }
+        Command::ApplyTempoWriteOps { ops } => {
+            apply_tempo_ops_to_project(project, ops, &[])?;
+        }
+        Command::ApplyTimeSignatureWriteOp { op } => {
+            apply_tempo_ops_to_project(project, &[], std::slice::from_ref(op))?;
+        }
+        Command::ApplyTimeSignatureWriteOps { ops } => {
+            apply_tempo_ops_to_project(project, &[], ops)?;
+        }
+        Command::SetAudioClipStretchMode {
+            track_id,
+            clip_id,
+            stretch_mode,
+            stretch_ratio_milli,
+            source_bpm_milli,
+        } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            let clip = track
+                .audio_clips
+                .get_mut(clip_id)
+                .ok_or(BusError::AudioClipNotFound {
+                    track_id: *track_id,
+                    clip_id: *clip_id,
+                })?;
+            clip.stretch_mode = *stretch_mode;
+            if let Some(ratio) = stretch_ratio_milli {
+                clip.stretch_ratio_milli = *ratio;
+            }
+            if let Some(source_bpm) = source_bpm_milli {
+                clip.source_bpm_milli = Some(*source_bpm);
+            }
         }
         _ => unreachable!(),
     }

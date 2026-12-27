@@ -28,6 +28,7 @@ pub fn export_smf_bytes(
         BeatUnit::Quarter => 2,
         BeatUnit::Eighth => 3,
         BeatUnit::Sixteenth => 4,
+        BeatUnit::ThirtySecond => 5,
     };
 
     let mut exported_tracks: Vec<(String, Vec<ExportNoteEvent>)> = Vec::new();
