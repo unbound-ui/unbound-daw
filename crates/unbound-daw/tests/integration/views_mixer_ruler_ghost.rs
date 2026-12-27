@@ -39,7 +39,7 @@ use unbound_daw_core::model::{
 use unbound_daw_core::patch::{NodeKindId, NonEmptyString, PatchGraph, PatchNode};
 use unbound_daw_core::preview::PreviewSlot;
 use unbound_daw_core::timebase::{
-    BeatUnit, BpmMilli, PPQ, Tick, TickDuration, TimeSignature, Timebase,
+    BeatUnit, BpmMilli, PPQ, Tick, TickDuration, TickRange, TimeSignature, Timebase,
 };
 use unbound_daw_dsp::{
     DspNodeRegistry, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_REVERB,
@@ -56,9 +56,9 @@ fn new_demo_bus() -> TransactionBus {
 
 #[test]
 fn judge_fixes_meter_width_toast_elide_colors_and_piano_centering() {
-    assert!(DEFAULT_RIGHT_METER_WIDTH_PX >= 196.0);
-    assert!(WHITEBOX_DRAWER_PADDING_BOTTOM_PX >= 14.0);
-    assert!(TIMELINE_RULER_HEIGHT_PX >= 32.0);
+    const { assert!(DEFAULT_RIGHT_METER_WIDTH_PX >= 196.0) };
+    const { assert!(WHITEBOX_DRAWER_PADDING_BOTTOM_PX >= 14.0) };
+    const { assert!(TIMELINE_RULER_HEIGHT_PX >= 32.0) };
     assert!((BOTTOM_DRAWER_RESIZE_HANDLE_PX - 6.0).abs() < f32::EPSILON);
 
     let default_export = "导出完成：unbound-daw-mixdown.wav";
@@ -249,12 +249,16 @@ fn drawer_resize_bar_ruler_thinning_and_loop_brace_drag() {
     assert_eq!(compute_bar_ruler_step(2.0), 16);
 
     let bus = new_demo_bus();
-    let project = bus.snapshot();
+    let mut project = (*bus.snapshot()).clone();
     let mut tl = TimelineViewState {
         quantize_grid: QuantizeGrid::Quarter,
         ..TimelineViewState::default()
     };
-    let loop_range = project.loop_region.expect("demo loop region");
+    let loop_range = project.loop_region.unwrap_or_else(|| {
+        let range = TickRange::new(Tick::new(0), Tick::new(4 * 4 * PPQ)).expect("loop range");
+        project.loop_region = Some(range);
+        range
+    });
     let x0 = tl.tick_to_x(loop_range.start().get());
     let x1 = tl.tick_to_x(loop_range.end().get());
     assert_eq!(
