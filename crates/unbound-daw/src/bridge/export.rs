@@ -1,4 +1,5 @@
 use std::fs::{self, OpenOptions};
+use std::sync::Arc;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -46,7 +47,7 @@ pub fn format_export_toast_detail(
 }
 
 pub(crate) fn export_wav_file(
-    project: &Project,
+    project: &Arc<Project>,
     registry: &DspNodeRegistry,
     sample_rate: SampleRate,
     output_dir: &Path,

@@ -11,7 +11,7 @@ use unbound_daw_audio::{
 };
 use unbound_daw_core::bus::{Actor, Command, HistoryConfig, Transaction};
 use unbound_daw_core::diff::{DetailedProjectDiff, DiffOverlaySnapshot};
-use unbound_daw_core::id::{IdAllocator, TrackId};
+use unbound_daw_core::id::{IdAllocator, PatchNodeId};
 use unbound_daw_core::model::{GainDb, MidiPitch, MidiVelocity, Pan, Project};
 use unbound_daw_core::patch::{FiniteF64, ParamKey, ParamValue};
 use unbound_daw_core::preview::PreviewSlot;
@@ -19,7 +19,8 @@ use unbound_daw_core::timebase::{
     BpmMilli, MAX_BPM_MILLI, MIN_BPM_MILLI, RoundingMode, SampleRate, Tick, Timebase,
 };
 use unbound_daw_dsp::{
-    AcousticReport, DetailedAcousticReport, DspNodeDescriptor, build_demo_project, param_key_hash,
+    AcousticReport, DetailedAcousticReport, DspNodeDescriptor, NODE_KIND_OUTPUT,
+    build_demo_project, param_key_hash,
 };
 use unbound_daw_mcp::McpSessionHost;
 
