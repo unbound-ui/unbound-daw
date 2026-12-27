@@ -42,6 +42,7 @@ impl McpSessionHost {
         self.preview_commands = tracked_commands;
         self.audio_to_patch_owns_preview = false;
         self.automix_owns_preview = false;
+        self.proposal_owns_preview = None;
         Ok(json!({
             "mode": "preview",
             "session": status,
@@ -110,6 +111,7 @@ impl McpSessionHost {
         };
         self.audio_to_patch_owns_preview = false;
         self.automix_owns_preview = false;
+        self.proposal_owns_preview = None;
         let session_id = session.id();
         let before = self.bus.snapshot();
         let outcome = self.bus.commit_preview(session, &self.registry)?;
@@ -129,6 +131,7 @@ impl McpSessionHost {
         };
         self.audio_to_patch_owns_preview = false;
         self.automix_owns_preview = false;
+        self.proposal_owns_preview = None;
         let session_id = session.id();
         self.preview_commands.clear();
         self.bus.discard_preview(session);

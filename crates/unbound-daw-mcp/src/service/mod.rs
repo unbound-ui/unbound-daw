@@ -1,13 +1,17 @@
+mod arrangement;
 mod audio_to_patch;
 mod automix;
 mod optimize;
 mod preview;
 mod telemetry;
 
+pub use arrangement::StoredProposal;
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use unbound_daw_core::arrangement::ProposalId;
 use unbound_daw_core::audio_to_patch::AudioToPatchSessionSnapshot;
 use unbound_daw_core::bus::{
     Actor, BusError, Command, ConflictEntityRef, HistoryConfig, RevisionConflict, Transaction,
@@ -46,6 +50,8 @@ pub struct McpSessionHost {
     pub(super) active_automix: Option<AutoMixSession>,
     pub(super) next_automix_session_id: u64,
     pub(super) automix_owns_preview: bool,
+    pub(super) arrangement_store: arrangement::ArrangementStore,
+    pub(super) proposal_owns_preview: Option<ProposalId>,
     pub(super) revision_snapshots: BTreeMap<ProjectRevision, Arc<Project>>,
     pub(super) last_telemetry: Option<TelemetryRenderOutcome>,
     initialized: bool,
@@ -67,6 +73,8 @@ impl McpSessionHost {
             active_automix: None,
             next_automix_session_id: 1,
             automix_owns_preview: false,
+            arrangement_store: arrangement::ArrangementStore::new(),
+            proposal_owns_preview: None,
             revision_snapshots,
             last_telemetry: None,
             initialized: false,

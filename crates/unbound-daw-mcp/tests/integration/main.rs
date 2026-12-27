@@ -5,6 +5,8 @@ mod e4_audio_to_patch_session;
 mod e5_automix_session;
 mod e5_session_modular_parity;
 mod e6_mcp_service_modular_parity;
+mod e7_arrangement_mastering;
+mod e7_optimizer_and_tempo;
 mod preview_rollback;
 mod protocol;
 mod transactions;
