@@ -322,7 +322,8 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
             .expect("commit pt");
     }
 
-    let lane = bus.snapshot().automation_lanes.get(&lane_id).expect("lane");
+    let snap = bus.snapshot();
+    let lane = snap.automation_lanes.get(&lane_id).expect("lane");
     assert_eq!(lane.points.len(), 3);
 
     let mut tl = TimelineViewState {
@@ -366,8 +367,8 @@ fn automation_curve_coordinates_rendering_hit_test_and_transactions() {
         .expect("tx");
     bus.dispatch(drag_tx, &DspNodeRegistry::new())
         .expect("commit drag tx");
-    let updated_pt = bus
-        .snapshot()
+    let snap_after = bus.snapshot();
+    let updated_pt = snap_after
         .automation_lanes
         .get(&lane_id)
         .expect("lane")
