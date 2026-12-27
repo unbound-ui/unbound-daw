@@ -3,6 +3,7 @@ use std::path::Path;
 use serde_json::Value;
 use unbound_daw_core::bus::{Actor, Command};
 use unbound_daw_core::id::{ClipId, NoteId, PatchNodeId, SendId, TrackId};
+use unbound_daw_core::model::GainDb;
 use unbound_daw_core::preview::PreviewSlot;
 use unbound_daw_core::timebase::{BpmMilli, MAX_BPM_MILLI, MIN_BPM_MILLI, Timebase};
 use unbound_ui::theme::ThemeKind;
@@ -75,6 +76,22 @@ pub fn execute_control_action(
     )
 }
 
+fn resolve_track_id(bridge: &dyn UiEngineBridge, params: &Value) -> Result<TrackId, BridgeError> {
+    if let Some(raw_id) = params.get("track_id").and_then(Value::as_u64) {
+        return Ok(TrackId::new(raw_id));
+    }
+    if let Some(index) = params.get("track_index").and_then(Value::as_u64) {
+        let project = bridge.active_project();
+        return project
+            .tracks
+            .keys()
+            .nth(index as usize)
+            .copied()
+            .ok_or(BridgeError::TrackIndexOutOfRange(index as usize));
+    }
+    Err(BridgeError::InvalidParam("缺少有效的 track_id 或 track_index".to_string()))
+}
+
 pub fn execute_workspace_control_action(
     bridge: &mut dyn UiEngineBridge,
     workspace: &mut WorkspaceViewState,
@@ -116,17 +133,17 @@ pub fn execute_workspace_control_action(
             })?
         }
         "daw.mixer.set_gain" => {
-            let track_id = TrackId::new(req_u64(params, "track_id")?);
+            let track_id = resolve_track_id(bridge, params)?;
             let gain_db = req_f64(params, "gain_db")?;
             dispatch_ws_tx(bridge, &WorkspaceAction::SetTrackGainDb { track_id, gain_db })?
         }
         "daw.mixer.set_pan" => {
-            let track_id = TrackId::new(req_u64(params, "track_id")?);
+            let track_id = resolve_track_id(bridge, params)?;
             let pan = req_f64(params, "pan")?;
             dispatch_ws_tx(bridge, &WorkspaceAction::SetTrackPan { track_id, pan })?
         }
         "daw.mixer.set_send" => {
-            let track_id = TrackId::new(req_u64(params, "track_id")?);
+            let track_id = resolve_track_id(bridge, params)?;
             let send_id = SendId::new(req_u64(params, "send_id")?);
             if let Some(gain_db) = params.get("gain_db").and_then(Value::as_f64) {
                 dispatch_ws_tx(
@@ -297,8 +314,25 @@ pub fn execute_workspace_control_action(
             let bpm = BpmMilli::new(target_bpm.clamp(MIN_BPM_MILLI, MAX_BPM_MILLI))
                 .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
             let next_tb = Timebase::new(bpm, current_project.timebase.time_signature());
-            let status = bridge
-                .collab_begin_preview(label, vec![Command::SetTimebase { timebase: next_tb }])?;
+            let mut commands = vec![Command::SetTimebase { timebase: next_tb }];
+            if let Some(gain_raw) = params.get("gain_db").and_then(Value::as_f64) {
+                let target_track = resolve_track_id(bridge, params)
+                    .ok()
+                    .or_else(|| current_project.tracks.keys().next().copied());
+                if let (Some(track_id), Ok(gain_db)) =
+                    (target_track, GainDb::new(gain_raw.clamp(-60.0, 6.0)))
+                {
+                    commands.push(Command::SetTrackParams {
+                        track_id,
+                        name: None,
+                        mute: None,
+                        solo: None,
+                        gain_db: Some(gain_db),
+                        pan: None,
+                    });
+                }
+            }
+            let status = bridge.collab_begin_preview(label, commands)?;
             workspace.pending_collab_changes = status.pending_changes;
             workspace.collab_ab_preview_active = status.preview_active;
             workspace.diff_overlay = bridge.diff_overlay_snapshot();
