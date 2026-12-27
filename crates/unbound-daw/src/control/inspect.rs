@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use unbound_daw_core::audio_to_patch::{AudioToPatchPreviewMode, AudioToPatchStage};
+use unbound_daw_core::automix::AutoMixStage;
 use unbound_daw_core::model::Project;
 use unbound_daw_core::preview::PreviewSlot;
 use unbound_daw_dsp::DetailedAcousticReport;
@@ -32,6 +33,19 @@ fn preview_mode_slug(mode: AudioToPatchPreviewMode) -> &'static str {
         AudioToPatchPreviewMode::OriginalPatch => "original_patch",
         AudioToPatchPreviewMode::CandidatePatch => "candidate_patch",
         AudioToPatchPreviewMode::ReferenceAudio => "reference_audio",
+    }
+}
+
+fn automix_stage_slug(stage: AutoMixStage) -> &'static str {
+    match stage {
+        AutoMixStage::Idle => "idle",
+        AutoMixStage::AnalyzingStems => "analyzing_stems",
+        AutoMixStage::Optimizing => "optimizing",
+        AutoMixStage::ReadyForReview => "ready_for_review",
+        AutoMixStage::PreviewingCandidate => "previewing_candidate",
+        AutoMixStage::Applied => "applied",
+        AutoMixStage::RolledBack => "rolled_back",
+        AutoMixStage::Failed => "failed",
     }
 }
 
@@ -90,6 +104,14 @@ pub struct ControlInspectSummary {
     pub audio_to_patch_candidate_count: usize,
     pub audio_to_patch_best_confidence: Option<f64>,
     pub midi_input_drained_count: u64,
+    pub audio_asset_count: usize,
+    pub audio_clip_count: usize,
+    pub waveform_cache_count: usize,
+    pub midi_recording_active: bool,
+    pub midi_recorded_note_count: usize,
+    pub midi_active_port_name: Option<String>,
+    pub automix_stage: Option<String>,
+    pub automix_masking_count: usize,
     pub last_actor: Option<String>,
 }
 
@@ -149,6 +171,14 @@ impl ControlInspectSummary {
             audio_to_patch_candidate_count: 0,
             audio_to_patch_best_confidence: None,
             midi_input_drained_count: 0,
+            audio_asset_count: 0,
+            audio_clip_count: 0,
+            waveform_cache_count: 0,
+            midi_recording_active: false,
+            midi_recorded_note_count: 0,
+            midi_active_port_name: None,
+            automix_stage: None,
+            automix_masking_count: 0,
             last_actor: snapshot.last_actor.clone(),
         }
     }
@@ -219,6 +249,29 @@ impl ControlInspectSummary {
                 a2p.best_candidate.as_ref().map(|c| c.confidence);
         }
         summary.midi_input_drained_count = midi_input_drained_count;
+        summary.audio_asset_count = project.audio_assets.len();
+        summary.audio_clip_count = project
+            .tracks
+            .values()
+            .map(|track| track.audio_clips.len())
+            .sum();
+        summary.waveform_cache_count = workspace.waveform_peaks.len();
+        if let Some(midi_rec) = &workspace.midi_recording {
+            summary.midi_recording_active = midi_rec.is_recording();
+            summary.midi_recorded_note_count = midi_rec.recorded_note_count;
+            summary.midi_active_port_name = midi_rec
+                .active_port
+                .as_ref()
+                .map(|port| port.name.as_str().to_string());
+        }
+        if let Some(automix) = &workspace.automix {
+            summary.automix_stage = Some(automix_stage_slug(automix.stage).to_string());
+            summary.automix_masking_count = automix
+                .best_candidate
+                .as_ref()
+                .map(|c| c.masking_findings.len())
+                .unwrap_or_else(|| automix.baseline_masking_findings.len());
+        }
         summary
     }
 }

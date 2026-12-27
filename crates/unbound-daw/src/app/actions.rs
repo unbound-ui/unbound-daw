@@ -269,6 +269,35 @@ impl DawApp {
             WorkspaceAction::TriggerRecoveryAction(action) => {
                 self.handle_recovery_action(state, action)
             }
+            WorkspaceAction::ToggleMidiRecord => {
+                let project = self.bridge.active_project();
+                let track_id = self
+                    .workspace
+                    .timeline
+                    .selected_track_id
+                    .or_else(|| project.tracks.keys().next().copied());
+                if let Some(tid) = track_id {
+                    match self.bridge.toggle_midi_record(tid) {
+                        Ok(snap) => {
+                            self.workspace.midi_recording = Some(snap);
+                            state.snapshot = self.bridge.snapshot();
+                            self.sync_workspace_from_bridge();
+                        }
+                        Err(err) => {
+                            state.notice_message = Some(err.to_string());
+                        }
+                    }
+                }
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
+            WorkspaceAction::SetMidiRecordMode(mode) => {
+                self.workspace.midi_recording = Some(self.bridge.set_midi_record_mode(mode));
+                DirtyFlags::PAINT
+            }
+            WorkspaceAction::CycleMidiInputPort => {
+                self.workspace.midi_recording = Some(self.bridge.cycle_midi_input_port());
+                DirtyFlags::PAINT
+            }
             ref tx_action => {
                 let is_ensure_lane =
                     matches!(tx_action, WorkspaceAction::EnsureTrackAutomationLane { .. });

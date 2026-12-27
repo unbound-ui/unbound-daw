@@ -40,13 +40,13 @@ ui_paths = [
 [capture]
 artifact_source = "workflow-artifact"
 artifact_pattern = "unbound-daw-*"
-driver = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs"
+driver = "node .github/visual-scenarios/run-e5-visual-capture.mjs"
 coverage_check_cmd = "node .github/visual-scenarios/check-visual-coverage.mjs"
 settle_timeout_ms = 8000
 
 [defaults]
-viewport = "1920x1080"
-launch_cmd = "cargo run --bin unbound-daw -- --export-dir .visual-artifacts/exports"
+viewport = "1280x800"
+launch_cmd = "cargo run --bin unbound-daw -- --ctl --ctl-http --ctl-no-auth --export-dir .visual-artifacts/exports"
 settle_timeout_ms = 8000
 
 [overlay]
@@ -63,27 +63,24 @@ regression_issue_number = 0
 regression_label = "visual-regression"
 
 [[visual_boards]]
-id = "epoch4-workspace"
-name = "Epoch 4 自动化曲线、音色匹配、SMF/自动保存恢复与 J1-J4 精修工作区"
+id = "epoch5-workspace"
+name = "Epoch 5 音频波形、MIDI 实时录制、AI 自动混音与快捷键对话框工作区"
 watch_paths = ["crates/unbound-daw/src/**", ".github/visual-scenarios/**"]
 issue_number = 0
 
 [[surfaces]]
-id = "daw-workspace"
-board = "epoch4-workspace"
-name = "DAW Epoch 4 全功能工作区"
-description = "Epoch 4 J1-J4 视觉精修回归（Pad 青色对齐、混音台紧凑 FX/发送、白盒抽屉安全底距、完整导出文件名胶囊）与新交互闭环（时间轴自动化曲线、音色匹配寻优与 A/B 试听、崩溃恢复横幅）"
-viewport = "1920x1080"
+id = "daw-e5-workspace"
+board = "epoch5-workspace"
+name = "DAW Epoch 5 三轨合龙全功能工作区"
+description = "Epoch 5 三轨合龙视觉与声学验收：音频片段导入与真实波形金字塔渲染（深/浅双主题）、MIDI 回环实时录制与端口选择器、AI 自动混音掩蔽诊断与 A/B 对比、混音台与确定性 WAV 导出声学门禁、以及含 200ms 驻留帧的端到端交互录屏"
+viewport = "1280x800"
 overlay = false
 states = [
-  { id = "timeline_pad_cyan_align", description = "J4 Pad 音轨青色轨道头与片段对齐及 Loop Brace（深色与浅色双主题）", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only timeline_pad_cyan_align --themes dark,light" },
-  { id = "mixer_fx_sends_compact", description = "J2 混音台紧凑 FX 槽位、发送量与播放中对数电平跳动", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only mixer_fx_sends_compact" },
-  { id = "whitebox_drawer_padding", description = "J3 白盒参数抽屉底部安全内边距与滑块完整无裁切", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only whitebox_drawer_padding" },
-  { id = "export_filename_full", description = "J1 导出完成胶囊完整显示 WAV 文件名且响度与声学报告一致", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only export_filename_full" },
-  { id = "timeline_automation_curve", description = "Epoch 4 时间轴自动化曲线叠加层、关键帧节点与线性/指数插值曲线", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only timeline_automation_curve" },
-  { id = "sound_match_panel_ready", description = "Epoch 4 音色匹配抽屉参考音导入、寻优完成、候选列表与 A/B 试听态", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only sound_match_panel_ready" },
-  { id = "autosave_recovery_banner", description = "Epoch 4 启动崩溃自动保存恢复横幅与立即恢复/忽略动作", media = "webp", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only autosave_recovery_banner" },
+  { id = "timeline_audio_clip_waveform", description = "Epoch 5 时间轴音频片段真实波形金字塔、淡入淡出包络与 Loop Brace（深色与浅色双主题）", media = "webp", script = "node .github/visual-scenarios/run-e5-visual-capture.mjs --scenario .github/visual-scenarios/epoch5-workspace.json --only timeline_audio_clip_waveform" },
+  { id = "midi_record_hud_active", description = "Epoch 5 顶部走带 MIDI 端口选择器、录制模式与量化切换、Loopback 实时录制态", media = "webp", script = "node .github/visual-scenarios/run-e5-visual-capture.mjs --scenario .github/visual-scenarios/epoch5-workspace.json --only midi_record_hud_active" },
+  { id = "automix_panel_ready", description = "Epoch 5 AI 自动混音抽屉掩蔽诊断列表、候选混音预览与 A/B 对比视图", media = "webp", script = "node .github/visual-scenarios/run-e5-visual-capture.mjs --scenario .github/visual-scenarios/epoch5-workspace.json --only automix_panel_ready" },
+  { id = "mixer_and_export_clean", description = "Epoch 5 混音台紧凑 FX/发送与确定性 WAV 导出完成胶囊（零削波/零 NaN 声学门禁）", media = "webp", script = "node .github/visual-scenarios/run-e5-visual-capture.mjs --scenario .github/visual-scenarios/epoch5-workspace.json --only mixer_and_export_clean" },
 ]
 flows = [
-  { id = "daw_e4_automation_and_match_flow", description = "Epoch 4 自动化曲线编辑、音色匹配寻优 A/B 试听应用回滚与 WAV 导出闭环录屏", media = "mp4", script = "node .agents/skills/unbound-ui-visual/scripts/capture-unbound-app.mjs --scenario .github/visual-scenarios/epoch4-workspace.json --only daw_e4_automation_and_match_flow" },
+  { id = "daw_e5_full_workflow", description = "Epoch 5 音频片段波形导入、MIDI 实时录制提交、AI 自动混音 A/B 应用回滚与 WAV 导出端到端闭环录屏（含 200ms 驻留帧）", media = "mp4", script = "node .github/visual-scenarios/run-e5-visual-capture.mjs --scenario .github/visual-scenarios/epoch5-workspace.json --only daw_e5_full_workflow" },
 ]

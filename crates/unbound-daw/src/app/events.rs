@@ -1,5 +1,5 @@
 use unbound_app::prelude::{
-    AppContext, AppEvent, AppKey, Application, DirtyFlags, EventOutcome, LayoutQuery, ViewBuilder,
+    AppContext, AppEvent, Application, DirtyFlags, EventOutcome, LayoutQuery, ViewBuilder,
 };
 use unbound_daw_core::audio_to_patch::AudioToPatchStage;
 
@@ -82,34 +82,8 @@ impl Application for DawApp {
                 pressed: true,
                 modifiers,
             } => {
-                let primary_mod = modifiers.ctrl || modifiers.meta;
-                match key {
-                    AppKey::Space if !primary_mod => {
-                        let dirty = self.apply_action(state, DawAction::TogglePlay);
-                        EventOutcome::new(dirty)
-                    }
-                    AppKey::Character('z' | 'Z') if primary_mod && modifiers.shift => {
-                        let dirty = self.apply_action(state, DawAction::Redo);
-                        EventOutcome::new(dirty)
-                    }
-                    AppKey::Character('z' | 'Z') if primary_mod => {
-                        let dirty = self.apply_action(state, DawAction::Undo);
-                        EventOutcome::new(dirty)
-                    }
-                    AppKey::Character('y' | 'Y') if primary_mod => {
-                        let dirty = self.apply_action(state, DawAction::Redo);
-                        EventOutcome::new(dirty)
-                    }
-                    AppKey::Undo => {
-                        let dirty = self.apply_action(state, DawAction::Undo);
-                        EventOutcome::new(dirty)
-                    }
-                    AppKey::Redo => {
-                        let dirty = self.apply_action(state, DawAction::Redo);
-                        EventOutcome::new(dirty)
-                    }
-                    _ => EventOutcome::new(DirtyFlags::NONE),
-                }
+                let dirty = self.handle_key_shortcut(state, key, modifiers);
+                EventOutcome::new(dirty)
             }
             _ => EventOutcome::new(DirtyFlags::NONE),
         }

@@ -2,15 +2,15 @@ use std::io;
 use std::process::ExitCode;
 
 use unbound_app::control_plane::ControlPlaneConfig;
-use unbound_app::prelude::{
-    AppRuntime, HostProfile, WindowConfig, WindowedRunOptions, run_windowed_with_options,
-};
+use unbound_app::launch::launch_options;
+use unbound_app::prelude::{AppRuntime, HostProfile, WindowConfig, WindowedRunner};
 use unbound_daw::app::DawApp;
 use unbound_daw::config::parse_launch_config_from_env;
 use unbound_daw_core::bus::HistoryConfig;
 use unbound_daw_dsp::build_demo_project;
 use unbound_daw_mcp::{McpSessionHost, run_stdio_loop};
 use unbound_ui::math::Vec2;
+use unbound_ui::platform::PlatformWindow;
 
 fn run_headless_smoke(app: DawApp) -> Result<(), String> {
     let initial_theme = app.initial_theme();
@@ -34,6 +34,64 @@ fn run_headless_collab_stdio() -> Result<(), String> {
     let _ =
         run_stdio_loop(&mut host, stdin.lock(), stdout.lock()).map_err(|err| err.to_string())?;
     Ok(())
+}
+
+#[allow(clippy::large_unopt_stack_frames)]
+fn run_desktop_window(app: DawApp, initial_theme: unbound_ui::theme::ThemeKind) -> ExitCode {
+    let window_config = WindowConfig {
+        title: "Unbound DAW".to_string(),
+        width: 1280,
+        height: 800,
+        ..Default::default()
+    };
+
+    let launch = launch_options();
+    let host_capabilities = HostProfile::DesktopApp
+        .capabilities()
+        .with_desktop_startup_warmup(false);
+    let resolved_window_config = host_capabilities.apply_to_window_config(window_config);
+    let mut applied_theme = None;
+    let runner =
+        WindowedRunner::with_host_capabilities(app, &resolved_window_config, host_capabilities)
+            .with_control_plane_config(
+                ControlPlaneConfig::default()
+                    .apply_launch_options_for_host(launch, &host_capabilities),
+            )
+            .with_control_extension(|runtime, method, params| {
+                let cmd = method.strip_prefix("app.").unwrap_or(method);
+                let (app, state) = runtime.application_and_state_mut();
+                if cmd == "daw.inspect" {
+                    let summary = app.inspect_summary(state);
+                    return serde_json::to_value(summary).map_err(|err| err.to_string());
+                }
+                let summary = app
+                    .execute_control(state, cmd, &params)
+                    .map_err(|err| err.to_string())?;
+                serde_json::to_value(summary).map_err(|err| err.to_string())
+            })
+            .with_frame_callback(move |runtime| {
+                let desired = runtime.state().theme;
+                if applied_theme != Some(desired) {
+                    runtime.set_theme(desired);
+                    applied_theme = Some(desired);
+                }
+                let _ = initial_theme;
+            });
+
+    let window = match PlatformWindow::new(&resolved_window_config) {
+        Ok(window) => window,
+        Err(err) => {
+            eprintln!("创建桌面窗口失败：{err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match window.run(runner) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("运行桌面窗口失败：{err}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -75,33 +133,5 @@ fn main() -> ExitCode {
         };
     }
 
-    let window_config = WindowConfig {
-        title: "Unbound DAW".to_string(),
-        width: 1280,
-        height: 800,
-        ..Default::default()
-    };
-
-    let host_capabilities = HostProfile::DesktopApp
-        .capabilities()
-        .with_desktop_startup_warmup(false);
-    let mut applied_theme = None;
-    let options = WindowedRunOptions::with_capabilities(host_capabilities, window_config, app)
-        .with_control_plane_config(ControlPlaneConfig::default())
-        .with_frame_callback(move |runtime| {
-            let desired = runtime.state().theme;
-            if applied_theme != Some(desired) {
-                runtime.set_theme(desired);
-                applied_theme = Some(desired);
-            }
-            let _ = initial_theme;
-        });
-
-    match run_windowed_with_options(options) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(err) => {
-            eprintln!("运行桌面窗口失败：{err}");
-            ExitCode::FAILURE
-        }
-    }
+    run_desktop_window(app, initial_theme)
 }

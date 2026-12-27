@@ -1,25 +1,17 @@
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use unbound_daw_audio::AudioError;
-use unbound_daw_core::audio_to_patch::{
-    AudioToPatchPreviewMode, AudioToPatchSessionSnapshot, ReferenceAudioMeta,
-};
-use unbound_daw_core::autosave::{AutosaveSlotEntry, RecoveryAction, RecoveryCandidate};
-use unbound_daw_core::bus::{Actor, BusError, Command, Transaction};
-use unbound_daw_core::diff::{DetailedProjectDiff, DiffOverlaySnapshot};
+use unbound_daw_core::bus::{Actor, BusError};
+use unbound_daw_core::diff::DetailedProjectDiff;
 use unbound_daw_core::id::{PatchNodeId, TrackId};
-use unbound_daw_core::model::Project;
 use unbound_daw_core::preview::PreviewSlot;
 use unbound_daw_core::timebase::PPQ;
-use unbound_daw_dsp::{
-    AcousticReport, DetailedAcousticReport, DspError, DspNodeDescriptor, RenderSeed,
-};
+use unbound_daw_dsp::{DspError, RenderSeed};
 use unbound_daw_mcp::McpError;
 
-use crate::views::meters::WorkspaceTelemetry;
+pub use crate::bridge::port::UiEngineBridge;
 
 pub const LOOP_LENGTH_BARS: u64 = 4;
 pub const LOOP_LENGTH_TICKS: u64 = LOOP_LENGTH_BARS * 4 * PPQ;
@@ -311,146 +303,4 @@ pub enum BridgeError {
     ExportIo(String),
     #[error("轨道索引越界：{0}")]
     TrackIndexOutOfRange(usize),
-}
-
-pub trait UiEngineBridge: Send {
-    fn snapshot(&self) -> EngineSnapshot;
-    fn dispatch(&mut self, command: UiEngineCommand) -> Result<EngineSnapshot, BridgeError>;
-    fn poll(&mut self, dt_secs: f32) -> EngineSnapshot;
-
-    fn active_project(&self) -> Arc<Project>;
-    fn workspace_telemetry(&self) -> WorkspaceTelemetry;
-    fn dispatch_transaction(&mut self, tx: Transaction) -> Result<EngineSnapshot, BridgeError>;
-    fn collab_status(&self) -> CollabStatusSummary;
-    fn diff_overlay_snapshot(&self) -> Option<DiffOverlaySnapshot>;
-    fn collab_begin_preview(
-        &mut self,
-        label: &str,
-        commands: Vec<Command>,
-    ) -> Result<CollabStatusSummary, BridgeError>;
-    fn collab_switch_preview_slot(
-        &mut self,
-        slot: PreviewSlot,
-    ) -> Result<CollabStatusSummary, BridgeError>;
-    fn collab_commit_preview(&mut self) -> Result<CollabStatusSummary, BridgeError>;
-    fn collab_discard_preview(&mut self) -> Result<CollabStatusSummary, BridgeError>;
-    fn collab_rollback_to_revision(
-        &mut self,
-        target_revision: u64,
-    ) -> Result<CollabStatusSummary, BridgeError>;
-    fn last_export_report(&self) -> Option<AcousticReport>;
-    fn last_detailed_export_report(&self) -> Option<DetailedAcousticReport>;
-    fn active_track_node_descriptors(&self) -> Vec<(PatchNodeId, String, bool, DspNodeDescriptor)>;
-
-    fn export_smf(
-        &mut self,
-        _output_dir: &Path,
-        _file_name: &str,
-    ) -> Result<SmfExportResult, BridgeError> {
-        Err(BridgeError::InvalidParam(
-            "当前桥接未启用标准 MIDI 导出".to_string(),
-        ))
-    }
-
-    fn import_smf(&mut self, _path: &Path) -> Result<SmfImportResult, BridgeError> {
-        Err(BridgeError::InvalidParam(
-            "当前桥接未启用标准 MIDI 导入".to_string(),
-        ))
-    }
-
-    fn autosave_dir(&self) -> PathBuf {
-        std::env::temp_dir().join("unbound-daw-autosave")
-    }
-
-    fn set_autosave_dir(&mut self, _dir: PathBuf) {}
-
-    fn write_autosave_snapshot(&mut self) -> Result<AutosaveSlotEntry, BridgeError> {
-        Err(BridgeError::InvalidParam(
-            "当前桥接未启用自动保存".to_string(),
-        ))
-    }
-
-    fn mark_autosave_clean_shutdown(&mut self) -> Result<(), BridgeError> {
-        Ok(())
-    }
-
-    fn detect_startup_recovery(&self) -> Option<RecoveryCandidate> {
-        None
-    }
-
-    fn apply_startup_recovery(
-        &mut self,
-        _action: RecoveryAction,
-    ) -> Result<Option<EngineSnapshot>, BridgeError> {
-        Ok(None)
-    }
-
-    fn push_midi_input_bytes(&mut self, _bytes: [u8; 3]) -> Result<usize, BridgeError> {
-        Ok(0)
-    }
-
-    fn midi_input_drained_count(&self) -> u64 {
-        0
-    }
-
-    fn import_reference_wav_path(
-        &mut self,
-        _path: &Path,
-    ) -> Result<ReferenceAudioMeta, BridgeError> {
-        Err(BridgeError::InvalidParam(
-            "当前桥接未启用参考音频导入".to_string(),
-        ))
-    }
-
-    fn imported_reference_audio(&self) -> Option<ReferenceAudioMeta> {
-        None
-    }
-
-    fn audio_to_patch_snapshot(&self) -> Option<AudioToPatchSessionSnapshot> {
-        None
-    }
-
-    fn audio_to_patch_start(
-        &mut self,
-        _track_id: TrackId,
-        _reference_path: Option<PathBuf>,
-        _max_iterations: usize,
-        _run_immediately: bool,
-    ) -> Result<AudioToPatchSessionSnapshot, BridgeError> {
-        Err(BridgeError::InvalidParam(
-            "当前桥接未启用音色匹配".to_string(),
-        ))
-    }
-
-    fn audio_to_patch_step(
-        &mut self,
-        _max_steps: usize,
-    ) -> Result<Option<AudioToPatchSessionSnapshot>, BridgeError> {
-        Ok(None)
-    }
-
-    fn audio_to_patch_preview(
-        &mut self,
-        _mode: AudioToPatchPreviewMode,
-        _candidate_index: Option<usize>,
-    ) -> Result<AudioToPatchSessionSnapshot, BridgeError> {
-        Err(BridgeError::InvalidParam(
-            "当前桥接未启用音色匹配试听".to_string(),
-        ))
-    }
-
-    fn audio_to_patch_apply(
-        &mut self,
-        _candidate_index: Option<usize>,
-    ) -> Result<EngineSnapshot, BridgeError> {
-        Err(BridgeError::InvalidParam(
-            "当前桥接未启用音色匹配应用".to_string(),
-        ))
-    }
-
-    fn audio_to_patch_rollback(&mut self) -> Result<EngineSnapshot, BridgeError> {
-        Err(BridgeError::InvalidParam(
-            "当前桥接未启用音色匹配回滚".to_string(),
-        ))
-    }
 }

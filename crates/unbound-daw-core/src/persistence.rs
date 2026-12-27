@@ -274,7 +274,7 @@ fn replace_file_atomic(
     match fs::rename(tmp_path, target) {
         Ok(()) => Ok(()),
         Err(first_err) => {
-            if !target.exists() {
+            if !target.exists() || target.is_dir() {
                 return Err(first_err);
             }
             let backup_path = parent.join(format!(".{file_name}.bak.{pid}.{seq}"));

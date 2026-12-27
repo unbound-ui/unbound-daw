@@ -1,6 +1,7 @@
 mod actions;
 mod collab;
 mod events;
+mod shortcuts;
 
 use std::path::PathBuf;
 
@@ -10,13 +11,16 @@ use unbound_ui::theme::ThemeKind;
 
 use crate::bridge::{
     BridgeError, EngineSnapshot, ShellEngineBridge, UiEngineBridge, UiEngineCommand,
+    default_file_dialog_port,
 };
 use crate::config::LaunchConfig;
 use crate::control::{ControlInspectSummary, execute_workspace_control_action};
 use crate::views::WorkspaceViewState;
+use crate::views::file_dialog::FileDialogPort;
 
 pub struct DawApp {
     pub(crate) bridge: Box<dyn UiEngineBridge>,
+    pub(crate) file_dialog: Box<dyn FileDialogPort>,
     pub(crate) config: LaunchConfig,
     pub(crate) workspace: WorkspaceViewState,
     pub(crate) viewport: Vec2,
@@ -43,13 +47,22 @@ impl DawApp {
         workspace.diff_overlay = bridge.diff_overlay_snapshot();
         workspace.audio_to_patch = bridge.audio_to_patch_snapshot();
         workspace.recovery_candidate = bridge.detect_startup_recovery();
+        workspace.waveform_peaks = bridge.waveform_peaks();
+        workspace.midi_recording = Some(bridge.midi_recording_snapshot());
+        workspace.automix = bridge.automix_snapshot();
         Self {
             bridge,
+            file_dialog: default_file_dialog_port(),
             config,
             workspace,
             viewport: Vec2::new(1280.0, 800.0),
             diff_ghost_hidden: false,
         }
+    }
+
+    pub fn with_file_dialog(mut self, dialog: Box<dyn FileDialogPort>) -> Self {
+        self.file_dialog = dialog;
+        self
     }
 
     pub fn initial_theme(&self) -> ThemeKind {
@@ -87,10 +100,18 @@ impl DawApp {
         self.workspace.pending_collab_changes = collab.pending_changes;
         self.workspace.collab_ab_preview_active = collab.preview_active;
         self.workspace.audio_to_patch = self.bridge.audio_to_patch_snapshot();
+        self.workspace.waveform_peaks = self.bridge.waveform_peaks();
+        self.workspace.midi_recording = Some(self.bridge.midi_recording_snapshot());
+        self.workspace.automix = self.bridge.automix_snapshot();
         let has_overlay_source = collab.preview_active
             || self
                 .workspace
                 .audio_to_patch
+                .as_ref()
+                .is_some_and(|s| s.diff_overlay.is_some())
+            || self
+                .workspace
+                .automix
                 .as_ref()
                 .is_some_and(|s| s.diff_overlay.is_some());
         if !has_overlay_source {
