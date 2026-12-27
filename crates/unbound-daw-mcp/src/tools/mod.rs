@@ -1,3 +1,4 @@
+pub mod optimize;
 pub mod preview;
 pub mod query;
 pub mod telemetry;
@@ -55,6 +56,7 @@ pub fn dispatch_tool(
         "daw_preview_apply" => preview::preview_apply(host, arguments),
         "daw_preview_switch_slot" => preview::preview_switch_slot(host, arguments),
         "daw_preview_diff" => preview::preview_diff(host, arguments),
+        "daw_export_diff_overlay" => preview::export_diff_overlay(host, arguments),
         "daw_preview_commit" => preview::preview_commit(host, arguments),
         "daw_preview_discard" => preview::preview_discard(host, arguments),
         "daw_history_undo" => preview::history_undo(host, arguments),
@@ -64,6 +66,7 @@ pub fn dispatch_tool(
         }
         "daw_render_telemetry" => telemetry::render_telemetry(host, arguments),
         "daw_compare_preview_acoustics" => telemetry::compare_preview_acoustics(host, arguments),
+        "daw_auto_patch_optimize" => optimize::auto_patch_optimize(host, arguments),
         _ => Err(McpError::MethodNotFound(format!("unknown tool '{name}'"))),
     }
 }

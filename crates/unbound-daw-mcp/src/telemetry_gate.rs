@@ -1,276 +1,27 @@
+use std::f64::consts::PI;
+
 use serde::{Deserialize, Serialize};
 use unbound_daw_core::timebase::SampleRate;
-use unbound_daw_dsp::telemetry::{AcousticReport, BandEnergies};
+use unbound_daw_dsp::telemetry::{
+    DetailedAcousticReport as DspDetailedAcousticReport, analyze_stereo_slices_detailed,
+};
 
-use crate::error::McpError;
+pub use unbound_daw_core::acoustic::{
+    AcousticDelta, AcousticGatePolicy, AcousticGateProfile, AcousticGateVerdict,
+    AcousticPolicyError, AcousticReport, BandAssertion, BandAssertions, BandEnergies,
+    BandEnergyDeltas, CLEAN_MIX_MAX_LUFS, CLEAN_MIX_MAX_TRUE_PEAK_DBTP, CLEAN_MIX_MIN_LUFS,
+    DEFAULT_MAX_DC_OFFSET, DEFAULT_MIN_RMS_DBFS, DetailedAcousticReport, EnvelopeProfile,
+    ExtendedAcousticFeatures, GateFinding, GateFindingSeverity, GateVerdictStatus, PitchEstimate,
+    SATURATED_MAX_CLIP_RATIO, SATURATED_MAX_LUFS, SATURATED_MAX_TRUE_PEAK_DBTP, SATURATED_MIN_LUFS,
+    SILENCE_DBFS, SpectralBandProfile, compute_acoustic_delta,
+};
 
 pub const DEFAULT_MAX_RENDER_DURATION_SECS: f64 = 60.0;
-pub const DEFAULT_MIN_RMS_DBFS: f64 = -60.0;
-pub const DEFAULT_MAX_DC_OFFSET: f64 = 0.02;
 
-pub const CLEAN_MIX_MAX_TRUE_PEAK_DBTP: f64 = -1.0;
-pub const CLEAN_MIX_MIN_LUFS: f64 = -24.0;
-pub const CLEAN_MIX_MAX_LUFS: f64 = -6.0;
-
-pub const SATURATED_MAX_TRUE_PEAK_DBTP: f64 = -0.1;
-pub const SATURATED_MAX_CLIP_RATIO: f64 = 0.005;
-pub const SATURATED_MIN_LUFS: f64 = -24.0;
-pub const SATURATED_MAX_LUFS: f64 = -3.0;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AcousticGateProfile {
-    #[default]
-    CleanMix,
-    SaturatedSoundDesign,
-    Custom,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct BandAssertion {
-    #[serde(default)]
-    pub min_dbfs: Option<f64>,
-    #[serde(default)]
-    pub max_dbfs: Option<f64>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct BandAssertions {
-    #[serde(default)]
-    pub low: Option<BandAssertion>,
-    #[serde(default)]
-    pub mid: Option<BandAssertion>,
-    #[serde(default)]
-    pub high: Option<BandAssertion>,
-}
-
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AcousticGatePolicy {
-    #[serde(default)]
-    pub profile: AcousticGateProfile,
-    #[serde(default)]
-    pub min_rms_dbfs: Option<f64>,
-    #[serde(default)]
-    pub max_dc_offset: Option<f64>,
-    #[serde(default)]
-    pub max_true_peak_dbtp: Option<f64>,
-    #[serde(default)]
-    pub min_integrated_lufs: Option<f64>,
-    #[serde(default)]
-    pub max_integrated_lufs: Option<f64>,
-    #[serde(default)]
-    pub max_clip_sample_count: Option<u64>,
-    #[serde(default)]
-    pub max_clip_ratio: Option<f64>,
-    #[serde(default)]
-    pub band_assertions: Option<BandAssertions>,
-}
-
-impl AcousticGatePolicy {
-    pub fn clean_mix() -> Self {
-        Self {
-            profile: AcousticGateProfile::CleanMix,
-            ..Self::default()
-        }
-    }
-
-    pub fn saturated_sound_design() -> Self {
-        Self {
-            profile: AcousticGateProfile::SaturatedSoundDesign,
-            ..Self::default()
-        }
-    }
-
-    pub fn validate(&self) -> Result<(), McpError> {
-        check_opt_finite("min_rms_dbfs", self.min_rms_dbfs)?;
-        check_opt_non_negative("max_dc_offset", self.max_dc_offset)?;
-        check_opt_finite("max_true_peak_dbtp", self.max_true_peak_dbtp)?;
-        check_opt_finite("min_integrated_lufs", self.min_integrated_lufs)?;
-        check_opt_finite("max_integrated_lufs", self.max_integrated_lufs)?;
-        if let (Some(min_lufs), Some(max_lufs)) =
-            (self.min_integrated_lufs, self.max_integrated_lufs)
-            && min_lufs > max_lufs
-        {
-            return Err(McpError::invalid_field(
-                "min_integrated_lufs",
-                "min_integrated_lufs must be less than or equal to max_integrated_lufs",
-            ));
-        }
-        if let Some(ratio) = self.max_clip_ratio
-            && (!ratio.is_finite() || !(0.0..=1.0).contains(&ratio))
-        {
-            return Err(McpError::invalid_field(
-                "max_clip_ratio",
-                "max_clip_ratio must be finite and within [0.0, 1.0]",
-            ));
-        }
-        if let Some(bands) = self.band_assertions {
-            validate_band_assertion("band_assertions.low", bands.low)?;
-            validate_band_assertion("band_assertions.mid", bands.mid)?;
-            validate_band_assertion("band_assertions.high", bands.high)?;
-        }
-        Ok(())
-    }
-}
-
-fn check_opt_finite(field: &str, value: Option<f64>) -> Result<(), McpError> {
-    if let Some(v) = value
-        && !v.is_finite()
-    {
-        return Err(McpError::invalid_field(
-            field,
-            format!("{field} must be a finite number"),
-        ));
-    }
-    Ok(())
-}
-
-fn check_opt_non_negative(field: &str, value: Option<f64>) -> Result<(), McpError> {
-    if let Some(v) = value
-        && (!v.is_finite() || v < 0.0)
-    {
-        return Err(McpError::invalid_field(
-            field,
-            format!("{field} must be finite and non-negative"),
-        ));
-    }
-    Ok(())
-}
-
-fn validate_band_assertion(field: &str, assertion: Option<BandAssertion>) -> Result<(), McpError> {
-    if let Some(a) = assertion {
-        check_opt_finite(field, a.min_dbfs)?;
-        check_opt_finite(field, a.max_dbfs)?;
-        if let (Some(min_v), Some(max_v)) = (a.min_dbfs, a.max_dbfs)
-            && min_v > max_v
-        {
-            return Err(McpError::invalid_field(
-                field,
-                format!("{field}.min_dbfs must be <= max_dbfs"),
-            ));
-        }
-    }
-    Ok(())
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum GateVerdictStatus {
-    Pass,
-    Warning,
-    Fail,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum GateFindingSeverity {
-    Warning,
-    Fail,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct GateFinding {
-    pub code: String,
-    pub severity: GateFindingSeverity,
-    pub metric: String,
-    pub actual: f64,
-    pub limit: f64,
-    pub message: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct AcousticGateVerdict {
-    pub status: GateVerdictStatus,
-    pub profile: AcousticGateProfile,
-    pub findings: Vec<GateFinding>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct ExtendedAcousticReport {
-    pub frame_count: usize,
-    pub sample_rate_hz: u32,
-    pub integrated_lufs: f64,
-    pub approx_lufs: f64,
-    pub true_peak_dbtp: f64,
-    pub peak_dbfs: f64,
-    pub peak_abs: f64,
-    pub rms_abs: f64,
-    pub rms_dbfs: f64,
-    pub dc_offset_l: f64,
-    pub dc_offset_r: f64,
-    pub clip_sample_count: u64,
-    pub clip_ratio: f64,
-    pub nan_inf_count: u64,
-    pub band_energies: BandEnergies,
-    pub max_step_delta: f64,
-}
-
-impl ExtendedAcousticReport {
-    pub fn from_core_report(report: AcousticReport, sample_rate: SampleRate) -> Self {
-        let total_samples = report.frame_count.saturating_mul(2);
-        let clip_ratio = if total_samples == 0 {
-            0.0
-        } else {
-            (report.clip_sample_count as f64) / (total_samples as f64)
-        };
-        Self {
-            frame_count: report.frame_count,
-            sample_rate_hz: sample_rate.get(),
-            integrated_lufs: report.approx_lufs,
-            approx_lufs: report.approx_lufs,
-            true_peak_dbtp: report.peak_dbfs,
-            peak_dbfs: report.peak_dbfs,
-            peak_abs: report.peak_abs,
-            rms_abs: report.rms_abs,
-            rms_dbfs: report.rms_dbfs,
-            dc_offset_l: report.dc_offset_l,
-            dc_offset_r: report.dc_offset_r,
-            clip_sample_count: report.clip_sample_count,
-            clip_ratio,
-            nan_inf_count: report.nan_inf_count,
-            band_energies: report.band_energies,
-            max_step_delta: report.max_step_delta,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct BandEnergyDeltas {
-    pub low_dbfs: f64,
-    pub mid_dbfs: f64,
-    pub high_dbfs: f64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct AcousticDelta {
-    pub delta_integrated_lufs: f64,
-    pub delta_true_peak_dbtp: f64,
-    pub delta_rms_dbfs: f64,
-    pub delta_clip_sample_count: i64,
-    pub delta_band_energies: BandEnergyDeltas,
-}
-
-pub fn compute_acoustic_delta(
-    baseline: &ExtendedAcousticReport,
-    candidate: &ExtendedAcousticReport,
-) -> AcousticDelta {
-    let delta_clip = (candidate.clip_sample_count as i128) - (baseline.clip_sample_count as i128);
-    let delta_clip_i64 = delta_clip.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
-    AcousticDelta {
-        delta_integrated_lufs: candidate.integrated_lufs - baseline.integrated_lufs,
-        delta_true_peak_dbtp: candidate.true_peak_dbtp - baseline.true_peak_dbtp,
-        delta_rms_dbfs: candidate.rms_dbfs - baseline.rms_dbfs,
-        delta_clip_sample_count: delta_clip_i64,
-        delta_band_energies: BandEnergyDeltas {
-            low_dbfs: candidate.band_energies.low_dbfs - baseline.band_energies.low_dbfs,
-            mid_dbfs: candidate.band_energies.mid_dbfs - baseline.band_energies.mid_dbfs,
-            high_dbfs: candidate.band_energies.high_dbfs - baseline.band_energies.high_dbfs,
-        },
-    }
-}
+const FFT_SIZE: usize = 1024;
+const SPECTRAL_FRAME_BUDGET: usize = 8;
+const PITCH_WINDOW_SIZE: usize = 2048;
+const PITCH_FRAME_BUDGET: usize = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TelemetryRenderOutcome {
@@ -279,7 +30,7 @@ pub struct TelemetryRenderOutcome {
     pub seed: u64,
     pub start_tick: u64,
     pub end_tick: u64,
-    pub report: ExtendedAcousticReport,
+    pub report: DetailedAcousticReport,
     pub verdict: AcousticGateVerdict,
 }
 
@@ -289,386 +40,424 @@ pub struct PreviewAcousticComparison {
     pub seed: u64,
     pub start_tick: u64,
     pub end_tick: u64,
-    pub baseline_a: ExtendedAcousticReport,
+    pub baseline_a: DetailedAcousticReport,
     pub baseline_verdict: AcousticGateVerdict,
-    pub candidate_b: ExtendedAcousticReport,
+    pub candidate_b: DetailedAcousticReport,
     pub candidate_verdict: AcousticGateVerdict,
     pub delta: AcousticDelta,
 }
 
 pub fn evaluate_acoustic_gate(
-    report: &ExtendedAcousticReport,
+    report: &DetailedAcousticReport,
     policy: &AcousticGatePolicy,
 ) -> AcousticGateVerdict {
-    let mut findings = Vec::new();
-    let min_rms_dbfs = policy.min_rms_dbfs.unwrap_or(DEFAULT_MIN_RMS_DBFS);
-    let max_dc_offset = policy.max_dc_offset.unwrap_or(DEFAULT_MAX_DC_OFFSET);
+    policy.evaluate(report)
+}
 
-    if report.frame_count == 0 {
-        findings.push(GateFinding {
-            code: "empty_render".to_string(),
-            severity: GateFindingSeverity::Fail,
-            metric: "frame_count".to_string(),
-            actual: 0.0,
-            limit: 1.0,
-            message: "rendered audio buffer has zero frames".to_string(),
-        });
-    }
-
-    if report.nan_inf_count > 0 {
-        findings.push(GateFinding {
-            code: "non_finite_samples".to_string(),
-            severity: GateFindingSeverity::Fail,
-            metric: "nan_inf_count".to_string(),
-            actual: report.nan_inf_count as f64,
-            limit: 0.0,
-            message: format!(
-                "detected {} non-finite (NaN/Inf) samples",
-                report.nan_inf_count
-            ),
-        });
-    }
-
-    if report.rms_dbfs < min_rms_dbfs {
-        findings.push(GateFinding {
-            code: "silence_detected".to_string(),
-            severity: GateFindingSeverity::Fail,
-            metric: "rms_dbfs".to_string(),
-            actual: report.rms_dbfs,
-            limit: min_rms_dbfs,
-            message: format!(
-                "RMS {:.2} dBFS is below non-silence floor {:.2} dBFS",
-                report.rms_dbfs, min_rms_dbfs
-            ),
-        });
-    }
-
-    let max_abs_dc = report.dc_offset_l.abs().max(report.dc_offset_r.abs());
-    if max_abs_dc > max_dc_offset {
-        findings.push(GateFinding {
-            code: "dc_offset_exceeded".to_string(),
-            severity: GateFindingSeverity::Fail,
-            metric: "dc_offset".to_string(),
-            actual: max_abs_dc,
-            limit: max_dc_offset,
-            message: format!(
-                "DC offset {:.5} exceeds limit {:.5}",
-                max_abs_dc, max_dc_offset
-            ),
-        });
-    }
-
-    match policy.profile {
-        AcousticGateProfile::CleanMix => {
-            let max_peak = policy
-                .max_true_peak_dbtp
-                .unwrap_or(CLEAN_MIX_MAX_TRUE_PEAK_DBTP);
-            let max_clips = policy.max_clip_sample_count.unwrap_or(0);
-            let min_lufs = policy.min_integrated_lufs.unwrap_or(CLEAN_MIX_MIN_LUFS);
-            let max_lufs = policy.max_integrated_lufs.unwrap_or(CLEAN_MIX_MAX_LUFS);
-
-            if report.clip_sample_count > max_clips {
-                findings.push(GateFinding {
-                    code: "hard_clipping".to_string(),
-                    severity: GateFindingSeverity::Fail,
-                    metric: "clip_sample_count".to_string(),
-                    actual: report.clip_sample_count as f64,
-                    limit: max_clips as f64,
-                    message: format!(
-                        "clip sample count {} exceeds clean_mix limit {}",
-                        report.clip_sample_count, max_clips
-                    ),
-                });
-            }
-            if report.true_peak_dbtp > max_peak {
-                findings.push(GateFinding {
-                    code: "true_peak_exceeded".to_string(),
-                    severity: GateFindingSeverity::Fail,
-                    metric: "true_peak_dbtp".to_string(),
-                    actual: report.true_peak_dbtp,
-                    limit: max_peak,
-                    message: format!(
-                        "true peak {:.2} dBTP exceeds clean_mix limit {:.2} dBTP",
-                        report.true_peak_dbtp, max_peak
-                    ),
-                });
-            }
-            if report.integrated_lufs > max_lufs {
-                findings.push(GateFinding {
-                    code: "loudness_too_hot".to_string(),
-                    severity: GateFindingSeverity::Fail,
-                    metric: "integrated_lufs".to_string(),
-                    actual: report.integrated_lufs,
-                    limit: max_lufs,
-                    message: format!(
-                        "integrated loudness {:.2} LUFS exceeds clean_mix ceiling {:.2} LUFS",
-                        report.integrated_lufs, max_lufs
-                    ),
-                });
-            } else if report.integrated_lufs < min_lufs {
-                findings.push(GateFinding {
-                    code: "loudness_below_target".to_string(),
-                    severity: GateFindingSeverity::Warning,
-                    metric: "integrated_lufs".to_string(),
-                    actual: report.integrated_lufs,
-                    limit: min_lufs,
-                    message: format!(
-                        "integrated loudness {:.2} LUFS is below target floor {:.2} LUFS",
-                        report.integrated_lufs, min_lufs
-                    ),
-                });
-            }
-        }
-        AcousticGateProfile::SaturatedSoundDesign => {
-            let max_peak = policy
-                .max_true_peak_dbtp
-                .unwrap_or(SATURATED_MAX_TRUE_PEAK_DBTP);
-            let max_clip_ratio = policy.max_clip_ratio.unwrap_or(SATURATED_MAX_CLIP_RATIO);
-            let min_lufs = policy.min_integrated_lufs.unwrap_or(SATURATED_MIN_LUFS);
-            let max_lufs = policy.max_integrated_lufs.unwrap_or(SATURATED_MAX_LUFS);
-
-            if report.clip_ratio > max_clip_ratio {
-                findings.push(GateFinding {
-                    code: "excessive_clipping".to_string(),
-                    severity: GateFindingSeverity::Fail,
-                    metric: "clip_ratio".to_string(),
-                    actual: report.clip_ratio,
-                    limit: max_clip_ratio,
-                    message: format!(
-                        "clip ratio {:.5} exceeds saturated_sound_design limit {:.5}",
-                        report.clip_ratio, max_clip_ratio
-                    ),
-                });
-            } else if report.clip_sample_count > 0 {
-                findings.push(GateFinding {
-                    code: "controlled_saturation_clipping".to_string(),
-                    severity: GateFindingSeverity::Warning,
-                    metric: "clip_sample_count".to_string(),
-                    actual: report.clip_sample_count as f64,
-                    limit: 0.0,
-                    message: format!(
-                        "detected {} clipped samples within saturated_sound_design tolerance",
-                        report.clip_sample_count
-                    ),
-                });
-            }
-
-            if report.true_peak_dbtp > max_peak {
-                findings.push(GateFinding {
-                    code: "true_peak_exceeded".to_string(),
-                    severity: GateFindingSeverity::Fail,
-                    metric: "true_peak_dbtp".to_string(),
-                    actual: report.true_peak_dbtp,
-                    limit: max_peak,
-                    message: format!(
-                        "true peak {:.2} dBTP exceeds saturated_sound_design limit {:.2} dBTP",
-                        report.true_peak_dbtp, max_peak
-                    ),
-                });
-            } else if report.true_peak_dbtp > CLEAN_MIX_MAX_TRUE_PEAK_DBTP {
-                findings.push(GateFinding {
-                    code: "saturated_true_peak_headroom".to_string(),
-                    severity: GateFindingSeverity::Warning,
-                    metric: "true_peak_dbtp".to_string(),
-                    actual: report.true_peak_dbtp,
-                    limit: CLEAN_MIX_MAX_TRUE_PEAK_DBTP,
-                    message: format!(
-                        "true peak {:.2} dBTP is hotter than clean_mix headroom {:.2} dBTP",
-                        report.true_peak_dbtp, CLEAN_MIX_MAX_TRUE_PEAK_DBTP
-                    ),
-                });
-            }
-
-            if report.integrated_lufs > max_lufs {
-                findings.push(GateFinding {
-                    code: "loudness_too_hot".to_string(),
-                    severity: GateFindingSeverity::Fail,
-                    metric: "integrated_lufs".to_string(),
-                    actual: report.integrated_lufs,
-                    limit: max_lufs,
-                    message: format!(
-                        "integrated loudness {:.2} LUFS exceeds saturated_sound_design ceiling {:.2} LUFS",
-                        report.integrated_lufs, max_lufs
-                    ),
-                });
-            } else if report.integrated_lufs > CLEAN_MIX_MAX_LUFS {
-                findings.push(GateFinding {
-                    code: "saturated_loudness_hot".to_string(),
-                    severity: GateFindingSeverity::Warning,
-                    metric: "integrated_lufs".to_string(),
-                    actual: report.integrated_lufs,
-                    limit: CLEAN_MIX_MAX_LUFS,
-                    message: format!(
-                        "integrated loudness {:.2} LUFS exceeds clean_mix ceiling {:.2} LUFS",
-                        report.integrated_lufs, CLEAN_MIX_MAX_LUFS
-                    ),
-                });
-            } else if report.integrated_lufs < min_lufs {
-                findings.push(GateFinding {
-                    code: "loudness_below_target".to_string(),
-                    severity: GateFindingSeverity::Warning,
-                    metric: "integrated_lufs".to_string(),
-                    actual: report.integrated_lufs,
-                    limit: min_lufs,
-                    message: format!(
-                        "integrated loudness {:.2} LUFS is below target floor {:.2} LUFS",
-                        report.integrated_lufs, min_lufs
-                    ),
-                });
-            }
-        }
-        AcousticGateProfile::Custom => {
-            if let Some(max_clips) = policy.max_clip_sample_count
-                && report.clip_sample_count > max_clips
-            {
-                findings.push(GateFinding {
-                    code: "hard_clipping".to_string(),
-                    severity: GateFindingSeverity::Fail,
-                    metric: "clip_sample_count".to_string(),
-                    actual: report.clip_sample_count as f64,
-                    limit: max_clips as f64,
-                    message: format!(
-                        "clip sample count {} exceeds custom limit {}",
-                        report.clip_sample_count, max_clips
-                    ),
-                });
-            }
-            if let Some(max_ratio) = policy.max_clip_ratio
-                && report.clip_ratio > max_ratio
-            {
-                findings.push(GateFinding {
-                    code: "excessive_clipping".to_string(),
-                    severity: GateFindingSeverity::Fail,
-                    metric: "clip_ratio".to_string(),
-                    actual: report.clip_ratio,
-                    limit: max_ratio,
-                    message: format!(
-                        "clip ratio {:.5} exceeds custom limit {:.5}",
-                        report.clip_ratio, max_ratio
-                    ),
-                });
-            }
-            if let Some(max_peak) = policy.max_true_peak_dbtp
-                && report.true_peak_dbtp > max_peak
-            {
-                findings.push(GateFinding {
-                    code: "true_peak_exceeded".to_string(),
-                    severity: GateFindingSeverity::Fail,
-                    metric: "true_peak_dbtp".to_string(),
-                    actual: report.true_peak_dbtp,
-                    limit: max_peak,
-                    message: format!(
-                        "true peak {:.2} dBTP exceeds custom limit {:.2} dBTP",
-                        report.true_peak_dbtp, max_peak
-                    ),
-                });
-            }
-            if let Some(min_lufs) = policy.min_integrated_lufs
-                && report.integrated_lufs < min_lufs
-            {
-                findings.push(GateFinding {
-                    code: "loudness_below_target".to_string(),
-                    severity: GateFindingSeverity::Fail,
-                    metric: "integrated_lufs".to_string(),
-                    actual: report.integrated_lufs,
-                    limit: min_lufs,
-                    message: format!(
-                        "integrated loudness {:.2} LUFS is below custom minimum {:.2} LUFS",
-                        report.integrated_lufs, min_lufs
-                    ),
-                });
-            }
-            if let Some(max_lufs) = policy.max_integrated_lufs
-                && report.integrated_lufs > max_lufs
-            {
-                findings.push(GateFinding {
-                    code: "loudness_too_hot".to_string(),
-                    severity: GateFindingSeverity::Fail,
-                    metric: "integrated_lufs".to_string(),
-                    actual: report.integrated_lufs,
-                    limit: max_lufs,
-                    message: format!(
-                        "integrated loudness {:.2} LUFS exceeds custom maximum {:.2} LUFS",
-                        report.integrated_lufs, max_lufs
-                    ),
-                });
-            }
-        }
-    }
-
-    if let Some(bands) = policy.band_assertions {
-        eval_band_assertion(
-            "band_energies.low_dbfs",
-            report.band_energies.low_dbfs,
-            bands.low,
-            &mut findings,
-        );
-        eval_band_assertion(
-            "band_energies.mid_dbfs",
-            report.band_energies.mid_dbfs,
-            bands.mid,
-            &mut findings,
-        );
-        eval_band_assertion(
-            "band_energies.high_dbfs",
-            report.band_energies.high_dbfs,
-            bands.high,
-            &mut findings,
-        );
-    }
-
-    let status = if findings
-        .iter()
-        .any(|f| f.severity == GateFindingSeverity::Fail)
-    {
-        GateVerdictStatus::Fail
-    } else if findings
-        .iter()
-        .any(|f| f.severity == GateFindingSeverity::Warning)
-    {
-        GateVerdictStatus::Warning
+pub fn adapt_dsp_detailed_report(
+    dsp_report: DspDetailedAcousticReport,
+    sample_rate: SampleRate,
+    acoustic_features: Option<ExtendedAcousticFeatures>,
+) -> DetailedAcousticReport {
+    let total_samples = dsp_report.core.frame_count.saturating_mul(2);
+    let clip_ratio = if total_samples == 0 {
+        0.0
     } else {
-        GateVerdictStatus::Pass
+        (dsp_report.core.clip_sample_count as f64) / (total_samples as f64)
     };
-
-    AcousticGateVerdict {
-        status,
-        profile: policy.profile,
-        findings,
+    DetailedAcousticReport {
+        core: AcousticReport {
+            frame_count: dsp_report.core.frame_count,
+            peak_abs: dsp_report.core.peak_abs,
+            peak_dbfs: dsp_report.core.peak_dbfs,
+            rms_abs: dsp_report.core.rms_abs,
+            rms_dbfs: dsp_report.core.rms_dbfs,
+            dc_offset_l: dsp_report.core.dc_offset_l,
+            dc_offset_r: dsp_report.core.dc_offset_r,
+            clip_sample_count: dsp_report.core.clip_sample_count,
+            nan_inf_count: dsp_report.core.nan_inf_count,
+            band_energies: BandEnergies {
+                low_dbfs: dsp_report.core.band_energies.low_dbfs,
+                mid_dbfs: dsp_report.core.band_energies.mid_dbfs,
+                high_dbfs: dsp_report.core.band_energies.high_dbfs,
+            },
+            approx_lufs: dsp_report.core.approx_lufs,
+            max_step_delta: dsp_report.core.max_step_delta,
+        },
+        sample_rate_hz: sample_rate.get(),
+        integrated_lufs: dsp_report.integrated_lufs,
+        lufs_gated: dsp_report.lufs_gated,
+        true_peak_abs: dsp_report.true_peak_abs,
+        true_peak_dbtp: dsp_report.true_peak_dbtp,
+        clip_ratio,
+        spectral_bands: SpectralBandProfile {
+            sub_bass_dbfs: dsp_report.spectral_bands.sub_bass_dbfs,
+            bass_dbfs: dsp_report.spectral_bands.bass_dbfs,
+            low_mid_dbfs: dsp_report.spectral_bands.low_mid_dbfs,
+            high_mid_dbfs: dsp_report.spectral_bands.high_mid_dbfs,
+            presence_dbfs: dsp_report.spectral_bands.presence_dbfs,
+            brilliance_dbfs: dsp_report.spectral_bands.brilliance_dbfs,
+        },
+        acoustic_features,
     }
 }
 
-fn eval_band_assertion(
-    metric: &str,
-    actual: f64,
-    assertion: Option<BandAssertion>,
-    findings: &mut Vec<GateFinding>,
-) {
-    let Some(bounds) = assertion else {
-        return;
-    };
-    if let Some(min_v) = bounds.min_dbfs
-        && actual < min_v
-    {
-        findings.push(GateFinding {
-            code: "band_energy_below_min".to_string(),
-            severity: GateFindingSeverity::Fail,
-            metric: metric.to_string(),
-            actual,
-            limit: min_v,
-            message: format!("{metric} ({actual:.2} dBFS) is below minimum {min_v:.2} dBFS"),
-        });
+pub fn analyze_stereo_detailed_report(
+    left: &[f32],
+    right: &[f32],
+    sample_rate: SampleRate,
+) -> DetailedAcousticReport {
+    let dsp_report = analyze_stereo_slices_detailed(left, right, sample_rate);
+    let features = extract_extended_acoustic_features(left, right, sample_rate);
+    adapt_dsp_detailed_report(dsp_report, sample_rate, features)
+}
+
+pub fn extract_extended_acoustic_features(
+    left: &[f32],
+    right: &[f32],
+    sample_rate: SampleRate,
+) -> Option<ExtendedAcousticFeatures> {
+    let frame_count = left.len().min(right.len());
+    if frame_count == 0 {
+        return None;
     }
-    if let Some(max_v) = bounds.max_dbfs
-        && actual > max_v
-    {
-        findings.push(GateFinding {
-            code: "band_energy_above_max".to_string(),
-            severity: GateFindingSeverity::Fail,
-            metric: metric.to_string(),
-            actual,
-            limit: max_v,
-            message: format!("{metric} ({actual:.2} dBFS) exceeds maximum {max_v:.2} dBFS"),
-        });
+
+    let mut mono = Vec::with_capacity(frame_count);
+    for i in 0..frame_count {
+        let l = f64::from(left[i]);
+        let r = f64::from(right[i]);
+        let cl = if l.is_finite() { l } else { 0.0 };
+        let cr = if r.is_finite() { r } else { 0.0 };
+        mono.push(0.5 * (cl + cr));
+    }
+
+    let sr = f64::from(sample_rate.get());
+    let envelope_profile = compute_envelope_profile(&mono, sr);
+    let (spectral_centroid_hz, spectral_rolloff_85_hz, spectral_rolloff_95_hz, spectral_flatness) =
+        compute_spectral_features(&mono, sr);
+    let pitch_estimate = compute_pitch_estimate(&mono, sr);
+
+    Some(ExtendedAcousticFeatures {
+        spectral_centroid_hz,
+        spectral_rolloff_85_hz,
+        spectral_rolloff_95_hz,
+        spectral_flatness,
+        envelope_profile,
+        pitch_estimate,
+    })
+}
+
+fn compute_envelope_profile(mono: &[f64], sr: f64) -> EnvelopeProfile {
+    let n = mono.len();
+    let mut curve = [0.0_f64; 16];
+    let mut overall_sq = 0.0_f64;
+    let mut peak_abs = 0.0_f64;
+    for &s in mono {
+        let a = s.abs();
+        if a > peak_abs {
+            peak_abs = a;
+        }
+        overall_sq += s * s;
+    }
+    let overall_rms = (overall_sq / (n as f64)).sqrt();
+    let crest_factor_db = if overall_rms > 1e-12 && peak_abs > 1e-12 {
+        20.0 * (peak_abs / overall_rms).log10()
+    } else {
+        0.0
+    };
+
+    for (seg, slot) in curve.iter_mut().enumerate() {
+        let start = seg * n / 16;
+        let end = ((seg + 1) * n / 16).max(start + 1).min(n);
+        if start < end {
+            let mut sum_sq = 0.0_f64;
+            for &s in &mono[start..end] {
+                sum_sq += s * s;
+            }
+            *slot = (sum_sq / ((end - start) as f64)).sqrt();
+        }
+    }
+
+    let hop = ((0.005 * sr).round() as usize).max(1);
+    let win = ((0.010 * sr).round() as usize).max(1).min(n);
+    let mut env_frames = Vec::new();
+    let mut pos = 0usize;
+    while pos < n {
+        let end = (pos + win).min(n);
+        let mut sq = 0.0_f64;
+        for &s in &mono[pos..end] {
+            sq += s * s;
+        }
+        env_frames.push((sq / ((end - pos) as f64)).sqrt());
+        pos += hop;
+    }
+
+    let mut peak_idx = 0usize;
+    let mut peak_env = 0.0_f64;
+    for (idx, &val) in env_frames.iter().enumerate() {
+        if val > peak_env {
+            peak_env = val;
+            peak_idx = idx;
+        }
+    }
+
+    let hop_ms = (hop as f64) * 1000.0 / sr;
+    let (attack_time_ms, decay_time_ms) = if peak_env <= 1e-9 || env_frames.is_empty() {
+        (0.0, 0.0)
+    } else {
+        let low_thresh = 0.1 * peak_env;
+        let high_thresh = 0.9 * peak_env;
+        let attack_start = env_frames[..=peak_idx]
+            .iter()
+            .position(|&v| v >= low_thresh)
+            .unwrap_or(0);
+        let attack_end = env_frames[attack_start..=peak_idx]
+            .iter()
+            .position(|&v| v >= high_thresh)
+            .map_or(peak_idx, |offset| attack_start + offset);
+        let decay_end = env_frames[peak_idx..]
+            .iter()
+            .position(|&v| v <= low_thresh)
+            .map_or(env_frames.len().saturating_sub(1), |offset| {
+                peak_idx + offset
+            });
+        (
+            (attack_end.saturating_sub(attack_start) as f64) * hop_ms,
+            (decay_end.saturating_sub(peak_idx) as f64) * hop_ms,
+        )
+    };
+
+    EnvelopeProfile {
+        attack_time_ms,
+        decay_time_ms,
+        crest_factor_db,
+        envelope_rms_curve: curve,
+    }
+}
+
+fn compute_spectral_features(mono: &[f64], sr: f64) -> (f64, f64, f64, f64) {
+    let n = mono.len();
+    let half_bins = FFT_SIZE / 2;
+    let mut power_acc = vec![0.0_f64; half_bins + 1];
+    let frame_starts: Vec<usize> = if n <= FFT_SIZE {
+        vec![0]
+    } else {
+        let count = SPECTRAL_FRAME_BUDGET.min((n / (FFT_SIZE / 2)).max(1));
+        let max_start = n - FFT_SIZE;
+        if count <= 1 {
+            vec![0]
+        } else {
+            (0..count)
+                .map(|i| i * max_start / (count - 1))
+                .collect()
+        }
+    };
+
+    let mut re = vec![0.0_f64; FFT_SIZE];
+    let mut im = vec![0.0_f64; FFT_SIZE];
+    let denom = (FFT_SIZE - 1) as f64;
+
+    for &start in &frame_starts {
+        for k in 0..FFT_SIZE {
+            let sample = mono.get(start + k).copied().unwrap_or(0.0);
+            let window = 0.5 * (1.0 - (2.0 * PI * (k as f64) / denom).cos());
+            re[k] = sample * window;
+            im[k] = 0.0;
+        }
+        fft_radix2_in_place(&mut re, &mut im);
+        for bin in 0..=half_bins {
+            power_acc[bin] += re[bin] * re[bin] + im[bin] * im[bin];
+        }
+    }
+
+    let inv_frames = 1.0 / (frame_starts.len() as f64);
+    let bin_hz = sr / (FFT_SIZE as f64);
+    let mut total_power = 0.0_f64;
+    let mut weighted_freq = 0.0_f64;
+    let mut log_sum = 0.0_f64;
+    let mut active_bins = 0usize;
+
+    for (bin, p) in power_acc.iter_mut().enumerate().skip(1) {
+        *p *= inv_frames;
+        let power = *p;
+        total_power += power;
+        weighted_freq += (bin as f64) * bin_hz * power;
+        log_sum += (power + 1e-24).ln();
+        active_bins += 1;
+    }
+
+    if total_power <= 1e-20 || active_bins == 0 {
+        return (0.0, 0.0, 0.0, 0.0);
+    }
+
+    let centroid_hz = weighted_freq / total_power;
+    let target_85 = 0.85 * total_power;
+    let target_95 = 0.95 * total_power;
+    let mut cum = 0.0_f64;
+    let mut rolloff_85_hz = 0.0_f64;
+    let mut rolloff_95_hz = 0.0_f64;
+    let mut found_85 = false;
+    let mut found_95 = false;
+
+    for (bin, &power) in power_acc.iter().enumerate().skip(1) {
+        cum += power;
+        let freq = (bin as f64) * bin_hz;
+        if !found_85 && cum >= target_85 {
+            rolloff_85_hz = freq;
+            found_85 = true;
+        }
+        if !found_95 && cum >= target_95 {
+            rolloff_95_hz = freq;
+            found_95 = true;
+            break;
+        }
+    }
+
+    let geo_mean = (log_sum / (active_bins as f64)).exp();
+    let arith_mean = total_power / (active_bins as f64);
+    let flatness = if arith_mean > 1e-24 {
+        (geo_mean / arith_mean).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+
+    (centroid_hz, rolloff_85_hz, rolloff_95_hz, flatness)
+}
+
+fn fft_radix2_in_place(re: &mut [f64], im: &mut [f64]) {
+    let n = re.len();
+    let mut j = 0usize;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while (j & bit) != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j ^= bit;
+        if i < j {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+
+    let mut len = 2usize;
+    while len <= n {
+        let half = len / 2;
+        let ang = -2.0 * PI / (len as f64);
+        let wlen_re = ang.cos();
+        let wlen_im = ang.sin();
+        let mut i = 0usize;
+        while i < n {
+            let mut w_re = 1.0_f64;
+            let mut w_im = 0.0_f64;
+            for k in 0..half {
+                let u_re = re[i + k];
+                let u_im = im[i + k];
+                let v_re = re[i + k + half] * w_re - im[i + k + half] * w_im;
+                let v_im = re[i + k + half] * w_im + im[i + k + half] * w_re;
+                re[i + k] = u_re + v_re;
+                im[i + k] = u_im + v_im;
+                re[i + k + half] = u_re - v_re;
+                im[i + k + half] = u_im - v_im;
+                let next_re = w_re * wlen_re - w_im * wlen_im;
+                w_im = w_re * wlen_im + w_im * wlen_re;
+                w_re = next_re;
+            }
+            i += len;
+        }
+        len <<= 1;
+    }
+}
+
+fn compute_pitch_estimate(mono: &[f64], sr: f64) -> PitchEstimate {
+    let n = mono.len();
+    let win = PITCH_WINDOW_SIZE.min(n);
+    let min_lag = ((sr / 2000.0).floor() as usize).max(2);
+    let max_lag = ((sr / 50.0).ceil() as usize).min(win / 2);
+    if max_lag <= min_lag + 1 {
+        return PitchEstimate {
+            fundamental_hz: None,
+            confidence: 0.0,
+            voiced_ratio: 0.0,
+        };
+    }
+
+    let starts: Vec<usize> = if n <= win {
+        vec![0]
+    } else {
+        let count = PITCH_FRAME_BUDGET;
+        let max_start = n - win;
+        (0..count)
+            .map(|i| i * max_start / (count - 1))
+            .collect()
+    };
+
+    let mut best_conf = 0.0_f64;
+    let mut best_f0: Option<f64> = None;
+    let mut voiced_frames = 0usize;
+
+    for &start in &starts {
+        let slice = &mono[start..start + win];
+        let mut energy = 0.0_f64;
+        for &s in slice {
+            energy += s * s;
+        }
+        if energy <= 1e-12 {
+            continue;
+        }
+
+        let mut corr_best = -1.0_f64;
+        let mut lag_best = min_lag;
+        let mut prev_corr = 0.0_f64;
+        let mut best_prev = 0.0_f64;
+        let mut best_next = 0.0_f64;
+        let mut capture_next = false;
+
+        for lag in min_lag..=max_lag {
+            let mut acc = 0.0_f64;
+            let limit = win - lag;
+            for i in 0..limit {
+                acc += slice[i] * slice[i + lag];
+            }
+            let norm = acc / energy;
+            if capture_next {
+                best_next = norm;
+                capture_next = false;
+            }
+            if norm > corr_best {
+                corr_best = norm;
+                lag_best = lag;
+                best_prev = prev_corr;
+                best_next = norm;
+                capture_next = true;
+            }
+            prev_corr = norm;
+        }
+
+        let conf = corr_best.clamp(0.0, 1.0);
+        if conf >= 0.45 {
+            voiced_frames += 1;
+        }
+        if conf > best_conf {
+            best_conf = conf;
+            if conf >= 0.35 {
+                let denom = best_prev - 2.0 * corr_best + best_next;
+                let shift = if denom.abs() > 1e-12 {
+                    (0.5 * (best_prev - best_next) / denom).clamp(-0.5, 0.5)
+                } else {
+                    0.0
+                };
+                let refined_lag = (lag_best as f64) + shift;
+                if refined_lag > 1.0 {
+                    best_f0 = Some(sr / refined_lag);
+                }
+            }
+        }
+    }
+
+    PitchEstimate {
+        fundamental_hz: best_f0,
+        confidence: best_conf,
+        voiced_ratio: (voiced_frames as f64) / (starts.len() as f64),
     }
 }

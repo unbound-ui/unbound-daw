@@ -39,6 +39,16 @@ struct RollbackToRevisionArgs {
     label: Option<String>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "source", rename_all = "snake_case", deny_unknown_fields)]
+enum ExportDiffOverlayArgs {
+    Preview {},
+    Revisions {
+        from_revision: ProjectRevision,
+        to_revision: ProjectRevision,
+    },
+}
+
 pub fn preview_begin(host: &mut McpSessionHost, arguments: Value) -> Result<Value, McpError> {
     let args: PreviewBeginArgs = parse_args(arguments)?;
     let label = NonEmptyString::new(args.label)
@@ -61,6 +71,20 @@ pub fn preview_switch_slot(host: &mut McpSessionHost, arguments: Value) -> Resul
 pub fn preview_diff(host: &McpSessionHost, arguments: Value) -> Result<Value, McpError> {
     let _: EmptyArgs = parse_args(arguments)?;
     host.preview_diff()
+}
+
+pub fn export_diff_overlay(host: &McpSessionHost, arguments: Value) -> Result<Value, McpError> {
+    let args: ExportDiffOverlayArgs = parse_args(arguments)?;
+    let overlay = match args {
+        ExportDiffOverlayArgs::Preview {} => host
+            .preview_diff_overlay()
+            .ok_or(McpError::PreviewSessionMissing)?,
+        ExportDiffOverlayArgs::Revisions {
+            from_revision,
+            to_revision,
+        } => host.export_diff_overlay_revisions(from_revision, to_revision)?,
+    };
+    serde_json::to_value(overlay).map_err(McpError::Serde)
 }
 
 pub fn preview_commit(host: &mut McpSessionHost, arguments: Value) -> Result<Value, McpError> {
