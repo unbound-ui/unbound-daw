@@ -110,7 +110,11 @@ fn identical_seeds_produce_byte_identical_optimization_results() {
         "param_keys": ["cutoff_hz"],
         "target_features": {
             "spectral_centroid_hz": 1100.0,
-            "high_band_dbfs": -24.0
+            "band_energies": {
+                "low_dbfs": -18.0,
+                "mid_dbfs": -20.0,
+                "high_dbfs": -24.0
+            }
         },
         "sample_rate_hz": 48000,
         "render_seed": 1337,
@@ -290,7 +294,11 @@ fn non_converged_or_over_budget_optimization_rolls_back_with_zero_pollution() {
                 "target_features": {
                     "spectral_centroid_hz": 19900.0,
                     "integrated_lufs": -0.1,
-                    "high_band_dbfs": 0.0
+                    "band_energies": {
+                        "low_dbfs": 0.0,
+                        "mid_dbfs": 0.0,
+                        "high_dbfs": 0.0
+                    }
                 },
                 "sample_rate_hz": 48000,
                 "render_seed": 5,
