@@ -3,11 +3,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use unbound_app::prelude::{
-    AppContext, AppEvent, AppRuntime, Application, DirtyFlags, EventOutcome, Vec2, ViewBuilder,
+    AppContext, AppEvent, AppRuntime, Application, DirtyFlags, EventOutcome, ViewBuilder,
 };
 use unbound_daw::app::DawAppState;
 use unbound_daw::bridge::{
-    EngineSnapshot, EngineStatus, ExportState, MeterLevels, SynthParamsSnapshot,
+    EngineSnapshot, EngineStatus, ExportState, MeterLevels, SynthParamsSnapshot, TransportState,
 };
 use unbound_daw::views::audio_to_patch::{
     audio_to_patch_preview_label, audio_to_patch_stage_label, build_sound_match_progress_commands,
@@ -51,11 +51,11 @@ use unbound_daw_core::automation::{AutomationCurve, AutomationTarget};
 use unbound_daw_core::autosave::{AutosaveSlotEntry, RecoveryAction, RecoveryCandidate};
 use unbound_daw_core::bus::{Actor, HistoryConfig, TransactionBus};
 use unbound_daw_core::id::{PatchNodeId, ProjectRevision, TrackId};
+use unbound_daw_core::model::Project;
 use unbound_daw_core::patch::{FiniteF64, ParamValue};
-use unbound_daw_core::project::Project;
 use unbound_daw_core::timebase::PPQ;
-use unbound_daw_core::transport::TransportState;
 use unbound_daw_dsp::{DspNodeRegistry, build_demo_project};
+use unbound_ui::math::Vec2;
 use unbound_ui::theme::ThemeKind;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
