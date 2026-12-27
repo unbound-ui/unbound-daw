@@ -167,16 +167,7 @@ fn resamples_44100_and_96000_to_48000_deterministically() {
 
     for (tag, src_rate) in [("44k1", 44_100u32), ("96k", 96_000u32)] {
         let path = temp_wav_path(tag);
-        write_sine_wav(
-            &path,
-            src_rate,
-            2,
-            16,
-            SampleFormat::Int,
-            0.25,
-            440.0,
-            0.6,
-        );
+        write_sine_wav(&path, src_rate, 2, 16, SampleFormat::Int, 0.25, 440.0, 0.6);
 
         let first = import_reference_wav(&path, &config).unwrap();
         let second = import_reference_wav(&path, &config).unwrap();
@@ -205,13 +196,31 @@ fn resamples_44100_and_96000_to_48000_deterministically() {
 #[test]
 fn rejects_oversized_short_long_silent_nan_invalid_channels_and_corrupt_wavs() {
     let short_path = temp_wav_path("short");
-    write_sine_wav(&short_path, 48_000, 1, 16, SampleFormat::Int, 0.01, 440.0, 0.5);
+    write_sine_wav(
+        &short_path,
+        48_000,
+        1,
+        16,
+        SampleFormat::Int,
+        0.01,
+        440.0,
+        0.5,
+    );
     let err = import_reference_wav(&short_path, &ReferenceWavImportConfig::default()).unwrap_err();
     let _ = fs::remove_file(&short_path);
     assert!(matches!(err, WavImportError::DurationTooShort { .. }));
 
     let long_path = temp_wav_path("long");
-    write_sine_wav(&long_path, 48_000, 1, 16, SampleFormat::Int, 1.0, 440.0, 0.5);
+    write_sine_wav(
+        &long_path,
+        48_000,
+        1,
+        16,
+        SampleFormat::Int,
+        1.0,
+        440.0,
+        0.5,
+    );
     let strict_cfg = ReferenceWavImportConfig {
         max_duration_secs: 0.25,
         truncate_on_duration_exceeded: false,
@@ -238,7 +247,16 @@ fn rejects_oversized_short_long_silent_nan_invalid_channels_and_corrupt_wavs() {
     assert!(matches!(size_err, WavImportError::FileTooLarge { .. }));
 
     let silent_path = temp_wav_path("silent");
-    write_sine_wav(&silent_path, 48_000, 1, 16, SampleFormat::Int, 0.2, 440.0, 0.0);
+    write_sine_wav(
+        &silent_path,
+        48_000,
+        1,
+        16,
+        SampleFormat::Int,
+        0.2,
+        440.0,
+        0.0,
+    );
     let silent_err =
         import_reference_wav(&silent_path, &ReferenceWavImportConfig::default()).unwrap_err();
     let _ = fs::remove_file(&silent_path);

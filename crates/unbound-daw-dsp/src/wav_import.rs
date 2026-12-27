@@ -209,9 +209,8 @@ pub fn import_reference_wav(
         }
     };
 
-    let max_allowed_frames = ((config.max_duration_secs * f64::from(spec.sample_rate)).floor()
-        as usize)
-        .max(1);
+    let max_allowed_frames =
+        ((config.max_duration_secs * f64::from(spec.sample_rate)).floor() as usize).max(1);
     let header_frames = (reader.len() as usize) / usize::from(spec.channels);
     let initial_cap = header_frames
         .min(max_allowed_frames)

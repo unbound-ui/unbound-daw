@@ -335,7 +335,13 @@ impl McpSessionHost {
         &mut self,
         candidate_index: usize,
         slot: PreviewSlot,
-    ) -> Result<(Option<unbound_daw_core::id::PreviewSessionId>, DiffOverlaySnapshot), McpError> {
+    ) -> Result<
+        (
+            Option<unbound_daw_core::id::PreviewSessionId>,
+            DiffOverlaySnapshot,
+        ),
+        McpError,
+    > {
         self.discard_owned_audio_to_patch_preview();
 
         let (track_id, base_revision, commands) = {
@@ -382,12 +388,9 @@ impl McpSessionHost {
     }
 
     fn sync_audio_to_patch_review_state(&mut self) -> Result<(), McpError> {
-        let should_mount = self
-            .active_audio_to_patch
-            .as_ref()
-            .is_some_and(|s| {
-                s.stage() == AudioToPatchStage::ReadyForReview && s.candidate_count() > 0
-            });
+        let should_mount = self.active_audio_to_patch.as_ref().is_some_and(|s| {
+            s.stage() == AudioToPatchStage::ReadyForReview && s.candidate_count() > 0
+        });
         if !should_mount {
             return Ok(());
         }
@@ -965,20 +968,20 @@ impl McpSessionHost {
             config,
             &self.registry,
         ) {
-                Ok(s) => s,
-                Err(err) => {
-                    self.active_audio_to_patch = Some(AudioToPatchSession::failed(
-                        session_id,
-                        track_id,
-                        base_snapshot,
-                        max_iterations,
-                        max_total_render_secs,
-                        err.machine_code(),
-                        err.to_string(),
-                    ));
-                    return Err(err);
-                }
-            };
+            Ok(s) => s,
+            Err(err) => {
+                self.active_audio_to_patch = Some(AudioToPatchSession::failed(
+                    session_id,
+                    track_id,
+                    base_snapshot,
+                    max_iterations,
+                    max_total_render_secs,
+                    err.machine_code(),
+                    err.to_string(),
+                ));
+                return Err(err);
+            }
+        };
 
         if run_immediately {
             session.run_to_completion(&self.registry)?;
@@ -1255,11 +1258,11 @@ impl McpSessionHost {
                     "rollback_outcome": outcome,
                 }))
             }
-            AudioToPatchStage::Idle
-            | AudioToPatchStage::RolledBack
-            | AudioToPatchStage::Failed => Err(McpError::PreviewSessionConflict(format!(
-                "audio-to-patch session cannot be rolled back in stage {stage:?}"
-            ))),
+            AudioToPatchStage::Idle | AudioToPatchStage::RolledBack | AudioToPatchStage::Failed => {
+                Err(McpError::PreviewSessionConflict(format!(
+                    "audio-to-patch session cannot be rolled back in stage {stage:?}"
+                )))
+            }
         }
     }
 }
