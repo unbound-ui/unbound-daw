@@ -262,7 +262,7 @@ pub fn detect_recovery_candidate(
     }
 
     let mut ordered_slots = manifest.slots.clone();
-    ordered_slots.sort_by(|a, b| b.sequence.cmp(&a.sequence));
+    ordered_slots.sort_by_key(|a| std::cmp::Reverse(a.sequence));
 
     let mut skipped_corrupt_slots = 0_usize;
     for slot in ordered_slots {

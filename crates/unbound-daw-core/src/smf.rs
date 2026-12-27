@@ -213,6 +213,8 @@ struct ScaledNote {
     velocity: u8,
 }
 
+type ExportNoteEvent = (u64, u8, u8, u8, u8);
+
 pub fn import_smf_bytes(
     bytes: &[u8],
     options: &SmfImportOptions,
@@ -486,10 +488,10 @@ pub fn export_smf_bytes(
         BeatUnit::Sixteenth => 4,
     };
 
-    let mut exported_tracks: Vec<(String, Vec<(u64, u8, u8, u8, u8)>)> = Vec::new();
+    let mut exported_tracks: Vec<(String, Vec<ExportNoteEvent>)> = Vec::new();
     for (idx, track) in project.tracks.values().enumerate() {
         let channel = (idx % 16) as u8;
-        let mut events: Vec<(u64, u8, u8, u8, u8)> = Vec::new();
+        let mut events: Vec<ExportNoteEvent> = Vec::new();
         for clip in track.clips.values() {
             for note in clip.notes.values() {
                 let start_src = clip
@@ -534,7 +536,7 @@ pub fn export_smf_bytes(
             write_meta_track_name(&mut trk, project.name.as_str())?;
             write_meta_tempo(&mut trk, us_per_quarter)?;
             write_meta_time_sig(&mut trk, ts.numerator(), dd)?;
-            let mut merged: Vec<(u64, u8, u8, u8, u8)> = exported_tracks
+            let mut merged: Vec<ExportNoteEvent> = exported_tracks
                 .into_iter()
                 .flat_map(|(_, evs)| evs)
                 .collect();
@@ -1039,7 +1041,7 @@ fn write_meta_eot(trk: &mut Vec<u8>) {
     trk.extend_from_slice(&[0x00, 0xFF, 0x2F, 0x00]);
 }
 
-fn write_note_events(trk: &mut Vec<u8>, events: &[(u64, u8, u8, u8, u8)]) -> Result<(), SmfError> {
+fn write_note_events(trk: &mut Vec<u8>, events: &[ExportNoteEvent]) -> Result<(), SmfError> {
     let mut prev_tick = 0_u64;
     for &(tick, prio, channel, pitch, velocity) in events {
         let delta = tick.checked_sub(prev_tick).ok_or(SmfError::Overflow)?;
