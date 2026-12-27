@@ -316,6 +316,7 @@ impl ShellEngineBridge {
         };
 
         if self.status == EngineStatus::Ready {
+            let _ = self.drain_midi_input_queue();
             poll_manual_blocks(&mut self.backend, self.sample_rate, clamped_dt);
             self.refresh_audio_snapshot();
 

@@ -8,7 +8,7 @@ const MIN_WAV_BYTES = 45;
 
 const REPO_ROOT = process.cwd();
 const MANIFEST_PATH = path.join(REPO_ROOT, ".github", "visual-manifest.toml");
-const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "epoch3-workspace.json");
+const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "epoch4-workspace.json");
 
 function extractInlineEntries(tomlText, key) {
   const blockMatch = tomlText.match(new RegExp(`${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`, "m"));
@@ -193,16 +193,18 @@ function createValidFixture(baseDir) {
     JSON.stringify({ ok: true, errors: [], skippedActions: 0 }),
   );
   for (const name of [
-    "timeline_ruler_loop-dark.webp",
-    "timeline_ruler_loop-light.webp",
-    "mixer_console_live-dark.webp",
-    "whitebox_phys_fx-dark.webp",
-    "collab_diff_ghost-dark.webp",
-    "export_unified_lufs-dark.webp",
+    "timeline_pad_cyan_align-dark.webp",
+    "timeline_pad_cyan_align-light.webp",
+    "mixer_fx_sends_compact-dark.webp",
+    "whitebox_drawer_padding-dark.webp",
+    "export_filename_full-dark.webp",
+    "timeline_automation_curve-dark.webp",
+    "sound_match_panel_ready-dark.webp",
+    "autosave_recovery_banner-dark.webp",
   ]) {
     fs.writeFileSync(path.join(baseDir, name), Buffer.alloc(1024, 0x57));
   }
-  for (const name of ["daw_e3_interactive_flow.mp4", "wav_export_e2e_v3.mp4"]) {
+  for (const name of ["daw_e4_automation_and_match_flow.mp4"]) {
     fs.writeFileSync(path.join(baseDir, name), Buffer.alloc(4096, 0x4d));
   }
   const wav = Buffer.alloc(128, 0);
@@ -262,7 +264,7 @@ function runSelfTest() {
 
     const emptyMediaDir = path.join(tmpRoot, "empty-media");
     createValidFixture(emptyMediaDir);
-    fs.writeFileSync(path.join(emptyMediaDir, "timeline_ruler_loop-dark.webp"), Buffer.alloc(0));
+    fs.writeFileSync(path.join(emptyMediaDir, "timeline_pad_cyan_align-dark.webp"), Buffer.alloc(0));
     if (verifyArtifactBundle(emptyMediaDir).length === 0) {
       throw new Error("expected empty media file to fail");
     }

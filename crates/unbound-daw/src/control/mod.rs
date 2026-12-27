@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod e4_actions;
 pub mod inspect;
 
 use serde_json::{Value, json};
@@ -58,7 +59,7 @@ fn empty_schema() -> Value {
 }
 
 pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
-    vec![
+    let mut cmds = vec![
         mutating_cmd("daw.transport.play", "开始播放当前工程", empty_schema()),
         mutating_cmd("daw.transport.stop", "停止播放并归零播放头", empty_schema()),
         mutating_cmd(
@@ -153,8 +154,8 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
         ),
         mutating_cmd(
             "daw.drawer.tab",
-            "切换底部抽屉页签（钢琴卷帘/混音台/白盒参数）",
-            json!({ "type": "object", "required": ["tab"], "properties": { "tab": { "type": "string", "enum": ["piano_roll", "mixer", "whitebox"] } } }),
+            "切换底部抽屉页签（钢琴卷帘/混音台/白盒参数/音色匹配）",
+            json!({ "type": "object", "required": ["tab"], "properties": { "tab": { "type": "string", "enum": ["piano_roll", "mixer", "whitebox", "sound_match"] } } }),
         ),
         mutating_cmd("daw.drawer.toggle", "展开或折叠底部抽屉", empty_schema()),
         mutating_cmd(
@@ -218,5 +219,7 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
             "切换应用明暗主题",
             json!({ "type": "object", "required": ["theme"], "properties": { "theme": { "type": "string", "enum": ["dark", "light"] } } }),
         ),
-    ]
+    ];
+    cmds.extend(e4_actions::e4_control_commands());
+    cmds
 }

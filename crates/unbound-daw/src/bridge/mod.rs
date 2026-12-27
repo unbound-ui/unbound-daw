@@ -1,41 +1,50 @@
 pub mod audio_backend;
 pub mod collab;
+pub mod dispatch;
 pub mod export;
+pub mod smf_autosave;
+pub mod sound_match;
 pub mod types;
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use unbound_daw_audio::{
-    AudioEngineController, BridgeConfig, EngineCommand, EngineSnapshot as AudioEngineSnapshot,
-    create_audio_bridge,
+    AudioEngineController, BridgeConfig, EngineSnapshot as AudioEngineSnapshot, MidiInputConsumer,
+    MidiInputProducer, create_audio_bridge, create_midi_input_queue,
+};
+use unbound_daw_core::audio_to_patch::{
+    AudioToPatchPreviewMode, AudioToPatchSessionSnapshot, ReferenceAudioMeta,
+};
+use unbound_daw_core::autosave::{
+    AutosavePolicy, AutosaveSlotEntry, RecoveryAction, RecoveryCandidate,
 };
 use unbound_daw_core::bus::{Actor, Command, HistoryConfig, Transaction};
 use unbound_daw_core::diff::{DetailedProjectDiff, DiffOverlaySnapshot};
-use unbound_daw_core::id::{IdAllocator, PatchNodeId};
-use unbound_daw_core::model::{GainDb, MidiPitch, MidiVelocity, Pan, Project};
-use unbound_daw_core::patch::{FiniteF64, ParamKey, ParamValue};
+use unbound_daw_core::id::{IdAllocator, PatchNodeId, TrackId};
+use unbound_daw_core::model::Project;
 use unbound_daw_core::preview::PreviewSlot;
-use unbound_daw_core::timebase::{
-    BpmMilli, MAX_BPM_MILLI, MIN_BPM_MILLI, RoundingMode, SampleRate, Tick, Timebase,
-};
+use unbound_daw_core::timebase::SampleRate;
 use unbound_daw_dsp::{
-    AcousticReport, DetailedAcousticReport, DspNodeDescriptor, NODE_KIND_OUTPUT,
-    build_demo_project, param_key_hash,
+    AcousticReport, DetailedAcousticReport, DspNodeDescriptor, NODE_KIND_OUTPUT, build_demo_project,
 };
 use unbound_daw_mcp::McpSessionHost;
 
 use crate::bridge::audio_backend::{ActiveAudioBackend, build_workspace_telemetry, init_backend};
-use crate::bridge::export::export_wav_file;
+use crate::bridge::smf_autosave::default_autosave_dir;
 use crate::views::meters::WorkspaceTelemetry;
 
 pub use crate::bridge::export::{
     ACOUSTIC_REPORT_FILE_NAME, ExportAcousticArtifact, format_export_toast_detail,
 };
+pub use crate::bridge::smf_autosave::{DEFAULT_AUTOSAVE_PROJECT_KEY, DEFAULT_SMF_FILE_NAME};
+pub use crate::bridge::sound_match::DEFAULT_SOUND_MATCH_ITERATIONS;
 pub use crate::bridge::types::{
     BridgeError, CollabStatusSummary, DEFAULT_BPM_MILLI, DEFAULT_RENDER_SEED,
     DEFAULT_SAMPLE_RATE_HZ, EXPORT_DURATION_SECS, EngineSnapshot, EngineStatus, ExportState,
-    LOOP_LENGTH_BARS, LOOP_LENGTH_TICKS, MeterLevels, NotePreview, SynthParamKey,
-    SynthParamsSnapshot, TrackSummary, TransportState, UiEngineBridge, UiEngineCommand,
+    LOOP_LENGTH_BARS, LOOP_LENGTH_TICKS, MeterLevels, NotePreview, SmfExportResult,
+    SmfImportResult, SynthParamKey, SynthParamsSnapshot, TrackSummary, TransportState,
+    UiEngineBridge, UiEngineCommand,
 };
 
 pub struct ShellEngineBridge {
@@ -53,6 +62,15 @@ pub struct ShellEngineBridge {
     pub(crate) last_detailed_export_report: Option<DetailedAcousticReport>,
     pub(crate) last_actor: Option<Actor>,
     pub(crate) last_collab_diff: Option<DetailedProjectDiff>,
+    pub(crate) autosave_dir: PathBuf,
+    pub(crate) autosave_policy: AutosavePolicy,
+    pub(crate) last_autosaved_revision: u64,
+    pub(crate) midi_producer: MidiInputProducer,
+    pub(crate) midi_consumer: MidiInputConsumer,
+    pub(crate) midi_drained_count: u64,
+    pub(crate) reference_wav_path: Option<PathBuf>,
+    pub(crate) reference_audio_meta: Option<ReferenceAudioMeta>,
+    pub(crate) audio_to_patch_paused: bool,
 }
 
 impl ShellEngineBridge {
@@ -91,6 +109,7 @@ impl ShellEngineBridge {
 
         let (controller, processor) = create_audio_bridge(sample_rate, BridgeConfig::standard());
         let backend = init_backend(use_cpal, sample_rate, processor)?;
+        let (midi_producer, midi_consumer) = create_midi_input_queue(256);
 
         let mut bridge = Self {
             host,
@@ -107,6 +126,15 @@ impl ShellEngineBridge {
             last_detailed_export_report: None,
             last_actor: None,
             last_collab_diff: None,
+            autosave_dir: default_autosave_dir(),
+            autosave_policy: AutosavePolicy::default(),
+            last_autosaved_revision: 0,
+            midi_producer,
+            midi_consumer,
+            midi_drained_count: 0,
+            reference_wav_path: None,
+            reference_audio_meta: None,
+            audio_to_patch_paused: false,
         };
         bridge.sync_after_mutation(true, true)?;
         Ok(bridge)
@@ -220,330 +248,108 @@ impl UiEngineBridge for ShellEngineBridge {
     }
 
     fn dispatch(&mut self, command: UiEngineCommand) -> Result<EngineSnapshot, BridgeError> {
-        let mut needs_plan_sync = false;
-        let mut needs_loop_sync = false;
-
-        match command {
-            UiEngineCommand::Play if self.status == EngineStatus::Ready => {
-                self.controller.send_command(EngineCommand::Play)?;
-            }
-            UiEngineCommand::Play => {}
-            UiEngineCommand::Stop => self.controller.send_command(EngineCommand::Stop)?,
-            UiEngineCommand::TogglePlay => {
-                if self.last_audio_snapshot.is_playing {
-                    self.controller.send_command(EngineCommand::Pause)?;
-                } else if self.status == EngineStatus::Ready {
-                    self.controller.send_command(EngineCommand::Play)?;
-                }
-            }
-            UiEngineCommand::SeekTick(tick) => {
-                let target_frame = self
-                    .host
-                    .active_audio_snapshot()
-                    .timebase
-                    .tick_to_sample(Tick::new(tick), self.sample_rate, RoundingMode::Floor)
-                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-                self.controller
-                    .send_command(EngineCommand::SeekFrame(target_frame))?;
-            }
-            UiEngineCommand::SetLoop(enabled) => {
-                self.loop_enabled = enabled;
-                needs_loop_sync = true;
-            }
-            UiEngineCommand::ToggleLoop => {
-                self.loop_enabled = !self.loop_enabled;
-                needs_loop_sync = true;
-            }
-            UiEngineCommand::SetBpmMilli { bpm_milli, actor } => {
-                let clamped = bpm_milli.clamp(MIN_BPM_MILLI, MAX_BPM_MILLI);
-                let current_sig = self.host.bus().snapshot().timebase.time_signature();
-                let next_bpm = BpmMilli::new(clamped)
-                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-                let timebase = Timebase::new(next_bpm, current_sig);
-                self.dispatch_single_command(actor, "调整速度", Command::SetTimebase { timebase })?;
-                needs_plan_sync = true;
-                needs_loop_sync = true;
-            }
-            UiEngineCommand::SelectTrack(index) => {
-                let _ = self.track_id_at(index)?;
-                self.active_track_index = index;
-            }
-            UiEngineCommand::SetTrackGainDb {
-                track_index,
-                gain_db,
-                actor,
-            } => {
-                let track_id = self.track_id_at(track_index)?;
-                let current_pan = self
-                    .host
-                    .bus()
-                    .snapshot()
-                    .tracks
-                    .get(&track_id)
-                    .map(|t| t.pan.get())
-                    .unwrap_or(0.0);
-                let gain = GainDb::new(gain_db.clamp(-96.0, 12.0))
-                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-                self.dispatch_single_command(
-                    actor,
-                    "调整轨道增益",
-                    Command::SetTrackParams {
-                        track_id,
-                        name: None,
-                        mute: None,
-                        solo: None,
-                        gain_db: Some(gain),
-                        pan: None,
-                    },
-                )?;
-                self.controller
-                    .send_command(EngineCommand::SetTrackGainPan {
-                        track_id,
-                        gain_db: gain.get(),
-                        pan: current_pan,
-                    })?;
-                needs_plan_sync = true;
-            }
-            UiEngineCommand::SetTrackPan {
-                track_index,
-                pan,
-                actor,
-            } => {
-                let track_id = self.track_id_at(track_index)?;
-                let current_gain = self
-                    .host
-                    .bus()
-                    .snapshot()
-                    .tracks
-                    .get(&track_id)
-                    .map(|t| t.gain_db.get())
-                    .unwrap_or(0.0);
-                let pan = Pan::new(pan.clamp(-1.0, 1.0))
-                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-                self.dispatch_single_command(
-                    actor,
-                    "调整声像",
-                    Command::SetTrackParams {
-                        track_id,
-                        name: None,
-                        mute: None,
-                        solo: None,
-                        gain_db: None,
-                        pan: Some(pan),
-                    },
-                )?;
-                self.controller
-                    .send_command(EngineCommand::SetTrackGainPan {
-                        track_id,
-                        gain_db: current_gain,
-                        pan: pan.get(),
-                    })?;
-                needs_plan_sync = true;
-            }
-            UiEngineCommand::ToggleTrackMute { track_index, actor } => {
-                let track_id = self.track_id_at(track_index)?;
-                let mute = !self
-                    .host
-                    .bus()
-                    .snapshot()
-                    .tracks
-                    .get(&track_id)
-                    .map(|t| t.mute)
-                    .unwrap_or(false);
-                self.dispatch_single_command(
-                    actor,
-                    "切换轨道静音",
-                    Command::SetTrackParams {
-                        track_id,
-                        name: None,
-                        mute: Some(mute),
-                        solo: None,
-                        gain_db: None,
-                        pan: None,
-                    },
-                )?;
-                needs_plan_sync = true;
-            }
-            UiEngineCommand::ToggleTrackSolo { track_index, actor } => {
-                let track_id = self.track_id_at(track_index)?;
-                let solo = !self
-                    .host
-                    .bus()
-                    .snapshot()
-                    .tracks
-                    .get(&track_id)
-                    .map(|t| t.solo)
-                    .unwrap_or(false);
-                self.dispatch_single_command(
-                    actor,
-                    "切换轨道独奏",
-                    Command::SetTrackParams {
-                        track_id,
-                        name: None,
-                        mute: None,
-                        solo: Some(solo),
-                        gain_db: None,
-                        pan: None,
-                    },
-                )?;
-                needs_plan_sync = true;
-            }
-            UiEngineCommand::SetSynthParam { key, value, actor } => {
-                let Some((track_id, target_node_id)) = self.resolve_synth_param_target(key) else {
-                    return Err(BridgeError::InvalidParam(format!(
-                        "当前工程中未找到可调参数 {}",
-                        key.as_param_key()
-                    )));
-                };
-                let (min, max) = key.range();
-                let clamped = value.clamp(min, max);
-                let finite = FiniteF64::new(clamped)
-                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-                let param_key = ParamKey::new(key.dsp_param_key())
-                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-                self.dispatch_single_command(
-                    actor,
-                    "调节合成器参数",
-                    Command::SetPatchNodeParam {
-                        track_id,
-                        node_id: target_node_id,
-                        key: param_key,
-                        value: ParamValue::Float(finite),
-                    },
-                )?;
-                self.controller
-                    .send_command(EngineCommand::SetNodeFloatParam {
-                        node_id: target_node_id,
-                        param_hash: param_key_hash(key.dsp_param_key()),
-                        value: clamped,
-                    })?;
-                needs_plan_sync = true;
-            }
-            UiEngineCommand::SetNodeFloatParam {
-                track_id,
-                node_id,
-                param_key,
-                value,
-                actor,
-            } => {
-                let finite = FiniteF64::new(value)
-                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-                let key = ParamKey::new(param_key.clone())
-                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-                self.dispatch_single_command(
-                    actor,
-                    "调节白盒节点参数",
-                    Command::SetPatchNodeParam {
-                        track_id,
-                        node_id,
-                        key,
-                        value: ParamValue::Float(finite),
-                    },
-                )?;
-                self.controller
-                    .send_command(EngineCommand::SetNodeFloatParam {
-                        node_id,
-                        param_hash: param_key_hash(&param_key),
-                        value,
-                    })?;
-                needs_plan_sync = true;
-            }
-            UiEngineCommand::SetNodeBypass {
-                track_id,
-                node_id,
-                bypass,
-                actor,
-            } => {
-                self.dispatch_single_command(
-                    actor,
-                    "切换效果器旁路",
-                    Command::SetPatchNodeBypass {
-                        track_id,
-                        node_id,
-                        bypass,
-                    },
-                )?;
-                self.controller
-                    .send_command(EngineCommand::SetNodeBypass { node_id, bypass })?;
-                needs_plan_sync = true;
-            }
-            UiEngineCommand::LiveNoteOn {
-                track_index,
-                pitch,
-                velocity,
-            } => {
-                let track_id = self.track_id_at(track_index)?;
-                let midi_pitch = MidiPitch::new(pitch)
-                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-                let midi_velocity = MidiVelocity::new(velocity)
-                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-                if self.status == EngineStatus::Ready {
-                    self.controller.send_command(EngineCommand::LiveNoteOn {
-                        track_id,
-                        pitch: midi_pitch,
-                        velocity: midi_velocity,
-                    })?;
-                }
-            }
-            UiEngineCommand::LiveNoteOff { track_index, pitch } => {
-                let track_id = self.track_id_at(track_index)?;
-                let midi_pitch = MidiPitch::new(pitch)
-                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-                self.controller.send_command(EngineCommand::LiveNoteOff {
-                    track_id,
-                    pitch: midi_pitch,
-                })?;
-            }
-            UiEngineCommand::Undo => {
-                let _ = self.host.history_undo()?;
-                needs_plan_sync = true;
-                needs_loop_sync = true;
-            }
-            UiEngineCommand::Redo => {
-                let _ = self.host.history_redo()?;
-                needs_plan_sync = true;
-                needs_loop_sync = true;
-            }
-            UiEngineCommand::ExportWav {
-                output_dir,
-                file_name,
-            } => {
-                let project = self.host.active_audio_snapshot();
-                match export_wav_file(
-                    &project,
-                    self.host.registry(),
-                    self.sample_rate,
-                    &output_dir,
-                    &file_name,
-                ) {
-                    Ok((path, bytes, report, detailed)) => {
-                        self.last_export_report = Some(report);
-                        self.last_detailed_export_report = Some(detailed);
-                        self.export_state = ExportState::Completed { path, bytes };
-                    }
-                    Err(err) => {
-                        self.export_state = ExportState::Failed {
-                            message: err.to_string(),
-                        };
-                        return Err(err);
-                    }
-                }
-            }
-            UiEngineCommand::SetOffline(offline) => {
-                if offline {
-                    self.status = EngineStatus::Offline;
-                    self.controller.send_command(EngineCommand::Pause)?;
-                } else {
-                    self.status = EngineStatus::Ready;
-                }
-            }
-        }
-
-        self.sync_after_mutation(needs_plan_sync, needs_loop_sync)?;
-        Ok(self.build_snapshot())
+        self.dispatch_command_impl(command)
     }
 
     fn poll(&mut self, dt_secs: f32) -> EngineSnapshot {
         self.poll_audio_tick(dt_secs)
+    }
+
+    fn export_smf(
+        &mut self,
+        output_dir: &Path,
+        file_name: &str,
+    ) -> Result<SmfExportResult, BridgeError> {
+        self.export_smf_impl(output_dir, file_name)
+    }
+
+    fn import_smf(&mut self, path: &Path) -> Result<SmfImportResult, BridgeError> {
+        self.import_smf_impl(path)
+    }
+
+    fn autosave_dir(&self) -> PathBuf {
+        self.autosave_dir.clone()
+    }
+
+    fn set_autosave_dir(&mut self, dir: PathBuf) {
+        self.autosave_dir = dir;
+    }
+
+    fn write_autosave_snapshot(&mut self) -> Result<AutosaveSlotEntry, BridgeError> {
+        self.write_autosave_snapshot_impl()
+    }
+
+    fn mark_autosave_clean_shutdown(&mut self) -> Result<(), BridgeError> {
+        self.mark_autosave_clean_shutdown_impl()
+    }
+
+    fn detect_startup_recovery(&self) -> Option<RecoveryCandidate> {
+        self.detect_startup_recovery_impl()
+    }
+
+    fn apply_startup_recovery(
+        &mut self,
+        action: RecoveryAction,
+    ) -> Result<Option<EngineSnapshot>, BridgeError> {
+        self.apply_startup_recovery_impl(action)
+    }
+
+    fn push_midi_input_bytes(&mut self, bytes: [u8; 3]) -> Result<usize, BridgeError> {
+        self.push_midi_input_bytes_impl(bytes)
+    }
+
+    fn midi_input_drained_count(&self) -> u64 {
+        self.midi_drained_count
+    }
+
+    fn import_reference_wav_path(
+        &mut self,
+        path: &Path,
+    ) -> Result<ReferenceAudioMeta, BridgeError> {
+        self.import_reference_wav_path_impl(path)
+    }
+
+    fn imported_reference_audio(&self) -> Option<ReferenceAudioMeta> {
+        self.reference_audio_meta.clone()
+    }
+
+    fn audio_to_patch_snapshot(&self) -> Option<AudioToPatchSessionSnapshot> {
+        self.host.active_audio_to_patch_snapshot()
+    }
+
+    fn audio_to_patch_start(
+        &mut self,
+        track_id: TrackId,
+        reference_path: Option<PathBuf>,
+        max_iterations: usize,
+        run_immediately: bool,
+    ) -> Result<AudioToPatchSessionSnapshot, BridgeError> {
+        self.audio_to_patch_start_impl(track_id, reference_path, max_iterations, run_immediately)
+    }
+
+    fn audio_to_patch_step(
+        &mut self,
+        max_steps: usize,
+    ) -> Result<Option<AudioToPatchSessionSnapshot>, BridgeError> {
+        self.audio_to_patch_step_impl(max_steps)
+    }
+
+    fn audio_to_patch_preview(
+        &mut self,
+        mode: AudioToPatchPreviewMode,
+        candidate_index: Option<usize>,
+    ) -> Result<AudioToPatchSessionSnapshot, BridgeError> {
+        self.audio_to_patch_preview_impl(mode, candidate_index)
+    }
+
+    fn audio_to_patch_apply(
+        &mut self,
+        candidate_index: Option<usize>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.audio_to_patch_apply_impl(candidate_index)
+    }
+
+    fn audio_to_patch_rollback(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.audio_to_patch_rollback_impl()
     }
 }

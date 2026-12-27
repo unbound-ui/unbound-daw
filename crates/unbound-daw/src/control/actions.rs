@@ -296,9 +296,16 @@ pub fn execute_workspace_control_action(
         }
         "daw.drawer.tab" => {
             let tab_raw = req_str(params, "tab")?;
-            let tab = parse_drawer_tab(tab_raw)
-                .ok_or_else(|| BridgeError::InvalidParam(format!("未知抽屉页签：{tab_raw}")))?;
-            workspace.layout.select_bottom_tab(tab);
+            if matches!(
+                tab_raw.trim().to_ascii_lowercase().as_str(),
+                "sound_match" | "audio_to_patch" | "音色匹配"
+            ) {
+                workspace.layout.select_sound_match_tab();
+            } else {
+                let tab = parse_drawer_tab(tab_raw)
+                    .ok_or_else(|| BridgeError::InvalidParam(format!("未知抽屉页签：{tab_raw}")))?;
+                workspace.layout.select_bottom_tab(tab);
+            }
             bridge.snapshot()
         }
         "daw.drawer.toggle" => {
@@ -486,9 +493,13 @@ pub fn execute_workspace_control_action(
                 parse_theme_value(raw).map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
             bridge.snapshot()
         }
-        other => {
-            return Err(BridgeError::InvalidParam(format!("未知控制指令：{other}")));
-        }
+        other => crate::control::e4_actions::execute_e4_control_action(
+            bridge,
+            workspace,
+            default_export_dir,
+            other,
+            params,
+        )?,
     };
 
     Ok(ControlActionResult { snapshot, theme })
