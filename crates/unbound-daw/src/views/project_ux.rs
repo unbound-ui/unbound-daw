@@ -252,7 +252,7 @@ pub fn format_audio_record_status_badge(state: &AudioRecordState, compact: bool)
                 }
             }
         }
-        AudioRecordState::Finalizing { .. } => Some("正在落盘".to_string()),
+        AudioRecordState::Finalizing { .. } => Some("正在保存".to_string()),
         AudioRecordState::Failed { .. } => Some("录音异常".to_string()),
     }
 }
@@ -299,7 +299,7 @@ pub fn track_audio_record_badges(state: &AudioRecordState, track_id: TrackId) ->
         AudioRecordState::Finalizing {
             track_id: active_id,
             ..
-        } if *active_id == track_id => vec!["正在落盘".to_string()],
+        } if *active_id == track_id => vec!["正在保存".to_string()],
         _ => Vec::new(),
     }
 }

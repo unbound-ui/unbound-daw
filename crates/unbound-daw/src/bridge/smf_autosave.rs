@@ -52,7 +52,7 @@ fn write_bytes_synced(path: &Path, bytes: &[u8]) -> Result<(), BridgeError> {
     file.write_all(bytes)
         .map_err(|err| BridgeError::ExportIo(format!("写入目标文件失败：{err}")))?;
     file.sync_all()
-        .map_err(|err| BridgeError::ExportIo(format!("落盘目标文件失败：{err}")))?;
+        .map_err(|err| BridgeError::ExportIo(format!("保存目标文件失败：{err}")))?;
     Ok(())
 }
 

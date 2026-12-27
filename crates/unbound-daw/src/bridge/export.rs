@@ -131,6 +131,6 @@ fn write_acoustic_report_json(
     file.write_all(&payload)
         .map_err(|err| BridgeError::ExportIo(format!("写入声学报告失败：{err}")))?;
     file.sync_all()
-        .map_err(|err| BridgeError::ExportIo(format!("落盘声学报告失败：{err}")))?;
+        .map_err(|err| BridgeError::ExportIo(format!("保存声学报告失败：{err}")))?;
     Ok(())
 }
