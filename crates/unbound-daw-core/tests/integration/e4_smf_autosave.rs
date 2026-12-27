@@ -58,7 +58,10 @@ fn build_two_track_project(bpm_milli: u32, numerator: u8, beat_unit: BeatUnit) -
         BpmMilli::new(bpm_milli).expect("bpm"),
         TimeSignature::new(numerator, beat_unit).expect("ts"),
     );
-    let mut project = Project::new(NonEmptyString::new("Roundtrip Song").expect("name"), timebase);
+    let mut project = Project::new(
+        NonEmptyString::new("Roundtrip Song").expect("name"),
+        timebase,
+    );
 
     let track_specs: [(&str, &[(u64, u64, u8, u8)]); 2] = [
         (
@@ -233,28 +236,26 @@ fn smf_format1_and_format0_lossless_roundtrip() {
 fn smf_running_status_note_on_vel_zero_and_non_960_ppq_mapping() {
     let registry = build_registry();
     let trk: Vec<u8> = vec![
-        0x00, 0xFF, 0x03, 0x05, b'P', b'i', b'a', b'n', b'o',
-        0x00, 0x90, 60, 100,
-        0x81, 0x70, 60, 0,
-        0x00, 0xF8,
-        0x00, 64, 95,
-        0x81, 0x70, 64, 0,
-        0x00, 0xB0, 64, 127,
-        0x00, 0xC0, 5,
-        0x00, 0xFF, 0x2F, 0x00,
+        0x00, 0xFF, 0x03, 0x05, b'P', b'i', b'a', b'n', b'o', 0x00, 0x90, 60, 100, 0x81, 0x70, 60,
+        0, 0x00, 0xF8, 0x00, 64, 95, 0x81, 0x70, 64, 0, 0x00, 0xB0, 64, 127, 0x00, 0xC0, 5, 0x00,
+        0xFF, 0x2F, 0x00,
     ];
     let bytes = make_smf(0, 480, &[(*b"XTRK", &[1, 2, 3, 4]), (*b"MTrk", &trk)]);
-    let output =
-        import_smf_bytes(&bytes, &SmfImportOptions::default(), &registry).expect("import");
+    let output = import_smf_bytes(&bytes, &SmfImportOptions::default(), &registry).expect("import");
 
     assert_eq!(output.report.source_ppq, 480);
     assert_eq!(output.report.imported_track_count, 1);
     assert_eq!(output.report.imported_note_count, 2);
     assert_eq!(output.report.ignored_event_count, 3);
-    assert!(output.report.warnings.contains(&SmfImportWarning::UnknownChunkSkipped {
-        chunk_id: *b"XTRK",
-        byte_len: 4,
-    }));
+    assert!(
+        output
+            .report
+            .warnings
+            .contains(&SmfImportWarning::UnknownChunkSkipped {
+                chunk_id: *b"XTRK",
+                byte_len: 4,
+            })
+    );
 
     let tracks = collect_track_notes(&output.project);
     assert_eq!(tracks[0].0, "Piano");
@@ -262,14 +263,12 @@ fn smf_running_status_note_on_vel_zero_and_non_960_ppq_mapping() {
 
     for ppq in [192_u16, 384_u16, 480_u16] {
         let single_beat = vec![
-            0x00, 0x90, 69, 80,
-            0x81, 0x40, 69, 0,
-            0x00, 0xFF, 0x2F, 0x00,
+            0x00, 0x90, 69, 80, 0x81, 0x40, 69, 0, 0x00, 0xFF, 0x2F, 0x00,
         ];
         let smf = make_smf(0, ppq, &[(*b"MTrk", &single_beat)]);
         let res = import_smf_bytes(&smf, &SmfImportOptions::default(), &registry).expect("ppq");
-        let expected_dur = ((192_u128 * u128::from(PPQ) + (u128::from(ppq) / 2))
-            / u128::from(ppq)) as u64;
+        let expected_dur =
+            ((192_u128 * u128::from(PPQ) + (u128::from(ppq) / 2)) / u128::from(ppq)) as u64;
         let parsed = collect_track_notes(&res.project);
         assert_eq!(parsed[0].1[0].1, expected_dur);
     }
@@ -279,17 +278,13 @@ fn smf_running_status_note_on_vel_zero_and_non_960_ppq_mapping() {
 fn smf_warnings_and_unclosed_note_policies() {
     let registry = build_registry();
     let trk: Vec<u8> = vec![
-        0x00, 0xFF, 0x51, 0x03, 0x00, 0x03, 0xE8,
-        0x00, 0xFF, 0x58, 0x04, 7, 5, 24, 8,
-        0x00, 0x90, 60, 100,
-        0x00, 0x80, 60, 0,
-        0x10, 0x90, 62, 90,
-        0x10, 0xB0, 1, 64,
+        0x00, 0xFF, 0x51, 0x03, 0x00, 0x03, 0xE8, 0x00, 0xFF, 0x58, 0x04, 7, 5, 24, 8, 0x00, 0x90,
+        60, 100, 0x00, 0x80, 60, 0, 0x10, 0x90, 62, 90, 0x10, 0xB0, 1, 64,
     ];
     let bytes = make_smf(0, 960, &[(*b"MTrk", &trk)]);
 
-    let trim_out = import_smf_bytes(&bytes, &SmfImportOptions::default(), &registry)
-        .expect("import trim");
+    let trim_out =
+        import_smf_bytes(&bytes, &SmfImportOptions::default(), &registry).expect("import trim");
     assert_eq!(trim_out.report.unclosed_notes_fixed, 1);
     assert_eq!(trim_out.report.imported_note_count, 2);
     assert_eq!(trim_out.project.timebase.bpm_milli().get(), 400_000);
@@ -306,17 +301,22 @@ fn smf_warnings_and_unclosed_note_policies() {
             denominator_power: 5,
         }
     ));
-    assert!(trim_out
-        .report
-        .warnings
-        .contains(&SmfImportWarning::MissingEndOfTrack { track_index: 0 }));
-    assert!(trim_out.report.warnings.contains(
-        &SmfImportWarning::ZeroDurationNoteClamped {
-            track_index: 0,
-            start_tick: 0,
-            pitch: 60,
-        }
-    ));
+    assert!(
+        trim_out
+            .report
+            .warnings
+            .contains(&SmfImportWarning::MissingEndOfTrack { track_index: 0 })
+    );
+    assert!(
+        trim_out
+            .report
+            .warnings
+            .contains(&SmfImportWarning::ZeroDurationNoteClamped {
+                track_index: 0,
+                start_tick: 0,
+                pitch: 60,
+            })
+    );
 
     let drop_opts = SmfImportOptions {
         unclosed_note_policy: UnclosedNotePolicy::DropNote,
@@ -332,10 +332,20 @@ fn smf_rejects_malformed_and_out_of_budget_inputs() {
     let registry = build_registry();
     let opts = SmfImportOptions::default();
 
-    assert_eq!(import_smf_bytes(&[], &opts, &registry), Err(SmfError::UnexpectedEof));
-    assert_eq!(import_smf_bytes(b"MT", &opts, &registry), Err(SmfError::UnexpectedEof));
     assert_eq!(
-        import_smf_bytes(b"RIFF\x00\x00\x00\x06\x00\x00\x00\x01\x01\xE0", &opts, &registry),
+        import_smf_bytes(&[], &opts, &registry),
+        Err(SmfError::UnexpectedEof)
+    );
+    assert_eq!(
+        import_smf_bytes(b"MT", &opts, &registry),
+        Err(SmfError::UnexpectedEof)
+    );
+    assert_eq!(
+        import_smf_bytes(
+            b"RIFF\x00\x00\x00\x06\x00\x00\x00\x01\x01\xE0",
+            &opts,
+            &registry
+        ),
         Err(SmfError::InvalidHeader)
     );
     assert_eq!(
@@ -351,23 +361,43 @@ fn smf_rejects_malformed_and_out_of_budget_inputs() {
         Err(SmfError::UnexpectedEof)
     );
     assert_eq!(
-        import_smf_bytes(b"MThd\x00\x00\x00\x06\x00\x02\x00\x01\x01\xE0", &opts, &registry),
+        import_smf_bytes(
+            b"MThd\x00\x00\x00\x06\x00\x02\x00\x01\x01\xE0",
+            &opts,
+            &registry
+        ),
         Err(SmfError::UnsupportedFormat(2))
     );
     assert_eq!(
-        import_smf_bytes(b"MThd\x00\x00\x00\x06\x00\x01\x00\x00\x01\xE0", &opts, &registry),
+        import_smf_bytes(
+            b"MThd\x00\x00\x00\x06\x00\x01\x00\x00\x01\xE0",
+            &opts,
+            &registry
+        ),
         Err(SmfError::ZeroTracks)
     );
     assert_eq!(
-        import_smf_bytes(b"MThd\x00\x00\x00\x06\x00\x01\x00\x01\x00\x00", &opts, &registry),
+        import_smf_bytes(
+            b"MThd\x00\x00\x00\x06\x00\x01\x00\x01\x00\x00",
+            &opts,
+            &registry
+        ),
         Err(SmfError::InvalidDivision)
     );
     assert_eq!(
-        import_smf_bytes(b"MThd\x00\x00\x00\x06\x00\x01\x00\x01\xE7\x28", &opts, &registry),
+        import_smf_bytes(
+            b"MThd\x00\x00\x00\x06\x00\x01\x00\x01\xE7\x28",
+            &opts,
+            &registry
+        ),
         Err(SmfError::UnsupportedSmpteDivision(0xE728))
     );
     assert_eq!(
-        import_smf_bytes(b"MThd\x00\x00\x00\x06\x00\x00\x00\x01\x01\xE0", &opts, &registry),
+        import_smf_bytes(
+            b"MThd\x00\x00\x00\x06\x00\x00\x00\x01\x01\xE0",
+            &opts,
+            &registry
+        ),
         Err(SmfError::UnexpectedEof)
     );
     assert_eq!(
@@ -410,7 +440,9 @@ fn smf_rejects_malformed_and_out_of_budget_inputs() {
         480,
         &[(
             *b"MTrk",
-            &[0x00, 0x90, 60, 100, 0x00, 0xFF, 0x01, 0x01, b'A', 0x00, 60, 0],
+            &[
+                0x00, 0x90, 60, 100, 0x00, 0xFF, 0x01, 0x01, b'A', 0x00, 60, 0,
+            ],
         )],
     );
     assert_eq!(
@@ -446,7 +478,11 @@ fn smf_rejects_malformed_and_out_of_budget_inputs() {
         })
     ));
 
-    let bad_ts_num = make_smf(0, 480, &[(*b"MTrk", &[0x00, 0xFF, 0x58, 0x04, 0, 2, 24, 8])]);
+    let bad_ts_num = make_smf(
+        0,
+        480,
+        &[(*b"MTrk", &[0x00, 0xFF, 0x58, 0x04, 0, 2, 24, 8])],
+    );
     assert!(matches!(
         import_smf_bytes(&bad_ts_num, &opts, &registry),
         Err(SmfError::InvalidMetaEvent {
@@ -503,7 +539,12 @@ fn smf_rejects_malformed_and_out_of_budget_inputs() {
     let two_events = make_smf(
         0,
         480,
-        &[(*b"MTrk", &[0x00, 0x90, 60, 100, 0x10, 0x80, 60, 0, 0x00, 0xFF, 0x2F, 0x00])],
+        &[(
+            *b"MTrk",
+            &[
+                0x00, 0x90, 60, 100, 0x10, 0x80, 60, 0, 0x00, 0xFF, 0x2F, 0x00,
+            ],
+        )],
     );
     assert_eq!(
         import_smf_bytes(&two_events, &small_budget_events, &registry),
@@ -605,8 +646,15 @@ fn autosave_rotation_corrupt_slot_fallback_and_recovery_actions() {
     );
 
     project.revision = ProjectRevision::new(6);
-    write_autosave_slot(&slot_dir, "session-main", None, &project, &policy, 2_000_000)
-        .expect("write slot 6");
+    write_autosave_slot(
+        &slot_dir,
+        "session-main",
+        None,
+        &project,
+        &policy,
+        2_000_000,
+    )
+    .expect("write slot 6");
     mark_clean_shutdown(&slot_dir, ProjectRevision::new(6)).expect("clean shutdown");
     assert!(
         detect_recovery_candidate(&slot_dir, &registry)
@@ -615,8 +663,15 @@ fn autosave_rotation_corrupt_slot_fallback_and_recovery_actions() {
     );
 
     project.revision = ProjectRevision::new(7);
-    write_autosave_slot(&slot_dir, "session-main", None, &project, &policy, 2_001_000)
-        .expect("write slot 7");
+    write_autosave_slot(
+        &slot_dir,
+        "session-main",
+        None,
+        &project,
+        &policy,
+        2_001_000,
+    )
+    .expect("write slot 7");
     assert!(
         detect_recovery_candidate(&slot_dir, &registry)
             .expect("detect dirty rev 7")

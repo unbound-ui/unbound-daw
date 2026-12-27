@@ -283,8 +283,12 @@ pub fn import_smf_bytes(
             return Err(SmfError::UnexpectedEof);
         }
         let chunk_id = [bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]];
-        let chunk_len =
-            u32::from_be_bytes([bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]]);
+        let chunk_len = u32::from_be_bytes([
+            bytes[pos + 4],
+            bytes[pos + 5],
+            bytes[pos + 6],
+            bytes[pos + 7],
+        ]);
         pos += 8;
         let chunk_end = pos
             .checked_add(chunk_len as usize)
@@ -344,11 +348,12 @@ pub fn import_smf_bytes(
             let start_dst = scale_tick(raw.start_src_tick, source_ppq, PPQ, options.rounding_mode)?;
             let end_dst = scale_tick(raw.end_src_tick, source_ppq, PPQ, options.rounding_mode)?;
             let duration = if end_dst <= start_dst {
-                acc.warnings.push(SmfImportWarning::ZeroDurationNoteClamped {
-                    track_index: raw.track_index,
-                    start_tick: start_dst,
-                    pitch: raw.pitch,
-                });
+                acc.warnings
+                    .push(SmfImportWarning::ZeroDurationNoteClamped {
+                        track_index: raw.track_index,
+                        start_tick: start_dst,
+                        pitch: raw.pitch,
+                    });
                 TickDuration::new(1)?
             } else {
                 TickDuration::new(end_dst - start_dst)?
@@ -1034,10 +1039,7 @@ fn write_meta_eot(trk: &mut Vec<u8>) {
     trk.extend_from_slice(&[0x00, 0xFF, 0x2F, 0x00]);
 }
 
-fn write_note_events(
-    trk: &mut Vec<u8>,
-    events: &[(u64, u8, u8, u8, u8)],
-) -> Result<(), SmfError> {
+fn write_note_events(trk: &mut Vec<u8>, events: &[(u64, u8, u8, u8, u8)]) -> Result<(), SmfError> {
     let mut prev_tick = 0_u64;
     for &(tick, prio, channel, pitch, velocity) in events {
         let delta = tick.checked_sub(prev_tick).ok_or(SmfError::Overflow)?;

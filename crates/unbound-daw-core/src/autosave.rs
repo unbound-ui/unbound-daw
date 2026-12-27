@@ -317,10 +317,11 @@ pub fn apply_recovery_action(
         RecoveryAction::KeepBackup => {
             let candidate = detect_recovery_candidate(slot_dir, registry)?
                 .ok_or(AutosaveError::NoRecoveryCandidate)?;
-            let slot_bytes = fs::read(&candidate.slot_path).map_err(|source| AutosaveError::Io {
-                path: candidate.slot_path.clone(),
-                source,
-            })?;
+            let slot_bytes =
+                fs::read(&candidate.slot_path).map_err(|source| AutosaveError::Io {
+                    path: candidate.slot_path.clone(),
+                    source,
+                })?;
             let backups_dir = slot_dir.join(BACKUPS_DIR_NAME);
             fs::create_dir_all(&backups_dir).map_err(|source| AutosaveError::Io {
                 path: backups_dir.clone(),
@@ -416,8 +417,7 @@ fn write_manifest_atomic(
     let mut json = serde_json::to_string_pretty(manifest)?;
     json.push('\n');
     let path = manifest_path(slot_dir);
-    write_bytes_atomic(&path, json.as_bytes())
-        .map_err(|source| AutosaveError::Io { path, source })
+    write_bytes_atomic(&path, json.as_bytes()).map_err(|source| AutosaveError::Io { path, source })
 }
 
 fn validate_slot_file(
