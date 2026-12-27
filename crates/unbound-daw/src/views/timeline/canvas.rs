@@ -1,182 +1,16 @@
-use unbound_app::ViewBuilder;
-use unbound_app::prelude::{
-    BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, SegmentedDesc, TextStyle, ui_key,
-};
 use unbound_daw_core::diff::{DiffOverlaySnapshot, GhostChangeKind};
-use unbound_daw_core::id::{ClipId, TrackId};
 use unbound_daw_core::model::Project;
 use unbound_daw_core::timebase::PPQ;
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::Token;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
-use crate::views::tracks::build_track_header_list;
+use crate::views::timeline::automation::push_automation_overlays;
+use crate::views::timeline::{TIMELINE_LOOP_LANE_HEIGHT_PX, TIMELINE_RULER_HEIGHT_PX};
 use crate::views::viewmodel::{
-    ClipDragMode, LoopBraceDragMode, MAX_FRAME_PRIMITIVES_BUDGET, QuantizeGrid, TimelineViewState,
-    WorkspaceAction, compute_bar_ruler_step, track_accent_bar_token, track_color_token,
+    MAX_FRAME_PRIMITIVES_BUDGET, TimelineViewState, compute_bar_ruler_step, track_accent_bar_draw,
+    track_color_draw,
 };
-
-pub const TIMELINE_RULER_HEIGHT_PX: f32 = 32.0;
-pub const TIMELINE_LOOP_LANE_HEIGHT_PX: f32 = 14.0;
-pub const LOOP_BRACE_HANDLE_PX: f32 = 8.0;
-pub const CLIP_RESIZE_HANDLE_PX: f32 = 8.0;
-
-pub const KEY_TIMELINE_ROOT: u64 = 0xD2C0_0001;
-pub const KEY_TIMELINE_CANVAS: u64 = 0xD2C0_0002;
-pub const KEY_TIMELINE_QUANTIZE: u64 = 0xD2C0_0003;
-pub const KEY_TIMELINE_SPLIT_BTN: u64 = 0xD2C0_0004;
-pub const KEY_TIMELINE_DUP_BTN: u64 = 0xD2C0_0005;
-pub const KEY_TIMELINE_DEL_BTN: u64 = 0xD2C0_0006;
-
-pub fn build_arrangement_timeline_view(
-    project: &Project,
-    view_state: &TimelineViewState,
-    playhead_tick: u64,
-    header_width_px: f32,
-    canvas_width: f32,
-    canvas_height: f32,
-    view: &mut ViewBuilder<'_>,
-) {
-    build_arrangement_timeline_view_with_diff(
-        project,
-        view_state,
-        playhead_tick,
-        header_width_px,
-        canvas_width,
-        canvas_height,
-        None,
-        view,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn build_arrangement_timeline_view_with_diff(
-    project: &Project,
-    view_state: &TimelineViewState,
-    playhead_tick: u64,
-    header_width_px: f32,
-    canvas_width: f32,
-    canvas_height: f32,
-    diff_overlay: Option<&DiffOverlaySnapshot>,
-    view: &mut ViewBuilder<'_>,
-) {
-    let root_desc = RawNodeDesc::container()
-        .width(Dim::percent(100.0))
-        .height(Dim::percent(100.0))
-        .gap(6.0);
-    view.container(KEY_TIMELINE_ROOT, root_desc, |root| {
-        let toolbar_desc = RawNodeDesc::container()
-            .row()
-            .width(Dim::percent(100.0))
-            .height(Dim::px(28.0))
-            .gap(8.0);
-        root.container(ui_key!("daw_tl_toolbar"), toolbar_desc, |bar| {
-            bar.text(
-                ui_key!("daw_tl_title"),
-                "编曲时间轴",
-                TextStyle::sized(13.0),
-            );
-
-            let q_seg =
-                SegmentedDesc::new(Rect::ZERO, &["1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T"])
-                    .with_selected(view_state.quantize_grid.index());
-            bar.segmented_action(KEY_TIMELINE_QUANTIZE, q_seg, |idx| {
-                WorkspaceAction::SetTimelineQuantize(QuantizeGrid::from_index(idx))
-            });
-            bar.declare_semantic(KEY_TIMELINE_QUANTIZE, Role::RadioGroup, "时间轴量化精度");
-
-            if let (Some(track_id), Some(clip_id)) =
-                (view_state.selected_track_id, view_state.selected_clip_id)
-            {
-                let split_btn = ButtonDesc::new(Rect::ZERO, "切分")
-                    .with_variant(ButtonVariant::Secondary)
-                    .compact()
-                    .with_accessible_name("在播放头切分选中片段");
-                bar.button_action(
-                    KEY_TIMELINE_SPLIT_BTN,
-                    split_btn,
-                    WorkspaceAction::SplitMidiClip {
-                        track_id,
-                        clip_id,
-                        split_tick: playhead_tick,
-                    },
-                );
-
-                if let Some(clip) = project
-                    .tracks
-                    .get(&track_id)
-                    .and_then(|t| t.clips.get(&clip_id))
-                {
-                    let target_start = clip.start.get().saturating_add(clip.duration.get());
-                    let dup_btn = ButtonDesc::new(Rect::ZERO, "复制")
-                        .with_variant(ButtonVariant::Secondary)
-                        .compact()
-                        .with_accessible_name("复制选中片段");
-                    bar.button_action(
-                        KEY_TIMELINE_DUP_BTN,
-                        dup_btn,
-                        WorkspaceAction::DuplicateMidiClip {
-                            track_id,
-                            source_clip_id: clip_id,
-                            target_start_tick: target_start,
-                        },
-                    );
-                }
-
-                let del_btn = ButtonDesc::new(Rect::ZERO, "删除片段")
-                    .with_variant(ButtonVariant::Subtle)
-                    .compact()
-                    .with_accessible_name("删除选中片段");
-                bar.button_action(
-                    KEY_TIMELINE_DEL_BTN,
-                    del_btn,
-                    WorkspaceAction::RemoveMidiClip { track_id, clip_id },
-                );
-            }
-
-            if project.loop_enabled
-                && let Some(range) = project.loop_region
-            {
-                let bars = (range.end().get().saturating_sub(range.start().get()))
-                    / (PPQ * u64::from(project.timebase.time_signature().numerator().max(1)));
-                bar.badge(
-                    ui_key!("daw_tl_loop_badge"),
-                    BadgeDesc::label(format!("循环 {} 小节", bars.max(1))),
-                );
-            }
-        });
-
-        let body_desc = RawNodeDesc::container()
-            .row()
-            .width(Dim::percent(100.0))
-            .flex_grow(1.0)
-            .gap(6.0);
-        root.container(ui_key!("daw_tl_body"), body_desc, |row| {
-            let track_refs: Vec<_> = project.tracks.values().collect();
-            build_track_header_list(
-                &track_refs,
-                view_state.selected_track_id,
-                header_width_px,
-                row,
-            );
-
-            let commands = build_timeline_draw_commands_with_diff(
-                project,
-                view_state,
-                playhead_tick,
-                canvas_width,
-                canvas_height,
-                diff_overlay,
-            );
-            row.canvas_draw_list(
-                KEY_TIMELINE_CANVAS,
-                Some(Vec2::new(canvas_width, canvas_height)),
-                commands,
-            );
-            row.declare_semantic(KEY_TIMELINE_CANVAS, Role::Canvas, "多轨编曲时间轴画布");
-        });
-    });
-}
 
 pub fn build_timeline_draw_commands(
     project: &Project,
@@ -185,13 +19,14 @@ pub fn build_timeline_draw_commands(
     canvas_width: f32,
     canvas_height: f32,
 ) -> Vec<Draw2dCommand> {
-    build_timeline_draw_commands_with_diff(
+    build_timeline_draw_commands_with_theme(
         project,
         view_state,
         playhead_tick,
         canvas_width,
         canvas_height,
         None,
+        true,
     )
 }
 
@@ -202,6 +37,26 @@ pub fn build_timeline_draw_commands_with_diff(
     canvas_width: f32,
     canvas_height: f32,
     diff_overlay: Option<&DiffOverlaySnapshot>,
+) -> Vec<Draw2dCommand> {
+    build_timeline_draw_commands_with_theme(
+        project,
+        view_state,
+        playhead_tick,
+        canvas_width,
+        canvas_height,
+        diff_overlay,
+        true,
+    )
+}
+
+pub fn build_timeline_draw_commands_with_theme(
+    project: &Project,
+    view_state: &TimelineViewState,
+    playhead_tick: u64,
+    canvas_width: f32,
+    canvas_height: f32,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
+    is_dark: bool,
 ) -> Vec<Draw2dCommand> {
     let w = canvas_width.max(64.0);
     let h = canvas_height.max(64.0);
@@ -366,19 +221,19 @@ pub fn build_timeline_draw_commands_with_diff(
             opacity: 0.55,
         });
 
-        let color_token = if track.mute {
-            Token::DISABLED
+        let color_draw = if track.mute {
+            Draw2dColor::Token(Token::DISABLED)
         } else {
-            track_color_token(track.color_index)
+            track_color_draw(track.color_index, is_dark)
         };
-        let top_bar_token = if track.mute {
-            Token::DISABLED
+        let top_bar_draw = if track.mute {
+            Draw2dColor::Token(Token::DISABLED)
         } else {
-            track_accent_bar_token(track.color_index)
+            track_accent_bar_draw(track.color_index, is_dark)
         };
         cmds.push(Draw2dCommand::Rect {
             rect: Rect::new(1.0, lane_y.max(TIMELINE_RULER_HEIGHT_PX), 4.0, lane_h - 1.0),
-            fill: Draw2dColor::Token(color_token),
+            fill: color_draw,
             stroke: Draw2dColor::Token(Token::NONE),
             stroke_width: 0.0,
             opacity: 1.0,
@@ -426,7 +281,7 @@ pub fn build_timeline_draw_commands_with_diff(
             cmds.push(Draw2dCommand::RoundedRect {
                 rect: Rect::new(x0, cy, cw, ch),
                 radii: [4.0; 4],
-                fill: Draw2dColor::Token(color_token),
+                fill: color_draw,
                 stroke: Draw2dColor::Token(stroke_token),
                 stroke_width: if overlap_warn || is_selected_clip {
                     1.5
@@ -437,7 +292,7 @@ pub fn build_timeline_draw_commands_with_diff(
             });
             cmds.push(Draw2dCommand::Rect {
                 rect: Rect::new(x0 + 1.0, cy + 1.0, (cw - 2.0).max(2.0), 3.0),
-                fill: Draw2dColor::Token(top_bar_token),
+                fill: top_bar_draw,
                 stroke: Draw2dColor::Token(Token::NONE),
                 stroke_width: 0.0,
                 opacity: 0.95,
@@ -469,6 +324,20 @@ pub fn build_timeline_draw_commands_with_diff(
                 }
             }
         }
+    }
+
+    if view_state.automation.visible {
+        push_automation_overlays(
+            &mut cmds,
+            project,
+            &tracks,
+            visible_tracks.clone(),
+            view_state,
+            vis_start,
+            vis_end,
+            w,
+            h,
+        );
     }
 
     if let Some(overlay) = diff_overlay {
@@ -621,76 +490,4 @@ fn push_clip_ghost_overlays(
             }
         }
     }
-}
-
-pub fn hit_test_loop_brace(
-    project: &Project,
-    view_state: &TimelineViewState,
-    pointer_x: f32,
-    pointer_y: f32,
-) -> Option<LoopBraceDragMode> {
-    if !(0.0..=TIMELINE_LOOP_LANE_HEIGHT_PX).contains(&pointer_y) {
-        return None;
-    }
-    let (ls, le) = view_state
-        .loop_drag_preview
-        .map(|p| (p.start_tick, p.end_tick))
-        .or_else(|| {
-            project
-                .loop_region
-                .map(|r| (r.start().get(), r.end().get()))
-        })?;
-    let x0 = view_state.tick_to_x(ls);
-    let x1 = view_state.tick_to_x(le);
-    if pointer_x < x0 - 2.0 || pointer_x > x1 + 2.0 {
-        return None;
-    }
-    if (x1 - x0) >= LOOP_BRACE_HANDLE_PX * 3.0 {
-        if pointer_x - x0 <= LOOP_BRACE_HANDLE_PX {
-            Some(LoopBraceDragMode::ResizeLeft)
-        } else if x1 - pointer_x <= LOOP_BRACE_HANDLE_PX {
-            Some(LoopBraceDragMode::ResizeRight)
-        } else {
-            Some(LoopBraceDragMode::Move)
-        }
-    } else {
-        Some(LoopBraceDragMode::Move)
-    }
-}
-
-pub fn hit_test_timeline_clip(
-    project: &Project,
-    view_state: &TimelineViewState,
-    pointer_x: f32,
-    pointer_y: f32,
-) -> Option<(TrackId, ClipId, ClipDragMode)> {
-    if pointer_y < TIMELINE_RULER_HEIGHT_PX {
-        return None;
-    }
-    let track_idx = ((pointer_y - TIMELINE_RULER_HEIGHT_PX + view_state.scroll_y_px)
-        / view_state.track_height_px)
-        .floor();
-    if track_idx < 0.0 {
-        return None;
-    }
-    let track = project.tracks.values().nth(track_idx as usize)?;
-    for clip in track.clips.values() {
-        let x0 = view_state.tick_to_x(clip.start.get());
-        let x1 = view_state.tick_to_x(clip.start.get().saturating_add(clip.duration.get()));
-        if pointer_x >= x0 && pointer_x <= x1 {
-            let mode = if (x1 - x0) >= CLIP_RESIZE_HANDLE_PX * 3.0 {
-                if pointer_x - x0 <= CLIP_RESIZE_HANDLE_PX {
-                    ClipDragMode::ResizeLeft
-                } else if x1 - pointer_x <= CLIP_RESIZE_HANDLE_PX {
-                    ClipDragMode::ResizeRight
-                } else {
-                    ClipDragMode::Move
-                }
-            } else {
-                ClipDragMode::Move
-            };
-            return Some((track.id, clip.id, mode));
-        }
-    }
-    None
 }

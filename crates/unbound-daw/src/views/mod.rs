@@ -1,3 +1,4 @@
+pub mod audio_to_patch;
 pub mod layout;
 pub mod meters;
 pub mod mixer;
@@ -10,6 +11,8 @@ pub mod whitebox;
 
 use unbound_app::prelude::{Dim, DividerDesc, RawNodeDesc, ui_key};
 use unbound_app::{Edges, ViewBuilder};
+use unbound_daw_core::audio_to_patch::AudioToPatchSessionSnapshot;
+use unbound_daw_core::autosave::RecoveryCandidate;
 use unbound_daw_core::diff::DiffOverlaySnapshot;
 use unbound_daw_core::model::Project;
 use unbound_ui::theme::Token;
@@ -18,9 +21,11 @@ use crate::app::DawAppState;
 use crate::bridge::SynthParamKey;
 use crate::views::layout::{
     BottomDrawerTab, KEY_BOTTOM_DRAWER_ROOT, WorkspaceLayoutState, build_bottom_drawer_header,
-    build_bottom_drawer_resize_handle, build_collab_strip_with_diff, build_toast_capsule,
+    build_bottom_drawer_resize_handle, build_collab_strip_with_diff, build_recovery_banner,
+    build_toast_capsule_for_width,
 };
 use crate::views::meters::{StereoMeterHoldState, WorkspaceTelemetry};
+use crate::views::tracks::is_dark_theme;
 use crate::views::viewmodel::{FrameInvalidationTracker, PianoRollViewState, TimelineViewState};
 
 const fn daw_key(name: &str) -> u64 {
@@ -89,6 +94,8 @@ pub struct WorkspaceViewState {
     pub pending_collab_changes: usize,
     pub collab_ab_preview_active: bool,
     pub diff_overlay: Option<DiffOverlaySnapshot>,
+    pub audio_to_patch: Option<AudioToPatchSessionSnapshot>,
+    pub recovery_candidate: Option<RecoveryCandidate>,
 }
 
 pub struct WorkspaceShellContext<'a> {
@@ -133,6 +140,7 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
         .compute_panel_rects(ctx.viewport_width, ctx.viewport_height);
     let sig = ctx.project.timebase.time_signature();
     let diff_overlay = ctx.workspace.diff_overlay.as_ref();
+    let dark = is_dark_theme(ctx.app_state.theme);
 
     let root_desc = RawNodeDesc::container()
         .fill(Token::SURFACE.raw())
@@ -153,7 +161,7 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
         let collab_row_desc = RawNodeDesc::container()
             .row()
             .width(Dim::percent(100.0))
-            .gap(6.0);
+            .gap(4.0);
         root.container(ui_key!("daw_ws_collab_row"), collab_row_desc, |row| {
             build_collab_strip_with_diff(
                 ctx.workspace.pending_collab_changes,
@@ -162,9 +170,15 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                 row,
             );
             if let Some(toast) = &ctx.workspace.layout.toast_notice {
-                build_toast_capsule(toast, row);
+                let collab_reserve = if diff_overlay.is_some() { 490.0 } else { 370.0 };
+                let toast_avail = (ctx.viewport_width - collab_reserve - 24.0).max(220.0);
+                build_toast_capsule_for_width(toast, toast_avail, row);
             }
         });
+
+        if let Some(candidate) = &ctx.workspace.recovery_candidate {
+            build_recovery_banner(candidate, root);
+        }
 
         root.divider(ui_key!("daw_div_top"), DividerDesc::rule());
 
@@ -187,7 +201,7 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         (geom.timeline_width - ctx.workspace.layout.track_header_width_px - 16.0)
                             .max(240.0);
                     let canvas_h = (geom.timeline_height - 34.0).max(120.0);
-                    timeline::build_arrangement_timeline_view_with_diff(
+                    timeline::build_arrangement_timeline_view_with_theme(
                         ctx.project,
                         &ctx.workspace.timeline,
                         ctx.app_state.snapshot.playhead_tick,
@@ -195,6 +209,7 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         canvas_w,
                         canvas_h,
                         diff_overlay,
+                        dark,
                         tl,
                     );
                 });
@@ -211,61 +226,67 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                 main_col.container(KEY_BOTTOM_DRAWER_ROOT, drawer_desc, |drawer| {
                     build_bottom_drawer_header(&ctx.workspace.layout, drawer);
                     if ctx.workspace.layout.bottom_drawer_open {
-                        match ctx.workspace.layout.bottom_drawer_tab {
-                            BottomDrawerTab::PianoRoll => {
-                                let selected_track = ctx
-                                    .workspace
-                                    .timeline
-                                    .selected_track_id
-                                    .or_else(|| ctx.project.tracks.keys().next().copied());
-                                let active_clip = selected_track.and_then(|tid| {
-                                    let track = ctx.project.tracks.get(&tid)?;
-                                    ctx.workspace
-                                        .timeline
-                                        .selected_clip_id
-                                        .and_then(|cid| track.clips.get(&cid))
-                                        .or_else(|| track.clips.values().next())
-                                });
-                                let pr_w = (geom.timeline_width - 12.0).max(240.0);
-                                let pr_h = (geom.bottom_drawer_height - 70.0).max(120.0);
-                                piano_roll::build_piano_roll_view_with_diff(
-                                    selected_track,
-                                    active_clip,
-                                    &ctx.workspace.piano_roll,
-                                    ctx.app_state.snapshot.playhead_tick,
-                                    sig.numerator(),
-                                    unbound_ui::math::Vec2::new(pr_w, pr_h),
-                                    diff_overlay,
-                                    drawer,
-                                );
-                            }
-                            BottomDrawerTab::Mixer => {
-                                mixer::build_mixer_panel_with_diff(
-                                    ctx.project,
-                                    &ctx.workspace.telemetry,
-                                    ctx.app_state.snapshot.meters.left_peak,
-                                    ctx.app_state.snapshot.meters.right_peak,
-                                    diff_overlay,
-                                    drawer,
-                                );
-                            }
-                            BottomDrawerTab::Whitebox => {
-                                let selected_track = ctx
-                                    .workspace
-                                    .timeline
-                                    .selected_track_id
-                                    .or_else(|| ctx.project.tracks.keys().next().copied());
-                                let track_name = selected_track
-                                    .and_then(|tid| ctx.project.tracks.get(&tid))
-                                    .map(|t| t.name.as_str())
-                                    .unwrap_or("主合成器");
-                                whitebox::build_whitebox_drawer_panel_with_diff(
-                                    track_name,
-                                    selected_track,
-                                    ctx.app_state.snapshot.synth_params,
-                                    diff_overlay,
-                                    drawer,
-                                );
+                        let selected_track = ctx
+                            .workspace
+                            .timeline
+                            .selected_track_id
+                            .or_else(|| ctx.project.tracks.keys().next().copied());
+                        let track_name = selected_track
+                            .and_then(|tid| ctx.project.tracks.get(&tid))
+                            .map(|t| t.name.as_str())
+                            .unwrap_or("主合成器");
+
+                        if ctx.workspace.layout.sound_match_drawer_active {
+                            audio_to_patch::build_audio_to_patch_panel(
+                                selected_track,
+                                track_name,
+                                ctx.workspace.audio_to_patch.as_ref(),
+                                drawer,
+                            );
+                        } else {
+                            match ctx.workspace.layout.bottom_drawer_tab {
+                                BottomDrawerTab::PianoRoll => {
+                                    let active_clip = selected_track.and_then(|tid| {
+                                        let track = ctx.project.tracks.get(&tid)?;
+                                        ctx.workspace
+                                            .timeline
+                                            .selected_clip_id
+                                            .and_then(|cid| track.clips.get(&cid))
+                                            .or_else(|| track.clips.values().next())
+                                    });
+                                    let pr_w = (geom.timeline_width - 12.0).max(240.0);
+                                    let pr_h = (geom.bottom_drawer_height - 70.0).max(120.0);
+                                    piano_roll::build_piano_roll_view_with_diff(
+                                        selected_track,
+                                        active_clip,
+                                        &ctx.workspace.piano_roll,
+                                        ctx.app_state.snapshot.playhead_tick,
+                                        sig.numerator(),
+                                        unbound_ui::math::Vec2::new(pr_w, pr_h),
+                                        diff_overlay,
+                                        drawer,
+                                    );
+                                }
+                                BottomDrawerTab::Mixer => {
+                                    mixer::build_mixer_panel_with_theme(
+                                        ctx.project,
+                                        &ctx.workspace.telemetry,
+                                        ctx.app_state.snapshot.meters.left_peak,
+                                        ctx.app_state.snapshot.meters.right_peak,
+                                        diff_overlay,
+                                        dark,
+                                        drawer,
+                                    );
+                                }
+                                BottomDrawerTab::Whitebox => {
+                                    whitebox::build_whitebox_drawer_panel_with_diff(
+                                        track_name,
+                                        selected_track,
+                                        ctx.app_state.snapshot.synth_params,
+                                        diff_overlay,
+                                        drawer,
+                                    );
+                                }
                             }
                         }
                     }

@@ -5,8 +5,8 @@ use unbound_daw_core::model::{MidiClip, Track};
 use unbound_daw_core::timebase::PPQ;
 
 use crate::views::viewmodel::{
-    DEFAULT_PIXELS_PER_TICK, DEFAULT_TRACK_HEIGHT_PX, MAX_PIXELS_PER_TICK, MIN_PIXELS_PER_TICK,
-    QuantizeGrid, WorkspaceAction, apply_signed_delta,
+    AutomationOverlayState, DEFAULT_PIXELS_PER_TICK, DEFAULT_TRACK_HEIGHT_PX, MAX_PIXELS_PER_TICK,
+    MIN_PIXELS_PER_TICK, QuantizeGrid, WorkspaceAction, apply_signed_delta,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +56,7 @@ pub struct TimelineViewState {
     pub selected_clip_id: Option<ClipId>,
     pub drag_preview: Option<TransientClipDrag>,
     pub loop_drag_preview: Option<TransientLoopDrag>,
+    pub automation: AutomationOverlayState,
 }
 
 impl Default for TimelineViewState {
@@ -71,6 +72,7 @@ impl Default for TimelineViewState {
             selected_clip_id: None,
             drag_preview: None,
             loop_drag_preview: None,
+            automation: AutomationOverlayState::default(),
         }
     }
 }

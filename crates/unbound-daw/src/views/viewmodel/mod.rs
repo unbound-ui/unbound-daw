@@ -1,17 +1,30 @@
 pub mod actions;
+pub mod automation;
 pub mod piano_roll;
 pub mod timeline;
 
 use thiserror::Error;
 use unbound_app::prelude::DirtyFlags;
-use unbound_daw_core::id::{ClipId, NoteId, PatchNodeId, SendId, TrackId};
+use unbound_daw_core::audio_to_patch::AudioToPatchPreviewMode;
+use unbound_daw_core::automation::{AutomationCurve, AutomationTarget};
+use unbound_daw_core::autosave::RecoveryAction;
+use unbound_daw_core::id::{
+    AutomationLaneId, AutomationPointId, ClipId, NoteId, PatchNodeId, SendId, TrackId,
+};
 use unbound_daw_core::timebase::PPQ;
 use unbound_ui::theme::Token;
+use unbound_ui::widgets::Draw2dColor;
 
 use crate::bridge::{SynthParamKey, TransportState};
 use crate::views::layout::BottomDrawerTab;
 
 pub use actions::compile_workspace_action;
+pub use automation::{
+    AUTOMATION_LANE_INNER_PAD_PX, AutomationOverlayState, AutomationTargetPreset,
+    TransientAutomationPointDrag, automation_target_label, automation_target_range,
+    automation_target_track_id, automation_value_to_y, evaluate_automation_segment,
+    format_automation_value, y_to_automation_value,
+};
 pub use piano_roll::{
     DEFAULT_PIANO_SCROLL_TOP_PITCH, MarqueeSelection, NoteDragMode, NoteUpdateSpec,
     PianoRollViewState, TransientNoteDrag,
@@ -23,6 +36,11 @@ pub use timeline::{
 
 pub const TRACK_COLOR_COUNT: usize = 12;
 pub const MAX_TRACK_COLOR_INDEX: u8 = 11;
+pub const PAD_CYAN_COLOR_INDEX: u8 = 3;
+pub const PAD_CYAN_DARK_RGBA: [u8; 4] = [56, 199, 214, 255];
+pub const PAD_CYAN_DARK_TOP_RGBA: [u8; 4] = [115, 230, 240, 255];
+pub const PAD_CYAN_LIGHT_RGBA: [u8; 4] = [15, 143, 163, 255];
+pub const PAD_CYAN_LIGHT_TOP_RGBA: [u8; 4] = [41, 173, 194, 255];
 pub const DEFAULT_PIXELS_PER_TICK: f32 = 0.06;
 pub const MIN_PIXELS_PER_TICK: f32 = 0.01;
 pub const MAX_PIXELS_PER_TICK: f32 = 0.5;
@@ -63,6 +81,30 @@ pub fn track_accent_bar_token(color_index: u8) -> Token {
         9 => Token::ACCENT,
         10 => Token::ERROR,
         _ => Token::SECONDARY,
+    }
+}
+
+pub fn track_color_draw(color_index: u8, is_dark: bool) -> Draw2dColor {
+    if usize::from(color_index) % TRACK_COLOR_COUNT == usize::from(PAD_CYAN_COLOR_INDEX) {
+        if is_dark {
+            Draw2dColor::Rgba(PAD_CYAN_DARK_RGBA)
+        } else {
+            Draw2dColor::Rgba(PAD_CYAN_LIGHT_RGBA)
+        }
+    } else {
+        Draw2dColor::Token(track_color_token(color_index))
+    }
+}
+
+pub fn track_accent_bar_draw(color_index: u8, is_dark: bool) -> Draw2dColor {
+    if usize::from(color_index) % TRACK_COLOR_COUNT == usize::from(PAD_CYAN_COLOR_INDEX) {
+        if is_dark {
+            Draw2dColor::Rgba(PAD_CYAN_DARK_TOP_RGBA)
+        } else {
+            Draw2dColor::Rgba(PAD_CYAN_LIGHT_TOP_RGBA)
+        }
+    } else {
+        Draw2dColor::Token(track_accent_bar_token(color_index))
     }
 }
 
@@ -182,6 +224,12 @@ pub enum ViewModelError {
     NodeNotFound,
     #[error("发送通道不存在")]
     SendNotFound,
+    #[error("自动化轨不存在")]
+    AutomationLaneNotFound,
+    #[error("自动化关键帧不存在")]
+    AutomationPointNotFound,
+    #[error("自动化参数值无效")]
+    InvalidAutomationValue,
     #[error("标识分配溢出")]
     IdOverflow,
 }
@@ -356,6 +404,7 @@ pub enum WorkspaceAction {
         key: SynthParamKey,
     },
     SetBottomDrawerTab(BottomDrawerTab),
+    SelectSoundMatchTab,
     ToggleBottomDrawer,
     SetBottomDrawerHeight(f32),
     ToggleRightInspector,
@@ -365,4 +414,40 @@ pub enum WorkspaceAction {
     ToggleCollabAbPreview,
     RollbackLastCollab,
     ToggleDiffGhostOverlay,
+    ToggleAutomationOverlay,
+    SelectAutomationLane {
+        lane_id: Option<AutomationLaneId>,
+    },
+    EnsureTrackAutomationLane {
+        track_id: TrackId,
+        target: AutomationTarget,
+    },
+    RemoveAutomationLane {
+        lane_id: AutomationLaneId,
+    },
+    UpsertAutomationPoint {
+        lane_id: AutomationLaneId,
+        point_id: Option<AutomationPointId>,
+        tick: u64,
+        value: f64,
+        curve: AutomationCurve,
+    },
+    RemoveAutomationPoint {
+        lane_id: AutomationLaneId,
+        point_id: AutomationPointId,
+    },
+    ImportReferenceAudio,
+    StartAudioToPatch {
+        track_id: TrackId,
+    },
+    StopAudioToPatch,
+    SelectAudioToPatchCandidate {
+        candidate_index: usize,
+    },
+    SetAudioToPatchPreviewMode(AudioToPatchPreviewMode),
+    ApplyAudioToPatchCandidate {
+        candidate_index: usize,
+    },
+    RollbackAudioToPatch,
+    TriggerRecoveryAction(RecoveryAction),
 }
