@@ -446,4 +446,45 @@ impl UiEngineBridge for ShellEngineBridge {
     ) -> Result<EngineSnapshot, BridgeError> {
         self.seed_elastic_demo_clip_impl(track_id, actor)
     }
+
+    fn execute_sampler_matrix_action(
+        &mut self,
+        sampler_state: &mut crate::views::sampler_matrix::SamplerMatrixViewState,
+        action: crate::views::sampler_matrix::SamplerMatrixAction,
+    ) -> Result<bool, BridgeError> {
+        self.execute_sampler_matrix_action_impl(sampler_state, action)
+    }
+
+    fn execute_mastering_rack_action(
+        &mut self,
+        mastering_state: &mut crate::views::mastering_rack::MasteringRackViewState,
+        action: crate::views::mastering_rack::MasteringRackAction,
+    ) -> Result<bool, BridgeError> {
+        self.execute_mastering_rack_action_impl(mastering_state, action)
+    }
+
+    fn load_m3_preset(
+        &mut self,
+        preset_id: &str,
+        mastering_state: &mut crate::views::mastering_rack::MasteringRackViewState,
+        sampler_state: &mut crate::views::sampler_matrix::SamplerMatrixViewState,
+    ) -> Result<String, BridgeError> {
+        self.load_m3_preset_impl(preset_id, mastering_state, sampler_state)
+    }
+
+    fn undo_m3(&mut self) -> Result<bool, BridgeError> {
+        self.undo_m3_impl()
+    }
+
+    fn redo_m3(&mut self) -> Result<bool, BridgeError> {
+        self.redo_m3_impl()
+    }
+
+    fn m3_state_snapshot(&self) -> crate::bridge::m3_ops::M3BridgeState {
+        self.m3_state_snapshot_impl()
+    }
+
+    fn run_m3_parity(&self) -> Result<crate::bridge::m3_ops::M3ParityReport, BridgeError> {
+        self.run_m3_parity_impl()
+    }
 }

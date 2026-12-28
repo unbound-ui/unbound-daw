@@ -375,10 +375,17 @@ fn build_middle_row(
     metrics: MasteringRackViewportMetrics,
     root: &mut ViewBuilder<'_>,
 ) {
-    let row_desc = RawNodeDesc::container()
-        .row()
-        .width(Dim::percent(100.0))
-        .gap(if metrics.compact { 8.0 } else { 10.0 });
+    let row_desc = if metrics.compact {
+        RawNodeDesc::container()
+            .column()
+            .width(Dim::percent(100.0))
+            .gap(8.0)
+    } else {
+        RawNodeDesc::container()
+            .row()
+            .width(Dim::percent(100.0))
+            .gap(10.0)
+    };
 
     root.container(KEY_MASTERING_MIDDLE_ROW, row_desc, |row| {
         build_sidechain_panel(state, row);

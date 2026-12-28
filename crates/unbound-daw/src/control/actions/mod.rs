@@ -4,6 +4,7 @@ pub mod e8;
 pub mod edit;
 pub mod file_dialog;
 pub mod m2;
+pub mod m3;
 pub mod midi_audio;
 pub mod mix_collab;
 pub mod transport;
@@ -130,6 +131,7 @@ pub fn extra_control_commands() -> Vec<ControlCommandSpec> {
     cmds.extend(e7::e7_control_commands());
     cmds.extend(e8::e8_control_commands());
     cmds.extend(m2::m2_control_commands());
+    cmds.extend(m3::m3_control_commands());
     cmds
 }
 
@@ -218,6 +220,12 @@ pub fn execute_workspace_control_action(
         });
     }
     if let Some(snapshot) = m2::try_execute(bridge, workspace, name, params)? {
+        return Ok(ControlActionResult {
+            snapshot,
+            theme: current_theme,
+        });
+    }
+    if let Some(snapshot) = m3::try_execute(bridge, workspace, name, params)? {
         return Ok(ControlActionResult {
             snapshot,
             theme: current_theme,

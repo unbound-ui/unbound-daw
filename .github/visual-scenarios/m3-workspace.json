@@ -1,0 +1,336 @@
+{
+  "schema_version": 2,
+  "name": "m3-workspace",
+  "viewport": {
+    "width": 1600,
+    "height": 900
+  },
+  "dwellTiers": {
+    "transition": 260,
+    "milestone": 650
+  },
+  "states": [
+    {
+      "id": "m3_sampler_matrix_workspace",
+      "viewport": {
+        "width": 1600,
+        "height": 900
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 550,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.sampler.open",
+          "params": {
+            "mode": "multi_sampler"
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.sampler.action",
+          "params": {
+            "action": "trigger_pad",
+            "pad_index": 0
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.sampler.action",
+          "params": {
+            "action": "toggle_loop"
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.export.wav",
+          "params": {
+            "file_name": "unbound-daw-mixdown.wav"
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.export.wav",
+          "params": {
+            "file_name": "unbound-daw-mixdown-pass2.wav"
+          }
+        }
+      ]
+    },
+    {
+      "id": "m3_mastering_rack_hidpi",
+      "viewport": {
+        "width": 1600,
+        "height": 900
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 600,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.mastering.open",
+          "params": {
+            "preset": "warm_tape"
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.mastering.action",
+          "params": {
+            "action": "set_sidechain",
+            "source_id": 101
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.mastering.action",
+          "params": {
+            "action": "set_macro",
+            "slot": 0,
+            "value": 0.72
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.mastering.action",
+          "params": {
+            "action": "set_macro",
+            "slot": 3,
+            "value": 0.61
+          }
+        }
+      ]
+    },
+    {
+      "id": "m3_preset_browser_hidpi",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 600,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.presets.open",
+          "params": {}
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.presets.load",
+          "params": {
+            "preset_id": "builtin.drums.punchy_808_kit"
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.transport.play",
+          "params": {}
+        },
+        {
+          "action": "wait_ms",
+          "ms": 450
+        }
+      ]
+    },
+    {
+      "id": "m3_preset_browser_narrow_hidpi",
+      "viewport": {
+        "width": 1024,
+        "height": 720
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 600,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.presets.open",
+          "params": {}
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.presets.load",
+          "params": {
+            "preset_id": "builtin.drums.punchy_808_kit"
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.transport.play",
+          "params": {}
+        },
+        {
+          "action": "wait_ms",
+          "ms": 450
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "m3_audio_playback_workflow",
+      "initialTheme": "dark",
+      "fps": 15,
+      "crf": 28,
+      "audio": true,
+      "audioMinPeakDb": -50,
+      "uiTrigger": "daw.transport.play",
+      "audioExportFile": "m3-playback-mixdown.wav",
+      "dwellTiers": {
+        "transition": 260,
+        "milestone": 650
+      },
+      "steps": [
+        {
+          "action": "control",
+          "name": "daw.m3.sampler.open",
+          "params": {
+            "mode": "drum_pad_16"
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.sampler.action",
+          "params": {
+            "action": "trigger_pad",
+            "pad_index": 0
+          },
+          "dwellTier": "transition"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.sampler.action",
+          "params": {
+            "action": "cycle_rr"
+          },
+          "dwellTier": "transition"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.presets.open",
+          "params": {},
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.presets.load",
+          "params": {
+            "preset_id": "builtin.drums.punchy_808_kit"
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.presets.load",
+          "params": {
+            "preset_id": "builtin.mastering.streaming_balanced"
+          },
+          "dwellTier": "transition"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.mastering.open",
+          "params": {
+            "preset": "warm_tape"
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.mastering.action",
+          "params": {
+            "action": "set_sidechain",
+            "source_id": 101
+          },
+          "dwellTier": "transition"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.mastering.action",
+          "params": {
+            "action": "set_macro",
+            "slot": 0,
+            "value": 0.72
+          },
+          "dwellTier": "transition"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.mastering.action",
+          "params": {
+            "action": "set_macro",
+            "slot": 7,
+            "value": 0.85
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.transport.play",
+          "params": {},
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "wait_ms",
+          "ms": 500,
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.export.wav",
+          "params": {
+            "file_name": "m3-playback-mixdown.wav"
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.transport.stop",
+          "params": {},
+          "dwellTier": "transition"
+        },
+        {
+          "action": "control",
+          "name": "daw.theme.set",
+          "params": {
+            "theme": "light"
+          },
+          "dwellTier": "milestone"
+        }
+      ]
+    }
+  ]
+}

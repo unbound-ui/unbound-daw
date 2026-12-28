@@ -13,6 +13,7 @@ mod e8_wave2_consolidation;
 mod m2_piano_roll_expr_views;
 mod m2_shell_wiring;
 mod m2_timeline_elastic_views;
+mod m3_shell_wiring;
 mod shell_smoke;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;
