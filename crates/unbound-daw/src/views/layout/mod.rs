@@ -48,6 +48,8 @@ pub const KEY_RECOVERY_DISCARD_BTN: u64 = 0xD2A0_000C;
 pub const KEY_RECOVERY_KEEP_BACKUP_BTN: u64 = 0xD2A0_000D;
 pub const KEY_BOTTOM_DRAWER_AUTOMIX_BTN: u64 = 0xD2A0_000E;
 pub const KEY_BOTTOM_DRAWER_STEM_TELEMETRY_BTN: u64 = 0xD2A0_000F;
+pub const KEY_BOTTOM_DRAWER_EXPR_BTN: u64 = 0xD2A0_0010;
+pub const KEY_BOTTOM_DRAWER_ELASTIC_BTN: u64 = 0xD2A0_0011;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum BottomDrawerTab {

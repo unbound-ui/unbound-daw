@@ -43,9 +43,17 @@ use crate::views::layout::{
     compute_collab_and_toast_budgets,
 };
 use crate::views::meters::{StereoMeterHoldState, WorkspaceTelemetry};
+use crate::views::piano_roll_expr::{
+    PianoRollExprState, PianoRollExprViewProps, build_piano_roll_expr_panel,
+    collect_expression_nodes,
+};
 use crate::views::project_ux::{MidiHotplugNotice, ProjectBundleUiSummary};
 use crate::views::shortcuts::{TextInputFieldKind, TextInputFocusTracker};
 use crate::views::tempo_track::TempoTrackViewState;
+use crate::views::timeline_elastic::{
+    ElasticClipOverlayModel, TimelineElasticState, TimelineElasticViewProps,
+    build_timeline_elastic_panel,
+};
 use crate::views::tracks::is_dark_theme;
 use crate::views::transport::TransportViewportOptions;
 use crate::views::viewmodel::{FrameInvalidationTracker, PianoRollViewState, TimelineViewState};
@@ -166,6 +174,8 @@ pub struct WorkspaceViewState {
     pub tempo_track: TempoTrackViewState,
     pub last_export_summary: Option<ExportAcousticSummary>,
     pub freeze_ui: FreezeWorkspaceState,
+    pub piano_roll_expr: PianoRollExprState,
+    pub timeline_elastic: TimelineElasticState,
 }
 
 pub struct WorkspaceShellContext<'a> {
@@ -385,6 +395,83 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                                 ctx.app_state.theme,
                                 drawer,
                             );
+                        } else if ctx.workspace.layout.expr_drawer_active {
+                            let active_clip = selected_track.and_then(|tid| {
+                                let track = ctx.project.tracks.get(&tid)?;
+                                ctx.workspace
+                                    .timeline
+                                    .selected_clip_id
+                                    .and_then(|cid| track.clips.get(&cid))
+                                    .or_else(|| track.clips.values().next())
+                            });
+                            let nodes = selected_track
+                                .map(|tid| {
+                                    collect_expression_nodes(
+                                        ctx.project,
+                                        tid,
+                                        active_clip,
+                                        ctx.workspace.piano_roll_expr.active_lane,
+                                        &ctx.workspace.piano_roll.selected_notes,
+                                        &ctx.workspace.piano_roll_expr.selected_points,
+                                    )
+                                })
+                                .unwrap_or_default();
+                            let selected_count = nodes.iter().filter(|n| n.selected).count();
+                            let mut expr_state = ctx.workspace.piano_roll_expr.clone();
+                            expr_state.theme = ctx.app_state.theme;
+                            expr_state.viewport_width = ctx.viewport_width;
+                            let pr_w = (geom.timeline_width - 16.0).max(240.0);
+                            let pr_h = (geom.bottom_drawer_height - 96.0).max(96.0);
+                            let props = PianoRollExprViewProps {
+                                clip: active_clip,
+                                nodes: &nodes,
+                                selected_count,
+                                can_undo: ctx.app_state.snapshot.can_undo,
+                                can_redo: ctx.app_state.snapshot.can_redo,
+                                view_state: &ctx.workspace.piano_roll,
+                                playhead_tick: ctx.app_state.snapshot.playhead_tick,
+                                time_sig_numerator: sig.numerator(),
+                                canvas_size: unbound_ui::math::Vec2::new(pr_w, pr_h),
+                            };
+                            build_piano_roll_expr_panel(&expr_state, &props, drawer);
+                        } else if ctx.workspace.layout.elastic_drawer_active {
+                            let active_audio = selected_track
+                                .and_then(|tid| {
+                                    ctx.project.tracks.get(&tid).and_then(|t| {
+                                        t.audio_clips.values().next().map(|c| (tid, c))
+                                    })
+                                })
+                                .or_else(|| {
+                                    ctx.project.tracks.iter().find_map(|(&tid, t)| {
+                                        t.audio_clips.values().next().map(|c| (tid, c))
+                                    })
+                                });
+                            let model = active_audio.and_then(|(tid, clip)| {
+                                ElasticClipOverlayModel::from_audio_clip_persisted(
+                                    tid,
+                                    clip,
+                                    Vec::new(),
+                                )
+                                .ok()
+                            });
+                            let waveform = active_audio.and_then(|(_, clip)| {
+                                ctx.workspace.waveform_peaks.get(&clip.asset_id)
+                            });
+                            let mut elastic_state = ctx.workspace.timeline_elastic.clone();
+                            elastic_state.theme = ctx.app_state.theme;
+                            elastic_state.viewport_width = ctx.viewport_width;
+                            let el_w = (geom.timeline_width - 16.0).max(240.0);
+                            let el_h = (geom.bottom_drawer_height - 104.0).max(96.0);
+                            let props = TimelineElasticViewProps {
+                                model: model.as_ref(),
+                                waveform,
+                                view_state: &ctx.workspace.timeline,
+                                bpm_milli: ctx.app_state.snapshot.bpm_milli,
+                                can_undo: ctx.app_state.snapshot.can_undo,
+                                can_redo: ctx.app_state.snapshot.can_redo,
+                                canvas_size: unbound_ui::math::Vec2::new(el_w, el_h),
+                            };
+                            build_timeline_elastic_panel(&elastic_state, &props, drawer);
                         } else {
                             match ctx.workspace.layout.bottom_drawer_tab {
                                 BottomDrawerTab::PianoRoll => {

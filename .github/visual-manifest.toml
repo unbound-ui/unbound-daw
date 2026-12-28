@@ -41,7 +41,7 @@ ui_paths = [
 [capture]
 artifact_source = "workflow-artifact"
 artifact_pattern = "unbound-daw-*"
-driver = "node .github/visual-scenarios/run-e8-visual-capture.mjs"
+driver = "node .github/visual-scenarios/run-m2-visual-capture.mjs"
 coverage_check_cmd = "node .github/visual-scenarios/check-visual-coverage.mjs"
 settle_timeout_ms = 8000
 
@@ -62,6 +62,28 @@ label = "visual-board"
 regression_issue_title = "[Visual Regression]"
 regression_issue_number = 0
 regression_label = "visual-regression"
+
+[[visual_boards]]
+id = "m2-workspace"
+name = "M2 MIDI 表达轨、音频弹性编辑、编组总线混音与带声多模态实证矩阵"
+watch_paths = ["crates/unbound-daw/src/**", "crates/unbound-daw-dsp/src/**", ".github/visual-scenarios/**"]
+issue_number = 0
+
+[[surfaces]]
+id = "daw-m2-workspace"
+board = "m2-workspace"
+name = "DAW M2 总装接线：表达轨、弹性音频、编组总线混音与带声播放实证"
+description = "M2 Gate 2 闭环验收：主壳接入 MIDI 表达轨（力度/调制轮/表情/弯音与人性化/音阶吸附）、时间轴音频弹性编辑（瞬态/锚点/淡入淡出曲线 HiDPI 1.5×）、编组总线混音器 1024×720 @ 1.5× 窄视口高分实拍（全量 Dark + Light 双主题），以及由真实 UI 播放交互触发、携带非静音 AAC 音轨的 H.264 +faststart MP4 端到端录屏"
+viewport = "1280x800"
+overlay = false
+states = [
+  { id = "m2_midi_expr_workspace", description = "M2 主壳 MIDI 表达轨面板与人性化/音阶高亮实拍（1280×800，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-m2-visual-capture.mjs --scenario .github/visual-scenarios/m2-workspace.json --only m2_midi_expr_workspace" },
+  { id = "m2_timeline_elastic_hidpi", description = "M2 时间轴音频弹性编辑面板与淡入淡出曲线 HiDPI 1.5× 实拍（1280×800 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-m2-visual-capture.mjs --scenario .github/visual-scenarios/m2-workspace.json --only m2_timeline_elastic_hidpi" },
+  { id = "m2_group_bus_narrow_hidpi", description = "M2 编组总线混音器与实时播放电平 1024×720 @ 1.5× 窄视口实拍（深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-m2-visual-capture.mjs --scenario .github/visual-scenarios/m2-workspace.json --only m2_group_bus_narrow_hidpi" },
+]
+flows = [
+  { id = "m2_audio_playback_workflow", description = "M2 MIDI 表达轨、弹性音频、编组总线混音与 UI 播放触发带声端到端录屏（H.264 +faststart + 真实 AAC 非静音音轨）", media = "mp4", audio = true, audio_min_peak_db = -50, ui_trigger = "daw.transport.play", script = "node .github/visual-scenarios/run-m2-visual-capture.mjs --scenario .github/visual-scenarios/m2-workspace.json --only m2_audio_playback_workflow" },
+]
 
 [[visual_boards]]
 id = "epoch8-workspace"

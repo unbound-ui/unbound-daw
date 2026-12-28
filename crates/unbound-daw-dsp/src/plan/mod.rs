@@ -6,17 +6,20 @@ mod runtime;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use unbound_daw_core::audio_elastic::load_project_audio_elastic;
+use unbound_daw_core::group_bus::validate_group_bus_routing;
 use unbound_daw_core::id::{
     AutomationLaneId, BusId, ModulationRouteId, ModulatorId, PatchNodeId, ProjectRevision, SendId,
     TrackId,
 };
-use unbound_daw_core::model::{ModelError, Project};
+use unbound_daw_core::model::{BusKind, ModelError, Project};
 use unbound_daw_core::timebase::SampleRate;
 
 use crate::audio_clip::AudioAssetStore;
 use crate::automation::{
     CompiledAutomationLanePatch, CompiledAutomationMatrix, CompiledParamTarget,
 };
+use crate::group_bus_mix::GroupBusMixAdapter;
 use crate::nodes::{SoftLimiter, SoftLimiterParams};
 use crate::tempo::TempoIntegrator;
 use crate::{BLOCK_FRAMES, DspError, DspNodeRegistry, RenderSeed};
@@ -45,6 +48,8 @@ pub struct CompiledRenderPlan {
     pub(crate) master_r: [f64; BLOCK_FRAMES],
     pub(crate) dc_blocker: MasterDcBlocker,
     pub(crate) safety_limiter: SoftLimiter,
+    pub(crate) group_bus_adapter: Option<GroupBusMixAdapter>,
+    pub(crate) use_group_bus_fast_path: bool,
 }
 
 impl CompiledRenderPlan {
@@ -71,6 +76,10 @@ impl CompiledRenderPlan {
         assets: &AudioAssetStore,
     ) -> Result<Self, DspError> {
         project.validate(registry)?;
+        if !project.buses.is_empty() && validate_group_bus_routing(project).is_err() {
+            return Err(DspError::Model(ModelError::BusRoutingCycle));
+        }
+        let elastic_state = load_project_audio_elastic(project).unwrap_or_default();
 
         let tempo_integrator = TempoIntegrator::from_project(project, sample_rate)?;
         let bus_topo_ids = topo_sort_buses(&project.buses)?;
@@ -95,6 +104,7 @@ impl CompiledRenderPlan {
                 registry,
                 assets,
                 &mut resampled_cache,
+                &elastic_state,
             )?);
         }
 
@@ -138,6 +148,25 @@ impl CompiledRenderPlan {
             seed,
             registry,
         )?;
+        let group_bus_adapter = GroupBusMixAdapter::from_project(
+            project,
+            sample_rate,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        )
+        .ok();
+        let has_active_bus_fx = project.buses.values().any(|b| {
+            b.fx_chain
+                .nodes
+                .values()
+                .any(|n| !n.bypass && n.kind.as_str() != crate::NODE_KIND_OUTPUT)
+        });
+        let use_group_bus_fast_path = group_bus_adapter.is_some()
+            && !buses.is_empty()
+            && tracks.iter().all(|t| t.sends.is_empty())
+            && buses.iter().all(|b| b.kind == BusKind::Group)
+            && !has_active_bus_fx;
+
         let sr_hz = f64::from(sample_rate.get());
         Ok(Self {
             revision: project.revision,
@@ -160,6 +189,8 @@ impl CompiledRenderPlan {
                 0.995,
                 sr_hz,
             ),
+            group_bus_adapter,
+            use_group_bus_fast_path,
         })
     }
 
@@ -185,6 +216,18 @@ impl CompiledRenderPlan {
 
     pub fn bus_count(&self) -> usize {
         self.buses.len()
+    }
+
+    pub fn group_bus_adapter(&self) -> Option<&GroupBusMixAdapter> {
+        self.group_bus_adapter.as_ref()
+    }
+
+    pub fn group_bus_adapter_mut(&mut self) -> Option<&mut GroupBusMixAdapter> {
+        self.group_bus_adapter.as_mut()
+    }
+
+    pub const fn uses_group_bus_fast_path(&self) -> bool {
+        self.use_group_bus_fast_path
     }
 
     pub fn track_audible(&self, track_id: TrackId) -> Option<bool> {
@@ -256,6 +299,9 @@ impl CompiledRenderPlan {
                     .update_base_value(CompiledParamTarget::TrackGainDb { track_idx }, gain_db);
                 self.automation
                     .update_base_value(CompiledParamTarget::TrackPan { track_idx }, pan);
+                if let Some(adapter) = &mut self.group_bus_adapter {
+                    let _ = adapter.set_track_gain_pan(track_id, gain_db, pan);
+                }
                 return true;
             }
         }
@@ -297,6 +343,9 @@ impl CompiledRenderPlan {
                     .update_base_value(CompiledParamTarget::BusGainDb { bus_idx }, gain_db);
                 self.automation
                     .update_base_value(CompiledParamTarget::BusPan { bus_idx }, pan);
+                if let Some(adapter) = &mut self.group_bus_adapter {
+                    let _ = adapter.set_bus_gain_pan(bus_id, gain_db, pan);
+                }
                 return true;
             }
         }

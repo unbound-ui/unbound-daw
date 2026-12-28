@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -14,7 +14,7 @@ use unbound_daw_core::bundle::{LoadedProjectBundle, ProjectBundleManifest};
 use unbound_daw_core::bus::{Actor, Command, Transaction};
 use unbound_daw_core::diff::DiffOverlaySnapshot;
 use unbound_daw_core::freeze::StemTelemetryReport;
-use unbound_daw_core::id::{AudioAssetId, ClipId, PatchNodeId, TrackId};
+use unbound_daw_core::id::{AudioAssetId, ClipId, NoteId, PatchNodeId, TrackId};
 use unbound_daw_core::midi_record::{MidiQuantizeGrid, MidiRecordMode, MidiRecordingSnapshot};
 use unbound_daw_core::model::Project;
 use unbound_daw_core::preview::PreviewSlot;
@@ -29,6 +29,11 @@ use crate::bridge::types::{
     UiEngineCommand,
 };
 use crate::views::meters::WorkspaceTelemetry;
+use crate::views::piano_roll_expr::{PianoRollExprAction, PianoRollExprState};
+use crate::views::timeline_elastic::{
+    ElasticClipOverlayModel, TimelineElasticAction, TimelineElasticState,
+};
+use crate::views::viewmodel::FrameInvalidationTracker;
 
 pub trait UiEngineBridge: Send {
     fn snapshot(&self) -> EngineSnapshot;
@@ -405,5 +410,40 @@ pub trait UiEngineBridge: Send {
 
     fn analyze_track_stems_recommended(&self) -> Vec<StemTelemetryReport> {
         Vec::new()
+    }
+
+    fn execute_piano_roll_expr_action(
+        &mut self,
+        _expr_state: &mut PianoRollExprState,
+        _track_id: TrackId,
+        _clip_id: ClipId,
+        _selected_notes: &mut BTreeSet<NoteId>,
+        _action: PianoRollExprAction,
+    ) -> Result<bool, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用表情轨编辑".to_string(),
+        ))
+    }
+
+    fn execute_timeline_elastic_action(
+        &mut self,
+        _elastic_state: &mut TimelineElasticState,
+        _model: &ElasticClipOverlayModel,
+        _action: TimelineElasticAction,
+        _invalidation: &mut FrameInvalidationTracker,
+    ) -> Result<bool, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用弹性音频编辑".to_string(),
+        ))
+    }
+
+    fn seed_elastic_demo_clip(
+        &mut self,
+        _track_id: TrackId,
+        _actor: Actor,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用弹性音频演示片段".to_string(),
+        ))
     }
 }

@@ -57,6 +57,8 @@ pub struct WorkspaceLayoutState {
     pub sound_match_drawer_active: bool,
     pub automix_drawer_active: bool,
     pub stem_telemetry_drawer_active: bool,
+    pub expr_drawer_active: bool,
+    pub elastic_drawer_active: bool,
     pub bottom_drawer_height_px: f32,
     pub track_header_width_px: f32,
     pub right_inspector_open: bool,
@@ -72,6 +74,8 @@ impl Default for WorkspaceLayoutState {
             sound_match_drawer_active: false,
             automix_drawer_active: false,
             stem_telemetry_drawer_active: false,
+            expr_drawer_active: false,
+            elastic_drawer_active: false,
             bottom_drawer_height_px: DEFAULT_BOTTOM_DRAWER_HEIGHT_PX,
             track_header_width_px: DEFAULT_TRACK_HEADER_WIDTH_PX,
             right_inspector_open: true,
@@ -91,6 +95,8 @@ impl WorkspaceLayoutState {
         self.sound_match_drawer_active = false;
         self.automix_drawer_active = false;
         self.stem_telemetry_drawer_active = false;
+        self.expr_drawer_active = false;
+        self.elastic_drawer_active = false;
         self.bottom_drawer_open = true;
     }
 
@@ -98,6 +104,8 @@ impl WorkspaceLayoutState {
         self.sound_match_drawer_active = true;
         self.automix_drawer_active = false;
         self.stem_telemetry_drawer_active = false;
+        self.expr_drawer_active = false;
+        self.elastic_drawer_active = false;
         self.bottom_drawer_open = true;
     }
 
@@ -105,6 +113,8 @@ impl WorkspaceLayoutState {
         self.automix_drawer_active = true;
         self.sound_match_drawer_active = false;
         self.stem_telemetry_drawer_active = false;
+        self.expr_drawer_active = false;
+        self.elastic_drawer_active = false;
         self.bottom_drawer_open = true;
     }
 
@@ -112,6 +122,26 @@ impl WorkspaceLayoutState {
         self.stem_telemetry_drawer_active = true;
         self.sound_match_drawer_active = false;
         self.automix_drawer_active = false;
+        self.expr_drawer_active = false;
+        self.elastic_drawer_active = false;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_expr_tab(&mut self) {
+        self.expr_drawer_active = true;
+        self.elastic_drawer_active = false;
+        self.sound_match_drawer_active = false;
+        self.automix_drawer_active = false;
+        self.stem_telemetry_drawer_active = false;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_elastic_tab(&mut self) {
+        self.elastic_drawer_active = true;
+        self.expr_drawer_active = false;
+        self.sound_match_drawer_active = false;
+        self.automix_drawer_active = false;
+        self.stem_telemetry_drawer_active = false;
         self.bottom_drawer_open = true;
     }
 

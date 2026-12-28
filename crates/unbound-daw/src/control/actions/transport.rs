@@ -80,6 +80,16 @@ pub(crate) fn try_execute(
                     let reports = bridge.analyze_track_stems_recommended();
                     workspace.freeze_ui.set_stem_reports(reports);
                 }
+            } else if matches!(
+                tab_raw.trim().to_ascii_lowercase().as_str(),
+                "midi_expr" | "expr" | "表达轨"
+            ) {
+                workspace.layout.select_expr_tab();
+            } else if matches!(
+                tab_raw.trim().to_ascii_lowercase().as_str(),
+                "timeline_elastic" | "elastic" | "弹性音频"
+            ) {
+                workspace.layout.select_elastic_tab();
             } else {
                 let tab = parse_drawer_tab(tab_raw)
                     .ok_or_else(|| BridgeError::InvalidParam(format!("未知抽屉页签：{tab_raw}")))?;

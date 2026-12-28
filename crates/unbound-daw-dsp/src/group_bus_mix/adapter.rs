@@ -6,7 +6,7 @@ use unbound_daw_core::timebase::SampleRate;
 
 use crate::BLOCK_FRAMES;
 use crate::kernel::{BlockOutput, KernelEvent, RenderKernel};
-use crate::plan::{ChannelBlockMeter, CompiledRenderPlan};
+use crate::plan::{ChannelBlockMeter, CompiledRenderPlan, CompiledTrack};
 
 use super::engine::{GroupBusMixEngine, GroupBusOfflineRenderOutput};
 use super::plan::{
@@ -133,10 +133,18 @@ impl GroupBusMixAdapter {
         render_plan: &CompiledRenderPlan,
         out: &mut BlockOutput,
     ) -> Result<(), GroupBusMixError> {
+        self.mix_block_from_tracks(&render_plan.tracks, out)
+    }
+
+    pub(crate) fn mix_block_from_tracks(
+        &mut self,
+        tracks: &[CompiledTrack],
+        out: &mut BlockOutput,
+    ) -> Result<(), GroupBusMixError> {
         let track_count = self.engine.plan().track_count();
-        if render_plan.tracks.len() != track_count {
+        if tracks.len() != track_count {
             return Err(GroupBusMixError::TrackInputCountMismatch {
-                provided: render_plan.tracks.len(),
+                provided: tracks.len(),
                 expected: track_count,
             });
         }
@@ -148,7 +156,7 @@ impl GroupBusMixAdapter {
             buf.fill(0.0);
         }
 
-        for track in &render_plan.tracks {
+        for track in tracks {
             let slot = self
                 .engine
                 .plan()

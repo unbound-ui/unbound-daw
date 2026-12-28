@@ -14,7 +14,7 @@ const MIN_WAV_BYTES = 45;
 const DEFAULT_REPO = "unbound-ui/unbound-daw";
 const DEFAULT_HUB_ISSUE_NUMBER = 29;
 const DEFAULT_GOAL_ISSUE_NUMBER = 1;
-const DEFAULT_PRESERVED_BOARD_NUMBERS = [28, 60, 89, 119, 132, 144, 157];
+const DEFAULT_PRESERVED_BOARD_NUMBERS = [28, 60, 89, 119, 132, 144, 157, 184];
 const DEFAULT_REQUIRED_SPEC_NUMBERS = [158, 159, 160];
 const DEFAULT_API_TIMEOUT_MS = 15000;
 const DEFAULT_RETRY_DELAYS_MS = [500, 1500];
@@ -23,7 +23,7 @@ const FORBIDDEN_SKIP_VISUAL_RE = new RegExp("\\[" + "skip-" + "visual(?::\\s*[^\
 
 const REPO_ROOT = process.cwd();
 const MANIFEST_PATH = path.join(REPO_ROOT, ".github", "visual-manifest.toml");
-const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "epoch8-workspace.json");
+const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "m2-workspace.json");
 
 function resolveDefaultBoardId(manifestPath = MANIFEST_PATH) {
   if (fs.existsSync(manifestPath)) {
@@ -775,21 +775,19 @@ function createValidFixture(baseDir) {
     JSON.stringify({ ok: true, errors: [], skippedActions: 0 }),
   );
   const stateFiles = [
-    { name: "freeze_before_and_after-dark.webp", w: 1280, h: 800 },
-    { name: "freeze_before_and_after-light.webp", w: 1280, h: 800 },
-    { name: "frozen_waveform_lock_and_write_guard-dark.webp", w: 1280, h: 800 },
-    { name: "frozen_waveform_lock_and_write_guard-light.webp", w: 1280, h: 800 },
-    { name: "bounce_in_place_dialog_and_result-dark.webp", w: 1280, h: 800 },
-    { name: "bounce_in_place_dialog_and_result-light.webp", w: 1280, h: 800 },
-    { name: "stem_telemetry_badges_narrow_hidpi-dark.webp", w: 1024, h: 720 },
-    { name: "stem_telemetry_badges_narrow_hidpi-light.webp", w: 1024, h: 720 },
+    { name: "m2_midi_expr_workspace-dark.webp", w: 1280, h: 800 },
+    { name: "m2_midi_expr_workspace-light.webp", w: 1280, h: 800 },
+    { name: "m2_timeline_elastic_hidpi-dark.webp", w: 1280, h: 800 },
+    { name: "m2_timeline_elastic_hidpi-light.webp", w: 1280, h: 800 },
+    { name: "m2_group_bus_narrow_hidpi-dark.webp", w: 1024, h: 720 },
+    { name: "m2_group_bus_narrow_hidpi-light.webp", w: 1024, h: 720 },
   ];
   for (let idx = 0; idx < stateFiles.length; idx += 1) {
     const f = stateFiles[idx];
     fs.writeFileSync(path.join(baseDir, f.name), createSyntheticWebp(f.w, f.h, 0x30 + idx));
   }
   fs.writeFileSync(
-    path.join(baseDir, "daw_e8_full_workflow.mp4"),
+    path.join(baseDir, "m2_audio_playback_workflow.mp4"),
     createSyntheticMp4({ durationSecs: 4.5, faststart: true }),
   );
   const wav = Buffer.alloc(128, 0);
@@ -957,7 +955,7 @@ async function runSelfTest() {
     const nonFaststartDir = path.join(tmpRoot, "non-faststart");
     createValidFixture(nonFaststartDir);
     fs.writeFileSync(
-      path.join(nonFaststartDir, "daw_e8_full_workflow.mp4"),
+      path.join(nonFaststartDir, "m2_audio_playback_workflow.mp4"),
       createSyntheticMp4({ durationSecs: 4.5, faststart: false }),
     );
     const nonFaststartErrs = verifyArtifactBundle(nonFaststartDir);
@@ -968,7 +966,7 @@ async function runSelfTest() {
     const shortMp4Dir = path.join(tmpRoot, "short-mp4");
     createValidFixture(shortMp4Dir);
     fs.writeFileSync(
-      path.join(shortMp4Dir, "daw_e8_full_workflow.mp4"),
+      path.join(shortMp4Dir, "m2_audio_playback_workflow.mp4"),
       createSyntheticMp4({ durationSecs: 0.8, faststart: true }),
     );
     const shortMp4Errs = verifyArtifactBundle(shortMp4Dir);
@@ -979,7 +977,7 @@ async function runSelfTest() {
     const missingFtypDir = path.join(tmpRoot, "no-ftyp");
     createValidFixture(missingFtypDir);
     fs.writeFileSync(
-      path.join(missingFtypDir, "daw_e8_full_workflow.mp4"),
+      path.join(missingFtypDir, "m2_audio_playback_workflow.mp4"),
       createSyntheticMp4({ durationSecs: 4.5, faststart: true, includeFtyp: false }),
     );
     const noFtypErrs = verifyArtifactBundle(missingFtypDir);
@@ -990,8 +988,8 @@ async function runSelfTest() {
     const dupStateDir = path.join(tmpRoot, "dup-state");
     createValidFixture(dupStateDir);
     fs.copyFileSync(
-      path.join(dupStateDir, "frozen_waveform_lock_and_write_guard-dark.webp"),
-      path.join(dupStateDir, "bounce_in_place_dialog_and_result-dark.webp"),
+      path.join(dupStateDir, "m2_midi_expr_workspace-dark.webp"),
+      path.join(dupStateDir, "m2_timeline_elastic_hidpi-dark.webp"),
     );
     const dupErrors = verifyArtifactBundle(dupStateDir);
     if (!dupErrors.some((e) => e.includes("duplicate state artifact"))) {
@@ -1001,7 +999,7 @@ async function runSelfTest() {
     const badDimDir = path.join(tmpRoot, "bad-dim");
     createValidFixture(badDimDir);
     fs.writeFileSync(
-      path.join(badDimDir, "stem_telemetry_badges_narrow_hidpi-dark.webp"),
+      path.join(badDimDir, "m2_group_bus_narrow_hidpi-dark.webp"),
       createSyntheticWebp(1280, 800, 0x77),
     );
     const dimErrors = verifyArtifactBundle(badDimDir);

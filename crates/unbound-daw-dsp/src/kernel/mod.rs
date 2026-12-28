@@ -223,209 +223,245 @@ impl RenderKernel {
         plan.master_l.fill(0.0);
         plan.master_r.fill(0.0);
 
-        let track_count = plan.tracks.len();
-        for track_idx in 0..track_count {
-            let gain_target_idx = if has_automation {
-                plan.automation
-                    .find_target(CompiledParamTarget::TrackGainDb { track_idx })
-            } else {
-                None
-            };
-            let pan_target_idx = if has_automation {
-                plan.automation
-                    .find_target(CompiledParamTarget::TrackPan { track_idx })
-            } else {
-                None
-            };
-
-            let track = &mut plan.tracks[track_idx];
-            let out_idx = track.output_buffer_idx;
-
-            for i in 0..BLOCK_FRAMES {
-                let g = if let Some(t_idx) = gain_target_idx
-                    && let Some(db) = plan.automation.evaluate_target_at(t_idx, i)
+        let used_group_bus_adapter = if plan.use_group_bus_fast_path && !has_automation {
+            if let Some(adapter) = &mut plan.group_bus_adapter {
+                let mut group_out = BlockOutput::zeroed();
+                if adapter
+                    .mix_block_from_tracks(&plan.tracks, &mut group_out)
+                    .is_ok()
                 {
-                    let lin = db_to_linear(db.clamp(-96.0, 12.0));
-                    track.gain_smoother.reset(lin);
-                    lin
+                    for i in 0..BLOCK_FRAMES {
+                        plan.master_l[i] = f64::from(group_out.left[i]);
+                        plan.master_r[i] = f64::from(group_out.right[i]);
+                    }
+                    for meter in adapter.track_meters() {
+                        if let Some(track) = plan.tracks.iter_mut().find(|t| t.id.get() == meter.id)
+                        {
+                            track.meter = meter;
+                        }
+                    }
+                    for meter in adapter.bus_meters() {
+                        if let Some(bus) = plan.buses.iter_mut().find(|b| b.id.get() == meter.id) {
+                            bus.meter = meter;
+                        }
+                    }
+                    true
                 } else {
-                    track.gain_smoother.next()
-                };
-                let (pl, pr) = if let Some(t_idx) = pan_target_idx
-                    && let Some(pan) = plan.automation.evaluate_target_at(t_idx, i)
-                {
-                    let (l_g, r_g) = equal_power_pan_gains(pan);
-                    track.pan_l_smoother.reset(l_g);
-                    track.pan_r_smoother.reset(r_g);
-                    (l_g, r_g)
-                } else {
-                    (track.pan_l_smoother.next(), track.pan_r_smoother.next())
-                };
-                track.post_l[i] = track.scratch_l[out_idx][i] * g * pl;
-                track.post_r[i] = track.scratch_r[out_idx][i] * g * pr;
-            }
-
-            track.meter = if track.audible {
-                measure_block_meter(track.id.get(), &track.post_l, &track.post_r)
-            } else {
-                ChannelBlockMeter {
-                    id: track.id.get(),
-                    ..ChannelBlockMeter::default()
+                    false
                 }
-            };
-
-            if !track.audible {
-                continue;
+            } else {
+                false
             }
+        } else {
+            false
+        };
 
-            let send_count = track.sends.len();
-            for send_idx in 0..send_count {
-                let send_target_idx = if has_automation {
+        if !used_group_bus_adapter {
+            let track_count = plan.tracks.len();
+            for track_idx in 0..track_count {
+                let gain_target_idx = if has_automation {
                     plan.automation
-                        .find_target(CompiledParamTarget::TrackSendGainDb {
-                            track_idx,
-                            send_idx,
-                        })
+                        .find_target(CompiledParamTarget::TrackGainDb { track_idx })
                 } else {
                     None
                 };
-                let send = &mut plan.tracks[track_idx].sends[send_idx];
-                if !send.enabled {
-                    continue;
-                }
-                if send_target_idx.is_none()
-                    && send.gain_linear == 0.0
-                    && send.gain_smoother.is_settled()
-                {
-                    continue;
-                }
-                let target_bus_idx = send.target_bus_idx;
-                let tap = send.tap;
-                let target_bus = &mut plan.buses[target_bus_idx];
-                let track_ref = &mut plan.tracks[track_idx];
-                let send_ref = &mut track_ref.sends[send_idx];
-                let out_idx = track_ref.output_buffer_idx;
+                let pan_target_idx = if has_automation {
+                    plan.automation
+                        .find_target(CompiledParamTarget::TrackPan { track_idx })
+                } else {
+                    None
+                };
+
+                let track = &mut plan.tracks[track_idx];
+                let out_idx = track.output_buffer_idx;
 
                 for i in 0..BLOCK_FRAMES {
-                    let sg = if let Some(t_idx) = send_target_idx
+                    let g = if let Some(t_idx) = gain_target_idx
                         && let Some(db) = plan.automation.evaluate_target_at(t_idx, i)
                     {
                         let lin = db_to_linear(db.clamp(-96.0, 12.0));
-                        send_ref.gain_smoother.reset(lin);
+                        track.gain_smoother.reset(lin);
                         lin
                     } else {
-                        send_ref.gain_smoother.next()
+                        track.gain_smoother.next()
                     };
-                    let (src_l, src_r) = match tap {
-                        SendTap::PreFader => (
-                            track_ref.scratch_l[out_idx][i],
-                            track_ref.scratch_r[out_idx][i],
-                        ),
-                        SendTap::PostFader => (track_ref.post_l[i], track_ref.post_r[i]),
+                    let (pl, pr) = if let Some(t_idx) = pan_target_idx
+                        && let Some(pan) = plan.automation.evaluate_target_at(t_idx, i)
+                    {
+                        let (l_g, r_g) = equal_power_pan_gains(pan);
+                        track.pan_l_smoother.reset(l_g);
+                        track.pan_r_smoother.reset(r_g);
+                        (l_g, r_g)
+                    } else {
+                        (track.pan_l_smoother.next(), track.pan_r_smoother.next())
                     };
-                    target_bus.input_l[i] += src_l * sg;
-                    target_bus.input_r[i] += src_r * sg;
+                    track.post_l[i] = track.scratch_l[out_idx][i] * g * pl;
+                    track.post_r[i] = track.scratch_r[out_idx][i] * g * pr;
                 }
-            }
 
-            let track = &plan.tracks[track_idx];
-            match track.output_target {
-                Some(bus_idx) => {
-                    let target_bus = &mut plan.buses[bus_idx];
-                    for i in 0..BLOCK_FRAMES {
-                        target_bus.input_l[i] += track.post_l[i];
-                        target_bus.input_r[i] += track.post_r[i];
-                    }
-                }
-                None => {
-                    for i in 0..BLOCK_FRAMES {
-                        plan.master_l[i] += track.post_l[i];
-                        plan.master_r[i] += track.post_r[i];
-                    }
-                }
-            }
-        }
-
-        let bus_count = plan.buses.len();
-        for idx in 0..bus_count {
-            let bus_gain_target = if has_automation {
-                plan.automation
-                    .find_target(CompiledParamTarget::BusGainDb { bus_idx: idx })
-            } else {
-                None
-            };
-            let bus_pan_target = if has_automation {
-                plan.automation
-                    .find_target(CompiledParamTarget::BusPan { bus_idx: idx })
-            } else {
-                None
-            };
-            let has_bus_node_auto = has_automation && has_bus_node_targets(&plan.automation, idx);
-
-            let (left_slice, right_slice) = plan.buses.split_at_mut(idx + 1);
-            let bus = &mut left_slice[idx];
-            if has_bus_node_auto {
-                let mut offset = 0usize;
-                while offset < BLOCK_FRAMES {
-                    let sub_end = (offset + AUTO_SUBBLOCK_FRAMES).min(BLOCK_FRAMES);
-                    apply_bus_node_params(&mut plan.automation, idx, bus, offset);
-                    bus.process_fx_chain_range(offset, sub_end);
-                    offset = sub_end;
-                }
-            } else {
-                bus.process_fx_chain();
-            }
-
-            let out_idx = bus.output_buffer_idx;
-            for i in 0..BLOCK_FRAMES {
-                let g = if let Some(t_idx) = bus_gain_target
-                    && let Some(db) = plan.automation.evaluate_target_at(t_idx, i)
-                {
-                    let lin = db_to_linear(db.clamp(-96.0, 12.0));
-                    bus.gain_smoother.reset(lin);
-                    lin
+                track.meter = if track.audible {
+                    measure_block_meter(track.id.get(), &track.post_l, &track.post_r)
                 } else {
-                    bus.gain_smoother.next()
+                    ChannelBlockMeter {
+                        id: track.id.get(),
+                        ..ChannelBlockMeter::default()
+                    }
                 };
-                let (pl, pr) = if let Some(t_idx) = bus_pan_target
-                    && let Some(pan) = plan.automation.evaluate_target_at(t_idx, i)
-                {
-                    let (l_g, r_g) = equal_power_pan_gains(pan);
-                    bus.pan_l_smoother.reset(l_g);
-                    bus.pan_r_smoother.reset(r_g);
-                    (l_g, r_g)
-                } else {
-                    (bus.pan_l_smoother.next(), bus.pan_r_smoother.next())
-                };
-                bus.post_l[i] = bus.scratch_l[out_idx][i] * g * pl;
-                bus.post_r[i] = bus.scratch_r[out_idx][i] * g * pr;
-            }
 
-            bus.meter = if bus.audible {
-                measure_block_meter(bus.id.get(), &bus.post_l, &bus.post_r)
-            } else {
-                ChannelBlockMeter {
-                    id: bus.id.get(),
-                    ..ChannelBlockMeter::default()
+                if !track.audible {
+                    continue;
                 }
-            };
 
-            if !bus.audible {
-                continue;
-            }
+                let send_count = track.sends.len();
+                for send_idx in 0..send_count {
+                    let send_target_idx = if has_automation {
+                        plan.automation
+                            .find_target(CompiledParamTarget::TrackSendGainDb {
+                                track_idx,
+                                send_idx,
+                            })
+                    } else {
+                        None
+                    };
+                    let send = &mut plan.tracks[track_idx].sends[send_idx];
+                    if !send.enabled {
+                        continue;
+                    }
+                    if send_target_idx.is_none()
+                        && send.gain_linear == 0.0
+                        && send.gain_smoother.is_settled()
+                    {
+                        continue;
+                    }
+                    let target_bus_idx = send.target_bus_idx;
+                    let tap = send.tap;
+                    let target_bus = &mut plan.buses[target_bus_idx];
+                    let track_ref = &mut plan.tracks[track_idx];
+                    let send_ref = &mut track_ref.sends[send_idx];
+                    let out_idx = track_ref.output_buffer_idx;
 
-            match bus.output_target {
-                Some(next_idx) if next_idx > idx => {
-                    let target = &mut right_slice[next_idx - idx - 1];
                     for i in 0..BLOCK_FRAMES {
-                        target.input_l[i] += bus.post_l[i];
-                        target.input_r[i] += bus.post_r[i];
+                        let sg = if let Some(t_idx) = send_target_idx
+                            && let Some(db) = plan.automation.evaluate_target_at(t_idx, i)
+                        {
+                            let lin = db_to_linear(db.clamp(-96.0, 12.0));
+                            send_ref.gain_smoother.reset(lin);
+                            lin
+                        } else {
+                            send_ref.gain_smoother.next()
+                        };
+                        let (src_l, src_r) = match tap {
+                            SendTap::PreFader => (
+                                track_ref.scratch_l[out_idx][i],
+                                track_ref.scratch_r[out_idx][i],
+                            ),
+                            SendTap::PostFader => (track_ref.post_l[i], track_ref.post_r[i]),
+                        };
+                        target_bus.input_l[i] += src_l * sg;
+                        target_bus.input_r[i] += src_r * sg;
                     }
                 }
-                _ => {
-                    for i in 0..BLOCK_FRAMES {
-                        plan.master_l[i] += bus.post_l[i];
-                        plan.master_r[i] += bus.post_r[i];
+
+                let track = &plan.tracks[track_idx];
+                match track.output_target {
+                    Some(bus_idx) => {
+                        let target_bus = &mut plan.buses[bus_idx];
+                        for i in 0..BLOCK_FRAMES {
+                            target_bus.input_l[i] += track.post_l[i];
+                            target_bus.input_r[i] += track.post_r[i];
+                        }
+                    }
+                    None => {
+                        for i in 0..BLOCK_FRAMES {
+                            plan.master_l[i] += track.post_l[i];
+                            plan.master_r[i] += track.post_r[i];
+                        }
+                    }
+                }
+            }
+
+            let bus_count = plan.buses.len();
+            for idx in 0..bus_count {
+                let bus_gain_target = if has_automation {
+                    plan.automation
+                        .find_target(CompiledParamTarget::BusGainDb { bus_idx: idx })
+                } else {
+                    None
+                };
+                let bus_pan_target = if has_automation {
+                    plan.automation
+                        .find_target(CompiledParamTarget::BusPan { bus_idx: idx })
+                } else {
+                    None
+                };
+                let has_bus_node_auto =
+                    has_automation && has_bus_node_targets(&plan.automation, idx);
+
+                let (left_slice, right_slice) = plan.buses.split_at_mut(idx + 1);
+                let bus = &mut left_slice[idx];
+                if has_bus_node_auto {
+                    let mut offset = 0usize;
+                    while offset < BLOCK_FRAMES {
+                        let sub_end = (offset + AUTO_SUBBLOCK_FRAMES).min(BLOCK_FRAMES);
+                        apply_bus_node_params(&mut plan.automation, idx, bus, offset);
+                        bus.process_fx_chain_range(offset, sub_end);
+                        offset = sub_end;
+                    }
+                } else {
+                    bus.process_fx_chain();
+                }
+
+                let out_idx = bus.output_buffer_idx;
+                for i in 0..BLOCK_FRAMES {
+                    let g = if let Some(t_idx) = bus_gain_target
+                        && let Some(db) = plan.automation.evaluate_target_at(t_idx, i)
+                    {
+                        let lin = db_to_linear(db.clamp(-96.0, 12.0));
+                        bus.gain_smoother.reset(lin);
+                        lin
+                    } else {
+                        bus.gain_smoother.next()
+                    };
+                    let (pl, pr) = if let Some(t_idx) = bus_pan_target
+                        && let Some(pan) = plan.automation.evaluate_target_at(t_idx, i)
+                    {
+                        let (l_g, r_g) = equal_power_pan_gains(pan);
+                        bus.pan_l_smoother.reset(l_g);
+                        bus.pan_r_smoother.reset(r_g);
+                        (l_g, r_g)
+                    } else {
+                        (bus.pan_l_smoother.next(), bus.pan_r_smoother.next())
+                    };
+                    bus.post_l[i] = bus.scratch_l[out_idx][i] * g * pl;
+                    bus.post_r[i] = bus.scratch_r[out_idx][i] * g * pr;
+                }
+
+                bus.meter = if bus.audible {
+                    measure_block_meter(bus.id.get(), &bus.post_l, &bus.post_r)
+                } else {
+                    ChannelBlockMeter {
+                        id: bus.id.get(),
+                        ..ChannelBlockMeter::default()
+                    }
+                };
+
+                if !bus.audible {
+                    continue;
+                }
+
+                match bus.output_target {
+                    Some(next_idx) if next_idx > idx => {
+                        let target = &mut right_slice[next_idx - idx - 1];
+                        for i in 0..BLOCK_FRAMES {
+                            target.input_l[i] += bus.post_l[i];
+                            target.input_r[i] += bus.post_r[i];
+                        }
+                    }
+                    _ => {
+                        for i in 0..BLOCK_FRAMES {
+                            plan.master_l[i] += bus.post_l[i];
+                            plan.master_r[i] += bus.post_r[i];
+                        }
                     }
                 }
             }

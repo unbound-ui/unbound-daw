@@ -153,8 +153,8 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
         ),
         mutating_cmd(
             "daw.drawer.tab",
-            "切换底部抽屉页签（钢琴卷帘/混音台/白盒参数/音色匹配/智能混音/分轨遥测）",
-            json!({ "type": "object", "required": ["tab"], "properties": { "tab": { "type": "string", "enum": ["piano_roll", "mixer", "whitebox", "sound_match", "automix", "stem_telemetry"] } } }),
+            "切换底部抽屉页签（钢琴卷帘/混音台/白盒参数/音色匹配/智能混音/分轨遥测/表达轨/弹性音频）",
+            json!({ "type": "object", "required": ["tab"], "properties": { "tab": { "type": "string", "enum": ["piano_roll", "mixer", "whitebox", "sound_match", "automix", "stem_telemetry", "midi_expr", "timeline_elastic"] } } }),
         ),
         mutating_cmd("daw.drawer.toggle", "展开或折叠底部抽屉", empty_schema()),
         mutating_cmd(

@@ -37,6 +37,14 @@ impl DawApp {
                 }
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectMidiExprTab => {
+                self.workspace.layout.select_expr_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
+            WorkspaceAction::SelectTimelineElasticTab => {
+                self.workspace.layout.select_elastic_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::FreezePanel(panel_action) => {
                 self.apply_freeze_panel_action(state, panel_action)
             }
