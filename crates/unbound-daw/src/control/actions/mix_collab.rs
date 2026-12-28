@@ -14,7 +14,8 @@ use crate::bridge::{
 };
 use crate::config::DEFAULT_EXPORT_FILE_NAME;
 use crate::control::actions::{
-    empty_schema, mutating_cmd, req_str, resolve_target_track, resolve_track_id,
+    destructive_cmd, empty_schema, mutating_cmd, readonly_cmd, req_str, resolve_target_track,
+    resolve_track_id,
 };
 use crate::views::WorkspaceViewState;
 use crate::views::layout::ToastNotice;
@@ -36,7 +37,7 @@ pub(crate) fn sound_match_and_automix_control_commands() -> Vec<ControlCommandSp
             "推进音色匹配寻优迭代步数",
             json!({ "type": "object", "properties": { "max_steps": { "type": "integer" } } }),
         ),
-        mutating_cmd(
+        readonly_cmd(
             "daw.audio_to_patch.preview",
             "切换音色匹配 A/B 或参考音试听模式",
             json!({ "type": "object", "required": ["mode"], "properties": { "mode": { "type": "string" }, "candidate_index": { "type": "integer" } } }),
@@ -46,7 +47,7 @@ pub(crate) fn sound_match_and_automix_control_commands() -> Vec<ControlCommandSp
             "一键应用音色匹配候选参数到当前音轨",
             json!({ "type": "object", "properties": { "candidate_index": { "type": "integer" } } }),
         ),
-        mutating_cmd(
+        destructive_cmd(
             "daw.audio_to_patch.rollback",
             "一键回滚音色匹配变更至原始音色",
             empty_schema(),
@@ -61,7 +62,7 @@ pub(crate) fn sound_match_and_automix_control_commands() -> Vec<ControlCommandSp
             "推进智能混音寻优迭代步数",
             json!({ "type": "object", "properties": { "max_steps": { "type": "integer" } } }),
         ),
-        mutating_cmd(
+        readonly_cmd(
             "daw.automix.preview",
             "切换智能混音 A/B 试听槽位",
             json!({ "type": "object", "required": ["slot"], "properties": { "slot": { "type": "string" }, "candidate_index": { "type": "integer" } } }),
@@ -71,7 +72,7 @@ pub(crate) fn sound_match_and_automix_control_commands() -> Vec<ControlCommandSp
             "一键应用智能混音候选方案",
             json!({ "type": "object", "properties": { "candidate_index": { "type": "integer" } } }),
         ),
-        mutating_cmd(
+        destructive_cmd(
             "daw.automix.rollback",
             "一键回滚智能混音变更",
             empty_schema(),

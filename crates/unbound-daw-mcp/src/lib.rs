@@ -1,4 +1,5 @@
 pub mod automix;
+pub mod capability;
 pub mod error;
 pub mod midi_expr;
 pub mod optimizer;
@@ -22,6 +23,12 @@ pub use automix::{
     HARD_AUTOMIX_MAX_ITERATIONS, HARD_AUTOMIX_MAX_TOTAL_RENDER_SECS, MAX_AUTOMIX_CANDIDATES,
     MAX_AUTOMIX_STEP_BATCH_SIZE, compute_automix_confidence, compute_automix_loss,
     compute_spectral_masking,
+};
+pub use capability::{
+    DawMcpCapabilityProvider, DawMcpToolProvider, build_daw_mcp_capability_registry,
+    build_daw_mcp_dispatcher, build_default_daw_mcp_dispatcher, canonical_capability_name,
+    capability_execution_mode_for, capability_risk_for, capability_spec_to_mcp_tool,
+    command_risk_to_mcp_tier,
 };
 pub use error::{
     ERR_BASE_REVISION_CONFLICT, ERR_ENTITY_OR_ID, ERR_MODEL_OR_PATCH_INVARIANT,
@@ -64,4 +71,4 @@ pub use telemetry_gate::{
 };
 pub use tools::ExecutionMode;
 pub use tools::telemetry::{DEFAULT_SAMPLE_RATE_HZ, RenderTarget};
-pub use transport::run_stdio_loop;
+pub use transport::{run_stdio_dispatcher, run_stdio_loop};

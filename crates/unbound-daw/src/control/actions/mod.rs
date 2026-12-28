@@ -28,6 +28,19 @@ pub struct ControlActionResult {
     pub theme: ThemeKind,
 }
 
+pub(crate) fn readonly_cmd(
+    name: &str,
+    description: &str,
+    params_schema: Value,
+) -> ControlCommandSpec {
+    ControlCommandSpec {
+        name: name.to_string(),
+        description: description.to_string(),
+        risk: CommandRisk::ReadOnly,
+        params_schema,
+    }
+}
+
 pub(crate) fn mutating_cmd(
     name: &str,
     description: &str,
@@ -37,6 +50,19 @@ pub(crate) fn mutating_cmd(
         name: name.to_string(),
         description: description.to_string(),
         risk: CommandRisk::Mutating,
+        params_schema,
+    }
+}
+
+pub(crate) fn destructive_cmd(
+    name: &str,
+    description: &str,
+    params_schema: Value,
+) -> ControlCommandSpec {
+    ControlCommandSpec {
+        name: name.to_string(),
+        description: description.to_string(),
+        risk: CommandRisk::Destructive,
         params_schema,
     }
 }

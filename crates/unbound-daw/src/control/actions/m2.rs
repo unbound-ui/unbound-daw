@@ -3,7 +3,7 @@ use unbound_app::ControlCommandSpec;
 use unbound_daw_core::bus::Actor;
 
 use crate::bridge::{BridgeError, EngineSnapshot, UiEngineBridge};
-use crate::control::actions::{mutating_cmd, req_str, resolve_target_track};
+use crate::control::actions::{mutating_cmd, readonly_cmd, req_str, resolve_target_track};
 use crate::views::WorkspaceViewState;
 use crate::views::layout::ToastNotice;
 use crate::views::piano_roll_expr::{ExpressionLaneKind, PianoRollExprAction};
@@ -11,7 +11,7 @@ use crate::views::timeline_elastic::{ElasticClipOverlayModel, TimelineElasticAct
 
 pub fn m2_control_commands() -> Vec<ControlCommandSpec> {
     vec![
-        mutating_cmd(
+        readonly_cmd(
             "daw.m2.expr.open",
             "打开钢琴卷帘表情与演奏微调面板，并可选切换目标表情轨",
             json!({
@@ -48,7 +48,7 @@ pub fn m2_control_commands() -> Vec<ControlCommandSpec> {
                 }
             }),
         ),
-        mutating_cmd(
+        readonly_cmd(
             "daw.m2.elastic.open",
             "打开时间轴音频弹性编辑面板",
             json!({

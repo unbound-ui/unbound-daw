@@ -1,5 +1,6 @@
 mod acoustic_telemetry;
 mod audio_to_patch;
+mod capability_convergence;
 mod concurrency_diff_overlay;
 mod e4_audio_to_patch_session;
 mod e5_automix_session;

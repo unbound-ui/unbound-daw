@@ -20,8 +20,8 @@ unbound-daw-audio = { path = "../unbound-daw-audio" }
 unbound-daw-core = { path = "../unbound-daw-core" }
 unbound-daw-dsp = { path = "../unbound-daw-dsp" }
 unbound-daw-mcp = { path = "../unbound-daw-mcp" }
-unbound-ui = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "7355db3ba0d38213b6e514397d5b7660a78e7fe3", default-features = false, features = ["control-plane", "offscreen", "surfaces"] }
-unbound-app = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "7355db3ba0d38213b6e514397d5b7660a78e7fe3", default-features = false, features = ["control-plane", "offscreen"] }
+unbound-ui = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "8c7fdb21d6af683cad1279c65c8953febc4253f7", default-features = false, features = ["control-plane", "offscreen", "surfaces"] }
+unbound-app = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "8c7fdb21d6af683cad1279c65c8953febc4253f7", default-features = false, features = ["control-plane", "offscreen"] }
 
 [dev-dependencies]
-unbound-app = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "7355db3ba0d38213b6e514397d5b7660a78e7fe3", default-features = false, features = ["control-plane", "offscreen-test"] }
+unbound-app = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "8c7fdb21d6af683cad1279c65c8953febc4253f7", default-features = false, features = ["control-plane", "offscreen-test"] }

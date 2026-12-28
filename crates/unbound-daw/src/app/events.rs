@@ -1,10 +1,14 @@
 use unbound_app::prelude::{
     AppContext, AppEvent, AppKey, Application, DirtyFlags, EventOutcome, LayoutQuery, ViewBuilder,
 };
+use unbound_app::{
+    CapabilityError, CapabilityProvider, CapabilityRegistrar, CapabilityResult, InvocationContext,
+};
 use unbound_daw_core::audio_to_patch::AudioToPatchStage;
 
 use crate::app::{DawApp, DawAppState};
 use crate::bridge::TransportState;
+use crate::control::DawControlCapabilityProvider;
 use crate::views::freeze_panel::FreezePanelAction;
 use crate::views::mastering_rack::MasteringRackAction;
 use crate::views::perf_export_hud::PerfExportHudAction;
@@ -237,5 +241,30 @@ impl Application for DawApp {
             viewport_height: self.viewport.y,
         };
         build_workspace_shell(&ctx, view);
+    }
+
+    fn register_capabilities(&self, registrar: &mut CapabilityRegistrar) {
+        for spec in DawControlCapabilityProvider.specs() {
+            registrar.register_spec(spec);
+        }
+    }
+
+    fn on_capability(
+        &mut self,
+        state: &mut Self::State,
+        method: &str,
+        params: serde_json::Value,
+        _ctx: &InvocationContext,
+        _app_ctx: &mut AppContext,
+    ) -> CapabilityResult {
+        if method == "daw.inspect" {
+            let summary = self.inspect_summary(state);
+            return serde_json::to_value(summary)
+                .map_err(|err| CapabilityError::internal(err.to_string()));
+        }
+        let summary = self
+            .execute_control(state, method, &params)
+            .map_err(|err| CapabilityError::invalid_input(err.to_string()))?;
+        serde_json::to_value(summary).map_err(|err| CapabilityError::internal(err.to_string()))
     }
 }

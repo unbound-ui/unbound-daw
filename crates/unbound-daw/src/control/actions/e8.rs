@@ -5,7 +5,7 @@ use unbound_daw_core::freeze::TrackFreezeState;
 use unbound_ui::theme::ThemeKind;
 
 use crate::bridge::{BounceInPlaceUiRequest, BridgeError, EngineSnapshot, UiEngineBridge};
-use crate::control::actions::{dispatch_ws_tx, mutating_cmd, resolve_target_track};
+use crate::control::actions::{dispatch_ws_tx, mutating_cmd, readonly_cmd, resolve_target_track};
 use crate::views::WorkspaceViewState;
 use crate::views::freeze_panel::{BounceInPlaceDialogProps, format_bounce_done_toast};
 use crate::views::layout::ToastNotice;
@@ -63,7 +63,7 @@ pub fn e8_control_commands() -> Vec<ControlCommandSpec> {
                 }
             }),
         ),
-        mutating_cmd(
+        readonly_cmd(
             "daw.stem.telemetry_refresh",
             "刷新分轨响度与冻结推荐列表并按需展开分轨遥测抽屉",
             json!({

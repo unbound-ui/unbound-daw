@@ -2,7 +2,11 @@ pub mod actions;
 pub mod inspect;
 
 use serde_json::{Value, json};
-use unbound_app::{CommandRisk, ControlCommandSpec};
+use unbound_app::control_plane::JobCapabilityProvider;
+use unbound_app::{
+    CapabilityProvider, CapabilityRegistry, CapabilitySpec, CommandRisk, ControlCommandSpec,
+    ExecutionMode,
+};
 use unbound_ui::theme::ThemeKind;
 
 use crate::views::layout::BottomDrawerTab;
@@ -44,6 +48,15 @@ pub fn theme_label(theme: ThemeKind) -> &'static str {
     }
 }
 
+fn readonly_cmd(name: &str, description: &str, params_schema: Value) -> ControlCommandSpec {
+    ControlCommandSpec {
+        name: name.to_string(),
+        description: description.to_string(),
+        risk: CommandRisk::ReadOnly,
+        params_schema,
+    }
+}
+
 fn mutating_cmd(name: &str, description: &str, params_schema: Value) -> ControlCommandSpec {
     ControlCommandSpec {
         name: name.to_string(),
@@ -53,12 +66,26 @@ fn mutating_cmd(name: &str, description: &str, params_schema: Value) -> ControlC
     }
 }
 
+fn destructive_cmd(name: &str, description: &str, params_schema: Value) -> ControlCommandSpec {
+    ControlCommandSpec {
+        name: name.to_string(),
+        description: description.to_string(),
+        risk: CommandRisk::Destructive,
+        params_schema,
+    }
+}
+
 fn empty_schema() -> Value {
     json!({ "type": "object", "properties": {} })
 }
 
-pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
+fn base_control_commands() -> Vec<ControlCommandSpec> {
     let mut cmds = vec![
+        readonly_cmd(
+            "daw.inspect",
+            "读取当前工程与工作区控制面状态摘要",
+            empty_schema(),
+        ),
         mutating_cmd("daw.transport.play", "开始播放当前工程", empty_schema()),
         mutating_cmd("daw.transport.stop", "停止播放并归零播放头", empty_schema()),
         mutating_cmd(
@@ -116,12 +143,12 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
             "在编曲时间轴新增一条音轨",
             json!({ "type": "object", "properties": { "name": { "type": "string" }, "color_index": { "type": "integer", "minimum": 0, "maximum": 11 } } }),
         ),
-        mutating_cmd(
+        destructive_cmd(
             "daw.track.remove",
             "删除指定音轨",
             json!({ "type": "object", "required": ["track_id"], "properties": { "track_id": { "type": "integer", "minimum": 1 } } }),
         ),
-        mutating_cmd(
+        readonly_cmd(
             "daw.track.select",
             "选中指定音轨索引",
             json!({ "type": "object", "required": ["track_index"], "properties": { "track_index": { "type": "integer", "minimum": 0 } } }),
@@ -151,13 +178,13 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
             "更新钢琴卷帘音符位置、量化或力度",
             json!({ "type": "object", "required": ["track_id", "clip_id", "note_id"], "properties": { "track_id": { "type": "integer", "minimum": 1 }, "clip_id": { "type": "integer", "minimum": 1 }, "note_id": { "type": "integer", "minimum": 1 }, "start_offset": { "type": "integer", "minimum": 0 }, "duration": { "type": "integer", "minimum": 1 }, "pitch": { "type": "integer", "minimum": 0, "maximum": 127 }, "velocity": { "type": "integer", "minimum": 1, "maximum": 127 } } }),
         ),
-        mutating_cmd(
+        readonly_cmd(
             "daw.drawer.tab",
             "切换底部抽屉页签（钢琴卷帘/混音台/白盒参数/音色匹配/智能混音/分轨遥测/表达轨/弹性音频）",
             json!({ "type": "object", "required": ["tab"], "properties": { "tab": { "type": "string", "enum": ["piano_roll", "mixer", "whitebox", "sound_match", "automix", "stem_telemetry", "midi_expr", "timeline_elastic"] } } }),
         ),
-        mutating_cmd("daw.drawer.toggle", "展开或折叠底部抽屉", empty_schema()),
-        mutating_cmd(
+        readonly_cmd("daw.drawer.toggle", "展开或折叠底部抽屉", empty_schema()),
+        readonly_cmd(
             "daw.drawer.height",
             "调节底部抽屉像素高度",
             json!({ "type": "object", "required": ["height_px"], "properties": { "height_px": { "type": "number", "minimum": 160, "maximum": 560 } } }),
@@ -167,7 +194,7 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
             "开启智能协同预览会话用于变更对比与 A/B 试听",
             json!({ "type": "object", "properties": { "bpm": { "type": "number", "minimum": 20, "maximum": 400 }, "label": { "type": "string" } } }),
         ),
-        mutating_cmd(
+        readonly_cmd(
             "daw.collab.preview_slot",
             "实时切换 A/B 试听槽位（基线 A 或候选 B）",
             json!({ "type": "object", "required": ["slot"], "properties": { "slot": { "type": "string", "enum": ["baseline_a", "candidate_b"] } } }),
@@ -177,17 +204,17 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
             "确认并提交当前智能协同候选变更",
             empty_schema(),
         ),
-        mutating_cmd(
+        destructive_cmd(
             "daw.collab.preview_discard",
             "放弃当前智能协同预览会话",
             empty_schema(),
         ),
-        mutating_cmd(
+        destructive_cmd(
             "daw.collab.rollback",
             "一键回滚工程到指定历史版本",
             json!({ "type": "object", "properties": { "revision": { "type": "integer", "minimum": 0 } } }),
         ),
-        mutating_cmd(
+        readonly_cmd(
             "daw.collab.diff_ghost",
             "切换智能协同差异幽灵层显示开关",
             json!({ "type": "object", "properties": { "enabled": { "type": "boolean" } } }),
@@ -221,4 +248,45 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
     ];
     cmds.extend(actions::extra_control_commands());
     cmds
+}
+
+fn control_execution_mode_for(name: &str) -> ExecutionMode {
+    match name {
+        "daw.export.wav" | "daw.m4.export.run" => ExecutionMode::AsyncJob,
+        _ => ExecutionMode::Sync,
+    }
+}
+
+pub struct DawControlCapabilityProvider;
+
+impl CapabilityProvider for DawControlCapabilityProvider {
+    fn provider_id(&self) -> &str {
+        "unbound-daw-control"
+    }
+
+    fn specs(&self) -> Vec<CapabilitySpec> {
+        let mut specs = Vec::new();
+        for cmd in base_control_commands() {
+            let mode = control_execution_mode_for(&cmd.name);
+            if let Ok(spec) = CapabilitySpec::from_control_command(cmd) {
+                specs.push(spec.with_group("daw").with_execution_mode(mode));
+            }
+        }
+        specs
+    }
+}
+
+pub fn daw_capability_registry() -> CapabilityRegistry {
+    let mut registry = CapabilityRegistry::new();
+    let _ = registry.register_provider(&DawControlCapabilityProvider);
+    let _ = registry.register_provider(&JobCapabilityProvider);
+    registry
+}
+
+pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
+    DawControlCapabilityProvider
+        .specs()
+        .into_iter()
+        .map(|spec| spec.to_control_command_spec())
+        .collect()
 }

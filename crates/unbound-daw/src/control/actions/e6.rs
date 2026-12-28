@@ -4,7 +4,9 @@ use serde_json::{Value, json};
 use unbound_app::ControlCommandSpec;
 
 use crate::bridge::{BridgeError, EngineSnapshot, UiEngineBridge};
-use crate::control::actions::{empty_schema, mutating_cmd, req_str, resolve_target_track};
+use crate::control::actions::{
+    destructive_cmd, empty_schema, mutating_cmd, readonly_cmd, req_str, resolve_target_track,
+};
 use crate::views::WorkspaceViewState;
 use crate::views::project_ux::{
     MidiHotplugNotice, ProjectBundleUiSummary, build_audio_record_failed_toast,
@@ -14,7 +16,7 @@ use crate::views::shortcuts::TextInputFieldKind;
 
 pub(crate) fn e6_control_commands() -> Vec<ControlCommandSpec> {
     vec![
-        mutating_cmd(
+        readonly_cmd(
             "daw.focus.set",
             "设置或清除当前文本输入框焦点状态以驱动快捷键上下文",
             json!({ "type": "object", "properties": { "focused": { "type": "boolean" }, "widget_key": { "type": "integer" }, "kind": { "type": "string" } } }),
@@ -24,7 +26,7 @@ pub(crate) fn e6_control_commands() -> Vec<ControlCommandSpec> {
             "将当前工程及音频素材原子打包保存为 .udaw 工程包",
             json!({ "type": "object", "properties": { "path": { "type": "string" }, "file_name": { "type": "string" } } }),
         ),
-        mutating_cmd(
+        destructive_cmd(
             "daw.project.load_bundle",
             "打开 .udaw 工程包并恢复工程与音频素材（缺损时降级提示）",
             json!({ "type": "object", "properties": { "path": { "type": "string" }, "file_name": { "type": "string" } } }),
@@ -54,7 +56,7 @@ pub(crate) fn e6_control_commands() -> Vec<ControlCommandSpec> {
             "停止音频录制并将采样提交为音频片段",
             empty_schema(),
         ),
-        mutating_cmd(
+        destructive_cmd(
             "daw.audio_record.reset",
             "重置音频录制状态机回到空闲态",
             empty_schema(),

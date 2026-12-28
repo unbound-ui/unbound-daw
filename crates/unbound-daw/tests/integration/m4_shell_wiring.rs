@@ -72,53 +72,18 @@ fn m4_shell_wires_perf_hud_export_snapshot_and_mcp_tools() {
         app.execute_control(state, "daw.m4.snapshot.recover", &json!({}))
             .expect("recover incremental snapshot");
 
-        app.execute_control(
+        let legacy_dispatch = app.execute_control(
             state,
             "daw.m4.mcp.dispatch",
             &json!({
                 "tool": "daw_perf_profile_project",
                 "arguments": { "duration_secs": 0.25 }
             }),
-        )
-        .expect("dispatch mcp daw_perf_profile_project");
-
-        app.execute_control(
-            state,
-            "daw.m4.mcp.dispatch",
-            &json!({
-                "tool": "daw_perf_stress_gate",
-                "arguments": { "duration_secs": 0.25, "track_multiplier": 1 }
-            }),
-        )
-        .expect("dispatch mcp daw_perf_stress_gate");
-
-        let mcp_stems_dir = temp_dir.join("mcp_stems");
-        std::fs::create_dir_all(&mcp_stems_dir).expect("create mcp_stems dir");
-        app.execute_control(
-            state,
-            "daw.m4.mcp.dispatch",
-            &json!({
-                "tool": "daw_export_stems_delivery",
-                "arguments": {
-                    "output_dir": mcp_stems_dir.to_string_lossy(),
-                    "export_mode": "master_only",
-                    "duration_secs": 0.25
-                }
-            }),
-        )
-        .expect("dispatch mcp daw_export_stems_delivery");
-
-        app.execute_control(
-            state,
-            "daw.m4.mcp.dispatch",
-            &json!({
-                "tool": "daw_recovery_audit",
-                "arguments": {
-                    "autosave_dir": temp_dir.to_string_lossy()
-                }
-            }),
-        )
-        .expect("dispatch mcp daw_recovery_audit");
+        );
+        assert!(
+            legacy_dispatch.is_err(),
+            "legacy daw.m4.mcp.dispatch must be rejected after M3-1 convergence"
+        );
     }
 
     let tool_names: Vec<String> = all_tool_descriptors().into_iter().map(|t| t.name).collect();
@@ -126,6 +91,7 @@ fn m4_shell_wires_perf_hud_export_snapshot_and_mcp_tools() {
         "daw_perf_profile_project",
         "daw_perf_stress_gate",
         "daw_export_stems_delivery",
+        "daw_export_mixdown",
         "daw_recovery_audit",
     ] {
         assert!(tool_names.iter().any(|i| i == expected));

@@ -4,28 +4,28 @@ use serde_json::{Value, json};
 use unbound_app::ControlCommandSpec;
 
 use crate::bridge::{BridgeError, EngineSnapshot, UiEngineBridge};
-use crate::control::actions::{empty_schema, mutating_cmd};
+use crate::control::actions::{destructive_cmd, empty_schema, mutating_cmd, readonly_cmd};
 use crate::views::WorkspaceViewState;
 use crate::views::perf_export_hud::{ExportAudioFormat, ExportScope, LoudnessTarget};
 
 pub fn m4_control_commands() -> Vec<ControlCommandSpec> {
     vec![
-        mutating_cmd(
+        readonly_cmd(
             "daw.m4.perf_hud.open",
             "打开 M4 性能监视 HUD 与成品导出向导面板",
             empty_schema(),
         ),
-        mutating_cmd(
+        readonly_cmd(
             "daw.m4.perf_hud.sample",
             "采样实时音频回调预算并刷新 HUD 遥测",
             empty_schema(),
         ),
-        mutating_cmd(
+        destructive_cmd(
             "daw.m4.perf_hud.reset_xrun",
             "重置实时音频过载 XRUN 计数",
             empty_schema(),
         ),
-        mutating_cmd(
+        readonly_cmd(
             "daw.m4.perf_hud.bench",
             "运行确定性多轨性能压测基准",
             json!({
@@ -53,22 +53,10 @@ pub fn m4_control_commands() -> Vec<ControlCommandSpec> {
             "保存大工程增量压缩快照",
             empty_schema(),
         ),
-        mutating_cmd(
+        destructive_cmd(
             "daw.m4.snapshot.recover",
             "从最近健康增量快照执行崩溃恢复校验",
             empty_schema(),
-        ),
-        mutating_cmd(
-            "daw.m4.mcp.dispatch",
-            "通过主壳路由调用指定 MCP 工具",
-            json!({
-                "type": "object",
-                "required": ["tool"],
-                "properties": {
-                    "tool": { "type": "string" },
-                    "arguments": { "type": "object" }
-                }
-            }),
         ),
     ]
 }
@@ -155,18 +143,6 @@ pub fn try_execute(
         }
         "daw.m4.snapshot.recover" => {
             let _ = bridge.m4_recover_snapshot(&mut workspace.perf_export_hud)?;
-            Ok(Some(bridge.snapshot()))
-        }
-        "daw.m4.mcp.dispatch" => {
-            let tool = params
-                .get("tool")
-                .and_then(Value::as_str)
-                .ok_or_else(|| BridgeError::InvalidParam("缺少有效的 tool 名称".to_string()))?;
-            let arguments = params
-                .get("arguments")
-                .cloned()
-                .unwrap_or_else(|| json!({}));
-            let _ = bridge.m4_dispatch_mcp_tool(tool, arguments)?;
             Ok(Some(bridge.snapshot()))
         }
         _ => Ok(None),
