@@ -25,7 +25,8 @@ use crate::bridge::ShellEngineBridge;
 use crate::bridge::audio_backend::build_workspace_telemetry;
 use crate::bridge::audio_clips::AudioClipImportResult;
 use crate::bridge::types::{
-    BridgeError, CollabStatusSummary, EngineSnapshot, SmfExportResult, SmfImportResult,
+    BounceInPlaceUiRequest, BridgeError, CollabStatusSummary, EngineSnapshot,
+    FreezeTrackUiSnapshot, SmfExportResult, SmfImportResult, StemTelemetryUiSummary,
     UiEngineBridge, UiEngineCommand,
 };
 use crate::views::meters::WorkspaceTelemetry;
@@ -387,5 +388,21 @@ impl UiEngineBridge for ShellEngineBridge {
 
     fn last_export_summary(&self) -> Option<ExportAcousticSummary> {
         self.last_export_summary_impl()
+    }
+
+    fn freeze_track(&mut self, track_id: TrackId) -> Result<FreezeTrackUiSnapshot, String> {
+        self.freeze_track_impl(track_id)
+    }
+
+    fn unfreeze_track(&mut self, track_id: TrackId) -> Result<(), String> {
+        self.unfreeze_track_impl(track_id)
+    }
+
+    fn bounce_track_in_place(&mut self, req: BounceInPlaceUiRequest) -> Result<TrackId, String> {
+        self.bounce_track_in_place_impl(req)
+    }
+
+    fn analyze_track_stems(&self) -> Vec<StemTelemetryUiSummary> {
+        self.analyze_track_stems_impl()
     }
 }

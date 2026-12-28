@@ -9,6 +9,7 @@ pub mod dispatch_tracks;
 pub mod dispatch_transport;
 pub mod export;
 pub mod file_dialog;
+pub mod freeze_ops;
 pub mod midi_record;
 pub mod port;
 pub mod project_bundle;
