@@ -1,6 +1,11 @@
 use serde::{Deserialize, Serialize};
 
+use crate::audio_clip::{
+    AudioAssetRef, MAX_AUDIO_ASSET_CHANNELS, MAX_AUDIO_ASSET_SAMPLE_RATE_HZ,
+    MIN_AUDIO_ASSET_CHANNELS, MIN_AUDIO_ASSET_SAMPLE_RATE_HZ,
+};
 use crate::id::{AudioAssetId, TrackId};
+use crate::model::ModelError;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FreezeAssetMeta {
@@ -13,12 +18,82 @@ pub struct FreezeAssetMeta {
     pub source_revision: u64,
 }
 
+impl FreezeAssetMeta {
+    pub fn is_valid_sha256_hex(hex: &str) -> bool {
+        hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    }
+
+    pub fn validate_against_asset(&self, asset: &AudioAssetRef) -> Result<(), ModelError> {
+        if !Self::is_valid_sha256_hex(&self.sha256_hex) {
+            return Err(ModelError::InvalidAudioAssetMeta {
+                asset_id: self.asset_id,
+                reason: "freeze asset sha256_hex must be 64 lowercase hex characters".to_string(),
+            });
+        }
+        if !(MIN_AUDIO_ASSET_SAMPLE_RATE_HZ..=MAX_AUDIO_ASSET_SAMPLE_RATE_HZ)
+            .contains(&self.sample_rate)
+            || self.sample_rate != asset.sample_rate_hz
+        {
+            return Err(ModelError::InvalidAudioAssetMeta {
+                asset_id: self.asset_id,
+                reason: format!(
+                    "freeze sample_rate {} does not match asset sample_rate_hz {}",
+                    self.sample_rate, asset.sample_rate_hz
+                ),
+            });
+        }
+        if !(MIN_AUDIO_ASSET_CHANNELS..=MAX_AUDIO_ASSET_CHANNELS).contains(&self.channels)
+            || self.channels != asset.channels
+        {
+            return Err(ModelError::InvalidAudioAssetMeta {
+                asset_id: self.asset_id,
+                reason: format!(
+                    "freeze channels {} does not match asset channels {}",
+                    self.channels, asset.channels
+                ),
+            });
+        }
+        if self.frame_count == 0 || self.frame_count != asset.frame_count {
+            return Err(ModelError::InvalidAudioAssetMeta {
+                asset_id: self.asset_id,
+                reason: format!(
+                    "freeze frame_count {} does not match asset frame_count {}",
+                    self.frame_count, asset.frame_count
+                ),
+            });
+        }
+        if self.tail_frames > self.frame_count {
+            return Err(ModelError::InvalidAudioAssetMeta {
+                asset_id: self.asset_id,
+                reason: format!(
+                    "freeze tail_frames {} exceeds frame_count {}",
+                    self.tail_frames, self.frame_count
+                ),
+            });
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TrackFreezeState {
     #[default]
     Unfrozen,
     Frozen(FreezeAssetMeta),
+}
+
+impl TrackFreezeState {
+    pub const fn is_frozen(&self) -> bool {
+        matches!(self, Self::Frozen(_))
+    }
+
+    pub const fn meta(&self) -> Option<&FreezeAssetMeta> {
+        match self {
+            Self::Unfrozen => None,
+            Self::Frozen(meta) => Some(meta),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

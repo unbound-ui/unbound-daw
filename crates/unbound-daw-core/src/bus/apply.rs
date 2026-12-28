@@ -10,6 +10,7 @@ use super::apply_arrangement::apply_arrangement_command;
 use super::command::{Command, Transaction};
 use super::error::BusError;
 use super::event::BusEvent;
+use super::freeze_guard::guard_frozen_track_write;
 
 pub(crate) fn apply_transaction_to_snapshot(
     base: &Project,
@@ -38,8 +39,22 @@ pub(crate) fn apply_transaction_with_events(
     }
 
     working.validate(registry)?;
+    validate_frozen_tracks(&working)?;
     let diff = compute_project_diff(base, &working);
     Ok((working, diff, events))
+}
+
+fn validate_frozen_tracks(project: &Project) -> Result<(), BusError> {
+    for track in project.tracks.values() {
+        if let TrackFreezeState::Frozen(meta) = &track.freeze_state {
+            let asset = project
+                .audio_assets
+                .get(&meta.asset_id)
+                .ok_or(BusError::AudioAssetNotFound(meta.asset_id))?;
+            meta.validate_against_asset(asset)?;
+        }
+    }
+    Ok(())
 }
 
 fn ensure_patch_ids(project: &mut Project, patch: &PatchGraph) -> Result<(), BusError> {
@@ -57,6 +72,7 @@ fn apply_command(
     command: &Command,
     events: &mut Vec<BusEvent>,
 ) -> Result<(), BusError> {
+    guard_frozen_track_write(project, command)?;
     match command {
         Command::RenameProject { name } => {
             project.name = name.clone();

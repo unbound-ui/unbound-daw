@@ -6,6 +6,7 @@ mod conflict;
 mod engine;
 mod error;
 mod event;
+mod freeze_guard;
 
 pub(crate) use apply::apply_transaction_to_snapshot;
 pub use command::{

@@ -14,6 +14,7 @@ use super::command::{
 };
 use super::conflict::collect_affected_entities;
 use super::error::BusError;
+use super::freeze_guard::compute_freeze_transition_events;
 
 #[derive(Debug, Clone)]
 struct HistoryEntry {
@@ -100,6 +101,7 @@ impl TransactionBus {
         let mut restored = (*entry.snapshot).clone();
         restored.revision = next_revision;
         let diff = compute_project_diff(&self.current, &restored);
+        let events = compute_freeze_transition_events(&self.current, &restored);
 
         self.push_undo(HistoryEntry {
             transaction_id: entry.transaction_id,
@@ -116,7 +118,7 @@ impl TransactionBus {
             label,
             revision: next_revision,
             diff,
-            events: Vec::new(),
+            events,
         })
     }
 
@@ -187,6 +189,7 @@ impl TransactionBus {
         let mut restored = (*entry.snapshot).clone();
         restored.revision = next_revision;
         let diff = compute_project_diff(&self.current, &restored);
+        let events = compute_freeze_transition_events(&self.current, &restored);
 
         self.redo_stack.push(HistoryEntry {
             transaction_id: entry.transaction_id,
@@ -202,7 +205,7 @@ impl TransactionBus {
             label: entry.label,
             revision: next_revision,
             diff,
-            events: Vec::new(),
+            events,
         })
     }
 
@@ -212,6 +215,7 @@ impl TransactionBus {
         let mut restored = (*entry.snapshot).clone();
         restored.revision = next_revision;
         let diff = compute_project_diff(&self.current, &restored);
+        let events = compute_freeze_transition_events(&self.current, &restored);
 
         self.push_undo(HistoryEntry {
             transaction_id: entry.transaction_id,
@@ -227,7 +231,7 @@ impl TransactionBus {
             label: entry.label,
             revision: next_revision,
             diff,
-            events: Vec::new(),
+            events,
         })
     }
 
@@ -257,6 +261,7 @@ impl TransactionBus {
         let mut committed = (*candidate).clone();
         committed.revision = next_revision;
         let diff = compute_project_diff(&self.current, &committed);
+        let events = compute_freeze_transition_events(&self.current, &committed);
 
         self.push_undo(HistoryEntry {
             transaction_id: tx_id,
@@ -273,7 +278,7 @@ impl TransactionBus {
             label,
             revision: next_revision,
             diff,
-            events: Vec::new(),
+            events,
         })
     }
 
