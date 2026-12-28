@@ -6,6 +6,7 @@ pub mod layout;
 pub mod meters;
 pub mod mixer;
 pub mod piano_roll;
+pub mod piano_roll_expr;
 pub mod project_ux;
 pub mod shortcuts;
 pub mod tempo_track;

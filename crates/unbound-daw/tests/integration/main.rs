@@ -10,6 +10,7 @@ mod e7_wave2_consolidation;
 mod e8_w1_bridge_freeze;
 mod e8_w1_freeze_views;
 mod e8_wave2_consolidation;
+mod m2_piano_roll_expr_views;
 mod shell_smoke;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;
