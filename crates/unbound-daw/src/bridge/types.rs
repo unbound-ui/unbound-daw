@@ -287,6 +287,31 @@ pub struct SmfImportResult {
     pub warning_count: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FreezeTrackUiSnapshot {
+    pub track_id: TrackId,
+    pub is_frozen: bool,
+    pub frozen_duration_secs: Option<f32>,
+    pub estimated_cpu_saving_pct: u8,
+    pub freeze_recommended: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BounceInPlaceUiRequest {
+    pub track_id: TrackId,
+    pub replace_in_place: bool,
+    pub tail_seconds: f32,
+    pub range_ticks: Option<(u64, u64)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StemTelemetryUiSummary {
+    pub track_id: TrackId,
+    pub lufs_integrated: f32,
+    pub true_peak_dbtp: f32,
+    pub active_dsp_nodes: u32,
+}
+
 #[derive(Debug, Error)]
 pub enum BridgeError {
     #[error("状态总线错误：{0}")]

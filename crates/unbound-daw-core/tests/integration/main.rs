@@ -8,6 +8,7 @@ mod e6_bundle_and_split;
 mod e6_wave0_contracts;
 mod e7_track_a;
 mod e7_wave0_contracts;
+mod e8_wave0_contracts;
 mod model;
 mod patch;
 mod persistence;

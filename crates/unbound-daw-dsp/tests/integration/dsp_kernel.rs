@@ -115,6 +115,7 @@ fn build_single_synth_project(
             patch: graph,
             clips,
             audio_clips: std::collections::BTreeMap::new(),
+            freeze_state: Default::default(),
             extra_fields: BTreeMap::new(),
         },
     );
@@ -407,6 +408,7 @@ fn multi_track_all_nodes_reproducible_bit_for_bit() {
                 patch: graph,
                 clips,
                 audio_clips: std::collections::BTreeMap::new(),
+                freeze_state: Default::default(),
                 extra_fields: BTreeMap::new(),
             },
         );

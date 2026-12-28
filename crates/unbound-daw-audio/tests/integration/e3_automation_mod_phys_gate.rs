@@ -224,6 +224,7 @@ fn build_e3_full_matrix_project() -> E3Fixture {
             patch: graph,
             clips,
             audio_clips: BTreeMap::new(),
+            freeze_state: Default::default(),
             extra_fields: BTreeMap::new(),
         },
     );

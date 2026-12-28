@@ -42,6 +42,7 @@ fn base_project() -> (Project, TrackId) {
     let track_id = project.id_allocator.allocate_track().unwrap();
     let node_id = project.id_allocator.allocate_patch_node().unwrap();
     let track = Track {
+        freeze_state: Default::default(),
         id: track_id,
         name: NonEmptyString::new("Track 1").unwrap(),
         mute: false,

@@ -312,6 +312,7 @@ fn variable_tempo_step_and_linear_render_is_deterministic_and_parity_exact() {
     project.tracks.insert(
         track_id,
         Track {
+            freeze_state: Default::default(),
             id: track_id,
             name: NonEmptyString::new("Synth").unwrap(),
             color_index: 1,

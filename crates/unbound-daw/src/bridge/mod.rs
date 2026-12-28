@@ -51,11 +51,12 @@ pub use crate::bridge::file_dialog::default_file_dialog_port;
 pub use crate::bridge::smf_autosave::{DEFAULT_AUTOSAVE_PROJECT_KEY, DEFAULT_SMF_FILE_NAME};
 pub use crate::bridge::sound_match::DEFAULT_SOUND_MATCH_ITERATIONS;
 pub use crate::bridge::types::{
-    BridgeError, CollabStatusSummary, DEFAULT_BPM_MILLI, DEFAULT_RENDER_SEED,
-    DEFAULT_SAMPLE_RATE_HZ, EXPORT_DURATION_SECS, EngineSnapshot, EngineStatus, ExportState,
-    LOOP_LENGTH_BARS, LOOP_LENGTH_TICKS, MeterLevels, NotePreview, SmfExportResult,
-    SmfImportResult, SynthParamKey, SynthParamsSnapshot, TrackSummary, TransportState,
-    UiEngineBridge, UiEngineCommand,
+    BounceInPlaceUiRequest, BridgeError, CollabStatusSummary, DEFAULT_BPM_MILLI,
+    DEFAULT_RENDER_SEED, DEFAULT_SAMPLE_RATE_HZ, EXPORT_DURATION_SECS, EngineSnapshot,
+    EngineStatus, ExportState, FreezeTrackUiSnapshot, LOOP_LENGTH_BARS, LOOP_LENGTH_TICKS,
+    MeterLevels, NotePreview, SmfExportResult, SmfImportResult, StemTelemetryUiSummary,
+    SynthParamKey, SynthParamsSnapshot, TrackSummary, TransportState, UiEngineBridge,
+    UiEngineCommand,
 };
 
 pub struct ShellEngineBridge {

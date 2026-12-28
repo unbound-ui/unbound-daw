@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::freeze::{BounceTargetMode, TrackFreezeState};
 use crate::midi_record::apply_recorded_midi_take;
 use crate::model::{MidiClip, Project};
 use crate::tempo_ops::apply_tempo_ops_to_project;
@@ -7,10 +8,12 @@ use crate::tempo_ops::apply_tempo_ops_to_project;
 use super::clip_ops::{apply_duplicate_midi_clip, apply_split_midi_clip};
 use super::command::Command;
 use super::error::BusError;
+use super::event::BusEvent;
 
 pub(super) fn apply_arrangement_command(
     project: &mut Project,
     command: &Command,
+    events: &mut Vec<BusEvent>,
 ) -> Result<(), BusError> {
     match command {
         Command::AddMidiClip {
@@ -302,6 +305,113 @@ pub(super) fn apply_arrangement_command(
             if let Some(source_bpm) = source_bpm_milli {
                 clip.source_bpm_milli = Some(*source_bpm);
             }
+        }
+        Command::FreezeTrack {
+            track_id,
+            asset_meta,
+        } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            if matches!(track.freeze_state, TrackFreezeState::Frozen(_)) {
+                return Err(BusError::TrackAlreadyFrozen(*track_id));
+            }
+            track.freeze_state = TrackFreezeState::Frozen(asset_meta.clone());
+            events.push(BusEvent::TrackFrozen {
+                track_id: *track_id,
+                asset_id: asset_meta.asset_id,
+                sha256_hex: asset_meta.sha256_hex.clone(),
+            });
+        }
+        Command::UnfreezeTrack { track_id } => {
+            let track = project
+                .tracks
+                .get_mut(track_id)
+                .ok_or(BusError::TrackNotFound(*track_id))?;
+            if matches!(track.freeze_state, TrackFreezeState::Unfrozen) {
+                return Err(BusError::TrackNotFrozen(*track_id));
+            }
+            track.freeze_state = TrackFreezeState::Unfrozen;
+            events.push(BusEvent::TrackUnfrozen {
+                track_id: *track_id,
+            });
+        }
+        Command::BounceTrackInPlace {
+            options,
+            rendered_clip,
+            created_track,
+        } => {
+            project.id_allocator.ensure_above(rendered_clip.id.get())?;
+            let source_track_id = options.track_id;
+            let sha256_hex = project
+                .audio_assets
+                .get(&rendered_clip.asset_id)
+                .and_then(|asset| asset.extra_fields.get("sha256_hex"))
+                .and_then(|val| val.as_str())
+                .map(str::to_string)
+                .unwrap_or_default();
+            let target_track_id = match options.target_mode {
+                BounceTargetMode::ReplaceClipsInPlace => {
+                    let track = project
+                        .tracks
+                        .get_mut(&source_track_id)
+                        .ok_or(BusError::TrackNotFound(source_track_id))?;
+                    if matches!(track.freeze_state, TrackFreezeState::Frozen(_)) {
+                        return Err(BusError::TrackFrozenWriteProtected {
+                            track_id: source_track_id,
+                        });
+                    }
+                    track.clips.clear();
+                    track.audio_clips.clear();
+                    track
+                        .audio_clips
+                        .insert(rendered_clip.id, rendered_clip.clone());
+                    source_track_id
+                }
+                BounceTargetMode::NewAudioTrackMuteSource => {
+                    let source = project
+                        .tracks
+                        .get_mut(&source_track_id)
+                        .ok_or(BusError::TrackNotFound(source_track_id))?;
+                    source.mute = true;
+                    if let Some(new_track) = created_track {
+                        if project.tracks.contains_key(&new_track.id) {
+                            return Err(BusError::DuplicateTrackId(new_track.id));
+                        }
+                        project.id_allocator.ensure_above(new_track.id.get())?;
+                        for &node_id in new_track.patch.nodes.keys() {
+                            project.id_allocator.ensure_above(node_id.get())?;
+                        }
+                        for &edge_id in new_track.patch.edges.keys() {
+                            project.id_allocator.ensure_above(edge_id.get())?;
+                        }
+                        let mut track = new_track.clone();
+                        track
+                            .audio_clips
+                            .entry(rendered_clip.id)
+                            .or_insert_with(|| rendered_clip.clone());
+                        let new_id = track.id;
+                        project.tracks.insert(new_id, track);
+                        new_id
+                    } else {
+                        let source = project
+                            .tracks
+                            .get_mut(&source_track_id)
+                            .ok_or(BusError::TrackNotFound(source_track_id))?;
+                        source
+                            .audio_clips
+                            .insert(rendered_clip.id, rendered_clip.clone());
+                        source_track_id
+                    }
+                }
+            };
+            events.push(BusEvent::TrackBouncedInPlace {
+                source_track_id,
+                target_track_id,
+                clip_id: rendered_clip.id,
+                sha256_hex,
+            });
         }
         _ => unreachable!(),
     }

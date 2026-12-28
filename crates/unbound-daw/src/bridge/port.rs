@@ -23,7 +23,8 @@ use unbound_daw_dsp::{AcousticReport, DetailedAcousticReport, DspNodeDescriptor}
 
 use crate::bridge::audio_clips::AudioClipImportResult;
 use crate::bridge::types::{
-    BridgeError, CollabStatusSummary, EngineSnapshot, SmfExportResult, SmfImportResult,
+    BounceInPlaceUiRequest, BridgeError, CollabStatusSummary, EngineSnapshot,
+    FreezeTrackUiSnapshot, SmfExportResult, SmfImportResult, StemTelemetryUiSummary,
     UiEngineCommand,
 };
 use crate::views::meters::WorkspaceTelemetry;
@@ -383,5 +384,21 @@ pub trait UiEngineBridge: Send {
 
     fn last_export_summary(&self) -> Option<ExportAcousticSummary> {
         None
+    }
+
+    fn freeze_track(&mut self, _track_id: TrackId) -> Result<FreezeTrackUiSnapshot, String> {
+        Err("当前桥接未启用轨道冻结".to_string())
+    }
+
+    fn unfreeze_track(&mut self, _track_id: TrackId) -> Result<(), String> {
+        Err("当前桥接未启用轨道解冻".to_string())
+    }
+
+    fn bounce_track_in_place(&mut self, _req: BounceInPlaceUiRequest) -> Result<TrackId, String> {
+        Err("当前桥接未启用原地并轨".to_string())
+    }
+
+    fn analyze_track_stems(&self) -> Vec<StemTelemetryUiSummary> {
+        Vec::new()
     }
 }

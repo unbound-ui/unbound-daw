@@ -142,6 +142,7 @@ pub(super) fn add_drum_track(project: &mut Project, reverb_bus: BusId) -> Result
             patch: graph,
             clips,
             audio_clips: BTreeMap::new(),
+            freeze_state: Default::default(),
             extra_fields: BTreeMap::new(),
         },
     );
@@ -269,6 +270,7 @@ pub(super) fn add_bass_track(project: &mut Project) -> Result<(), DspError> {
             patch: graph,
             clips,
             audio_clips: BTreeMap::new(),
+            freeze_state: Default::default(),
             extra_fields: BTreeMap::new(),
         },
     );
@@ -404,6 +406,7 @@ pub(super) fn add_lead_track(
             patch: graph,
             clips,
             audio_clips: BTreeMap::new(),
+            freeze_state: Default::default(),
             extra_fields: BTreeMap::new(),
         },
     );

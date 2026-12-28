@@ -92,6 +92,7 @@ fn mk_track(id: u64, name: &str, patch: PatchGraph, clip: MidiClip) -> Track {
         clips,
         audio_clips: BTreeMap::new(),
         patch,
+        freeze_state: Default::default(),
         extra_fields: BTreeMap::new(),
     }
 }

@@ -7,7 +7,7 @@ use crate::model::Project;
 use crate::patch::{NodeRegistry, NonEmptyString};
 use crate::preview::PreviewSession;
 
-use super::apply::apply_transaction_to_snapshot;
+use super::apply::apply_transaction_with_events;
 use super::command::{
     Actor, Command, CommitOutcome, HistoryConfig, HistoryEntrySummary, RevisionConflict,
     Transaction,
@@ -116,6 +116,7 @@ impl TransactionBus {
             label,
             revision: next_revision,
             diff,
+            events: Vec::new(),
         })
     }
 
@@ -155,7 +156,7 @@ impl TransactionBus {
         tx: Transaction,
         registry: &dyn NodeRegistry,
     ) -> Result<CommitOutcome, BusError> {
-        let (mut working, _) = apply_transaction_to_snapshot(&self.current, &tx, registry)?;
+        let (mut working, _, events) = apply_transaction_with_events(&self.current, &tx, registry)?;
         let next_revision = self.current.revision.next()?;
         working.revision = next_revision;
         let diff = compute_project_diff(&self.current, &working);
@@ -176,6 +177,7 @@ impl TransactionBus {
             label: tx.label,
             revision: next_revision,
             diff,
+            events,
         })
     }
 
@@ -200,6 +202,7 @@ impl TransactionBus {
             label: entry.label,
             revision: next_revision,
             diff,
+            events: Vec::new(),
         })
     }
 
@@ -224,6 +227,7 @@ impl TransactionBus {
             label: entry.label,
             revision: next_revision,
             diff,
+            events: Vec::new(),
         })
     }
 
@@ -269,6 +273,7 @@ impl TransactionBus {
             label,
             revision: next_revision,
             diff,
+            events: Vec::new(),
         })
     }
 
