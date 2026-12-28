@@ -40,7 +40,7 @@ ui_paths = [
 [capture]
 artifact_source = "workflow-artifact"
 artifact_pattern = "unbound-daw-*"
-driver = "node .github/visual-scenarios/run-e6-visual-capture.mjs"
+driver = "node .github/visual-scenarios/run-e7-visual-capture.mjs"
 coverage_check_cmd = "node .github/visual-scenarios/check-visual-coverage.mjs"
 settle_timeout_ms = 8000
 
@@ -63,24 +63,24 @@ regression_issue_number = 0
 regression_label = "visual-regression"
 
 [[visual_boards]]
-id = "epoch6-workspace"
-name = "Epoch 6 工程包持久化、音频采集与双平台 Light/HiDPI/窄视口视觉声学矩阵"
+id = "epoch7-workspace"
+name = "Epoch 7 速度轨、原生焦点隔离、HiDPI 1.5x 与 MP4 门禁双平台视觉声学矩阵"
 watch_paths = ["crates/unbound-daw/src/**", ".github/visual-scenarios/**"]
 issue_number = 0
 
 [[surfaces]]
-id = "daw-e6-workspace"
-board = "epoch6-workspace"
-name = "DAW Epoch 6 总装接线全功能与双平台视觉声学矩阵"
-description = "Epoch 6 总装验收：.udaw 工程包原子保存/重载与真实波形金字塔、实时音频采集与 MIDI 热插拔通知、AI 自动混音与 ITU-R BS.1770 响度胶囊、1024×720 窄视口/HiDPI 排版（全量 Dark + Light 双主题），以及含分层驻留与开场双帧 SHA-256 收敛的端到端录屏"
+id = "daw-e7-workspace"
+board = "epoch7-workspace"
+name = "DAW Epoch 7 总装接线全功能与双平台 HiDPI/MP4 视觉声学矩阵"
+description = "Epoch 7 总装验收：速度/拍号轨编辑与音频时域伸缩、原生输入框焦点隔离零泄漏、1280×800 @ 1.5× HiDPI 抽检、1024×720 @ 1.5× 窄视口导出响度胶囊（全量 Dark + Light 双主题），以及通过 ISO BMFF +faststart 与时长门禁的端到端录屏"
 viewport = "1280x800"
 overlay = false
 states = [
-  { id = "project_bundle_and_waveform", description = "Epoch 6 .udaw 工程包保存重载与时间轴音频波形金字塔（1280×800，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e6-visual-capture.mjs --scenario .github/visual-scenarios/epoch6-workspace.json --only project_bundle_and_waveform" },
-  { id = "audio_capture_and_hotplug_hud", description = "Epoch 6 音频采集状态机回环录制与 MIDI 热插拔事件提示（1280×800，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e6-visual-capture.mjs --scenario .github/visual-scenarios/epoch6-workspace.json --only audio_capture_and_hotplug_hud" },
-  { id = "automix_and_export_loudness", description = "Epoch 6 AI 自动混音审阅与 ITU-R BS.1770 导出响度胶囊（1280×800，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e6-visual-capture.mjs --scenario .github/visual-scenarios/epoch6-workspace.json --only automix_and_export_loudness" },
-  { id = "narrow_hidpi_chrome_polish", description = "Epoch 6 1024×720 窄视口与 HiDPI 走带栏排版、协同/Toast 独立预算及导出响度胶囊（深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e6-visual-capture.mjs --scenario .github/visual-scenarios/epoch6-workspace.json --only narrow_hidpi_chrome_polish" },
+  { id = "native_focus_and_tempo_curve", description = "Epoch 7 速度/拍号曲线、音频伸缩模式与原生焦点隔离（1280×800，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e7-visual-capture.mjs --scenario .github/visual-scenarios/epoch7-workspace.json --only native_focus_and_tempo_curve" },
+  { id = "piano_roll_dense_hidpi_150", description = "Epoch 7 钢琴卷帘与速度轨 HiDPI 1.5× 实拍抽检（1280×800 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e7-visual-capture.mjs --scenario .github/visual-scenarios/epoch7-workspace.json --only piano_roll_dense_hidpi_150" },
+  { id = "mixer_multitrack_hidpi_150", description = "Epoch 7 多轨混音台与导出响度胶囊 HiDPI 1.5× 实拍抽检（1280×800 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e7-visual-capture.mjs --scenario .github/visual-scenarios/epoch7-workspace.json --only mixer_multitrack_hidpi_150" },
+  { id = "narrow_hidpi_status_loudness", description = "Epoch 7 1024×720 @ 1.5× 窄视口走带栏与 ITU-R BS.1770 响度胶囊（深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e7-visual-capture.mjs --scenario .github/visual-scenarios/epoch7-workspace.json --only narrow_hidpi_status_loudness" },
 ]
 flows = [
-  { id = "daw_e6_full_workflow", description = "Epoch 6 .udaw 工程包、音频采集、MIDI 热插拔、自动混音与 WAV 导出端到端闭环录屏（分层驻留 250ms/700ms + 开场双帧 SHA-256 收敛）", media = "mp4", script = "node .github/visual-scenarios/run-e6-visual-capture.mjs --scenario .github/visual-scenarios/epoch6-workspace.json --only daw_e6_full_workflow" },
+  { id = "daw_e7_full_workflow", description = "Epoch 7 速度/拍号轨、原生焦点隔离、混音台与 WAV 导出端到端闭环录屏（ISO BMFF +faststart 门禁 + 开场双帧 SHA-256 收敛）", media = "mp4", script = "node .github/visual-scenarios/run-e7-visual-capture.mjs --scenario .github/visual-scenarios/epoch7-workspace.json --only daw_e7_full_workflow" },
 ]

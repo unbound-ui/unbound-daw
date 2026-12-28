@@ -327,7 +327,7 @@ jobs:
           GITHUB_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           SUMMARY_TITLE: "视觉交付门禁未通过"
-          SUMMARY_HINT: "请使用 `gh >= v2.107.0 --attach` 上传省流量 WebP 截图（目标 `< 300 KB`、硬上限 `<= 1 MiB`；无损像素级诊断比对可特例附 PNG）或高压缩 H.264 MP4 短视频（`<= 20s, <= 4 MiB`）；若为无视觉变化的纯重构，请在 PR 正文或评论中显式声明 `[skip-visual: <理由>]`。"
+          SUMMARY_HINT: "请使用 `gh >= v2.107.0 --attach` 上传省流量 WebP 截图（目标 `< 300 KB`、硬上限 `<= 1 MiB`）与高压缩 H.264 MP4 短视频（`<= 20s, <= 4 MiB`，且满足 ISO BMFF `+faststart`）；Epoch 7 强制模式（`enforce`）零 `[skip-visual]` 豁免。"
         run: |
           python3 - << 'PY'
           import json, os, re, subprocess, sys, tomllib, urllib.request
@@ -420,17 +420,17 @@ jobs:
               page += 1
 
           combined = "\n".join(texts)
-          skip_match = re.search(r"\[skip-visual:\s*(\S[^\]]*)\]", combined, re.IGNORECASE)
+          skip_match = re.search(r"\[skip-visual(?::\s*([^\]]*))?\]", combined, re.IGNORECASE)
           if skip_match:
-              print(f"Visual evidence gate exempted via [skip-visual: {skip_match.group(1).strip()}].")
-              sys.exit(0)
+              print("Visual evidence gate failed (closure-mode enforce): [skip-visual] exemption is forbidden.", file=sys.stderr)
+              sys.exit(1)
 
           attachment_re = re.compile(
               r"https://github\.com/user-attachments/(?:assets/[A-Za-z0-9-]+|files/[0-9]+/[^\s)\"'>]+)"
           )
           attachments = attachment_re.findall(combined)
           if attachments:
-              print(f"Visual evidence verified: found {len(attachments)} GitHub user-attachments link(s).")
+              print(f"Visual evidence verified (enforce mode): found {len(attachments)} GitHub user-attachments link(s).")
               sys.exit(0)
 
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -441,7 +441,7 @@ jobs:
                       fh.write(f"- `{f}`\n")
                   fh.write(f"\n{os.environ['SUMMARY_HINT']}\n")
 
-          print("Visual evidence gate failed: matched ui_paths without user-attachments or [skip-visual: <reason>].", file=sys.stderr)
+          print("Visual evidence gate failed (enforce mode): matched ui_paths without user-attachments.", file=sys.stderr)
           sys.exit(1)
           PY
 
