@@ -53,6 +53,7 @@ pub struct McpSessionHost {
     pub(super) next_automix_session_id: u64,
     pub(super) automix_owns_preview: bool,
     pub(super) arrangement_store: arrangement::ArrangementStore,
+    pub(crate) sampler_mastering_store: crate::sampler_mastering::SamplerMasteringStore,
     pub(super) proposal_owns_preview: Option<ProposalId>,
     pub(super) revision_snapshots: BTreeMap<ProjectRevision, Arc<Project>>,
     pub(super) last_telemetry: Option<TelemetryRenderOutcome>,
@@ -62,8 +63,11 @@ pub struct McpSessionHost {
 
 impl McpSessionHost {
     pub fn new(bus: TransactionBus, registry: DspNodeRegistry) -> Self {
+        let initial_snapshot = bus.snapshot();
+        let sampler_mastering_store =
+            crate::sampler_mastering::SamplerMasteringStore::from_project(&initial_snapshot);
         let mut revision_snapshots = BTreeMap::new();
-        revision_snapshots.insert(bus.revision(), bus.snapshot());
+        revision_snapshots.insert(bus.revision(), initial_snapshot);
         Self {
             bus,
             registry,
@@ -76,6 +80,7 @@ impl McpSessionHost {
             next_automix_session_id: 1,
             automix_owns_preview: false,
             arrangement_store: arrangement::ArrangementStore::new(),
+            sampler_mastering_store,
             proposal_owns_preview: None,
             revision_snapshots,
             last_telemetry: None,

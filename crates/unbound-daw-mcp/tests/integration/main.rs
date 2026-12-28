@@ -11,6 +11,7 @@ mod e8_w1_mcp_freeze;
 mod midi_expr;
 mod preview_rollback;
 mod protocol;
+mod sampler_mastering;
 mod transactions;
 
 use unbound_daw_core::bus::{Actor, Command, HistoryConfig, Transaction, TransactionBus};
