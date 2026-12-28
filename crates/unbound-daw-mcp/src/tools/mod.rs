@@ -1,8 +1,10 @@
+pub mod arrangement;
 pub mod automix;
 pub mod optimize;
 pub mod preview;
 pub mod query;
 pub mod telemetry;
+pub mod tempo;
 pub mod transaction;
 
 use serde::de::DeserializeOwned;
@@ -80,6 +82,27 @@ pub fn dispatch_tool(
         "daw_automix_preview" => automix::automix_preview(host, arguments),
         "daw_automix_apply" => automix::automix_apply(host, arguments),
         "daw_automix_rollback" => automix::automix_rollback(host, arguments),
+        "daw_tempo_map_get" => tempo::tempo_map_get(host, arguments),
+        "daw_tempo_map_set_points" => tempo::tempo_map_set_points(host, arguments),
+        "daw_time_signature_set_points" => tempo::time_signature_set_points(host, arguments),
+        "daw_clip_set_stretch_mode" => tempo::clip_set_stretch_mode(host, arguments),
+        "daw_reference_analyze_profile" => {
+            arrangement::reference::reference_analyze_profile(host, arguments)
+        }
+        "daw_arrangement_propose_plan" => {
+            arrangement::planner::arrangement_propose_plan(host, arguments)
+        }
+        "daw_mastering_propose_chain" => {
+            arrangement::mastering::mastering_propose_chain(host, arguments)
+        }
+        "daw_arrangement_preview_ab" => {
+            arrangement::preview_ab::arrangement_preview_ab(host, arguments)
+        }
+        "daw_mastering_preview_ab" => {
+            arrangement::preview_ab::mastering_preview_ab(host, arguments)
+        }
+        "daw_proposal_commit" => arrangement::preview_ab::proposal_commit(host, arguments),
+        "daw_proposal_rollback" => arrangement::preview_ab::proposal_rollback(host, arguments),
         _ => Err(McpError::MethodNotFound(format!("unknown tool '{name}'"))),
     }
 }

@@ -1,3 +1,4 @@
+mod e7_tools;
 mod tools;
 
 use serde_json::{Value, json};
@@ -196,5 +197,6 @@ pub(super) fn feature_weights_schema() -> Value {
 pub fn all_tool_descriptors() -> Vec<ToolDescriptor> {
     let mut tools = tools::core_tool_descriptors();
     tools.extend(session_tool_descriptors());
+    tools.extend(e7_tools::e7_tool_descriptors());
     tools
 }
