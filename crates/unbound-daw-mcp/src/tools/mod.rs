@@ -135,6 +135,10 @@ pub fn dispatch_tool(
         "daw_sampler_mastering_rollback" => {
             crate::sampler_mastering::sampler_mastering_rollback(host, arguments)
         }
+        "daw_perf_profile_project" => crate::perf_export::perf_profile_project(host, arguments),
+        "daw_perf_stress_gate" => crate::perf_export::perf_stress_gate(host, arguments),
+        "daw_export_stems_delivery" => crate::perf_export::export_stems_delivery(host, arguments),
+        "daw_recovery_audit" => crate::perf_export::recovery_audit(host, arguments),
         _ => Err(McpError::MethodNotFound(format!("unknown tool '{name}'"))),
     }
 }

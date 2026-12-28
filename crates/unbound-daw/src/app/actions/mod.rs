@@ -1,6 +1,7 @@
 mod freeze;
 mod m2;
 mod m3;
+mod m4;
 mod sound_match;
 mod workspace;
 

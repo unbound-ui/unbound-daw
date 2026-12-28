@@ -190,6 +190,8 @@ pub enum WorkspaceAction {
     SelectSamplerMatrixTab,
     SelectMasteringRackTab,
     SelectPresetLibraryTab,
+    SelectPerfExportHudTab,
+    LoadM3Preset(String),
     FreezePanel(FreezePanelAction),
     ToggleBottomDrawer,
     SetBottomDrawerHeight(f32),

@@ -7,6 +7,7 @@ use crate::app::{DawApp, DawAppState};
 use crate::bridge::TransportState;
 use crate::views::freeze_panel::FreezePanelAction;
 use crate::views::mastering_rack::MasteringRackAction;
+use crate::views::perf_export_hud::PerfExportHudAction;
 use crate::views::piano_roll_expr::PianoRollExprAction;
 use crate::views::sampler_matrix::SamplerMatrixAction;
 use crate::views::shortcuts::NativeFocusEvent;
@@ -75,6 +76,10 @@ impl Application for DawApp {
                 let dirty = self.apply_mastering_rack_action(state, action);
                 return EventOutcome::new(dirty);
             }
+            if let Some(action) = event.action::<PerfExportHudAction>(ctx) {
+                let dirty = self.apply_perf_export_hud_action(state, action);
+                return EventOutcome::new(dirty);
+            }
             if let Some(dirty) = self.handle_tempo_track_click(state, node) {
                 return EventOutcome::new(dirty);
             }
@@ -141,6 +146,12 @@ impl Application for DawApp {
                 state.snapshot = self.bridge.poll(dt);
                 let device_changed = self.poll_runtime_devices();
                 self.workspace.telemetry = self.bridge.workspace_telemetry();
+                if self.workspace.layout.perf_export_drawer_active
+                    || state.snapshot.transport == TransportState::Playing
+                {
+                    self.bridge
+                        .m4_sample_telemetry(&mut self.workspace.perf_export_hud);
+                }
                 self.workspace.meter_hold.update(
                     state.snapshot.meters.left_peak,
                     state.snapshot.meters.right_peak,

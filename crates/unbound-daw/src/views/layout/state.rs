@@ -62,6 +62,7 @@ pub struct WorkspaceLayoutState {
     pub sampler_drawer_active: bool,
     pub mastering_drawer_active: bool,
     pub preset_browser_active: bool,
+    pub perf_export_drawer_active: bool,
     pub bottom_drawer_height_px: f32,
     pub track_header_width_px: f32,
     pub right_inspector_open: bool,
@@ -82,6 +83,7 @@ impl Default for WorkspaceLayoutState {
             sampler_drawer_active: false,
             mastering_drawer_active: false,
             preset_browser_active: false,
+            perf_export_drawer_active: false,
             bottom_drawer_height_px: DEFAULT_BOTTOM_DRAWER_HEIGHT_PX,
             track_header_width_px: DEFAULT_TRACK_HEADER_WIDTH_PX,
             right_inspector_open: true,
@@ -105,6 +107,7 @@ impl WorkspaceLayoutState {
         self.sampler_drawer_active = false;
         self.mastering_drawer_active = false;
         self.preset_browser_active = false;
+        self.perf_export_drawer_active = false;
     }
 
     pub fn select_bottom_tab(&mut self, tab: BottomDrawerTab) {
@@ -158,6 +161,12 @@ impl WorkspaceLayoutState {
     pub fn select_presets_tab(&mut self) {
         self.clear_special_drawers();
         self.preset_browser_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_perf_export_tab(&mut self) {
+        self.clear_special_drawers();
+        self.perf_export_drawer_active = true;
         self.bottom_drawer_open = true;
     }
 

@@ -57,6 +57,19 @@ impl DawApp {
                 self.workspace.layout.select_presets_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectPerfExportHudTab => {
+                self.workspace.layout.select_perf_export_tab();
+                self.bridge
+                    .m4_sample_telemetry(&mut self.workspace.perf_export_hud);
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
+            WorkspaceAction::LoadM3Preset(preset_id) => {
+                let dirty = self.apply_m3_preset_load(state, &preset_id);
+                for row in &mut self.workspace.perf_export_hud.preset_rows {
+                    row.is_loaded = row.preset_id == preset_id;
+                }
+                dirty
+            }
             WorkspaceAction::FreezePanel(panel_action) => {
                 self.apply_freeze_panel_action(state, panel_action)
             }

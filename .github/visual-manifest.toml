@@ -67,7 +67,7 @@ regression_label = "visual-regression"
 id = "m3-workspace"
 name = "M3 白盒多采样器/鼓机矩阵、母带混音链/侧链/8路参数宏与预设浏览器带声多模态实证矩阵"
 watch_paths = ["crates/unbound-daw/src/**", "crates/unbound-daw-dsp/src/**", "crates/unbound-daw-core/src/**", ".github/visual-scenarios/**"]
-issue_number = 0
+issue_number = 212
 
 [[surfaces]]
 id = "daw-m3-workspace"
@@ -84,6 +84,27 @@ states = [
 ]
 flows = [
   { id = "m3_audio_playback_workflow", description = "M3 采样矩阵触发、预设加载切换、母带侧链闪避、8路参数宏调节与 UI 播放触发带声端到端录屏（H.264 +faststart + 真实 AAC 非静音音轨）", media = "mp4", audio = true, audio_min_peak_db = -50, ui_trigger = "daw.transport.play", script = "node .github/visual-scenarios/run-m3-visual-capture.mjs --scenario .github/visual-scenarios/m3-workspace.json --only m3_audio_playback_workflow" },
+]
+
+[[visual_boards]]
+id = "m4-workspace"
+name = "M4 性能监视 HUD、无损导出向导、增量快照恢复与带声多模态终验矩阵"
+watch_paths = ["crates/unbound-daw/src/**", "crates/unbound-daw-dsp/src/**", "crates/unbound-daw-core/src/**", "crates/unbound-daw-audio/src/**", "crates/unbound-daw-mcp/src/**", ".github/visual-scenarios/**"]
+issue_number = 0
+
+[[surfaces]]
+id = "daw-m4-workspace"
+board = "m4-workspace"
+name = "DAW M4 终验：性能监视 HUD、导出向导、预设行直连载入与带声播放实证"
+description = "M4 Milestone #28 闭环终验：性能监视 HUD 实时预算遥测、WAV/FLAC 母带与分轨导出向导、增量快照保存与恢复、预设浏览器行直连载入（1600×900 @ 1.5× 深/浅双主题，规避 Mesa LLVMpipe <=1500px SIGSEGV），以及由真实 UI 播放交互触发、携带非静音 AAC 音轨的 H.264 +faststart MP4 端到端录屏"
+viewport = "1600x900"
+overlay = false
+states = [
+  { id = "m4_perf_hud_workspace", description = "M4 主壳性能监视 HUD 与导出向导实拍（1600×900 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-m4-visual-capture.mjs --scenario .github/visual-scenarios/m4-workspace.json --only m4_perf_hud_workspace" },
+  { id = "m4_preset_row_load_hidpi", description = "M4 预设浏览器行载入直连状态实拍（1600×900 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-m4-visual-capture.mjs --scenario .github/visual-scenarios/m4-workspace.json --only m4_preset_row_load_hidpi" },
+]
+flows = [
+  { id = "m4_perf_export_workflow", description = "M4 性能 HUD 采样、预设行载入、FLAC 导出与 UI 播放触发带声端到端录屏（H.264 +faststart + 真实 AAC 非静音音轨）", media = "mp4", audio = true, audio_min_peak_db = -50, ui_trigger = "daw.transport.play", script = "node .github/visual-scenarios/run-m4-visual-capture.mjs --scenario .github/visual-scenarios/m4-workspace.json --only m4_perf_export_workflow" },
 ]
 
 [[visual_boards]]

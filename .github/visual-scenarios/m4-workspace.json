@@ -1,0 +1,167 @@
+{
+  "schema_version": 2,
+  "name": "m4-workspace",
+  "viewport": {
+    "width": 1600,
+    "height": 900
+  },
+  "dwellTiers": {
+    "transition": 260,
+    "milestone": 650
+  },
+  "states": [
+    {
+      "id": "m4_perf_hud_workspace",
+      "viewport": {
+        "width": 1600,
+        "height": 900
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 550,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.perf_hud.open",
+          "params": {}
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.perf_hud.sample",
+          "params": {}
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.perf_hud.bench",
+          "params": {
+            "block_count": 2
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.snapshot.save",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "id": "m4_preset_row_load_hidpi",
+      "viewport": {
+        "width": 1600,
+        "height": 900
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 550,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.presets.open",
+          "params": {}
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "m4_perf_export_workflow",
+      "initialTheme": "dark",
+      "viewport": {
+        "width": 1600,
+        "height": 900
+      },
+      "scaleFactor": 1.5,
+      "fps": 15,
+      "crf": 28,
+      "audio": true,
+      "audioMinPeakDb": -50,
+      "uiTrigger": "daw.transport.play",
+      "audioExportFile": "m4-playback-mixdown.wav",
+      "dwellTiers": {
+        "transition": 260,
+        "milestone": 650
+      },
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.perf_hud.open",
+          "params": {},
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.perf_hud.sample",
+          "params": {},
+          "dwellTier": "transition"
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.export.run",
+          "params": {
+            "format": "flac24",
+            "scope": "master_mix",
+            "loudness": "streaming_minus14",
+            "output_title": "m4_visual_master"
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.snapshot.save",
+          "params": {},
+          "dwellTier": "transition"
+        },
+        {
+          "action": "control",
+          "name": "daw.transport.play",
+          "params": {},
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "wait_ms",
+          "ms": 500,
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.export.wav",
+          "params": {
+            "file_name": "m4-playback-mixdown.wav"
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.transport.stop",
+          "params": {},
+          "dwellTier": "transition"
+        },
+        {
+          "action": "control",
+          "name": "daw.theme.set",
+          "params": {
+            "theme": "light"
+          },
+          "dwellTier": "milestone"
+        }
+      ]
+    }
+  ]
+}

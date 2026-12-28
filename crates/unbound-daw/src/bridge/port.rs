@@ -495,4 +495,69 @@ pub trait UiEngineBridge: Send {
             "当前桥接未启用双路径一致性校验".to_string(),
         ))
     }
+
+    fn m4_sample_telemetry(
+        &mut self,
+        _hud: &mut crate::views::perf_export_hud::PerfExportHudState,
+    ) {
+    }
+
+    fn m4_reset_xrun_counter(
+        &mut self,
+        _hud: &mut crate::views::perf_export_hud::PerfExportHudState,
+    ) {
+    }
+
+    fn m4_run_perf_bench(
+        &mut self,
+        _hud: &mut crate::views::perf_export_hud::PerfExportHudState,
+        _block_count: usize,
+    ) -> Result<unbound_daw_dsp::perf_bench::PerfBenchReport, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用性能压测套件".to_string(),
+        ))
+    }
+
+    fn m4_execute_delivery_export(
+        &mut self,
+        _output_dir: &std::path::Path,
+        _hud: &mut crate::views::perf_export_hud::PerfExportHudState,
+        _request: &crate::views::perf_export_hud::ExportJobRequest,
+    ) -> Result<unbound_daw_dsp::delivery_export::DeliveryExportReport, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用分轨无损导出引擎".to_string(),
+        ))
+    }
+
+    fn m4_create_snapshot(
+        &mut self,
+        _hud: &mut crate::views::perf_export_hud::PerfExportHudState,
+    ) -> Result<u64, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用增量快照引擎".to_string(),
+        ))
+    }
+
+    fn m4_recover_snapshot(
+        &mut self,
+        _hud: &mut crate::views::perf_export_hud::PerfExportHudState,
+    ) -> Result<String, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用崩溃恢复引擎".to_string(),
+        ))
+    }
+
+    fn m4_dispatch_mcp_tool(
+        &mut self,
+        _name: &str,
+        _arguments: serde_json::Value,
+    ) -> Result<serde_json::Value, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用 MCP 工具路由".to_string(),
+        ))
+    }
+
+    fn m4_snapshot_count(&self) -> usize {
+        0
+    }
 }

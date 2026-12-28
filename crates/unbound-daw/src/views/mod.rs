@@ -235,6 +235,7 @@ pub struct WorkspaceViewState {
     pub sampler_matrix: SamplerMatrixViewState,
     pub mastering_rack: MasteringRackViewState,
     pub preset_browser: PresetBrowserUiState,
+    pub perf_export_hud: perf_export_hud::PerfExportHudState,
 }
 
 fn preset_kind_label(kind: PresetKind) -> &'static str {
@@ -323,7 +324,9 @@ fn build_preset_browser_panel(
                         row.button_action(
                             ui_key!("daw_preset_load_btn") ^ (idx as u64 + 1),
                             load_btn,
-                            crate::views::viewmodel::WorkspaceAction::SelectPresetLibraryTab,
+                            crate::views::viewmodel::WorkspaceAction::LoadM3Preset(
+                                item.id.as_str().to_string(),
+                            ),
                         );
                     },
                 );
@@ -679,6 +682,17 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                                 |sv| {
                                     build_mastering_rack_view(&master_state, metrics, sv);
                                 },
+                            );
+                        } else if ctx.workspace.layout.perf_export_drawer_active {
+                            let metrics = perf_export_hud::PerfExportViewportMetrics::from_viewport(
+                                (geom.timeline_width - 24.0).max(640.0),
+                                (geom.bottom_drawer_height - 40.0).max(480.0),
+                                1.0,
+                            );
+                            perf_export_hud::build_perf_export_hud_workspace(
+                                &ctx.workspace.perf_export_hud,
+                                metrics,
+                                drawer,
                             );
                         } else if ctx.workspace.layout.preset_browser_active {
                             let scroll_cfg = ScrollViewConfig {
