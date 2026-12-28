@@ -448,7 +448,7 @@ async function runCapture(opts) {
     const primaryStates = allStates.filter((s) => !s.isolatedInstance);
     const isolatedStates = allStates.filter((s) => Boolean(s.isolatedInstance));
 
-    if (primaryStates.length > 0 || allFlows.length > 0) {
+    if (primaryStates.length > 0) {
       primaryInstance = await launchAppInstance(appBin, opts, {
         runtimeDir,
         exportDir,
@@ -478,30 +478,45 @@ async function runCapture(opts) {
         }
       }
 
-      for (const flow of allFlows) {
-        const fps = Number(flow.fps || 15);
-        const crf = Number(flow.crf || 28);
-        const tiers = flow.dwellTiers ?? scenario.dwellTiers ?? {
-          transition: DEFAULT_TRANSITION_MS,
-          milestone: DEFAULT_MILESTONE_MS,
-        };
-        const initialTheme = flow.initialTheme || "dark";
-        const framesDir = path.join(tmpDir, `frames_${flow.id}`);
-        fs.rmSync(framesDir, { recursive: true, force: true });
+      primaryInstance.close();
+      primaryInstance = null;
+      await sleep(300);
+    }
+
+    for (const flow of allFlows) {
+      const fps = Number(flow.fps || 15);
+      const crf = Number(flow.crf || 28);
+      const tiers = flow.dwellTiers ?? scenario.dwellTiers ?? {
+        transition: DEFAULT_TRANSITION_MS,
+        milestone: DEFAULT_MILESTONE_MS,
+      };
+      const initialTheme = flow.initialTheme || "dark";
+      const flowRuntime = path.join(tmpDir, `runtime_flow_${flow.id}`);
+      const flowExport = path.join(tmpDir, `exports_flow_${flow.id}`);
+      const framesDir = path.join(tmpDir, `frames_${flow.id}`);
+      fs.rmSync(framesDir, { recursive: true, force: true });
+      fs.mkdirSync(framesDir, { recursive: true });
+      let frameIdx = 1;
+
+      const writeDwellFrame = (pngBuf, dwellMs) => {
         fs.mkdirSync(framesDir, { recursive: true });
-        let frameIdx = 1;
+        const count = Math.max(3, Math.round((dwellMs / 1000) * fps));
+        for (let k = 0; k < count; k += 1) {
+          const fname = `frame_${String(frameIdx).padStart(4, "0")}.png`;
+          fs.writeFileSync(path.join(framesDir, fname), pngBuf);
+          frameIdx += 1;
+        }
+      };
 
-        const writeDwellFrame = (pngBuf, dwellMs) => {
-          const count = Math.max(3, Math.round((dwellMs / 1000) * fps));
-          for (let k = 0; k < count; k += 1) {
-            const fname = `frame_${String(frameIdx).padStart(4, "0")}.png`;
-            fs.writeFileSync(path.join(framesDir, fname), pngBuf);
-            frameIdx += 1;
-          }
-        };
-
+      const flowInstance = await launchAppInstance(appBin, opts, {
+        runtimeDir: flowRuntime,
+        exportDir: flowExport,
+        logPath: path.join(opts.outputDir, `app_flow_${flow.id}.log`),
+        viewport: defaultViewport,
+      });
+      try {
         const opening = await captureConvergedOpeningFrame(
-          primaryInstance.baseUrl,
+          flowInstance.baseUrl,
           opts,
           tmpDir,
           defaultViewport,
@@ -511,9 +526,9 @@ async function runCapture(opts) {
         writeDwellFrame(opening.frameBuf, Number(tiers.milestone || DEFAULT_MILESTONE_MS));
 
         for (const step of flow.steps ?? []) {
-          await executeStep(primaryInstance.baseUrl, step);
+          await executeStep(flowInstance.baseUrl, step);
           const stepBuf = await capturePngBuffer(
-            primaryInstance.baseUrl,
+            flowInstance.baseUrl,
             opts.ffmpegBin,
             opts.platform,
             path.join(tmpDir, "flow_step.png"),
@@ -537,11 +552,10 @@ async function runCapture(opts) {
           defaultViewport.height,
         );
         health.capturedFlows.push(`${flow.id}.mp4`);
+      } finally {
+        flowInstance.close();
+        await sleep(300);
       }
-
-      primaryInstance.close();
-      primaryInstance = null;
-      await sleep(300);
     }
 
     for (const state of isolatedStates) {
