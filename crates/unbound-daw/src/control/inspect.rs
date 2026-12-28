@@ -147,6 +147,11 @@ pub struct ControlInspectSummary {
     pub sampler_drawer_active: bool,
     pub mastering_drawer_active: bool,
     pub preset_browser_active: bool,
+    pub perf_export_drawer_active: bool,
+    pub perf_cpu_load_pct: f32,
+    pub perf_p99_callback_us: u32,
+    pub perf_xrun_count: u32,
+    pub m4_last_export_count: usize,
     pub sampler_mode: String,
     pub sampler_zone_count: usize,
     pub sampler_last_triggered_zone: Option<u32>,
@@ -255,6 +260,11 @@ impl ControlInspectSummary {
             sampler_drawer_active: false,
             mastering_drawer_active: false,
             preset_browser_active: false,
+            perf_export_drawer_active: false,
+            perf_cpu_load_pct: 0.0,
+            perf_p99_callback_us: 0,
+            perf_xrun_count: 0,
+            m4_last_export_count: 0,
             sampler_mode: "multi_sampler".to_string(),
             sampler_zone_count: 0,
             sampler_last_triggered_zone: None,
@@ -290,6 +300,15 @@ impl ControlInspectSummary {
         summary.sampler_drawer_active = workspace.layout.sampler_drawer_active;
         summary.mastering_drawer_active = workspace.layout.mastering_drawer_active;
         summary.preset_browser_active = workspace.layout.preset_browser_active;
+        summary.perf_export_drawer_active = workspace.layout.perf_export_drawer_active;
+        summary.perf_cpu_load_pct = workspace.perf_export_hud.telemetry.cpu_load_percent;
+        summary.perf_p99_callback_us = workspace.perf_export_hud.telemetry.callback_p99_us;
+        summary.perf_xrun_count = workspace.perf_export_hud.telemetry.xrun_count;
+        summary.m4_last_export_count = workspace
+            .perf_export_hud
+            .last_audit_summary
+            .as_ref()
+            .map_or(0, |s| s.exported_file_count);
         summary.active_drawer_tab = if workspace.layout.sound_match_drawer_active {
             "sound_match".to_string()
         } else if workspace.layout.automix_drawer_active {
@@ -306,6 +325,8 @@ impl ControlInspectSummary {
             "mastering_rack".to_string()
         } else if workspace.layout.preset_browser_active {
             "preset_library".to_string()
+        } else if workspace.layout.perf_export_drawer_active {
+            "perf_export_hud".to_string()
         } else {
             drawer_tab_slug(workspace.layout.bottom_drawer_tab).to_string()
         };

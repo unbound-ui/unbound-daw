@@ -487,4 +487,59 @@ impl UiEngineBridge for ShellEngineBridge {
     fn run_m3_parity(&self) -> Result<crate::bridge::m3_ops::M3ParityReport, BridgeError> {
         self.run_m3_parity_impl()
     }
+
+    fn m4_sample_telemetry(&mut self, hud: &mut crate::views::perf_export_hud::PerfExportHudState) {
+        self.sync_m4_telemetry_to_hud(hud);
+    }
+
+    fn m4_reset_xrun_counter(
+        &mut self,
+        hud: &mut crate::views::perf_export_hud::PerfExportHudState,
+    ) {
+        self.m4_reset_xrun(hud);
+    }
+
+    fn m4_run_perf_bench(
+        &mut self,
+        hud: &mut crate::views::perf_export_hud::PerfExportHudState,
+        block_count: usize,
+    ) -> Result<unbound_daw_dsp::perf_bench::PerfBenchReport, BridgeError> {
+        self.m4_run_perf_bench_impl(hud, block_count)
+    }
+
+    fn m4_execute_delivery_export(
+        &mut self,
+        output_dir: &std::path::Path,
+        hud: &mut crate::views::perf_export_hud::PerfExportHudState,
+        request: &crate::views::perf_export_hud::ExportJobRequest,
+    ) -> Result<unbound_daw_dsp::delivery_export::DeliveryExportReport, BridgeError> {
+        self.m4_execute_delivery_export_impl(output_dir, hud, request)
+    }
+
+    fn m4_create_snapshot(
+        &mut self,
+        hud: &mut crate::views::perf_export_hud::PerfExportHudState,
+    ) -> Result<u64, BridgeError> {
+        self.m4_create_snapshot_impl(hud)
+    }
+
+    fn m4_recover_snapshot(
+        &mut self,
+        hud: &mut crate::views::perf_export_hud::PerfExportHudState,
+    ) -> Result<String, BridgeError> {
+        self.m4_recover_snapshot_impl(hud)
+    }
+
+    fn m4_dispatch_mcp_tool(
+        &mut self,
+        name: &str,
+        arguments: serde_json::Value,
+    ) -> Result<serde_json::Value, BridgeError> {
+        unbound_daw_mcp::tools::dispatch_tool(&mut self.host, name, arguments)
+            .map_err(|err| BridgeError::InvalidParam(err.to_string()))
+    }
+
+    fn m4_snapshot_count(&self) -> usize {
+        self.m4.snapshot_count
+    }
 }

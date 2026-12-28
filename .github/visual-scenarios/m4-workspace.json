@@ -1,0 +1,140 @@
+{
+  "schema_version": 2,
+  "name": "m4-workspace",
+  "viewport": {
+    "width": 1600,
+    "height": 900
+  },
+  "dwellTiers": {
+    "transition": 260,
+    "milestone": 650
+  },
+  "states": [
+    {
+      "id": "m4_perf_hud_workspace",
+      "viewport": {
+        "width": 1600,
+        "height": 900
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 550,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.perf_hud.open",
+          "params": {}
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.perf_hud.sample",
+          "params": {}
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.perf_hud.bench",
+          "params": {
+            "block_count": 2
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.snapshot.save",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "id": "m4_preset_row_load_hidpi",
+      "viewport": {
+        "width": 1600,
+        "height": 900
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 550,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.m3.presets.open",
+          "params": {}
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "m4_perf_export_workflow",
+      "viewport": {
+        "width": 1600,
+        "height": 900
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "theme": "dark",
+      "durationMs": 5200,
+      "fps": 15,
+      "audio": true,
+      "audio_min_peak_db": -50,
+      "ui_trigger": "daw.transport.play",
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.perf_hud.open",
+          "params": {}
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.perf_hud.sample",
+          "params": {}
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.export.run",
+          "params": {
+            "format": "flac24",
+            "scope": "master_mix",
+            "loudness": "streaming_minus14",
+            "output_title": "m4_visual_master"
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.m4.snapshot.save",
+          "params": {}
+        },
+        {
+          "action": "control",
+          "name": "daw.transport.play",
+          "params": {}
+        },
+        {
+          "action": "wait",
+          "ms": 2200
+        },
+        {
+          "action": "control",
+          "name": "daw.transport.stop",
+          "params": {}
+        }
+      ]
+    }
+  ]
+}

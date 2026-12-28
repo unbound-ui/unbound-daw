@@ -12,6 +12,7 @@ pub mod file_dialog;
 pub mod freeze_ops;
 pub mod m2_ops;
 pub mod m3_ops;
+pub mod m4_ops;
 pub mod midi_record;
 pub mod port;
 pub mod project_bundle;
@@ -92,6 +93,7 @@ pub struct ShellEngineBridge {
     pub(crate) midi_record: MidiRecordBridgeState,
     pub(crate) audio_capture: AudioCaptureBridgeState,
     pub(crate) m3: crate::bridge::m3_ops::M3BridgeState,
+    pub(crate) m4: crate::bridge::m4_ops::M4BridgeState,
 }
 
 impl ShellEngineBridge {
@@ -132,6 +134,8 @@ impl ShellEngineBridge {
         let backend = init_backend(use_cpal, sample_rate, processor)?;
         let (midi_producer, midi_consumer) = create_midi_input_queue(256);
 
+        let autosave_dir = default_autosave_dir();
+        let snapshot_dir = autosave_dir.join("m4_snapshots");
         let mut bridge = Self {
             host,
             allocator,
@@ -147,7 +151,7 @@ impl ShellEngineBridge {
             last_detailed_export_report: None,
             last_actor: None,
             last_collab_diff: None,
-            autosave_dir: default_autosave_dir(),
+            autosave_dir,
             autosave_policy: AutosavePolicy::default(),
             last_autosaved_revision: 0,
             midi_producer,
@@ -162,6 +166,7 @@ impl ShellEngineBridge {
             midi_record: MidiRecordBridgeState::new(),
             audio_capture: AudioCaptureBridgeState::new(),
             m3: crate::bridge::m3_ops::M3BridgeState::default(),
+            m4: crate::bridge::m4_ops::M4BridgeState::new(snapshot_dir),
         };
         bridge.sync_after_mutation(true, true)?;
         Ok(bridge)
