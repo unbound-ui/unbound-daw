@@ -7,6 +7,7 @@ mod e6_wave1c_ui_views;
 mod e6_wave2_consolidate;
 mod e7_wave1c_ui_views;
 mod e7_wave2_consolidation;
+mod e8_w1_freeze_views;
 mod shell_smoke;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;
