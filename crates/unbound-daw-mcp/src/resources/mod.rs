@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use unbound_daw_core::bus::HistoryEntrySummary;
 use unbound_daw_core::diff::{DiffOverlaySnapshot, DiffSummary};
+use unbound_daw_core::freeze::TrackFreezeState;
 use unbound_daw_core::id::{
     AudioClipId, PreviewSessionId, ProjectRevision, TrackId, TransactionId,
 };
@@ -49,6 +50,8 @@ pub struct TrackSummary {
     pub note_count: usize,
     pub patch_node_count: usize,
     pub patch_node_kinds: Vec<String>,
+    #[serde(default)]
+    pub is_frozen: bool,
 }
 
 impl TrackSummary {
@@ -94,6 +97,7 @@ impl TrackSummary {
             note_count,
             patch_node_count: track.patch.nodes.len(),
             patch_node_kinds,
+            is_frozen: matches!(track.freeze_state, TrackFreezeState::Frozen(_)),
         }
     }
 }

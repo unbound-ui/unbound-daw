@@ -81,7 +81,7 @@ pub(super) fn empty_object_schema() -> Value {
     })
 }
 
-pub(super) fn gate_policy_schema() -> Value {
+pub(crate) fn gate_policy_schema() -> Value {
     json!({
         "type": "object",
         "additionalProperties": false,
@@ -198,5 +198,6 @@ pub fn all_tool_descriptors() -> Vec<ToolDescriptor> {
     let mut tools = tools::core_tool_descriptors();
     tools.extend(session_tool_descriptors());
     tools.extend(e7_tools::e7_tool_descriptors());
+    tools.extend(crate::tools::freeze::e8_freeze_tool_descriptors());
     tools
 }
