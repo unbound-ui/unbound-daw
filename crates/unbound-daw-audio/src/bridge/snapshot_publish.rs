@@ -62,8 +62,14 @@ impl AudioRenderProcessor {
         let mut track_meter_count = 0usize;
         let mut bus_meters = [ChannelMeterSnapshot::silent(); MAX_METER_BUSES];
         let mut bus_meter_count = 0usize;
+        let mut frozen_bypass_track_count = 0u8;
+        let mut active_track_dsp_nodes = 0u32;
 
         if let Some(active) = self.active_plan.as_deref() {
+            frozen_bypass_track_count =
+                active.frozen_bypass_track_count().min(usize::from(u8::MAX)) as u8;
+            active_track_dsp_nodes =
+                active.total_active_track_dsp_nodes().min(u32::MAX as usize) as u32;
             for meter in active.track_meters().take(MAX_METER_TRACKS) {
                 track_meters[track_meter_count] = ChannelMeterSnapshot {
                     id: meter.id,
@@ -118,6 +124,8 @@ impl AudioRenderProcessor {
             last_callback_frames: self.last_callback_frames,
             callback_frame_min: self.callback_frame_min,
             callback_frame_max: self.callback_frame_max,
+            frozen_bypass_track_count,
+            active_track_dsp_nodes,
         };
         self.last_snapshot = snapshot;
         self.snapshot_tx.write(snapshot);

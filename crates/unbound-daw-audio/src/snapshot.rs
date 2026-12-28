@@ -63,6 +63,8 @@ pub struct EngineSnapshot {
     pub last_callback_frames: u32,
     pub callback_frame_min: u32,
     pub callback_frame_max: u32,
+    pub frozen_bypass_track_count: u8,
+    pub active_track_dsp_nodes: u32,
 }
 
 pub type AudioEngineSnapshot = EngineSnapshot;
@@ -99,6 +101,8 @@ impl EngineSnapshot {
             last_callback_frames: 0,
             callback_frame_min: 0,
             callback_frame_max: 0,
+            frozen_bypass_track_count: 0,
+            active_track_dsp_nodes: 0,
         }
     }
 }

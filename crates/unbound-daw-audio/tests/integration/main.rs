@@ -9,4 +9,5 @@ mod e4_midi_input;
 mod e5_midi_record_and_audio_clip;
 mod e6_audio_capture_and_midi_hotplug;
 mod e7_bridge_modular_parity;
+mod m1_freeze_bypass_realtime;
 mod realtime_bridge_and_null_clock;

@@ -1,6 +1,7 @@
 use std::f64::consts::PI;
+use std::sync::Arc;
 
-use unbound_daw_core::id::{BusId, PatchNodeId, SendId, TrackId};
+use unbound_daw_core::id::{AudioAssetId, BusId, PatchNodeId, SendId, TrackId};
 use unbound_daw_core::model::{BusKind, SendTap};
 use unbound_daw_core::timebase::SampleRate;
 
@@ -108,6 +109,14 @@ impl CompiledSend {
 }
 
 #[derive(Debug, Clone)]
+pub struct CompiledFrozenBuffer {
+    pub asset_id: AudioAssetId,
+    pub frame_count: u64,
+    pub left: Arc<[f32]>,
+    pub right: Arc<[f32]>,
+}
+
+#[derive(Debug, Clone)]
 pub struct CompiledTrack {
     pub id: TrackId,
     pub audible: bool,
@@ -124,6 +133,7 @@ pub struct CompiledTrack {
     pub events: Vec<ScheduledMidiEvent>,
     pub audio_clips: Vec<CompiledAudioClip>,
     pub has_audio_clip_injection_node: bool,
+    pub frozen_bypass: Option<CompiledFrozenBuffer>,
     pub audio_clip_l: [f64; BLOCK_FRAMES],
     pub audio_clip_r: [f64; BLOCK_FRAMES],
     pub scratch_l: Vec<[f64; BLOCK_FRAMES]>,
@@ -136,6 +146,28 @@ pub struct CompiledTrack {
 }
 
 impl CompiledTrack {
+    pub const fn is_frozen_bypass(&self) -> bool {
+        self.frozen_bypass.is_some()
+    }
+
+    pub fn active_dsp_nodes(&self) -> usize {
+        if self.frozen_bypass.is_some() {
+            return 0;
+        }
+        self.nodes
+            .iter()
+            .filter(|node| !node.bypass && !matches!(node.processor, NodeProcessor::Output { .. }))
+            .count()
+    }
+
+    pub fn compiled_node_count(&self) -> usize {
+        self.nodes.len()
+    }
+
+    pub fn scheduled_midi_event_count(&self) -> usize {
+        self.events.len()
+    }
+
     pub fn set_gain_pan(&mut self, gain_db: f64, pan: f64) {
         let gain_linear = db_to_linear(gain_db.clamp(-96.0, 12.0));
         let (pan_l, pan_r) = equal_power_pan_gains(pan);
@@ -179,6 +211,26 @@ impl CompiledTrack {
 
     pub fn render_segment(&mut self, start_frame: u64, block_offset: usize, len: usize) {
         if len == 0 {
+            return;
+        }
+        if let Some(frozen) = &self.frozen_bypass {
+            let out_idx = self.output_buffer_idx;
+            let out_l = &mut self.scratch_l[out_idx];
+            let out_r = &mut self.scratch_r[out_idx];
+            let src_len = frozen.left.len().min(frozen.right.len()) as u64;
+            let valid_frames = frozen.frame_count.min(src_len);
+            for local in 0..len {
+                let abs_frame = start_frame.saturating_add(local as u64);
+                let dst_idx = block_offset + local;
+                if abs_frame < valid_frames {
+                    let src_idx = abs_frame as usize;
+                    out_l[dst_idx] = f64::from(frozen.left[src_idx]);
+                    out_r[dst_idx] = f64::from(frozen.right[src_idx]);
+                } else {
+                    out_l[dst_idx] = 0.0;
+                    out_r[dst_idx] = 0.0;
+                }
+            }
             return;
         }
         let end_frame = start_frame.saturating_add(len as u64);
@@ -235,6 +287,12 @@ impl CompiledTrack {
 
     pub fn render_tail_only(&mut self, block_offset: usize, len: usize) {
         if len == 0 {
+            return;
+        }
+        if self.frozen_bypass.is_some() {
+            let out_idx = self.output_buffer_idx;
+            self.scratch_l[out_idx][block_offset..block_offset + len].fill(0.0);
+            self.scratch_r[out_idx][block_offset..block_offset + len].fill(0.0);
             return;
         }
         if !self.audio_clips.is_empty() {
