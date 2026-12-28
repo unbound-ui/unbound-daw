@@ -48,6 +48,7 @@ pub const KEY_EXPORT_START_BTN: u64 = perf_hud_key("daw_export_wizard_start_btn"
 pub const KEY_EXPORT_CANCEL_BTN: u64 = perf_hud_key("daw_export_wizard_cancel_btn");
 pub const KEY_EXPORT_PROGRESS_CANVAS: u64 = perf_hud_key("daw_export_wizard_progress_canvas");
 pub const KEY_EXPORT_BACKUP_BTN: u64 = perf_hud_key("daw_export_wizard_backup_btn");
+pub const KEY_EXPORT_RECOVER_BTN: u64 = perf_hud_key("daw_export_wizard_recover_btn");
 
 pub const KEY_PRESET_LIST_PANEL: u64 = perf_hud_key("daw_perf_preset_list_panel");
 pub const KEY_PRESET_ROW_BASE: u64 = perf_hud_key("daw_perf_preset_row");
@@ -335,6 +336,7 @@ pub enum PerfExportHudEvent {
     ExportRequested(ExportJobRequest),
     ExportCancelled,
     BackupSnapshotRequested,
+    RecoverSnapshotRequested,
     LoadPresetRequested(String),
 }
 
@@ -358,6 +360,7 @@ pub enum PerfExportHudAction {
     RecordExportAudit(ExportAuditSummary),
     SetBackupStatus(CrashBackupStatus),
     RequestManualBackup,
+    RecoverLatestSnapshot,
     LoadPresetRow(String),
     NavigateFocus(A11yNavKey),
     FocusWidget(u64),

@@ -7,15 +7,16 @@ use crate::views::perf_export_hud::copy::{
     COPY_STATUS_EXPORT_CANCELLED, COPY_STATUS_EXPORT_NO_STEMS, COPY_STATUS_EXPORT_STARTED,
     COPY_STATUS_FOCUS_MOVED, COPY_STATUS_FORMAT_UPDATED, COPY_STATUS_FREEZE_EMITTED,
     COPY_STATUS_HUD_MODE_UPDATED, COPY_STATUS_LOUDNESS_UPDATED, COPY_STATUS_NO_FREEZABLE_TRACK,
-    COPY_STATUS_PRESET_LOADED, COPY_STATUS_READY, COPY_STATUS_SCOPE_UPDATED,
-    COPY_STATUS_XRUN_RESET,
+    COPY_STATUS_PRESET_LOADED, COPY_STATUS_READY, COPY_STATUS_RECOVER_REQUESTED,
+    COPY_STATUS_SCOPE_UPDATED, COPY_STATUS_XRUN_RESET,
 };
 use crate::views::perf_export_hud::types::{
     A11yNavKey, CrashBackupStatus, ExportAuditSummary, ExportJobRequest, ExportProgressState,
-    ExportScope, ExportWizardConfig, HudDisplayMode, KEY_EXPORT_BACKUP_BTN, KEY_EXPORT_START_BTN,
-    KEY_HUD_FREEZE_HOTSPOT_BTN, KEY_HUD_RESET_XRUN_BTN, KEY_HUD_TOGGLE_MODE_BTN,
-    MAX_TRUE_PEAK_CEILING_DBTP, MIN_TRUE_PEAK_CEILING_DBTP, PerfExportHudAction,
-    PerfExportHudError, PerfExportHudEvent, PerfTelemetrySnapshot, PresetRowItem,
+    ExportScope, ExportWizardConfig, HudDisplayMode, KEY_EXPORT_BACKUP_BTN, KEY_EXPORT_RECOVER_BTN,
+    KEY_EXPORT_START_BTN, KEY_HUD_FREEZE_HOTSPOT_BTN, KEY_HUD_RESET_XRUN_BTN,
+    KEY_HUD_TOGGLE_MODE_BTN, MAX_TRUE_PEAK_CEILING_DBTP, MIN_TRUE_PEAK_CEILING_DBTP,
+    PerfExportHudAction, PerfExportHudError, PerfExportHudEvent, PerfTelemetrySnapshot,
+    PresetRowItem,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -286,6 +287,12 @@ impl PerfExportHudState {
                 self.status_message = COPY_STATUS_BACKUP_REQUESTED.to_string();
                 true
             }
+            PerfExportHudAction::RecoverLatestSnapshot => {
+                self.emitted_events
+                    .push(PerfExportHudEvent::RecoverSnapshotRequested);
+                self.status_message = COPY_STATUS_RECOVER_REQUESTED.to_string();
+                true
+            }
             PerfExportHudAction::LoadPresetRow(preset_id) => {
                 if !self
                     .preset_rows
@@ -338,6 +345,9 @@ impl PerfExportHudState {
                         }
                         Some(KEY_EXPORT_BACKUP_BTN) => {
                             return self.apply_action(PerfExportHudAction::RequestManualBackup);
+                        }
+                        Some(KEY_EXPORT_RECOVER_BTN) => {
+                            return self.apply_action(PerfExportHudAction::RecoverLatestSnapshot);
                         }
                         _ => false,
                     }

@@ -1,9 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use unbound_daw_audio::rt_budget::{
-    OverloadThresholds, RealtimeBudgetMonitor, RealtimePerfSnapshot, StreamBufferConfig,
-    TelemetryPublisher, TelemetrySubscriber, create_telemetry_channel,
-};
+use unbound_daw_audio::EngineCommand;
+use unbound_daw_audio::rt_budget::RealtimePerfSnapshot;
 use unbound_daw_core::id::TrackId;
 use unbound_daw_core::snapshot_recovery::{
     MANIFEST_FILE_NAME, RetentionPolicy, SnapshotJournal, recover_latest_healthy,
@@ -30,9 +28,6 @@ pub const DEFAULT_M4_BUFFER_FRAMES: u32 = 256;
 pub const DEFAULT_M4_EXPORT_DURATION_SECS: f64 = 1.0;
 
 pub struct M4BridgeState {
-    pub budget_monitor: RealtimeBudgetMonitor,
-    pub perf_publisher: TelemetryPublisher,
-    pub perf_subscriber: TelemetrySubscriber,
     pub last_perf_snapshot: Option<RealtimePerfSnapshot>,
     pub last_bench_report: Option<PerfBenchReport>,
     pub last_delivery_report: Option<DeliveryExportReport>,
@@ -40,33 +35,18 @@ pub struct M4BridgeState {
     pub snapshot_count: usize,
     pub last_snapshot_seq: Option<u64>,
     pub last_recovery_note: Option<String>,
-    pub telemetry_seq: u64,
 }
 
 impl M4BridgeState {
     pub fn new(snapshot_dir: PathBuf) -> Self {
-        let buffer_cfg = StreamBufferConfig::new(DEFAULT_SAMPLE_RATE_HZ, DEFAULT_M4_BUFFER_FRAMES)
-            .unwrap_or_else(|_| {
-                StreamBufferConfig::new(48_000, 256).expect("valid default buffer config")
-            });
-        let thresholds =
-            OverloadThresholds::new(70.0, 90.0, 3).expect("valid default overload thresholds");
-        let budget_monitor = RealtimeBudgetMonitor::new(buffer_cfg, thresholds);
-        let initial = RealtimePerfSnapshot::initial(buffer_cfg);
-        let (perf_publisher, perf_subscriber) =
-            create_telemetry_channel(initial, 1).expect("valid telemetry decimation");
         Self {
-            budget_monitor,
-            perf_publisher,
-            perf_subscriber,
-            last_perf_snapshot: Some(initial),
+            last_perf_snapshot: None,
             last_bench_report: None,
             last_delivery_report: None,
             snapshot_dir,
             snapshot_count: 0,
             last_snapshot_seq: None,
             last_recovery_note: None,
-            telemetry_seq: 0,
         }
     }
 }
@@ -102,51 +82,49 @@ fn map_loudness_target(target: LoudnessTarget) -> LoudnessNormalizationTarget {
 
 impl ShellEngineBridge {
     pub(crate) fn sync_m4_telemetry_to_hud(&mut self, hud: &mut PerfExportHudState) {
-        let project = self.host.bus().snapshot();
-        let active_voices = (project.tracks.len() as u32).saturating_mul(2).max(1);
-        let peak_linear = self
-            .last_audio_snapshot
-            .peak_l
-            .max(self.last_audio_snapshot.peak_r)
-            .max(1.0e-6_f32);
-        let true_peak_dbtp = (20.0_f32 * peak_linear.log10()).clamp(-96.0, 6.0);
-        let est_elapsed_us = (self.last_audio_snapshot.playhead_frame as f64 % 800.0) + 420.0;
-        let _ = self
-            .m4
-            .budget_monitor
-            .record_callback(DEFAULT_M4_BUFFER_FRAMES, est_elapsed_us);
-        self.m4.telemetry_seq = self.m4.telemetry_seq.saturating_add(1);
-        let rt_snap = self.m4.budget_monitor.build_snapshot(
-            active_voices,
-            true_peak_dbtp,
-            self.m4.telemetry_seq,
-        );
-        self.m4.perf_publisher.publish_immediate(rt_snap);
-        let polled = self.m4.perf_subscriber.latest();
+        self.last_audio_snapshot = self.controller.latest_snapshot();
+        let polled = self.controller.latest_perf_snapshot();
         self.m4.last_perf_snapshot = Some(polled);
 
-        let track_count = project.tracks.len().max(1) as f32;
-        let hotspots = project
-            .tracks
-            .values()
-            .take(4)
-            .enumerate()
-            .map(|(idx, track)| {
-                let share =
-                    (polled.cpu_load_pct / track_count) * (1.25 - idx as f32 * 0.15).max(0.2);
+        let project = self.host.bus().snapshot();
+        let budget_us = polled.budget_us.max(1.0) as f32;
+        let perf_count = usize::from(self.last_audio_snapshot.track_perf_count)
+            .min(self.last_audio_snapshot.track_perfs.len());
+        let mut hotspots: Vec<HotspotTrackMetric> = self.last_audio_snapshot.track_perfs
+            [..perf_count]
+            .iter()
+            .map(|metric| {
+                let track_id = TrackId::new(metric.track_id);
+                let track_name = project
+                    .tracks
+                    .get(&track_id)
+                    .map(|t| t.name.as_str().to_string())
+                    .unwrap_or_else(|| format!("音轨 {}", metric.track_id));
+                let cpu_percent = if metric.frozen {
+                    0.0
+                } else {
+                    ((metric.render_us / budget_us) * 100.0).clamp(0.0, 100.0)
+                };
                 HotspotTrackMetric {
-                    track_id: track.id.get(),
-                    track_name: track.name.as_str().to_string(),
-                    cpu_percent: share.clamp(0.1, 100.0),
-                    active_voices: 2,
-                    frozen: track.freeze_state.is_frozen(),
+                    track_id: metric.track_id,
+                    track_name,
+                    cpu_percent,
+                    active_voices: metric.active_voices,
+                    frozen: metric.frozen,
                 }
             })
             .collect();
+        hotspots.sort_by(|a, b| {
+            b.cpu_percent
+                .total_cmp(&a.cpu_percent)
+                .then_with(|| b.active_voices.cmp(&a.active_voices))
+                .then_with(|| a.track_id.cmp(&b.track_id))
+        });
+        hotspots.truncate(4);
 
         hud.telemetry = PerfTelemetrySnapshot {
             cpu_load_percent: polled.cpu_load_pct,
-            callback_p99_us: polled.callback_p99_us.round().max(0.0) as u32,
+            callback_p99_us: polled.callback_p99_us.ceil().max(0.0) as u32,
             callback_budget_us: polled.budget_us.round().max(1.0) as u32,
             buffer_frames: polled.buffer_frames,
             sample_rate_hz: polled.sample_rate,
@@ -159,14 +137,9 @@ impl ShellEngineBridge {
     }
 
     pub(crate) fn m4_reset_xrun(&mut self, hud: &mut PerfExportHudState) {
-        self.m4.budget_monitor.reset();
-        self.m4.telemetry_seq = self.m4.telemetry_seq.saturating_add(1);
-        let snap = self.m4.budget_monitor.build_snapshot(
-            hud.telemetry.active_voices,
-            -60.0,
-            self.m4.telemetry_seq,
-        );
-        self.m4.last_perf_snapshot = Some(snap);
+        let _ = self.controller.send_command(EngineCommand::ResetRtBudget);
+        crate::bridge::audio_backend::step_manual_blocks(&mut self.backend, 1);
+        self.sync_m4_telemetry_to_hud(hud);
         hud.telemetry.xrun_count = 0;
         hud.status_message = "过载计数已重置".to_string();
     }
@@ -288,7 +261,10 @@ impl ShellEngineBridge {
         }
         let report = recover_latest_healthy(&self.m4.snapshot_dir, self.host.registry())
             .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
-        let msg = format!("已恢复至健康检查点 #{}", report.restored_seq);
+        let restored_seq = report.restored_seq;
+        self.reload_project(report.outcome.project)?;
+        self.sync_m4_telemetry_to_hud(hud);
+        let msg = format!("已恢复至健康检查点 #{restored_seq}");
         self.m4.last_recovery_note = Some(msg.clone());
         hud.backup_status = CrashBackupStatus::Healthy {
             minutes_since_last: 0,

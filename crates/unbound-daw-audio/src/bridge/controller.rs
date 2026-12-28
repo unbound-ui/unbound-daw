@@ -4,6 +4,7 @@ use unbound_daw_dsp::{CompiledAutomationLanePatch, CompiledRenderPlan};
 
 use crate::backend::AudioError;
 use crate::command::EngineCommand;
+use crate::rt_budget::{RealtimePerfSnapshot, TelemetrySubscriber};
 use crate::snapshot::EngineSnapshot;
 
 pub struct AudioEngineController {
@@ -13,6 +14,7 @@ pub struct AudioEngineController {
     retired_lane_rx: Consumer<Box<CompiledAutomationLanePatch>>,
     cmd_tx: Producer<EngineCommand>,
     snapshot_rx: Output<EngineSnapshot>,
+    perf_rx: TelemetrySubscriber,
 }
 
 impl AudioEngineController {
@@ -23,6 +25,7 @@ impl AudioEngineController {
         retired_lane_rx: Consumer<Box<CompiledAutomationLanePatch>>,
         cmd_tx: Producer<EngineCommand>,
         snapshot_rx: Output<EngineSnapshot>,
+        perf_rx: TelemetrySubscriber,
     ) -> Self {
         Self {
             plan_tx,
@@ -31,6 +34,7 @@ impl AudioEngineController {
             retired_lane_rx,
             cmd_tx,
             snapshot_rx,
+            perf_rx,
         }
     }
 
@@ -91,5 +95,13 @@ impl AudioEngineController {
 
     pub fn latest_snapshot(&mut self) -> EngineSnapshot {
         *self.snapshot_rx.read()
+    }
+
+    pub fn latest_perf_snapshot(&mut self) -> RealtimePerfSnapshot {
+        self.perf_rx.latest()
+    }
+
+    pub fn perf_snapshot_updated(&self) -> bool {
+        self.perf_rx.updated()
     }
 }

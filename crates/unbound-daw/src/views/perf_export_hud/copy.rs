@@ -56,6 +56,7 @@ pub const COPY_CEILING_STEP_UP: &str = "上调上限";
 pub const COPY_EXPORT_BTN_START: &str = "开始导出成品";
 pub const COPY_EXPORT_BTN_CANCEL: &str = "取消当前导出";
 pub const COPY_EXPORT_BTN_BACKUP_NOW: &str = "立即创建备份快照";
+pub const COPY_EXPORT_BTN_RECOVER_NOW: &str = "恢复最近健康快照";
 
 pub const COPY_EXPORT_STAGE_IDLE: &str = "等待开始导出";
 pub const COPY_EXPORT_STAGE_RUNNING: &str = "正在渲染导出";
@@ -99,6 +100,7 @@ pub const COPY_STATUS_EXPORT_STARTED: &str = "已提交导出任务，正在渲�
 pub const COPY_STATUS_EXPORT_CANCELLED: &str = "已取消当前导出任务";
 pub const COPY_STATUS_EXPORT_NO_STEMS: &str = "请至少选择一个分轨后再执行选中分轨导出";
 pub const COPY_STATUS_BACKUP_REQUESTED: &str = "已触发工程安全备份快照";
+pub const COPY_STATUS_RECOVER_REQUESTED: &str = "已触发健康备份快照恢复";
 pub const COPY_STATUS_PRESET_LOADED: &str = "已触发预设载入请求";
 pub const COPY_STATUS_FOCUS_MOVED: &str = "已切换键盘焦点位置";
 
@@ -161,6 +163,7 @@ pub const UI_COPY_CATALOG: &[&str] = &[
     COPY_EXPORT_BTN_START,
     COPY_EXPORT_BTN_CANCEL,
     COPY_EXPORT_BTN_BACKUP_NOW,
+    COPY_EXPORT_BTN_RECOVER_NOW,
     COPY_EXPORT_STAGE_IDLE,
     COPY_EXPORT_STAGE_RUNNING,
     COPY_EXPORT_STAGE_COMPLETED,
@@ -198,6 +201,7 @@ pub const UI_COPY_CATALOG: &[&str] = &[
     COPY_STATUS_EXPORT_CANCELLED,
     COPY_STATUS_EXPORT_NO_STEMS,
     COPY_STATUS_BACKUP_REQUESTED,
+    COPY_STATUS_RECOVER_REQUESTED,
     COPY_STATUS_PRESET_LOADED,
     COPY_STATUS_FOCUS_MOVED,
     COPY_THEME_DARK,

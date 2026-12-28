@@ -5,7 +5,9 @@ mod snapshot_publish;
 use rtrb::RingBuffer;
 use triple_buffer::TripleBuffer;
 use unbound_daw_core::timebase::SampleRate;
+use unbound_daw_dsp::BLOCK_FRAMES;
 
+use crate::rt_budget::{RealtimePerfSnapshot, StreamBufferConfig, create_telemetry_channel};
 use crate::snapshot::EngineSnapshot;
 
 pub use controller::AudioEngineController;
@@ -61,6 +63,14 @@ pub fn create_audio_bridge(
     let (cmd_tx, cmd_rx) = RingBuffer::new(config.command_queue_capacity.max(1));
     let initial_snapshot = EngineSnapshot::initial();
     let (snapshot_tx, snapshot_rx) = TripleBuffer::new(&initial_snapshot).split();
+    let rt_config =
+        StreamBufferConfig::new(sample_rate.get(), BLOCK_FRAMES as u32).unwrap_or_else(|_| {
+            StreamBufferConfig::new(48_000, BLOCK_FRAMES as u32)
+                .expect("default 48kHz stream buffer config is valid")
+        });
+    let initial_perf = RealtimePerfSnapshot::initial(rt_config);
+    let (perf_tx, perf_rx) =
+        create_telemetry_channel(initial_perf, 1).expect("decimation 1 is valid");
 
     let controller = AudioEngineController::new(
         plan_tx,
@@ -69,16 +79,19 @@ pub fn create_audio_bridge(
         retired_lane_rx,
         cmd_tx,
         snapshot_rx,
+        perf_rx,
     );
 
     let processor = AudioRenderProcessor::new(
         sample_rate,
+        rt_config,
         plan_rx,
         retired_tx,
         lane_patch_rx,
         retired_lane_tx,
         cmd_rx,
         snapshot_tx,
+        perf_tx,
         initial_snapshot,
     );
 

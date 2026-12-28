@@ -10,15 +10,15 @@ use crate::views::perf_export_hud::copy::{
     COPY_ACC_EXPORT_PANEL, COPY_ACC_EXPORT_PROGRESS_CANVAS, COPY_AUDIT_EMPTY, COPY_BACKUP_HEALTHY,
     COPY_BACKUP_IN_PROGRESS, COPY_BACKUP_NEEDS_RECOVERY, COPY_BACKUP_UNAVAILABLE,
     COPY_CEILING_STEP_DOWN, COPY_CEILING_STEP_UP, COPY_EXPORT_BTN_BACKUP_NOW,
-    COPY_EXPORT_BTN_CANCEL, COPY_EXPORT_BTN_START, COPY_EXPORT_SECTION_BACKUP,
-    COPY_EXPORT_SECTION_FORMAT, COPY_EXPORT_SECTION_LOUDNESS, COPY_EXPORT_SECTION_PROGRESS,
-    COPY_EXPORT_SECTION_SCOPE, COPY_EXPORT_STAGE_COMPLETED, COPY_EXPORT_STAGE_FAILED,
-    COPY_EXPORT_STAGE_IDLE, COPY_EXPORT_STAGE_RUNNING, COPY_EXPORT_SUBTITLE, COPY_EXPORT_TITLE,
-    COPY_FMT_FLAC_16, COPY_FMT_FLAC_24, COPY_FMT_WAV_16, COPY_FMT_WAV_24, COPY_FMT_WAV_32F,
-    COPY_LOUDNESS_ORIGINAL, COPY_LOUDNESS_RELEASE, COPY_LOUDNESS_STREAMING,
-    COPY_SCOPE_ALL_STEMS_MASTER, COPY_SCOPE_MASTER_ONLY, COPY_SCOPE_SELECTED_STEMS,
-    format_audit_summary, format_backup_age, format_backup_recoverable, format_ceiling_badge,
-    format_export_progress,
+    COPY_EXPORT_BTN_CANCEL, COPY_EXPORT_BTN_RECOVER_NOW, COPY_EXPORT_BTN_START,
+    COPY_EXPORT_SECTION_BACKUP, COPY_EXPORT_SECTION_FORMAT, COPY_EXPORT_SECTION_LOUDNESS,
+    COPY_EXPORT_SECTION_PROGRESS, COPY_EXPORT_SECTION_SCOPE, COPY_EXPORT_STAGE_COMPLETED,
+    COPY_EXPORT_STAGE_FAILED, COPY_EXPORT_STAGE_IDLE, COPY_EXPORT_STAGE_RUNNING,
+    COPY_EXPORT_SUBTITLE, COPY_EXPORT_TITLE, COPY_FMT_FLAC_16, COPY_FMT_FLAC_24, COPY_FMT_WAV_16,
+    COPY_FMT_WAV_24, COPY_FMT_WAV_32F, COPY_LOUDNESS_ORIGINAL, COPY_LOUDNESS_RELEASE,
+    COPY_LOUDNESS_STREAMING, COPY_SCOPE_ALL_STEMS_MASTER, COPY_SCOPE_MASTER_ONLY,
+    COPY_SCOPE_SELECTED_STEMS, format_audit_summary, format_backup_age, format_backup_recoverable,
+    format_ceiling_badge, format_export_progress,
 };
 use crate::views::perf_export_hud::state::PerfExportHudState;
 use crate::views::perf_export_hud::types::{
@@ -26,9 +26,9 @@ use crate::views::perf_export_hud::types::{
     KEY_EXPORT_CANCEL_BTN, KEY_EXPORT_CEILING_DOWN_BTN, KEY_EXPORT_CEILING_UP_BTN,
     KEY_EXPORT_FORMAT_BTN_BASE, KEY_EXPORT_FORMAT_ROW, KEY_EXPORT_HEADER,
     KEY_EXPORT_LOUDNESS_BTN_BASE, KEY_EXPORT_LOUDNESS_ROW, KEY_EXPORT_PANEL,
-    KEY_EXPORT_PROGRESS_CANVAS, KEY_EXPORT_SCOPE_BTN_BASE, KEY_EXPORT_SCOPE_ROW,
-    KEY_EXPORT_START_BTN, LoudnessTarget, PerfExportHudAction, PerfExportViewportMetrics,
-    indexed_perf_key, perf_hud_key,
+    KEY_EXPORT_PROGRESS_CANVAS, KEY_EXPORT_RECOVER_BTN, KEY_EXPORT_SCOPE_BTN_BASE,
+    KEY_EXPORT_SCOPE_ROW, KEY_EXPORT_START_BTN, LoudnessTarget, PerfExportHudAction,
+    PerfExportViewportMetrics, indexed_perf_key, perf_hud_key,
 };
 use crate::views::tracks::is_dark_theme;
 
@@ -442,6 +442,20 @@ pub fn build_export_wizard_panel(
                     KEY_EXPORT_BACKUP_BTN,
                     Role::Button,
                     COPY_EXPORT_BTN_BACKUP_NOW,
+                );
+                let recover_btn = ButtonDesc::new(Rect::ZERO, COPY_EXPORT_BTN_RECOVER_NOW)
+                    .with_variant(ButtonVariant::Subtle)
+                    .compact()
+                    .with_accessible_name(COPY_EXPORT_BTN_RECOVER_NOW);
+                row.button_action(
+                    KEY_EXPORT_RECOVER_BTN,
+                    recover_btn,
+                    PerfExportHudAction::RecoverLatestSnapshot,
+                );
+                row.declare_semantic(
+                    KEY_EXPORT_RECOVER_BTN,
+                    Role::Button,
+                    COPY_EXPORT_BTN_RECOVER_NOW,
                 );
             },
         );

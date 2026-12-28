@@ -363,6 +363,10 @@ impl SynthPluck {
         }
     }
 
+    pub fn active_voice_count(&self) -> usize {
+        self.voices.iter().filter(|v| v.active).count()
+    }
+
     pub fn all_notes_off(&mut self) {
         self.hard_fade(64);
     }

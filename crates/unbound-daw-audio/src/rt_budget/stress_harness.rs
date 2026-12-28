@@ -236,12 +236,24 @@ impl RealtimeStressHarness {
         }
         let mut total_frames_rendered = 0_u64;
         let mut max_true_peak_dbtp = SILENCE_DBFS as f32;
+        let mut last_true_peak_dbtp = SILENCE_DBFS as f32;
+        let mut last_published = false;
         for &frames in schedule {
             let report = self.run_callback_step(processor, frames, active_voices, None)?;
             total_frames_rendered = total_frames_rendered.saturating_add(u64::from(frames));
+            last_true_peak_dbtp = report.true_peak_dbtp;
+            last_published = report.published_snapshot;
             if report.true_peak_dbtp > max_true_peak_dbtp {
                 max_true_peak_dbtp = report.true_peak_dbtp;
             }
+        }
+        if !last_published {
+            let snapshot = self.monitor.build_snapshot(
+                active_voices,
+                last_true_peak_dbtp,
+                self.publisher.next_sequence(),
+            );
+            self.publisher.publish_immediate(snapshot);
         }
         Ok(StressRunSummary {
             callbacks_executed: self.monitor.callback_count(),
