@@ -12,7 +12,7 @@ use crate::smoother::ParamSmoother;
 use crate::tempo::TempoIntegrator;
 use crate::{BLOCK_FRAMES, DspError, DspNodeRegistry, RenderSeed};
 
-use super::clip_compile::compile_track_audio_clips;
+use super::clip_compile::{compile_track_audio_clips, compile_track_frozen_buffer};
 use super::factory::build_node_processor;
 use super::runtime::{
     ChannelBlockMeter, CompiledBus, CompiledFxChain, CompiledNode, CompiledSend, CompiledTrack,
@@ -247,69 +247,85 @@ pub(super) fn compile_track(
     assets: &AudioAssetStore,
     resampled_cache: &mut ResampledStereoCache,
 ) -> Result<CompiledTrack, DspError> {
-    let (mut nodes, output_buffer_idx) = compile_patch_nodes(
-        &track.patch,
-        sample_rate,
-        seed,
-        track.id.get(),
-        registry,
-        false,
-    )?;
+    let frozen_bypass = compile_track_frozen_buffer(track, sample_rate, assets, resampled_cache);
 
-    let mut has_root_audio_in = false;
-    for node in &mut nodes {
-        if node.input_buffers.is_empty()
-            && node_accepts_audio_input(&track.patch, node.node_id, registry)
-        {
-            node.receives_external_input = true;
-            has_root_audio_in = true;
-        }
-    }
-    if !has_root_audio_in {
-        for node in &mut nodes {
-            if node_accepts_audio_input(&track.patch, node.node_id, registry) {
-                node.receives_external_input = true;
-                break;
+    let (nodes, output_buffer_idx, has_audio_clip_injection_node, audio_clips, events) =
+        if frozen_bypass.is_some() {
+            (Vec::new(), 0, false, Vec::new(), Vec::new())
+        } else {
+            let (mut nodes, output_buffer_idx) = compile_patch_nodes(
+                &track.patch,
+                sample_rate,
+                seed,
+                track.id.get(),
+                registry,
+                false,
+            )?;
+
+            let mut has_root_audio_in = false;
+            for node in &mut nodes {
+                if node.input_buffers.is_empty()
+                    && node_accepts_audio_input(&track.patch, node.node_id, registry)
+                {
+                    node.receives_external_input = true;
+                    has_root_audio_in = true;
+                }
             }
-        }
-    }
-    let has_audio_clip_injection_node = nodes.iter().any(|n| n.receives_external_input);
+            if !has_root_audio_in {
+                for node in &mut nodes {
+                    if node_accepts_audio_input(&track.patch, node.node_id, registry) {
+                        node.receives_external_input = true;
+                        break;
+                    }
+                }
+            }
+            let has_audio_clip_injection_node = nodes.iter().any(|n| n.receives_external_input);
 
-    let audio_clips =
-        compile_track_audio_clips(track, tempo, sample_rate, assets, resampled_cache)?;
+            let audio_clips =
+                compile_track_audio_clips(track, tempo, sample_rate, assets, resampled_cache)?;
 
-    let mut events = Vec::new();
-    for clip in track.clips.values() {
-        for note in clip.notes.values() {
-            let start_tick = unbound_daw_core::timebase::Tick::new(
-                clip.start.get().saturating_add(note.start_offset.get()),
-            );
-            let end_tick = start_tick
-                .checked_add(note.duration)
-                .ok_or(unbound_daw_core::timebase::TimebaseError::Overflow)?;
-            let start_frame = tempo
-                .tick_to_sample(start_tick, RoundingMode::Nearest)?
-                .get();
-            let raw_end_frame = tempo.tick_to_sample(end_tick, RoundingMode::Nearest)?.get();
-            let end_frame = raw_end_frame.max(start_frame.saturating_add(1));
-            events.push(ScheduledMidiEvent {
-                frame: start_frame,
-                kind: MidiEventKind::NoteOn,
-                pitch: note.pitch.get(),
-                velocity: note.velocity.get(),
-                note_id: note.id.get(),
-            });
-            events.push(ScheduledMidiEvent {
-                frame: end_frame,
-                kind: MidiEventKind::NoteOff,
-                pitch: note.pitch.get(),
-                velocity: 0,
-                note_id: note.id.get(),
-            });
-        }
-    }
+            let mut events = Vec::new();
+            for clip in track.clips.values() {
+                for note in clip.notes.values() {
+                    let start_tick = unbound_daw_core::timebase::Tick::new(
+                        clip.start.get().saturating_add(note.start_offset.get()),
+                    );
+                    let end_tick = start_tick
+                        .checked_add(note.duration)
+                        .ok_or(unbound_daw_core::timebase::TimebaseError::Overflow)?;
+                    let start_frame = tempo
+                        .tick_to_sample(start_tick, RoundingMode::Nearest)?
+                        .get();
+                    let raw_end_frame =
+                        tempo.tick_to_sample(end_tick, RoundingMode::Nearest)?.get();
+                    let end_frame = raw_end_frame.max(start_frame.saturating_add(1));
+                    events.push(ScheduledMidiEvent {
+                        frame: start_frame,
+                        kind: MidiEventKind::NoteOn,
+                        pitch: note.pitch.get(),
+                        velocity: note.velocity.get(),
+                        note_id: note.id.get(),
+                    });
+                    events.push(ScheduledMidiEvent {
+                        frame: end_frame,
+                        kind: MidiEventKind::NoteOff,
+                        pitch: note.pitch.get(),
+                        velocity: 0,
+                        note_id: note.id.get(),
+                    });
+                }
+            }
 
-    events.sort_by_key(|ev| (ev.frame, ev.kind, ev.pitch, ev.note_id));
+            events.sort_by_key(|ev| (ev.frame, ev.kind, ev.pitch, ev.note_id));
+
+            (
+                nodes,
+                output_buffer_idx,
+                has_audio_clip_injection_node,
+                audio_clips,
+                events,
+            )
+        };
 
     let output_target = match track.output_target {
         BusTarget::Master => None,
@@ -349,7 +365,11 @@ pub(super) fn compile_track(
     }
     let gain_linear = db_to_linear(track.gain_db.get());
     let (pan_l, pan_r) = equal_power_pan_gains(track.pan.get());
-    let scratch_count = nodes.len();
+    let scratch_count = if frozen_bypass.is_some() {
+        1
+    } else {
+        nodes.len()
+    };
 
     Ok(CompiledTrack {
         id: track.id,
@@ -367,6 +387,7 @@ pub(super) fn compile_track(
         events,
         audio_clips,
         has_audio_clip_injection_node,
+        frozen_bypass,
         audio_clip_l: [0.0; BLOCK_FRAMES],
         audio_clip_r: [0.0; BLOCK_FRAMES],
         scratch_l: vec![[0.0; BLOCK_FRAMES]; scratch_count],

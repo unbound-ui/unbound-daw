@@ -43,6 +43,10 @@ pub(super) fn resolve_content_frame_bounds(
         end_frame = end_frame.max(clip.end_frame);
     }
 
+    if let Some(frozen) = &compiled_track.frozen_bypass {
+        end_frame = end_frame.max(frozen.frame_count);
+    }
+
     if let Some(model_track) = project.tracks.get(&track_id) {
         for clip in model_track.clips.values() {
             let clip_end_tick = clip

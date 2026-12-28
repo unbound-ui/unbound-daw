@@ -59,9 +59,9 @@ pub use offline::{
 };
 pub use phase_vocoder::{PhaseVocoderConfig, PhaseVocoderStretcher, stretch_stereo_phase_vocoder};
 pub use plan::{
-    ChannelBlockMeter, CompiledBus, CompiledFxChain, CompiledNode, CompiledRenderPlan,
-    CompiledSend, CompiledTrack, MasterDcBlocker, MidiEventKind, ScheduledMidiEvent,
-    equal_power_pan_gains,
+    ChannelBlockMeter, CompiledBus, CompiledFrozenBuffer, CompiledFxChain, CompiledNode,
+    CompiledRenderPlan, CompiledSend, CompiledTrack, MasterDcBlocker, MidiEventKind,
+    ScheduledMidiEvent, equal_power_pan_gains,
 };
 pub use registry::{
     DspNodeDescriptor, DspNodeRegistry, DspParamMeta, NODE_KIND_DRUM_KIT, NODE_KIND_FX_COMPRESSOR,

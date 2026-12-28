@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use unbound_daw_core::freeze::{FreezeAssetMeta, TrackFreezeState};
 use unbound_daw_core::model::Track;
 use unbound_daw_core::tempo_map::AudioStretchMode;
 use unbound_daw_core::timebase::{RoundingMode, SampleRate, Tick, TimebaseError};
@@ -11,6 +12,68 @@ use crate::tempo::TempoIntegrator;
 use crate::time_stretch::{resolve_clip_stretch_ratio, stretch_stereo_with_mode};
 
 use super::compiler::ResampledStereoCache;
+use super::runtime::CompiledFrozenBuffer;
+
+pub(super) fn compile_track_frozen_buffer(
+    track: &Track,
+    sample_rate: SampleRate,
+    assets: &AudioAssetStore,
+    resampled_cache: &mut ResampledStereoCache,
+) -> Option<CompiledFrozenBuffer> {
+    let TrackFreezeState::Frozen(meta) = &track.freeze_state else {
+        return None;
+    };
+    if !FreezeAssetMeta::is_valid_sha256_hex(&meta.sha256_hex)
+        || meta.sample_rate == 0
+        || meta.channels == 0
+        || meta.frame_count == 0
+        || meta.tail_frames > meta.frame_count
+    {
+        return None;
+    }
+    let decoded = assets.get(meta.asset_id)?;
+    let decoded_frames = decoded.frame_count();
+    if decoded_frames == 0
+        || decoded.sample_rate_hz != meta.sample_rate
+        || decoded.original_channels != meta.channels
+        || decoded_frames != meta.frame_count
+    {
+        return None;
+    }
+
+    if decoded.sample_rate_hz == sample_rate.get() {
+        return Some(CompiledFrozenBuffer {
+            asset_id: meta.asset_id,
+            frame_count: decoded_frames,
+            left: Arc::clone(&decoded.left),
+            right: Arc::clone(&decoded.right),
+        });
+    }
+
+    let (left, right) = if let Some(cached) = resampled_cache.get(&meta.asset_id) {
+        (Arc::clone(&cached.0), Arc::clone(&cached.1))
+    } else {
+        let (l_vec, r_vec) = resample_stereo_sinc(
+            &decoded.left,
+            &decoded.right,
+            decoded.sample_rate_hz,
+            sample_rate.get(),
+        );
+        let pair: (Arc<[f32]>, Arc<[f32]>) = (Arc::from(l_vec), Arc::from(r_vec));
+        resampled_cache.insert(meta.asset_id, (Arc::clone(&pair.0), Arc::clone(&pair.1)));
+        pair
+    };
+    let frame_count = left.len().min(right.len()) as u64;
+    if frame_count == 0 {
+        return None;
+    }
+    Some(CompiledFrozenBuffer {
+        asset_id: meta.asset_id,
+        frame_count,
+        left,
+        right,
+    })
+}
 
 pub(super) fn compile_track_audio_clips(
     track: &Track,

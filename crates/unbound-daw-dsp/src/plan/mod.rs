@@ -26,8 +26,9 @@ use compiler::{
     compute_solo_mute_audibility, topo_sort_buses,
 };
 pub use runtime::{
-    ChannelBlockMeter, CompiledBus, CompiledFxChain, CompiledNode, CompiledSend, CompiledTrack,
-    MasterDcBlocker, MidiEventKind, ScheduledMidiEvent, equal_power_pan_gains,
+    ChannelBlockMeter, CompiledBus, CompiledFrozenBuffer, CompiledFxChain, CompiledNode,
+    CompiledSend, CompiledTrack, MasterDcBlocker, MidiEventKind, ScheduledMidiEvent,
+    equal_power_pan_gains,
 };
 
 #[derive(Debug, Clone)]
@@ -191,6 +192,45 @@ impl CompiledRenderPlan {
             .iter()
             .find(|t| t.id == track_id)
             .map(|t| t.audible)
+    }
+
+    pub fn track_is_frozen_bypass(&self, track_id: TrackId) -> Option<bool> {
+        self.tracks
+            .iter()
+            .find(|t| t.id == track_id)
+            .map(CompiledTrack::is_frozen_bypass)
+    }
+
+    pub fn track_active_dsp_nodes(&self, track_id: TrackId) -> Option<usize> {
+        self.tracks
+            .iter()
+            .find(|t| t.id == track_id)
+            .map(CompiledTrack::active_dsp_nodes)
+    }
+
+    pub fn track_compiled_node_count(&self, track_id: TrackId) -> Option<usize> {
+        self.tracks
+            .iter()
+            .find(|t| t.id == track_id)
+            .map(CompiledTrack::compiled_node_count)
+    }
+
+    pub fn track_scheduled_midi_event_count(&self, track_id: TrackId) -> Option<usize> {
+        self.tracks
+            .iter()
+            .find(|t| t.id == track_id)
+            .map(CompiledTrack::scheduled_midi_event_count)
+    }
+
+    pub fn frozen_bypass_track_count(&self) -> usize {
+        self.tracks.iter().filter(|t| t.is_frozen_bypass()).count()
+    }
+
+    pub fn total_active_track_dsp_nodes(&self) -> usize {
+        self.tracks
+            .iter()
+            .map(CompiledTrack::active_dsp_nodes)
+            .sum()
     }
 
     pub fn bus_audible(&self, bus_id: BusId) -> Option<bool> {
