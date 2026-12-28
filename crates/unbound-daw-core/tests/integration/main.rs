@@ -12,6 +12,7 @@ mod e8_w1_core_freeze;
 mod e8_wave0_contracts;
 mod m2_core_audio_elastic;
 mod m2_core_group_bus;
+mod m3_core_sampler_mastering;
 mod model;
 mod patch;
 mod persistence;
