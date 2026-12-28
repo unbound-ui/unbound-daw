@@ -17,6 +17,7 @@ pub mod midi_record;
 pub mod model;
 pub mod patch;
 pub mod persistence;
+pub mod preset_library;
 pub mod preview;
 pub mod sampler_mastering;
 pub mod smf;
@@ -136,6 +137,16 @@ pub use patch::{
 pub use persistence::{
     LoadOutcome, LoadWarning, PersistError, ProjectEnvelope, SCHEMA_VERSION_V1, decode_json,
     encode_envelope_json, encode_json, load_file, save_atomic, save_envelope_atomic,
+};
+pub use preset_library::{
+    BatchImportOutcome, DrumSamplerPresetPayload, ImportAction, ImportConflictPolicy,
+    ImportedPresetRecord, MAX_PRESET_CATEGORY_LEN, MAX_PRESET_ID_LEN, MAX_PRESET_TAG_LEN,
+    MAX_PRESET_TAGS_PER_ITEM, MasteringChainPresetPayload, PRESET_SCHEMA_VERSION_V1,
+    PresetBundleV1, PresetCatalog, PresetCategory, PresetEnvelopeV1, PresetId, PresetKind,
+    PresetLibraryError, PresetMetadata, PresetPayload, PresetQuery, PresetSortOrder, PresetSummary,
+    PresetTag, SynthPatchPresetPayload, TagMatchMode, build_builtin_presets,
+    canonicalize_preset_envelope, export_bundle_json, export_preset_json, import_bundle_json,
+    import_preset_json, normalize_tag_set, validate_preset_envelope, validate_preset_metadata,
 };
 pub use preview::{PreviewSession, PreviewSlot};
 pub use sampler_mastering::{
