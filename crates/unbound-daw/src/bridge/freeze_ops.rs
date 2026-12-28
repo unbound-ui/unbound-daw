@@ -85,7 +85,7 @@ fn project_analysis_end_frame(
     proj: &Project,
     sr: unbound_daw_core::timebase::SampleRate,
 ) -> SampleFrame {
-    let max_f = (f64::from(sr.get()) * 8.0).round().max(1.0) as u64;
+    let max_f = (f64::from(sr.get()) * 2.0).round().max(1.0) as u64;
     let max_tick = proj
         .tracks
         .values()
@@ -381,12 +381,14 @@ impl ShellEngineBridge {
             &self.audio_assets,
         )
         .unwrap_or_else(|_| analyze_project_stems(&proj, &BTreeMap::new(), sr));
+        let max_len = usize::try_from(end.get()).unwrap_or(usize::MAX);
         for report in &mut reports {
             if let Some(tr) = proj.tracks.get(&report.track_id)
                 && let TrackFreezeState::Frozen(meta) = &tr.freeze_state
                 && let Some(asset) = self.audio_assets.get(meta.asset_id)
             {
-                *report = analyze_track_stem(tr, &asset.left, &asset.right, sr);
+                let take = asset.left.len().min(asset.right.len()).min(max_len);
+                *report = analyze_track_stem(tr, &asset.left[..take], &asset.right[..take], sr);
             }
         }
         reports
