@@ -11,6 +11,7 @@ pub mod project_ux;
 pub mod shortcuts;
 pub mod tempo_track;
 pub mod timeline;
+pub mod timeline_elastic;
 pub mod tracks;
 pub mod transport;
 pub mod viewmodel;
