@@ -1,19 +1,40 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { extractAttachmentUrls, verifyUploadedUrls } from "./verify-visual-upload.mjs";
 
 const MAX_WEBP_BYTES = 1024 * 1024;
 const MAX_MP4_BYTES = 4 * 1024 * 1024;
 const MIN_MP4_DURATION_SECS = 2.0;
 const MAX_MP4_DURATION_SECS = 20.0;
 const MIN_WAV_BYTES = 45;
-const DEFAULT_BOARD_ID = "epoch7-workspace";
-const DEFAULT_REQUIRED_SPEC_NUMBERS = [146, 147, 148];
+const DEFAULT_REPO = "unbound-ui/unbound-daw";
+const DEFAULT_HUB_ISSUE_NUMBER = 29;
+const DEFAULT_GOAL_ISSUE_NUMBER = 1;
+const DEFAULT_PRESERVED_BOARD_NUMBERS = [28, 60, 89, 119, 132, 144, 157];
+const DEFAULT_REQUIRED_SPEC_NUMBERS = [158, 159, 160];
+const DEFAULT_API_TIMEOUT_MS = 15000;
+const DEFAULT_RETRY_DELAYS_MS = [500, 1500];
+const RETRYABLE_HTTP_STATUSES = new Set([429, 502, 503, 504]);
+const FORBIDDEN_SKIP_VISUAL_RE = new RegExp("\\[" + "skip-" + "visual(?::\\s*[^\\]]*)?\\]", "i");
 
 const REPO_ROOT = process.cwd();
 const MANIFEST_PATH = path.join(REPO_ROOT, ".github", "visual-manifest.toml");
 const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "epoch7-workspace.json");
+
+function resolveDefaultBoardId(manifestPath = MANIFEST_PATH) {
+  if (fs.existsSync(manifestPath)) {
+    const toml = fs.readFileSync(manifestPath, "utf8");
+    const match = toml.match(/\[\[visual_boards\]\][\s\S]*?^\s*id\s*=\s*"([^"]+)"/m);
+    if (match?.[1]) {
+      return match[1];
+    }
+  }
+  return "epoch8-workspace";
+}
 
 function extractInlineEntries(tomlText, key) {
   const blockMatch = tomlText.match(new RegExp(`${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`, "m"));
@@ -196,10 +217,16 @@ export function verifyManifestAndScenario(manifestPath = MANIFEST_PATH, scenario
   if (!/^schema_version\s*=\s*2\b/m.test(toml)) {
     errors.push("manifest schema_version must be 2");
   }
-  if (!/platforms\s*=\s*\[[^\]]*"windows"[^\]]*"linux"[^\]]*\]|platforms\s*=\s*\[[^\]]*"linux"[^\]]*"windows"[^\]]*\]/m.test(toml)) {
+  if (
+    !/platforms\s*=\s*\[[^\]]*"windows"[^\]]*"linux"[^\]]*\]|platforms\s*=\s*\[[^\]]*"linux"[^\]]*"windows"[^\]]*\]/m.test(
+      toml,
+    )
+  ) {
     errors.push("manifest platforms must include both windows and linux");
   }
-  if (!/themes\s*=\s*\[[^\]]*"dark"[^\]]*"light"[^\]]*\]|themes\s*=\s*\[[^\]]*"light"[^\]]*"dark"[^\]]*\]/m.test(toml)) {
+  if (
+    !/themes\s*=\s*\[[^\]]*"dark"[^\]]*"light"[^\]]*\]|themes\s*=\s*\[[^\]]*"light"[^\]]*"dark"[^\]]*\]/m.test(toml)
+  ) {
     errors.push("manifest themes must include both dark and light");
   }
 
@@ -337,7 +364,9 @@ export function verifyArtifactBundle(artifactsDir, scenarioPath = SCENARIO_PATH)
       const label = `${state.id} (${theme})`;
       const existing = stateHashes.get(digest);
       if (existing) {
-        errors.push(`duplicate state artifact detected (identical SHA-256 ${digest.slice(0, 12)}): ${existing} and ${label}`);
+        errors.push(
+          `duplicate state artifact detected (identical SHA-256 ${digest.slice(0, 12)}): ${existing} and ${label}`,
+        );
       } else {
         stateHashes.set(digest, label);
       }
@@ -378,7 +407,10 @@ export function verifyArtifactBundle(artifactsDir, scenarioPath = SCENARIO_PATH)
       const wavBuf = fs.readFileSync(wavPath);
       if (wavBuf.length < MIN_WAV_BYTES) {
         errors.push(`exported wav too small (${wavBuf.length} bytes)`);
-      } else if (wavBuf.subarray(0, 4).toString("ascii") !== "RIFF" || wavBuf.subarray(8, 12).toString("ascii") !== "WAVE") {
+      } else if (
+        wavBuf.subarray(0, 4).toString("ascii") !== "RIFF" ||
+        wavBuf.subarray(8, 12).toString("ascii") !== "WAVE"
+      ) {
         errors.push("exported wav missing valid RIFF/WAVE header");
       }
     }
@@ -405,38 +437,63 @@ export function verifyArtifactBundle(artifactsDir, scenarioPath = SCENARIO_PATH)
   return errors;
 }
 
+function normalizeLabelNames(labels) {
+  if (!Array.isArray(labels)) {
+    return [];
+  }
+  return labels
+    .map((item) => (typeof item === "string" ? item : item?.name))
+    .filter((name) => typeof name === "string" && name.length > 0);
+}
+
 export function verifyHubAndSpecClosure(closureData, options = {}) {
   const mode = options.mode === "advisory" ? "advisory" : "enforce";
-  const boardId = options.boardId || DEFAULT_BOARD_ID;
-  const requiredSpecs = Array.isArray(options.requiredSpecs) && options.requiredSpecs.length > 0
-    ? options.requiredSpecs.map(Number)
+  const boardId = options.boardId || resolveDefaultBoardId();
+  const hubIssueNumber = Number(options.hubIssue) > 0 ? Number(options.hubIssue) : DEFAULT_HUB_ISSUE_NUMBER;
+  const goalIssueNumber = Number(options.goalIssue) > 0 ? Number(options.goalIssue) : DEFAULT_GOAL_ISSUE_NUMBER;
+  const requiredSpecs = Array.isArray(options.requiredSpecs)
+    ? options.requiredSpecs.map(Number).filter(Number.isFinite)
     : DEFAULT_REQUIRED_SPEC_NUMBERS;
+  const requiredMilestones = Array.isArray(options.requiredMilestones)
+    ? options.requiredMilestones.map(Number).filter(Number.isFinite)
+    : [];
   const errors = [];
 
   if (!closureData || typeof closureData !== "object") {
     return ["missing closureData payload"];
   }
 
-  if (mode === "enforce" && typeof closureData.prBody === "string" && /\[skip-visual/i.test(closureData.prBody)) {
-    errors.push("prBody contains forbidden [skip-visual] exemption in enforce mode");
+  if (typeof closureData.prBody === "string" && FORBIDDEN_SKIP_VISUAL_RE.test(closureData.prBody)) {
+    errors.push("prBody contains forbidden visual gate skip marker");
+  }
+
+  if (closureData.goal !== undefined || options.requireGoal === true) {
+    const goal = closureData.goal;
+    if (!goal || Number(goal.number) !== goalIssueNumber) {
+      errors.push(`goal issue #${goalIssueNumber} metadata missing or invalid`);
+    } else if (goal.state !== "open") {
+      errors.push(`goal issue #${goalIssueNumber} must remain open (got '${goal.state}')`);
+    }
   }
 
   const hub = closureData.hub;
-  if (!hub || hub.number !== 29) {
-    errors.push("hub issue #29 metadata missing or invalid");
+  if (!hub || Number(hub.number) !== hubIssueNumber) {
+    errors.push(`hub issue #${hubIssueNumber} metadata missing or invalid`);
   } else {
     if (hub.state && hub.state !== "open") {
-      errors.push("hub issue #29 must remain open");
+      errors.push(`hub issue #${hubIssueNumber} must remain open`);
     }
     const body = String(hub.body || "");
     if (!body.includes("<!-- visual-hub -->")) {
-      errors.push("hub #29 missing <!-- visual-hub --> anchor");
+      errors.push(`hub #${hubIssueNumber} missing <!-- visual-hub --> anchor`);
     }
     const boardNum = closureData.board?.number;
     const hasBoardRef =
-      body.includes(boardId) || (typeof boardNum === "number" && body.includes(`#${boardNum}`));
+      body.includes(boardId) ||
+      (typeof boardNum === "number" &&
+        (body.includes(`#${boardNum}`) || body.includes(`/issues/${boardNum}`)));
     if (!hasBoardRef) {
-      errors.push(`hub #29 does not register board '${boardId}'`);
+      errors.push(`hub #${hubIssueNumber} does not register board '${boardId}'`);
     }
   }
 
@@ -447,7 +504,7 @@ export function verifyHubAndSpecClosure(closureData, options = {}) {
     if (board.state !== "open") {
       errors.push(`visual board #${board.number ?? "?"} must remain open`);
     }
-    const labels = Array.isArray(board.labels) ? board.labels : [];
+    const labels = normalizeLabelNames(board.labels);
     if (!labels.includes("visual-board")) {
       errors.push("visual board missing 'visual-board' label");
     }
@@ -475,7 +532,195 @@ export function verifyHubAndSpecClosure(closureData, options = {}) {
     }
   }
 
+  if (requiredMilestones.length > 0) {
+    const milestones = Array.isArray(closureData.milestones) ? closureData.milestones : [];
+    const milestoneMap = new Map(milestones.map((m) => [Number(m.number), m]));
+    for (const num of requiredMilestones) {
+      const ms = milestoneMap.get(num);
+      if (!ms) {
+        errors.push(`missing milestone #${num} in closure status`);
+        continue;
+      }
+      if (mode === "enforce") {
+        if (ms.state !== "closed") {
+          errors.push(`milestone #${num} must be closed in enforce mode (got '${ms.state}')`);
+        }
+        if (Number(ms.open_issues) !== 0) {
+          errors.push(`milestone #${num} still has open_issues=${ms.open_issues}`);
+        }
+      }
+    }
+  }
+
   return errors;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function githubGetJson(apiPath, { fetchImpl, token, timeoutMs, retryDelaysMs }) {
+  const url = `https://api.github.com${apiPath}`;
+  const headers = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "unbound-daw-closure-gate",
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const maxAttempts = 1 + retryDelaysMs.length;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response;
+    try {
+      response = await fetchImpl(url, { method: "GET", headers, signal: controller.signal });
+    } catch (err) {
+      clearTimeout(timer);
+      if (attempt < retryDelaysMs.length) {
+        await sleep(retryDelaysMs[attempt]);
+        continue;
+      }
+      throw new Error(`GitHub API ${apiPath} network error: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    clearTimeout(timer);
+
+    if (response.ok) {
+      return await response.json();
+    }
+
+    const status = response.status;
+    await response.body?.cancel?.().catch(() => {});
+    if (RETRYABLE_HTTP_STATUSES.has(status) && attempt < retryDelaysMs.length) {
+      await sleep(retryDelaysMs[attempt]);
+      continue;
+    }
+    throw new Error(`GitHub API ${apiPath} failed with HTTP ${status}`);
+  }
+  throw new Error(`GitHub API ${apiPath} exhausted retries`);
+}
+
+function simplifyIssue(issue) {
+  if (!issue || typeof issue !== "object") {
+    return null;
+  }
+  return {
+    number: Number(issue.number),
+    state: issue.state,
+    labels: normalizeLabelNames(issue.labels),
+    body: String(issue.body || ""),
+  };
+}
+
+export async function fetchLiveClosureData(options = {}) {
+  const repo = options.repo || DEFAULT_REPO;
+  const hubIssueNumber = Number(options.hubIssue) > 0 ? Number(options.hubIssue) : DEFAULT_HUB_ISSUE_NUMBER;
+  const goalIssueNumber = Number(options.goalIssue) > 0 ? Number(options.goalIssue) : DEFAULT_GOAL_ISSUE_NUMBER;
+  const boardId = options.boardId || resolveDefaultBoardId();
+  const explicitBoardIssue = Number(options.boardIssue) > 0 ? Number(options.boardIssue) : null;
+  const preservedBoardNumbers = Array.isArray(options.preservedBoards)
+    ? options.preservedBoards.map(Number).filter(Number.isFinite)
+    : DEFAULT_PRESERVED_BOARD_NUMBERS;
+  const requiredSpecs = Array.isArray(options.requiredSpecs)
+    ? options.requiredSpecs.map(Number).filter(Number.isFinite)
+    : DEFAULT_REQUIRED_SPEC_NUMBERS;
+  const requiredMilestones = Array.isArray(options.requiredMilestones)
+    ? options.requiredMilestones.map(Number).filter(Number.isFinite)
+    : [];
+  const verifyUploads = Boolean(options.verifyUploads);
+  const fetchImpl = options.fetchImpl || globalThis.fetch;
+  const token = options.token ?? process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? "";
+  const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : DEFAULT_API_TIMEOUT_MS;
+  const retryDelaysMs = Array.isArray(options.retryDelaysMs) ? options.retryDelaysMs : DEFAULT_RETRY_DELAYS_MS;
+
+  const reqOpts = { fetchImpl, token, timeoutMs, retryDelaysMs };
+  const [goalRaw, hubRaw, boardListRaw] = await Promise.all([
+    githubGetJson(`/repos/${repo}/issues/${goalIssueNumber}`, reqOpts),
+    githubGetJson(`/repos/${repo}/issues/${hubIssueNumber}`, reqOpts),
+    githubGetJson(`/repos/${repo}/issues?labels=visual-board&state=all&per_page=100`, reqOpts),
+  ]);
+
+  const boardByNumber = new Map();
+  for (const item of Array.isArray(boardListRaw) ? boardListRaw : []) {
+    boardByNumber.set(Number(item.number), item);
+  }
+
+  let boardRaw = null;
+  if (explicitBoardIssue !== null) {
+    boardRaw =
+      boardByNumber.get(explicitBoardIssue) ??
+      (await githubGetJson(`/repos/${repo}/issues/${explicitBoardIssue}`, reqOpts));
+  } else {
+    const anchor = `<!-- visual-board-id: ${boardId} -->`;
+    for (const item of boardByNumber.values()) {
+      if (String(item.body || "").includes(anchor)) {
+        boardRaw = item;
+        break;
+      }
+    }
+  }
+
+  const preservedBoards = await Promise.all(
+    preservedBoardNumbers.map(async (num) => {
+      const existing = boardByNumber.get(num);
+      const raw = existing ?? (await githubGetJson(`/repos/${repo}/issues/${num}`, reqOpts));
+      return simplifyIssue(raw);
+    }),
+  );
+
+  const specs = await Promise.all(
+    requiredSpecs.map(async (num) => {
+      const raw = await githubGetJson(`/repos/${repo}/issues/${num}`, reqOpts);
+      return simplifyIssue(raw);
+    }),
+  );
+
+  const milestones = await Promise.all(
+    requiredMilestones.map(async (num) => {
+      const raw = await githubGetJson(`/repos/${repo}/milestones/${num}`, reqOpts);
+      return {
+        number: Number(raw.number),
+        state: raw.state,
+        open_issues: Number(raw.open_issues),
+        closed_issues: Number(raw.closed_issues),
+        title: String(raw.title || ""),
+      };
+    }),
+  );
+
+  let uploadUrls = [];
+  if (verifyUploads && boardRaw) {
+    const texts = [String(boardRaw.body || "")];
+    for (let page = 1; page <= 10; page += 1) {
+      const comments = await githubGetJson(
+        `/repos/${repo}/issues/${boardRaw.number}/comments?per_page=100&page=${page}`,
+        reqOpts,
+      );
+      if (!Array.isArray(comments) || comments.length === 0) {
+        break;
+      }
+      for (const c of comments) {
+        texts.push(String(c?.body || ""));
+      }
+      if (comments.length < 100) {
+        break;
+      }
+    }
+    uploadUrls = extractAttachmentUrls(texts.join("\n"));
+  }
+
+  return {
+    closureData: {
+      goal: simplifyIssue(goalRaw),
+      hub: simplifyIssue(hubRaw),
+      board: simplifyIssue(boardRaw),
+      preservedBoards,
+      specs,
+      milestones,
+    },
+    uploadUrls,
+  };
 }
 
 function makeIsoBox(type, payload) {
@@ -567,7 +812,124 @@ function createValidFixture(baseDir) {
   );
 }
 
-function runSelfTest() {
+async function runLiveApiSelfTest() {
+  let transientAttempts = 0;
+  let forbiddenAttempts = 0;
+
+  const mockJsonResponse = (status, payload) =>
+    new Response(JSON.stringify(payload), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
+
+  const mockFetch = async (url) => {
+    const u = new URL(url);
+    const p = u.pathname + u.search;
+    if (p === "/repos/test/repo/issues/1") {
+      transientAttempts += 1;
+      if (transientAttempts === 1) {
+        return mockJsonResponse(503, { message: "service unavailable" });
+      }
+      return mockJsonResponse(200, { number: 1, state: "open", labels: [], body: "Goal" });
+    }
+    if (p === "/repos/test/repo/issues/29") {
+      return mockJsonResponse(200, {
+        number: 29,
+        state: "open",
+        labels: [{ name: "visual-board" }],
+        body: "<!-- visual-hub -->\n| Epoch 8 (`epoch8-workspace`) | https://github.com/test/repo/issues/170 | 0 |",
+      });
+    }
+    if (p === "/repos/test/repo/issues?labels=visual-board&state=all&per_page=100") {
+      return mockJsonResponse(200, [
+        {
+          number: 170,
+          state: "open",
+          labels: [{ name: "visual-board" }],
+          body: "<!-- visual-board-id: epoch8-workspace -->\n![shot](https://github.com/user-attachments/assets/11111111-2222-3333-4444-555555555555)",
+        },
+        { number: 157, state: "open", labels: [{ name: "visual-board" }], body: "<!-- visual-board-id: epoch7-workspace -->" },
+      ]);
+    }
+    if (p === "/repos/test/repo/issues/170/comments?per_page=100&page=1") {
+      return mockJsonResponse(200, []);
+    }
+    if (p === "/repos/test/repo/issues/158" || p === "/repos/test/repo/issues/159" || p === "/repos/test/repo/issues/160") {
+      const num = Number(u.pathname.split("/").pop());
+      return mockJsonResponse(200, { number: num, state: "closed", labels: [{ name: "spec" }], body: "" });
+    }
+    if (p === "/repos/test/repo/milestones/22" || p === "/repos/test/repo/milestones/23" || p === "/repos/test/repo/milestones/24") {
+      const num = Number(u.pathname.split("/").pop());
+      return mockJsonResponse(200, { number: num, state: "closed", open_issues: 0, closed_issues: 3, title: `M${num}` });
+    }
+    if (p === "/repos/test/fail/issues/1") {
+      forbiddenAttempts += 1;
+      return mockJsonResponse(403, { message: "forbidden" });
+    }
+    return mockJsonResponse(404, { message: "not found" });
+  };
+
+  const live = await fetchLiveClosureData({
+    repo: "test/repo",
+    boardId: "epoch8-workspace",
+    preservedBoards: [157],
+    requiredSpecs: [158, 159, 160],
+    requiredMilestones: [22, 23, 24],
+    verifyUploads: true,
+    fetchImpl: mockFetch,
+    retryDelaysMs: [1, 1],
+  });
+
+  if (transientAttempts !== 2) {
+    throw new Error(`expected 1 retry after 503, got ${transientAttempts} attempts`);
+  }
+  if (live.uploadUrls.length !== 1) {
+    throw new Error(`expected 1 discovered upload URL on board #170, got ${live.uploadUrls.length}`);
+  }
+  const liveErrors = verifyHubAndSpecClosure(live.closureData, {
+    mode: "enforce",
+    boardId: "epoch8-workspace",
+    requiredSpecs: [158, 159, 160],
+    requiredMilestones: [22, 23, 24],
+    requireGoal: true,
+  });
+  if (liveErrors.length !== 0) {
+    throw new Error(`expected mocked live closure to pass enforce, got: ${liveErrors.join("; ")}`);
+  }
+
+  let failFastTriggered = false;
+  try {
+    await fetchLiveClosureData({
+      repo: "test/fail",
+      preservedBoards: [],
+      requiredSpecs: [],
+      fetchImpl: mockFetch,
+      retryDelaysMs: [1, 1],
+    });
+  } catch (err) {
+    failFastTriggered = String(err?.message || "").includes("403");
+  }
+  if (!failFastTriggered || forbiddenAttempts !== 1) {
+    throw new Error(`expected 403 fail-fast on first attempt (attempts=${forbiddenAttempts})`);
+  }
+
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "image/webp", "Content-Length": "256" });
+    res.end(req.method === "HEAD" ? undefined : Buffer.alloc(256, 0x52));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = server.address().port;
+    const uploadCheck = await verifyUploadedUrls([`http://127.0.0.1:${port}/board-shot.webp`]);
+    if (!uploadCheck.ok) {
+      throw new Error(`expected local upload probe to pass, got: ${uploadCheck.errors.join("; ")}`);
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+async function runSelfTest() {
   const manifestErrors = verifyManifestAndScenario();
   if (manifestErrors.length > 0) {
     throw new Error(`manifest self-test failed: ${manifestErrors.join("; ")}`);
@@ -648,9 +1010,10 @@ function runSelfTest() {
     }
 
     const validClosure = {
-      hub: { number: 29, state: "open", body: "<!-- visual-hub -->\n- Epoch 7: #160 (`epoch7-workspace`)" },
+      goal: { number: 1, state: "open" },
+      hub: { number: 29, state: "open", body: "<!-- visual-hub -->\n- Epoch 7: #157 (`epoch7-workspace`)" },
       board: {
-        number: 160,
+        number: 157,
         state: "open",
         labels: ["visual-board"],
         body: "<!-- visual-board-id: epoch7-workspace -->\n# Epoch 7",
@@ -660,76 +1023,178 @@ function runSelfTest() {
         { number: 144, state: "open" },
       ],
       specs: [
-        { number: 146, state: "closed" },
-        { number: 147, state: "closed" },
-        { number: 148, state: "closed" },
+        { number: 158, state: "closed" },
+        { number: 159, state: "closed" },
+        { number: 160, state: "closed" },
       ],
-      prBody: "Refs #146 #147 #148",
+      milestones: [
+        { number: 22, state: "closed", open_issues: 0 },
+        { number: 23, state: "closed", open_issues: 0 },
+        { number: 24, state: "closed", open_issues: 0 },
+      ],
+      prBody: "Refs #158 #159 #160",
     };
-    const enforcePass = verifyHubAndSpecClosure(validClosure, { mode: "enforce" });
+    const enforceOpts = {
+      mode: "enforce",
+      boardId: "epoch7-workspace",
+      requiredSpecs: [158, 159, 160],
+      requiredMilestones: [22, 23, 24],
+      requireGoal: true,
+    };
+    const enforcePass = verifyHubAndSpecClosure(validClosure, enforceOpts);
     if (enforcePass.length !== 0) {
       throw new Error(`expected enforce closure fixture to pass, got: ${enforcePass.join("; ")}`);
     }
+
+    const syntheticForbiddenMarker = "[" + "skip-" + "visual: refactor]";
     const skipVisualErrs = verifyHubAndSpecClosure(
-      { ...validClosure, prBody: "[skip-visual: refactor]" },
-      { mode: "enforce" },
+      { ...validClosure, prBody: syntheticForbiddenMarker },
+      enforceOpts,
     );
-    if (!skipVisualErrs.some((e) => e.includes("[skip-visual]"))) {
-      throw new Error("expected [skip-visual] to fail in enforce mode");
+    if (!skipVisualErrs.some((e) => e.includes("forbidden visual gate skip marker"))) {
+      throw new Error("expected forbidden skip marker to fail closure check");
     }
-    const openSpecsErrs = verifyHubAndSpecClosure(
+
+    const closedGoalAdvisory = verifyHubAndSpecClosure(
+      { ...validClosure, goal: { number: 1, state: "closed" } },
+      { ...enforceOpts, mode: "advisory" },
+    );
+    if (!closedGoalAdvisory.some((e) => e.includes("goal issue #1"))) {
+      throw new Error("expected closed goal #1 to fail even in advisory mode");
+    }
+
+    const openSpecsAdvisory = verifyHubAndSpecClosure(
       {
         ...validClosure,
         specs: [
-          { number: 146, state: "open" },
-          { number: 147, state: "open" },
-          { number: 148, state: "open" },
+          { number: 158, state: "open" },
+          { number: 159, state: "open" },
+          { number: 160, state: "open" },
+        ],
+        milestones: [
+          { number: 22, state: "open", open_issues: 1 },
+          { number: 23, state: "open", open_issues: 1 },
+          { number: 24, state: "open", open_issues: 1 },
         ],
       },
-      { mode: "enforce" },
+      { ...enforceOpts, mode: "advisory" },
     );
-    if (openSpecsErrs.length !== 3) {
-      throw new Error(`expected enforce closure fixture to flag 3 open specs, got ${openSpecsErrs.length}`);
+    if (openSpecsAdvisory.length !== 0) {
+      throw new Error(`expected open specs/milestones to pass advisory mode, got: ${openSpecsAdvisory.join("; ")}`);
+    }
+
+    const openSpecsEnforce = verifyHubAndSpecClosure(
+      {
+        ...validClosure,
+        specs: [
+          { number: 158, state: "open" },
+          { number: 159, state: "open" },
+          { number: 160, state: "open" },
+        ],
+        milestones: [
+          { number: 22, state: "open", open_issues: 2 },
+          { number: 23, state: "closed", open_issues: 0 },
+          { number: 24, state: "closed", open_issues: 1 },
+        ],
+      },
+      enforceOpts,
+    );
+    if (openSpecsEnforce.length < 5) {
+      throw new Error(`expected enforce mode to flag open specs and milestones, got ${openSpecsEnforce.length}`);
     }
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 
-  console.log("visual coverage self-test passed (Epoch 7 HiDPI 1.5x + ISO BMFF MP4 + enforce closure)");
+  await runLiveApiSelfTest();
+  console.log("visual coverage self-test passed (HiDPI 1.5x + ISO BMFF MP4 + live GitHub closure + upload probe)");
 }
 
-function main() {
+function parseCsvNumbers(raw, fallback) {
+  if (!raw || typeof raw !== "string" || raw.trim().length === 0) {
+    return fallback;
+  }
+  return raw
+    .split(",")
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isInteger(n) && n > 0);
+}
+
+function readArgValue(args, flag) {
+  const idx = args.indexOf(flag);
+  return idx !== -1 && args[idx + 1] ? args[idx + 1] : null;
+}
+
+async function main() {
   const args = process.argv.slice(2);
   if (args.includes("--self-test")) {
-    runSelfTest();
+    await runSelfTest();
     return;
   }
 
   const manifestErrors = verifyManifestAndScenario();
-  const artifactsIdx = args.indexOf("--artifacts-dir");
-  const bundleErrors =
-    artifactsIdx !== -1 && args[artifactsIdx + 1]
-      ? verifyArtifactBundle(args[artifactsIdx + 1])
-      : [];
+  const artifactsDir = readArgValue(args, "--artifacts-dir");
+  const bundleErrors = artifactsDir ? verifyArtifactBundle(artifactsDir) : [];
 
-  const closureIdx = args.indexOf("--closure-fixture");
-  const modeIdx = args.indexOf("--closure-mode");
-  const boardIdx = args.indexOf("--board-id");
-  const specsIdx = args.indexOf("--required-specs");
-  const closureMode = modeIdx !== -1 && args[modeIdx + 1] ? args[modeIdx + 1] : "enforce";
-  const boardId = boardIdx !== -1 && args[boardIdx + 1] ? args[boardIdx + 1] : DEFAULT_BOARD_ID;
-  const requiredSpecs =
-    specsIdx !== -1 && args[specsIdx + 1]
-      ? args[specsIdx + 1].split(",").map((s) => Number(s.trim())).filter(Number.isFinite)
-      : DEFAULT_REQUIRED_SPEC_NUMBERS;
-  const closureErrors =
-    closureIdx !== -1 && args[closureIdx + 1]
-      ? verifyHubAndSpecClosure(JSON.parse(fs.readFileSync(args[closureIdx + 1], "utf8")), {
-          mode: closureMode,
-          boardId,
-          requiredSpecs,
-        })
-      : [];
+  const liveGithub = args.includes("--live-github");
+  const verifyUploads = args.includes("--verify-uploads");
+  const closureFixture = readArgValue(args, "--closure-fixture");
+  const closureMode = readArgValue(args, "--closure-mode") || "enforce";
+  const repo = readArgValue(args, "--repo") || DEFAULT_REPO;
+  const hubIssue = Number(readArgValue(args, "--hub-issue")) || DEFAULT_HUB_ISSUE_NUMBER;
+  const goalIssue = Number(readArgValue(args, "--goal-issue")) || DEFAULT_GOAL_ISSUE_NUMBER;
+  const boardId = readArgValue(args, "--board-id") || resolveDefaultBoardId();
+  const boardIssue = Number(readArgValue(args, "--board-issue")) || null;
+  const preservedBoards = parseCsvNumbers(readArgValue(args, "--preserved-boards"), DEFAULT_PRESERVED_BOARD_NUMBERS);
+  const requiredSpecs = parseCsvNumbers(readArgValue(args, "--required-specs"), DEFAULT_REQUIRED_SPEC_NUMBERS);
+  const requiredMilestones = parseCsvNumbers(readArgValue(args, "--required-milestones"), []);
+
+  const closureErrors = [];
+  if (liveGithub) {
+    const live = await fetchLiveClosureData({
+      repo,
+      hubIssue,
+      goalIssue,
+      boardId,
+      boardIssue,
+      preservedBoards,
+      requiredSpecs,
+      requiredMilestones,
+      verifyUploads,
+    });
+    closureErrors.push(
+      ...verifyHubAndSpecClosure(live.closureData, {
+        mode: closureMode,
+        hubIssue,
+        goalIssue,
+        boardId,
+        requiredSpecs,
+        requiredMilestones,
+        requireGoal: true,
+      }),
+    );
+    if (verifyUploads) {
+      if (live.uploadUrls.length === 0) {
+        closureErrors.push(`visual board '${boardId}' has zero user-attachments URLs to verify`);
+      } else {
+        const uploadReport = await verifyUploadedUrls(live.uploadUrls);
+        if (!uploadReport.ok) {
+          closureErrors.push(...uploadReport.errors.map((e) => `upload probe failed: ${e}`));
+        }
+      }
+    }
+  } else if (closureFixture) {
+    closureErrors.push(
+      ...verifyHubAndSpecClosure(JSON.parse(fs.readFileSync(closureFixture, "utf8")), {
+        mode: closureMode,
+        hubIssue,
+        goalIssue,
+        boardId,
+        requiredSpecs,
+        requiredMilestones,
+      }),
+    );
+  }
 
   const allErrors = [...manifestErrors, ...bundleErrors, ...closureErrors];
   if (allErrors.length > 0) {
@@ -741,4 +1206,10 @@ function main() {
   console.log("[visual-coverage] manifest, HiDPI, ISO BMFF MP4, and closure check passed");
 }
 
-main();
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+if (isMain) {
+  main().catch((err) => {
+    console.error(`[visual-coverage] ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  });
+}
