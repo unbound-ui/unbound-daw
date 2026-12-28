@@ -228,8 +228,6 @@ pub fn try_execute(
                 .map_err(BridgeError::InvalidParam)?;
             workspace.freeze_ui.bounce_dialog = if open_dialog { Some(dialog) } else { None };
             workspace.timeline.selected_track_id = Some(target_track_id);
-            let reports = bridge.analyze_track_stems_recommended();
-            workspace.freeze_ui.set_stem_reports(reports);
             workspace.layout.toast_notice = Some(ToastNotice {
                 message: format_bounce_done_toast(replace_in_place).to_string(),
                 detail: None,
