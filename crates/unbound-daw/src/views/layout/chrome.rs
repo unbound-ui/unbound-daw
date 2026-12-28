@@ -11,10 +11,11 @@ use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::views::layout::{
     BOTTOM_DRAWER_RESIZE_HANDLE_PX, BottomDrawerTab, CollabToastLayoutBudget,
-    KEY_BOTTOM_DRAWER_AUTOMIX_BTN, KEY_BOTTOM_DRAWER_RESIZE_HANDLE,
-    KEY_BOTTOM_DRAWER_SOUND_MATCH_BTN, KEY_BOTTOM_DRAWER_STEM_TELEMETRY_BTN,
-    KEY_BOTTOM_DRAWER_TABS, KEY_BOTTOM_DRAWER_TOGGLE, KEY_COLLAB_AB_BTN, KEY_COLLAB_DIFF_BTN,
-    KEY_COLLAB_ROLLBACK_BTN, KEY_RIGHT_INSPECTOR_TOGGLE, WorkspaceLayoutState,
+    KEY_BOTTOM_DRAWER_AUTOMIX_BTN, KEY_BOTTOM_DRAWER_ELASTIC_BTN, KEY_BOTTOM_DRAWER_EXPR_BTN,
+    KEY_BOTTOM_DRAWER_RESIZE_HANDLE, KEY_BOTTOM_DRAWER_SOUND_MATCH_BTN,
+    KEY_BOTTOM_DRAWER_STEM_TELEMETRY_BTN, KEY_BOTTOM_DRAWER_TABS, KEY_BOTTOM_DRAWER_TOGGLE,
+    KEY_COLLAB_AB_BTN, KEY_COLLAB_DIFF_BTN, KEY_COLLAB_ROLLBACK_BTN, KEY_RIGHT_INSPECTOR_TOGGLE,
+    WorkspaceLayoutState,
 };
 use crate::views::viewmodel::WorkspaceAction;
 
@@ -102,6 +103,24 @@ pub fn build_bottom_drawer_header(layout: &WorkspaceLayoutState, view: &mut View
             KEY_BOTTOM_DRAWER_STEM_TELEMETRY_BTN,
             stem_btn,
             WorkspaceAction::SelectStemTelemetryTab,
+        );
+
+        let expr_btn = ButtonDesc::toggle_button("表达轨", layout.expr_drawer_active)
+            .compact()
+            .with_accessible_name("打开表情与演奏微调面板");
+        row.button_action(
+            KEY_BOTTOM_DRAWER_EXPR_BTN,
+            expr_btn,
+            WorkspaceAction::SelectMidiExprTab,
+        );
+
+        let elastic_btn = ButtonDesc::toggle_button("弹性音频", layout.elastic_drawer_active)
+            .compact()
+            .with_accessible_name("打开音频弹性编辑面板");
+        row.button_action(
+            KEY_BOTTOM_DRAWER_ELASTIC_BTN,
+            elastic_btn,
+            WorkspaceAction::SelectTimelineElasticTab,
         );
 
         let toggle_label = if layout.bottom_drawer_open {

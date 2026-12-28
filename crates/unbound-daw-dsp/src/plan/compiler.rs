@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use unbound_daw_core::audio_elastic::ProjectAudioElasticState;
 use unbound_daw_core::id::{AudioAssetId, BusId, PatchNodeId, TrackId};
 use unbound_daw_core::model::{BusTarget, MixerBus, ModelError, Project, SendTap, Track};
 use unbound_daw_core::patch::{PatchGraph, PortDirection, PortKind};
@@ -246,6 +247,7 @@ pub(super) fn compile_track(
     registry: &DspNodeRegistry,
     assets: &AudioAssetStore,
     resampled_cache: &mut ResampledStereoCache,
+    elastic_state: &ProjectAudioElasticState,
 ) -> Result<CompiledTrack, DspError> {
     let frozen_bypass = compile_track_frozen_buffer(track, sample_rate, assets, resampled_cache);
 
@@ -281,8 +283,14 @@ pub(super) fn compile_track(
             }
             let has_audio_clip_injection_node = nodes.iter().any(|n| n.receives_external_input);
 
-            let audio_clips =
-                compile_track_audio_clips(track, tempo, sample_rate, assets, resampled_cache)?;
+            let audio_clips = compile_track_audio_clips(
+                track,
+                tempo,
+                sample_rate,
+                assets,
+                resampled_cache,
+                elastic_state,
+            )?;
 
             let mut events = Vec::new();
             for clip in track.clips.values() {

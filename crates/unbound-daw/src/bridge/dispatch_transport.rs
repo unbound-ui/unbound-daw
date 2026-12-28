@@ -411,4 +411,39 @@ impl UiEngineBridge for ShellEngineBridge {
     ) -> Vec<unbound_daw_core::freeze::StemTelemetryReport> {
         self.analyze_track_stems_recommended_impl()
     }
+
+    fn execute_piano_roll_expr_action(
+        &mut self,
+        expr_state: &mut crate::views::piano_roll_expr::PianoRollExprState,
+        track_id: TrackId,
+        clip_id: ClipId,
+        selected_notes: &mut std::collections::BTreeSet<unbound_daw_core::id::NoteId>,
+        action: crate::views::piano_roll_expr::PianoRollExprAction,
+    ) -> Result<bool, BridgeError> {
+        self.execute_piano_roll_expr_action_impl(
+            expr_state,
+            track_id,
+            clip_id,
+            selected_notes,
+            action,
+        )
+    }
+
+    fn execute_timeline_elastic_action(
+        &mut self,
+        elastic_state: &mut crate::views::timeline_elastic::TimelineElasticState,
+        model: &crate::views::timeline_elastic::ElasticClipOverlayModel,
+        action: crate::views::timeline_elastic::TimelineElasticAction,
+        invalidation: &mut crate::views::viewmodel::FrameInvalidationTracker,
+    ) -> Result<bool, BridgeError> {
+        self.execute_timeline_elastic_action_impl(elastic_state, model, action, invalidation)
+    }
+
+    fn seed_elastic_demo_clip(
+        &mut self,
+        track_id: TrackId,
+        actor: Actor,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.seed_elastic_demo_clip_impl(track_id, actor)
+    }
 }

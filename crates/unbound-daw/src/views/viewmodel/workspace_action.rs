@@ -185,6 +185,8 @@ pub enum WorkspaceAction {
     SelectSoundMatchTab,
     SelectAutoMixTab,
     SelectStemTelemetryTab,
+    SelectMidiExprTab,
+    SelectTimelineElasticTab,
     FreezePanel(FreezePanelAction),
     ToggleBottomDrawer,
     SetBottomDrawerHeight(f32),

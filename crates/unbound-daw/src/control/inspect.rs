@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use unbound_daw_core::acoustic::{AcousticGatePolicy, ExportAcousticSummary, GateVerdictStatus};
 use unbound_daw_core::audio_to_patch::{AudioToPatchPreviewMode, AudioToPatchStage};
 use unbound_daw_core::automix::AutoMixStage;
-use unbound_daw_core::model::Project;
+use unbound_daw_core::model::{BusKind, Project};
 use unbound_daw_core::preview::PreviewSlot;
 use unbound_daw_core::tempo_map::AudioStretchMode;
 use unbound_daw_dsp::DetailedAcousticReport;
@@ -137,6 +137,14 @@ pub struct ControlInspectSummary {
     pub stem_telemetry_drawer_active: bool,
     pub stem_telemetry_count: usize,
     pub recommended_freeze_count: usize,
+    pub expr_drawer_active: bool,
+    pub expr_active_lane: String,
+    pub expr_scale_snap: bool,
+    pub expr_last_status: Option<String>,
+    pub elastic_drawer_active: bool,
+    pub elastic_snap_to_grid: bool,
+    pub elastic_last_status: String,
+    pub group_bus_count: usize,
     pub last_actor: Option<String>,
 }
 
@@ -226,6 +234,14 @@ impl ControlInspectSummary {
             stem_telemetry_drawer_active: false,
             stem_telemetry_count: 0,
             recommended_freeze_count: 0,
+            expr_drawer_active: false,
+            expr_active_lane: "velocity".to_string(),
+            expr_scale_snap: false,
+            expr_last_status: None,
+            elastic_drawer_active: false,
+            elastic_snap_to_grid: true,
+            elastic_last_status: String::new(),
+            group_bus_count: 0,
             last_actor: snapshot.last_actor.clone(),
         }
     }
@@ -247,12 +263,18 @@ impl ControlInspectSummary {
         summary.sound_match_drawer_active = workspace.layout.sound_match_drawer_active;
         summary.automix_drawer_active = workspace.layout.automix_drawer_active;
         summary.stem_telemetry_drawer_active = workspace.layout.stem_telemetry_drawer_active;
+        summary.expr_drawer_active = workspace.layout.expr_drawer_active;
+        summary.elastic_drawer_active = workspace.layout.elastic_drawer_active;
         summary.active_drawer_tab = if workspace.layout.sound_match_drawer_active {
             "sound_match".to_string()
         } else if workspace.layout.automix_drawer_active {
             "automix".to_string()
         } else if workspace.layout.stem_telemetry_drawer_active {
             "stem_telemetry".to_string()
+        } else if workspace.layout.expr_drawer_active {
+            "midi_expr".to_string()
+        } else if workspace.layout.elastic_drawer_active {
+            "timeline_elastic".to_string()
         } else {
             drawer_tab_slug(workspace.layout.bottom_drawer_tab).to_string()
         };
@@ -393,6 +415,25 @@ impl ControlInspectSummary {
             .stem_reports
             .iter()
             .filter(|r| r.freeze_recommended)
+            .count();
+        summary.expr_active_lane = match workspace.piano_roll_expr.active_lane {
+            crate::views::piano_roll_expr::ExpressionLaneKind::Velocity => "velocity".to_string(),
+            crate::views::piano_roll_expr::ExpressionLaneKind::ModWheel => "mod_wheel".to_string(),
+            crate::views::piano_roll_expr::ExpressionLaneKind::Expression => {
+                "expression".to_string()
+            }
+            crate::views::piano_roll_expr::ExpressionLaneKind::PitchBend => {
+                "pitch_bend".to_string()
+            }
+        };
+        summary.expr_scale_snap = workspace.piano_roll_expr.scale.snap_enabled;
+        summary.expr_last_status = workspace.piano_roll_expr.last_status.clone();
+        summary.elastic_snap_to_grid = workspace.timeline_elastic.snap_to_grid;
+        summary.elastic_last_status = workspace.timeline_elastic.last_status.clone();
+        summary.group_bus_count = project
+            .buses
+            .values()
+            .filter(|b| b.kind == BusKind::Group)
             .count();
         summary
     }
