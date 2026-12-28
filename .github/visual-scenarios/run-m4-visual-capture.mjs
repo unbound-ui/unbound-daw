@@ -7,7 +7,7 @@ import path from "node:path";
 
 const REPO_ROOT = process.cwd();
 const DEFAULT_MANIFEST = path.join(REPO_ROOT, ".github", "visual-manifest.toml");
-const DEFAULT_SCENARIO = path.join(REPO_ROOT, ".github", "visual-scenarios", "m3-workspace.json");
+const DEFAULT_SCENARIO = path.join(REPO_ROOT, ".github", "visual-scenarios", "m4-workspace.json");
 const DEFAULT_TRANSITION_MS = 250;
 const DEFAULT_MILESTONE_MS = 700;
 
@@ -597,7 +597,7 @@ async function runCapture(opts) {
 
         const mp4Path = path.join(opts.outputDir, `${flow.id}.mp4`);
         const audioWavPath = flow.audio
-          ? path.join(flowExport, flow.audioExportFile || "m3-playback-mixdown.wav")
+          ? path.join(flowExport, flow.audioExportFile || "m4-playback-mixdown.wav")
           : "";
         encodeFramesToMp4(
           opts.ffmpegBin,
@@ -695,7 +695,7 @@ async function runCapture(opts) {
         ? JSON.parse(fs.readFileSync(reportPath, "utf8"))
         : null;
       fs.writeFileSync(
-        path.join(opts.outputDir, "m3-capture-summary.json"),
+        path.join(opts.outputDir, "m4-capture-summary.json"),
         JSON.stringify(
           {
             platform: opts.platform,
@@ -732,11 +732,11 @@ async function runCapture(opts) {
   }
 
   if (!health.ok) {
-    console.error(`[m3-visual-capture] failed: ${health.errors.join("; ")}`);
+    console.error(`[m4-visual-capture] failed: ${health.errors.join("; ")}`);
     process.exit(1);
   }
   console.log(
-    `[m3-visual-capture] captured ${health.capturedStates.length} states (${health.hidpiChecks.length} HiDPI) and ${health.capturedFlows.length} flows on ${opts.platform}`,
+    `[m4-visual-capture] captured ${health.capturedStates.length} states (${health.hidpiChecks.length} HiDPI) and ${health.capturedFlows.length} flows on ${opts.platform}`,
   );
 }
 

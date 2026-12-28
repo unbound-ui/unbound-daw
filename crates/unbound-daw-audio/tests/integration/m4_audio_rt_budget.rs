@@ -245,6 +245,17 @@ fn triple_buffer_concurrent_telemetry_reads_are_tear_free() {
         }
         let final_snap = subscriber.latest();
         assert!(final_snap.sequence >= last_seq);
+        if final_snap.sequence > 0 {
+            assert_eq!(final_snap.sample_rate, 48_000);
+            assert_eq!(final_snap.callback_count, final_snap.sequence);
+            let expected_budget = config.budget_us_for_frames(final_snap.buffer_frames);
+            assert!((final_snap.budget_us - expected_budget).abs() < 1e-6);
+            assert!(final_snap.callback_p50_us <= final_snap.callback_p95_us + 1e-6);
+            assert!(final_snap.callback_p95_us <= final_snap.callback_p99_us + 1e-6);
+            assert!(final_snap.callback_p99_us <= final_snap.callback_max_us + 1e-6);
+            assert_eq!(final_snap.active_voices, (final_snap.sequence % 64) as u32);
+            observations += 1;
+        }
         observations
     });
 
