@@ -1,5 +1,6 @@
 pub mod audio_clip;
 pub mod automation;
+pub mod delivery_export;
 pub mod demo;
 pub mod freeze;
 pub mod group_bus_mix;
