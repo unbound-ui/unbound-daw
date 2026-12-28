@@ -21,6 +21,7 @@ pub mod preset_library;
 pub mod preview;
 pub mod sampler_mastering;
 pub mod smf;
+pub mod snapshot_recovery;
 pub mod tempo_map;
 pub mod tempo_ops;
 pub mod timebase;
