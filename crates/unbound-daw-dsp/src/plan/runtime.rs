@@ -1,5 +1,6 @@
 use std::f64::consts::PI;
 use std::sync::Arc;
+use std::time::Instant;
 
 use unbound_daw_core::id::{AudioAssetId, BusId, PatchNodeId, SendId, TrackId};
 use unbound_daw_core::model::{BusKind, SendTap};
@@ -33,6 +34,15 @@ pub struct ChannelBlockMeter {
     pub rms_l: f32,
     pub rms_r: f32,
     pub clipped: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct TrackLoadMetric {
+    pub track_id: u64,
+    pub active_voices: u32,
+    pub active_dsp_nodes: u16,
+    pub frozen: bool,
+    pub render_us: f32,
 }
 
 #[derive(Debug, Clone)]
@@ -143,11 +153,37 @@ pub struct CompiledTrack {
     pub post_l: [f64; BLOCK_FRAMES],
     pub post_r: [f64; BLOCK_FRAMES],
     pub meter: ChannelBlockMeter,
+    pub last_render_us: f32,
 }
 
 impl CompiledTrack {
     pub const fn is_frozen_bypass(&self) -> bool {
         self.frozen_bypass.is_some()
+    }
+
+    pub fn reset_block_render_us(&mut self) {
+        self.last_render_us = 0.0;
+    }
+
+    pub fn active_voice_count(&self) -> usize {
+        if self.frozen_bypass.is_some() {
+            return 0;
+        }
+        self.nodes
+            .iter()
+            .filter(|node| !node.bypass)
+            .map(|node| node.processor.active_voice_count())
+            .sum()
+    }
+
+    pub fn load_metric(&self) -> TrackLoadMetric {
+        TrackLoadMetric {
+            track_id: self.id.get(),
+            active_voices: self.active_voice_count().min(u32::MAX as usize) as u32,
+            active_dsp_nodes: self.active_dsp_nodes().min(usize::from(u16::MAX)) as u16,
+            frozen: self.is_frozen_bypass(),
+            render_us: self.last_render_us,
+        }
     }
 
     pub fn active_dsp_nodes(&self) -> usize {
@@ -213,6 +249,7 @@ impl CompiledTrack {
         if len == 0 {
             return;
         }
+        let started = Instant::now();
         if let Some(frozen) = &self.frozen_bypass {
             let out_idx = self.output_buffer_idx;
             let out_l = &mut self.scratch_l[out_idx];
@@ -231,6 +268,7 @@ impl CompiledTrack {
                     out_r[dst_idx] = 0.0;
                 }
             }
+            self.last_render_us += started.elapsed().as_secs_f32() * 1_000_000.0;
             return;
         }
         let end_frame = start_frame.saturating_add(len as u64);
@@ -283,16 +321,19 @@ impl CompiledTrack {
             self.process_graph_slice(seg_start, seg_end);
             local_cursor += chunk_len;
         }
+        self.last_render_us += started.elapsed().as_secs_f32() * 1_000_000.0;
     }
 
     pub fn render_tail_only(&mut self, block_offset: usize, len: usize) {
         if len == 0 {
             return;
         }
+        let started = Instant::now();
         if self.frozen_bypass.is_some() {
             let out_idx = self.output_buffer_idx;
             self.scratch_l[out_idx][block_offset..block_offset + len].fill(0.0);
             self.scratch_r[out_idx][block_offset..block_offset + len].fill(0.0);
+            self.last_render_us += started.elapsed().as_secs_f32() * 1_000_000.0;
             return;
         }
         if !self.audio_clips.is_empty() {
@@ -300,6 +341,7 @@ impl CompiledTrack {
             self.audio_clip_r[block_offset..block_offset + len].fill(0.0);
         }
         self.process_graph_slice(block_offset, block_offset + len);
+        self.last_render_us += started.elapsed().as_secs_f32() * 1_000_000.0;
     }
 
     fn process_graph_slice(&mut self, start: usize, end: usize) {

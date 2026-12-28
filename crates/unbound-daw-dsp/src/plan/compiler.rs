@@ -408,6 +408,7 @@ pub(super) fn compile_track(
             id: track.id.get(),
             ..ChannelBlockMeter::default()
         },
+        last_render_us: 0.0,
     })
 }
 

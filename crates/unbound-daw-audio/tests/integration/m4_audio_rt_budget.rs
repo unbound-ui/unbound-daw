@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Barrier};
 use std::thread;
 
 use assert_no_alloc::assert_no_alloc;
@@ -11,7 +11,9 @@ use unbound_daw_audio::rt_budget::{
 };
 use unbound_daw_audio::{BridgeConfig, EngineCommand, create_audio_bridge};
 use unbound_daw_core::timebase::SampleRate;
-use unbound_daw_dsp::{CompiledRenderPlan, DspNodeRegistry, RenderSeed, build_demo_project};
+use unbound_daw_dsp::{
+    BlockOutput, CompiledRenderPlan, DspNodeRegistry, RenderSeed, build_demo_project,
+};
 
 #[test]
 fn stream_buffer_config_validates_low_latency_sizes_and_fails_fast() {
@@ -223,8 +225,11 @@ fn triple_buffer_concurrent_telemetry_reads_are_tear_free() {
     let (mut publisher, mut subscriber) = create_telemetry_channel(initial, 1).unwrap();
     let done = Arc::new(AtomicBool::new(false));
     let done_reader = Arc::clone(&done);
+    let start_barrier = Arc::new(Barrier::new(2));
+    let reader_barrier = Arc::clone(&start_barrier);
 
     let reader_handle = thread::spawn(move || {
+        reader_barrier.wait();
         let mut last_seq = 0_u64;
         let mut observations = 0_u64;
         while !done_reader.load(Ordering::Acquire) {
@@ -261,6 +266,7 @@ fn triple_buffer_concurrent_telemetry_reads_are_tear_free() {
 
     let mut monitor = RealtimeBudgetMonitor::new(config, OverloadThresholds::standard());
     let frames_cycle = [64_u32, 128, 256, 512];
+    start_barrier.wait();
     for step in 1_u64..=4096 {
         let frames = frames_cycle[(step as usize) % frames_cycle.len()];
         let elapsed_us = 120.0 + ((step % 50) as f64) * 10.0;
@@ -272,4 +278,60 @@ fn triple_buffer_concurrent_telemetry_reads_are_tear_free() {
     done.store(true, Ordering::Release);
     let observations = reader_handle.join().unwrap();
     assert!(observations > 0);
+}
+
+#[test]
+fn audio_render_processor_publishes_real_lock_free_rt_budget_and_active_voices() {
+    let project = build_demo_project().unwrap();
+    let registry = DspNodeRegistry::new();
+    let sr = SampleRate::new(48_000).unwrap();
+    let seed = RenderSeed::new(0xC0DE_4040);
+    let plan = Box::new(CompiledRenderPlan::compile(&project, sr, seed, &registry).unwrap());
+
+    let (mut controller, mut processor) = create_audio_bridge(sr, BridgeConfig::standard());
+    controller.push_plan(plan).unwrap();
+
+    let mut out = BlockOutput::zeroed();
+    let (idle_perf, playing_perf, playing_snap, reset_perf) = assert_no_alloc(|| {
+        for _ in 0..4 {
+            processor.process_block(&mut out);
+        }
+        let idle_perf = controller.latest_perf_snapshot();
+
+        controller.send_command(EngineCommand::Play).unwrap();
+        for _ in 0..16 {
+            processor.process_block(&mut out);
+        }
+        let playing_perf = controller.latest_perf_snapshot();
+        let playing_snap = controller.latest_snapshot();
+
+        controller
+            .send_command(EngineCommand::ResetRtBudget)
+            .unwrap();
+        processor.process_block(&mut out);
+        let reset_perf = controller.latest_perf_snapshot();
+
+        (idle_perf, playing_perf, playing_snap, reset_perf)
+    });
+
+    assert_eq!(idle_perf.callback_count, 4);
+    assert!(idle_perf.sequence >= 4);
+    assert_eq!(idle_perf.active_voices, 0);
+    assert!(idle_perf.callback_max_us > 0.0);
+
+    assert_eq!(playing_perf.callback_count, 20);
+    assert!(playing_perf.sequence > idle_perf.sequence);
+    assert!(playing_perf.active_voices > 0);
+    assert!(playing_perf.callback_p99_us > 0.0);
+    assert_eq!(playing_snap.active_voices, playing_perf.active_voices);
+    assert!(playing_snap.track_perf_count > 0);
+    let active_track_voices: u32 = playing_snap.track_perfs
+        [..usize::from(playing_snap.track_perf_count)]
+        .iter()
+        .map(|t| t.active_voices)
+        .sum();
+    assert_eq!(active_track_voices, playing_perf.active_voices);
+
+    assert_eq!(reset_perf.callback_count, 1);
+    assert!(reset_perf.sequence > playing_perf.sequence);
 }

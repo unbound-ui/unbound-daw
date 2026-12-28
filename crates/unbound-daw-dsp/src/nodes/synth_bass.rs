@@ -197,6 +197,10 @@ impl SynthBass {
         }
     }
 
+    pub fn active_voice_count(&self) -> usize {
+        usize::from(self.stage != BassStage::Idle)
+    }
+
     pub fn all_notes_off(&mut self) {
         if matches!(self.stage, BassStage::Attack | BassStage::Decay) {
             self.stage = BassStage::Release;

@@ -296,6 +296,13 @@ impl SynthLead {
         }
     }
 
+    pub fn active_voice_count(&self) -> usize {
+        self.voices
+            .iter()
+            .filter(|v| v.stage != LeadStage::Idle)
+            .count()
+    }
+
     pub fn all_notes_off(&mut self) {
         for voice in &mut self.voices {
             if matches!(

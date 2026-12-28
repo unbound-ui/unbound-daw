@@ -64,6 +64,27 @@ pub enum NodeProcessor {
 }
 
 impl NodeProcessor {
+    pub fn active_voice_count(&self) -> usize {
+        match self {
+            Self::SynthPoly(node) => node.active_voice_count(),
+            Self::SynthBass(node) => node.active_voice_count(),
+            Self::DrumKit(node) => node.active_voice_count(),
+            Self::SynthLead(node) => node.active_voice_count(),
+            Self::SynthPad(node) => node.active_voice_count(),
+            Self::SynthPluck(node) => node.active_voice_count(),
+            Self::SynthWind(node) => node.active_voice_count(),
+            Self::Output { .. }
+            | Self::ParametricEq(_)
+            | Self::SvfFilter(_)
+            | Self::Compressor(_)
+            | Self::SoftLimiter(_)
+            | Self::StereoDelay(_)
+            | Self::StereoChorus(_)
+            | Self::StereoImager(_)
+            | Self::Reverb(_) => 0,
+        }
+    }
+
     pub fn is_fx(&self) -> bool {
         matches!(
             self,

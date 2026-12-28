@@ -55,7 +55,7 @@ impl VariableBlockAdapter {
         let frames = output.len() / channels;
         for frame_idx in 0..frames {
             if self.cursor >= BLOCK_FRAMES {
-                processor.process_block(&mut self.block);
+                processor.process_block_unmeasured(&mut self.block);
                 self.cursor = 0;
             }
             let l = self.block.left[self.cursor];

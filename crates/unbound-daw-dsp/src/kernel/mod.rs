@@ -173,6 +173,10 @@ impl RenderKernel {
             );
         }
 
+        for track in &mut plan.tracks {
+            track.reset_block_render_us();
+        }
+
         if !is_playing {
             if has_automation {
                 render_tracks_paused_with_automation(plan);

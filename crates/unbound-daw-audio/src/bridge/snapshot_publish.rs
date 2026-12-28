@@ -1,7 +1,9 @@
 use unbound_daw_dsp::{BLOCK_FRAMES, BlockOutput, linear_to_dbfs};
 
 use super::AudioRenderProcessor;
-use crate::snapshot::{ChannelMeterSnapshot, EngineSnapshot, MAX_METER_BUSES, MAX_METER_TRACKS};
+use crate::snapshot::{
+    ChannelMeterSnapshot, EngineSnapshot, MAX_METER_BUSES, MAX_METER_TRACKS, TrackPerfSnapshot,
+};
 
 impl AudioRenderProcessor {
     pub(super) fn publish_snapshot(&mut self, out: &BlockOutput) {
@@ -64,12 +66,26 @@ impl AudioRenderProcessor {
         let mut bus_meter_count = 0usize;
         let mut frozen_bypass_track_count = 0u8;
         let mut active_track_dsp_nodes = 0u32;
+        let mut active_voices = 0u32;
+        let mut track_perfs = [TrackPerfSnapshot::empty(); MAX_METER_TRACKS];
+        let mut track_perf_count = 0usize;
 
         if let Some(active) = self.active_plan.as_deref() {
             frozen_bypass_track_count =
                 active.frozen_bypass_track_count().min(usize::from(u8::MAX)) as u8;
             active_track_dsp_nodes =
                 active.total_active_track_dsp_nodes().min(u32::MAX as usize) as u32;
+            active_voices = active.total_active_voices().min(u32::MAX as usize) as u32;
+            for metric in active.track_load_metrics().take(MAX_METER_TRACKS) {
+                track_perfs[track_perf_count] = TrackPerfSnapshot {
+                    track_id: metric.track_id,
+                    active_voices: metric.active_voices,
+                    active_dsp_nodes: metric.active_dsp_nodes,
+                    frozen: metric.frozen,
+                    render_us: metric.render_us,
+                };
+                track_perf_count += 1;
+            }
             for meter in active.track_meters().take(MAX_METER_TRACKS) {
                 track_meters[track_meter_count] = ChannelMeterSnapshot {
                     id: meter.id,
@@ -126,7 +142,11 @@ impl AudioRenderProcessor {
             callback_frame_max: self.callback_frame_max,
             frozen_bypass_track_count,
             active_track_dsp_nodes,
+            active_voices,
+            track_perf_count: track_perf_count as u8,
+            track_perfs,
         };
+        self.active_voices = active_voices;
         self.last_snapshot = snapshot;
         self.snapshot_tx.write(snapshot);
     }

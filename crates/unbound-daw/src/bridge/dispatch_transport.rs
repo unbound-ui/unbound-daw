@@ -123,6 +123,7 @@ impl UiEngineBridge for ShellEngineBridge {
     }
 
     fn set_autosave_dir(&mut self, dir: PathBuf) {
+        self.m4.snapshot_dir = dir.join("m4_snapshots");
         self.autosave_dir = dir;
     }
 

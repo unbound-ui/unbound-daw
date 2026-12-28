@@ -33,6 +33,33 @@ impl Default for ChannelMeterSnapshot {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TrackPerfSnapshot {
+    pub track_id: u64,
+    pub active_voices: u32,
+    pub active_dsp_nodes: u16,
+    pub frozen: bool,
+    pub render_us: f32,
+}
+
+impl TrackPerfSnapshot {
+    pub const fn empty() -> Self {
+        Self {
+            track_id: 0,
+            active_voices: 0,
+            active_dsp_nodes: 0,
+            frozen: false,
+            render_us: 0.0,
+        }
+    }
+}
+
+impl Default for TrackPerfSnapshot {
+    fn default() -> Self {
+        Self::empty()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EngineSnapshot {
     pub playhead_frame: u64,
     pub active_revision: u64,
@@ -65,6 +92,9 @@ pub struct EngineSnapshot {
     pub callback_frame_max: u32,
     pub frozen_bypass_track_count: u8,
     pub active_track_dsp_nodes: u32,
+    pub active_voices: u32,
+    pub track_perf_count: u8,
+    pub track_perfs: [TrackPerfSnapshot; MAX_METER_TRACKS],
 }
 
 pub type AudioEngineSnapshot = EngineSnapshot;
@@ -103,6 +133,9 @@ impl EngineSnapshot {
             callback_frame_max: 0,
             frozen_bypass_track_count: 0,
             active_track_dsp_nodes: 0,
+            active_voices: 0,
+            track_perf_count: 0,
+            track_perfs: [TrackPerfSnapshot::empty(); MAX_METER_TRACKS],
         }
     }
 }

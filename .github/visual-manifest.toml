@@ -90,7 +90,7 @@ flows = [
 id = "m4-workspace"
 name = "M4 性能监视 HUD、无损导出向导、增量快照恢复与带声多模态终验矩阵"
 watch_paths = ["crates/unbound-daw/src/**", "crates/unbound-daw-dsp/src/**", "crates/unbound-daw-core/src/**", "crates/unbound-daw-audio/src/**", "crates/unbound-daw-mcp/src/**", ".github/visual-scenarios/**"]
-issue_number = 0
+issue_number = 229
 
 [[surfaces]]
 id = "daw-m4-workspace"

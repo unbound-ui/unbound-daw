@@ -85,7 +85,7 @@ pub use phase_vocoder::{PhaseVocoderConfig, PhaseVocoderStretcher, stretch_stere
 pub use plan::{
     ChannelBlockMeter, CompiledBus, CompiledFrozenBuffer, CompiledFxChain, CompiledNode,
     CompiledRenderPlan, CompiledSend, CompiledTrack, MasterDcBlocker, MidiEventKind,
-    ScheduledMidiEvent, equal_power_pan_gains,
+    ScheduledMidiEvent, TrackLoadMetric, equal_power_pan_gains,
 };
 pub use registry::{
     DspNodeDescriptor, DspNodeRegistry, DspParamMeta, NODE_KIND_DRUM_KIT, NODE_KIND_FX_COMPRESSOR,

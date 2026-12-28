@@ -61,4 +61,5 @@ pub enum EngineCommand {
         lane_id: AutomationLaneId,
         enabled: bool,
     },
+    ResetRtBudget,
 }

@@ -31,7 +31,7 @@ use compiler::{
 pub use runtime::{
     ChannelBlockMeter, CompiledBus, CompiledFrozenBuffer, CompiledFxChain, CompiledNode,
     CompiledSend, CompiledTrack, MasterDcBlocker, MidiEventKind, ScheduledMidiEvent,
-    equal_power_pan_gains,
+    TrackLoadMetric, equal_power_pan_gains,
 };
 
 #[derive(Debug, Clone)]
@@ -274,6 +274,17 @@ impl CompiledRenderPlan {
             .iter()
             .map(CompiledTrack::active_dsp_nodes)
             .sum()
+    }
+
+    pub fn total_active_voices(&self) -> usize {
+        self.tracks
+            .iter()
+            .map(CompiledTrack::active_voice_count)
+            .sum()
+    }
+
+    pub fn track_load_metrics(&self) -> impl Iterator<Item = TrackLoadMetric> + '_ {
+        self.tracks.iter().map(CompiledTrack::load_metric)
     }
 
     pub fn bus_audible(&self, bus_id: BusId) -> Option<bool> {

@@ -57,4 +57,5 @@ pub use null_clock::{NullClockBackend, NullClockMode};
 pub use ring_adapter::VariableBlockAdapter;
 pub use snapshot::{
     AudioEngineSnapshot, ChannelMeterSnapshot, EngineSnapshot, MAX_METER_BUSES, MAX_METER_TRACKS,
+    TrackPerfSnapshot,
 };
