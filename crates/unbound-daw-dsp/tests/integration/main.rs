@@ -20,6 +20,7 @@ mod m2_dsp_group_bus_mix;
 mod m2_dsp_stretch;
 mod m3_dsp_mastering_chain;
 mod m3_dsp_sampler_matrix;
+mod m4_dsp_delivery_export;
 mod mixer_bus_routing;
 mod offline_wav_gate;
 mod registry_and_telemetry;
