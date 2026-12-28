@@ -199,5 +199,6 @@ pub fn all_tool_descriptors() -> Vec<ToolDescriptor> {
     tools.extend(session_tool_descriptors());
     tools.extend(e7_tools::e7_tool_descriptors());
     tools.extend(crate::tools::freeze::e8_freeze_tool_descriptors());
+    tools.extend(crate::midi_expr::midi_expr_tool_descriptors());
     tools
 }
