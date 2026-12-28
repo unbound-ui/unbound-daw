@@ -38,16 +38,18 @@ fn map_app_key(key: AppKey) -> Option<ShortcutKey> {
 }
 
 impl DawApp {
-    pub(crate) fn handle_key_shortcut(
+    pub fn handle_key_shortcut(
         &mut self,
         state: &mut DawAppState,
         key: AppKey,
         modifiers: Modifiers,
     ) -> DirtyFlags {
-        match key {
-            AppKey::Undo => return self.apply_action(state, DawAction::Undo),
-            AppKey::Redo => return self.apply_action(state, DawAction::Redo),
-            _ => {}
+        if !self.workspace.text_input_focus.is_text_input_focused() {
+            match key {
+                AppKey::Undo => return self.apply_action(state, DawAction::Undo),
+                AppKey::Redo => return self.apply_action(state, DawAction::Redo),
+                _ => {}
+            }
         }
 
         let Some(shortcut_key) = map_app_key(key) else {

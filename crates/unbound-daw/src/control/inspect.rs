@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
-use unbound_daw_core::acoustic::{AcousticGatePolicy, ExportAcousticSummary};
+use unbound_daw_core::acoustic::{AcousticGatePolicy, ExportAcousticSummary, GateVerdictStatus};
 use unbound_daw_core::audio_to_patch::{AudioToPatchPreviewMode, AudioToPatchStage};
 use unbound_daw_core::automix::AutoMixStage;
 use unbound_daw_core::model::Project;
 use unbound_daw_core::preview::PreviewSlot;
+use unbound_daw_core::tempo_map::AudioStretchMode;
 use unbound_daw_dsp::DetailedAcousticReport;
 use unbound_ui::theme::ThemeKind;
 
@@ -15,6 +16,7 @@ use crate::control::{drawer_tab_slug, sanitize_dbfs, theme_label};
 use crate::views::WorkspaceViewState;
 use crate::views::layout::{BottomDrawerTab, DEFAULT_BOTTOM_DRAWER_HEIGHT_PX};
 use crate::views::meters::{WorkspaceTelemetry, linear_to_dbfs};
+use crate::views::shortcuts::TextInputFieldKind;
 
 fn stage_slug(stage: AudioToPatchStage) -> &'static str {
     match stage {
@@ -123,6 +125,12 @@ pub struct ControlInspectSummary {
     pub selected_audio_input_id: Option<String>,
     pub midi_hotplug_last_message: Option<String>,
     pub export_loudness_badge: Option<String>,
+    pub export_gate_passed: Option<bool>,
+    pub tempo_track_expanded: bool,
+    pub tempo_point_count: usize,
+    pub time_signature_count: usize,
+    pub tempo_stretch_mode: String,
+    pub active_text_input_field: Option<String>,
     pub last_actor: Option<String>,
 }
 
@@ -200,6 +208,12 @@ impl ControlInspectSummary {
             selected_audio_input_id: None,
             midi_hotplug_last_message: None,
             export_loudness_badge: None,
+            export_gate_passed: None,
+            tempo_track_expanded: false,
+            tempo_point_count: 1,
+            time_signature_count: 1,
+            tempo_stretch_mode: "off".to_string(),
+            active_text_input_field: None,
             last_actor: snapshot.last_actor.clone(),
         }
     }
@@ -238,13 +252,20 @@ impl ControlInspectSummary {
         summary.export_integrated_lufs = detailed_export.map(|r| r.integrated_lufs);
         summary.export_peak_dbfs = detailed_export.map(|r| r.core.peak_dbfs);
         summary.export_true_peak_dbtp = detailed_export.map(|r| r.true_peak_dbtp);
-        summary.export_loudness_badge = detailed_export.map(|r| {
-            ExportAcousticSummary::from_detailed_report_with_policy(
-                r,
-                &AcousticGatePolicy::clean_mix(),
-            )
-            .format_compact_loudness()
+        let export_summary = workspace.last_export_summary.or_else(|| {
+            detailed_export.map(|r| {
+                ExportAcousticSummary::from_detailed_report_with_policy(
+                    r,
+                    &AcousticGatePolicy::clean_mix(),
+                )
+            })
         });
+        summary.export_loudness_badge = export_summary
+            .as_ref()
+            .map(ExportAcousticSummary::format_compact_loudness);
+        summary.export_gate_passed = export_summary
+            .as_ref()
+            .map(|s| s.gate_status == GateVerdictStatus::Pass);
         summary.export_toast_detail = workspace
             .layout
             .toast_notice
@@ -304,6 +325,31 @@ impl ControlInspectSummary {
                 .unwrap_or_else(|| automix.baseline_masking_findings.len());
         }
         summary.text_input_focused = workspace.text_input_focus.is_text_input_focused();
+        summary.active_text_input_field =
+            workspace
+                .text_input_focus
+                .active_field_kind()
+                .map(|kind| match kind {
+                    TextInputFieldKind::ProjectTitle => "project_title".to_string(),
+                    TextInputFieldKind::TrackRename => "track_rename".to_string(),
+                    TextInputFieldKind::AutomationValueInput => "automation_value".to_string(),
+                    TextInputFieldKind::SearchFilter => "search_filter".to_string(),
+                    TextInputFieldKind::ParamNumericInput => "param_numeric".to_string(),
+                });
+        summary.tempo_track_expanded = workspace.tempo_track.expanded;
+        summary.tempo_point_count = project
+            .tempo_map
+            .as_ref()
+            .map_or(1, |m| m.tempo_points.len());
+        summary.time_signature_count = project
+            .tempo_map
+            .as_ref()
+            .map_or(1, |m| m.time_signature_points.len());
+        summary.tempo_stretch_mode = match workspace.tempo_track.selected_stretch_mode {
+            AudioStretchMode::Off => "off".to_string(),
+            AudioStretchMode::Wsola => "wsola".to_string(),
+            AudioStretchMode::TransientPhaseVocoder => "transient_preserve".to_string(),
+        };
         summary.project_bundle_unsaved = workspace.project_bundle.has_unsaved_changes;
         summary.project_bundle_asset_count = workspace.project_bundle.bundled_asset_count;
         summary.project_bundle_missing_asset_count = workspace.project_bundle.missing_asset_count;

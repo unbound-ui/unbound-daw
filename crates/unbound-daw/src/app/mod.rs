@@ -4,6 +4,7 @@ mod collab;
 mod events;
 mod project_audio;
 mod shortcuts;
+mod tempo_actions;
 
 use std::path::PathBuf;
 
@@ -57,6 +58,7 @@ impl DawApp {
         workspace.audio_input_devices = bridge.audio_input_devices();
         workspace.selected_audio_input_id = bridge.selected_audio_input_id();
         workspace.audio_record_state = bridge.audio_record_state();
+        workspace.last_export_summary = bridge.last_export_summary();
         let init_w = config.window_width as f32;
         let init_h = config.window_height as f32;
         Self {
@@ -76,6 +78,10 @@ impl DawApp {
 
     pub fn initial_theme(&self) -> ThemeKind {
         self.config.theme
+    }
+
+    pub fn bridge_snapshot(&self) -> EngineSnapshot {
+        self.bridge.snapshot()
     }
 
     pub fn workspace(&self) -> &WorkspaceViewState {
@@ -115,6 +121,7 @@ impl DawApp {
         self.workspace.audio_input_devices = self.bridge.audio_input_devices();
         self.workspace.selected_audio_input_id = self.bridge.selected_audio_input_id();
         self.workspace.audio_record_state = self.bridge.audio_record_state();
+        self.workspace.last_export_summary = self.bridge.last_export_summary();
         let has_overlay_source = collab.preview_active
             || self
                 .workspace

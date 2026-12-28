@@ -1,12 +1,16 @@
 use unbound_app::prelude::{
-    AppContext, AppEvent, Application, DirtyFlags, EventOutcome, LayoutQuery, ViewBuilder,
+    AppContext, AppEvent, AppKey, Application, DirtyFlags, EventOutcome, LayoutQuery, ViewBuilder,
 };
 use unbound_daw_core::audio_to_patch::AudioToPatchStage;
 
 use crate::app::{DawApp, DawAppState};
 use crate::bridge::TransportState;
+use crate::views::shortcuts::NativeFocusEvent;
 use crate::views::viewmodel::WorkspaceAction;
-use crate::views::{DawAction, KEY_SHELL_ROOT, WorkspaceShellContext, build_workspace_shell};
+use crate::views::{
+    DawAction, KEY_SHELL_ROOT, WorkspaceShellContext, build_workspace_shell,
+    resolve_text_input_field_kind,
+};
 
 impl Application for DawApp {
     type State = DawAppState;
@@ -27,7 +31,17 @@ impl Application for DawApp {
         event: AppEvent,
         ctx: &mut AppContext,
     ) -> EventOutcome {
-        if matches!(event, AppEvent::Click { .. }) {
+        if let AppEvent::Click { node, .. } = event {
+            if resolve_text_input_field_kind(node).is_some() {
+                let outcome =
+                    self.apply_native_focus_event(NativeFocusEvent::Focus { widget_key: node });
+                let dirty = if outcome.changed {
+                    DirtyFlags::PAINT
+                } else {
+                    DirtyFlags::NONE
+                };
+                return EventOutcome::new(dirty);
+            }
             if let Some(action) = event.action::<DawAction>(ctx) {
                 let dirty = self.apply_action(state, action);
                 return EventOutcome::new(dirty);
@@ -36,9 +50,53 @@ impl Application for DawApp {
                 let dirty = self.apply_workspace_action(state, action);
                 return EventOutcome::new(dirty);
             }
+            if let Some(dirty) = self.handle_tempo_track_click(state, node) {
+                return EventOutcome::new(dirty);
+            }
         }
 
         match event {
+            AppEvent::FocusChanged(fc) => {
+                let outcome = match fc.to {
+                    Some(to) if resolve_text_input_field_kind(to.raw()).is_some() => self
+                        .apply_native_focus_event(NativeFocusEvent::Focus {
+                            widget_key: to.raw(),
+                        }),
+                    _ => match fc.from {
+                        Some(from) => self.apply_native_focus_event(NativeFocusEvent::Blur {
+                            widget_key: from.raw(),
+                        }),
+                        None => self.apply_native_focus_event(NativeFocusEvent::PointerDownOutside),
+                    },
+                };
+                let dirty = if outcome.changed {
+                    DirtyFlags::PAINT
+                } else {
+                    DirtyFlags::NONE
+                };
+                EventOutcome::new(dirty)
+            }
+            AppEvent::PointerDown { target, .. } => {
+                let clicked_text_input = target.and_then(resolve_text_input_field_kind).is_some();
+                if self.workspace.text_input_focus.is_text_input_focused() && !clicked_text_input {
+                    let outcome =
+                        self.apply_native_focus_event(NativeFocusEvent::PointerDownOutside);
+                    if outcome.changed {
+                        return EventOutcome::new(DirtyFlags::PAINT);
+                    }
+                }
+                EventOutcome::new(DirtyFlags::NONE)
+            }
+            AppEvent::WindowFocused(false) => {
+                if self.workspace.text_input_focus.is_text_input_focused() {
+                    let outcome =
+                        self.apply_native_focus_event(NativeFocusEvent::PointerDownOutside);
+                    if outcome.changed {
+                        return EventOutcome::new(DirtyFlags::PAINT);
+                    }
+                }
+                EventOutcome::new(DirtyFlags::NONE)
+            }
             AppEvent::Tick { dt } => {
                 let was_active = state.snapshot.transport == TransportState::Playing
                     || state.snapshot.meters.left_peak > 0.0
@@ -80,6 +138,28 @@ impl Application for DawApp {
             AppEvent::Theme { kind } => {
                 state.theme = kind;
                 EventOutcome::new(DirtyFlags::PAINT)
+            }
+            AppEvent::Key {
+                key: AppKey::Enter,
+                pressed: true,
+                ..
+            } if self.workspace.text_input_focus.is_text_input_focused() => {
+                if let Some(widget_key) = self.workspace.text_input_focus.active_input_key() {
+                    let _ = self.apply_native_focus_event(NativeFocusEvent::Commit { widget_key });
+                    return EventOutcome::new(DirtyFlags::PAINT);
+                }
+                EventOutcome::new(DirtyFlags::NONE)
+            }
+            AppEvent::Key {
+                key: AppKey::Escape,
+                pressed: true,
+                ..
+            } if self.workspace.text_input_focus.is_text_input_focused() => {
+                if let Some(widget_key) = self.workspace.text_input_focus.active_input_key() {
+                    let _ = self.apply_native_focus_event(NativeFocusEvent::Cancel { widget_key });
+                    return EventOutcome::new(DirtyFlags::PAINT);
+                }
+                EventOutcome::new(DirtyFlags::NONE)
             }
             AppEvent::Key {
                 key,

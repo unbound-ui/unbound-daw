@@ -1,0 +1,286 @@
+{
+  "schema_version": 2,
+  "name": "epoch7-workspace",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "dwellTiers": {
+    "transition": 250,
+    "milestone": 700
+  },
+  "states": [
+    {
+      "id": "native_focus_and_tempo_curve",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 550,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.tempo_track.toggle",
+          "params": {
+            "expanded": true
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.tempo.add_point",
+          "params": {
+            "tick": 1920,
+            "bpm": 138.0,
+            "curve": "linear"
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.time_signature.add",
+          "params": {
+            "tick": 3840,
+            "numerator": 6,
+            "denominator": 8
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.clip.stretch_mode",
+          "params": {
+            "mode": "transient_preserve"
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.focus.native_event",
+          "params": {
+            "event": "focus",
+            "field": "tempo_bpm"
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.focus.native_event",
+          "params": {
+            "event": "commit",
+            "field": "tempo_bpm"
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.export.wav",
+          "params": {
+            "file_name": "unbound-daw-mixdown.wav"
+          }
+        }
+      ]
+    },
+    {
+      "id": "piano_roll_dense_hidpi_150",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 600,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.tempo_track.toggle",
+          "params": {
+            "expanded": true
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.tempo.add_point",
+          "params": {
+            "tick": 1920,
+            "bpm": 132.0,
+            "curve": "linear"
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.drawer.tab",
+          "params": {
+            "tab": "piano_roll"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mixer_multitrack_hidpi_150",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 600,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.drawer.tab",
+          "params": {
+            "tab": "mixer"
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.track.add",
+          "params": {
+            "name": "主弦乐",
+            "color_index": 3
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.export.wav",
+          "params": {
+            "file_name": "mixer-hidpi-mixdown.wav"
+          }
+        }
+      ]
+    },
+    {
+      "id": "narrow_hidpi_status_loudness",
+      "viewport": {
+        "width": 1024,
+        "height": 720
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 600,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.tempo_track.toggle",
+          "params": {
+            "expanded": true
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.export.wav",
+          "params": {
+            "file_name": "narrow-hidpi-mixdown.wav"
+          }
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "daw_e7_full_workflow",
+      "initialTheme": "dark",
+      "fps": 15,
+      "crf": 28,
+      "dwellTiers": {
+        "transition": 250,
+        "milestone": 700
+      },
+      "steps": [
+        {
+          "action": "control",
+          "name": "daw.tempo_track.toggle",
+          "params": {
+            "expanded": true
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.tempo.add_point",
+          "params": {
+            "tick": 1920,
+            "bpm": 140.0,
+            "curve": "linear"
+          },
+          "dwellTier": "transition"
+        },
+        {
+          "action": "control",
+          "name": "daw.time_signature.add",
+          "params": {
+            "tick": 3840,
+            "numerator": 3,
+            "denominator": 4
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.focus.native_event",
+          "params": {
+            "event": "focus",
+            "field": "tempo_bpm"
+          },
+          "dwellTier": "transition"
+        },
+        {
+          "action": "control",
+          "name": "daw.focus.native_event",
+          "params": {
+            "event": "commit",
+            "field": "tempo_bpm"
+          },
+          "dwellTier": "transition"
+        },
+        {
+          "action": "control",
+          "name": "daw.drawer.tab",
+          "params": {
+            "tab": "mixer"
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.export.wav",
+          "params": {
+            "file_name": "unbound-daw-mixdown.wav"
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.theme.set",
+          "params": {
+            "theme": "light"
+          },
+          "dwellTier": "milestone"
+        }
+      ]
+    }
+  ]
+}
