@@ -1,5 +1,6 @@
 use thiserror::Error;
 
+use crate::group_bus::GroupBusTopologyError;
 use crate::id::{
     AudioAssetId, AudioClipId, AutomationLaneId, AutomationPointId, BusId, ClipId,
     ModulationRouteId, ModulatorId, NoteId, SendId, TrackId,
@@ -28,6 +29,8 @@ pub enum ModelError {
     Timebase(#[from] TimebaseError),
     #[error(transparent)]
     TempoMap(#[from] TempoMapError),
+    #[error(transparent)]
+    GroupBus(#[from] GroupBusTopologyError),
     #[error("track {} patch error: {source}", track_id.get())]
     Patch {
         track_id: TrackId,

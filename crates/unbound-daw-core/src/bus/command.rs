@@ -7,6 +7,7 @@ use crate::audio_clip::{AudioAssetRef, AudioClip};
 use crate::automation::{AutomationLane, AutomationPoint, ModulationRoute, Modulator};
 use crate::diff::ProjectDiff;
 use crate::freeze::{BounceInPlaceOptions, FreezeAssetMeta};
+use crate::group_bus::{GroupBusDissolvePolicy, GroupBusMember};
 use crate::id::{
     AudioAssetId, AudioClipId, AutomationLaneId, AutomationPointId, BusId, ClipId,
     ModulationRouteId, ModulatorId, NoteId, PatchNodeId, ProjectRevision, SendId, TrackId,
@@ -307,6 +308,48 @@ pub enum Command {
         rendered_clip: AudioClip,
         #[serde(default)]
         created_track: Option<Track>,
+    },
+    CreateGroupBus {
+        bus_id: BusId,
+        name: NonEmptyString,
+        gain_db: GainDb,
+        pan: Pan,
+        #[serde(default)]
+        output_target: BusTarget,
+        #[serde(default)]
+        collapsed: bool,
+        #[serde(default)]
+        color_index: u8,
+        #[serde(default)]
+        members: Vec<GroupBusMember>,
+        fx_chain: PatchGraph,
+    },
+    DissolveGroupBus {
+        bus_id: BusId,
+        policy: GroupBusDissolvePolicy,
+    },
+    AssignGroupBusMembers {
+        target_bus_id: BusId,
+        members: Vec<GroupBusMember>,
+    },
+    DetachGroupBusMembers {
+        members: Vec<GroupBusMember>,
+        fallback_target: BusTarget,
+    },
+    SetGroupBusMix {
+        bus_id: BusId,
+        name: Option<NonEmptyString>,
+        gain_db: Option<GainDb>,
+        pan: Option<Pan>,
+        collapsed: Option<bool>,
+        color_index: Option<u8>,
+        output_target: Option<BusTarget>,
+    },
+    SetGroupBusMuteSolo {
+        bus_id: BusId,
+        mute: Option<bool>,
+        solo: Option<bool>,
+        propagate_to_members: bool,
     },
 }
 

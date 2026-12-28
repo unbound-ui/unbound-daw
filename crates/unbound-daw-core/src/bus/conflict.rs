@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 
+use crate::group_bus::GroupBusMember;
+
 use super::command::{Command, ConflictEntityRef};
 
 pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef> {
@@ -374,7 +376,61 @@ pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef>
                     path: None,
                 });
             }
+            Command::CreateGroupBus {
+                bus_id, members, ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "bus".to_string(),
+                    entity_id: bus_id.get().to_string(),
+                    path: None,
+                });
+                insert_group_members(&mut set, members);
+            }
+            Command::DissolveGroupBus { bus_id, .. }
+            | Command::SetGroupBusMix { bus_id, .. }
+            | Command::SetGroupBusMuteSolo { bus_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "bus".to_string(),
+                    entity_id: bus_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::AssignGroupBusMembers {
+                target_bus_id,
+                members,
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "bus".to_string(),
+                    entity_id: target_bus_id.get().to_string(),
+                    path: None,
+                });
+                insert_group_members(&mut set, members);
+            }
+            Command::DetachGroupBusMembers { members, .. } => {
+                insert_group_members(&mut set, members);
+            }
         }
     }
     set.into_iter().collect()
+}
+
+fn insert_group_members(set: &mut BTreeSet<ConflictEntityRef>, members: &[GroupBusMember]) {
+    for member in members {
+        match member {
+            GroupBusMember::Track(track_id) => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "track".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: Some("output_target".to_string()),
+                });
+            }
+            GroupBusMember::GroupBus(bus_id) => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "bus".to_string(),
+                    entity_id: bus_id.get().to_string(),
+                    path: Some("output_target".to_string()),
+                });
+            }
+        }
+    }
 }

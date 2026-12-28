@@ -281,6 +281,7 @@ fn apply_command(
                 return Err(BusError::BusInUse(*bus_id));
             }
             project.buses.remove(bus_id);
+            project.group_bus_meta.remove(bus_id);
         }
         Command::SetBusParams {
             bus_id,

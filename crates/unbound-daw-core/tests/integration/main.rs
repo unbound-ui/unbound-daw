@@ -10,6 +10,7 @@ mod e7_track_a;
 mod e7_wave0_contracts;
 mod e8_w1_core_freeze;
 mod e8_wave0_contracts;
+mod m2_core_group_bus;
 mod model;
 mod patch;
 mod persistence;

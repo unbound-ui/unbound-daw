@@ -113,6 +113,18 @@ pub fn compute_detailed_project_diff(before: &Project, after: &Project) -> Detai
             }
             Some(before_bus) => {
                 diff_bus_fields(bus_id, before_bus, after_bus, &mut field_changes);
+                let before_meta = before.group_bus_meta.get(&bus_id);
+                let after_meta = after.group_bus_meta.get(&bus_id);
+                if before_meta != after_meta {
+                    push_field_if_changed(
+                        &mut field_changes,
+                        "bus",
+                        &entity_id,
+                        &format!("group_bus_meta.{}", bus_id.get()),
+                        &before_meta,
+                        &after_meta,
+                    );
+                }
             }
         }
     }

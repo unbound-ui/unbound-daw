@@ -44,7 +44,15 @@ pub fn compute_project_diff(before: &Project, after: &Project) -> ProjectDiff {
                 changes.push(EntityChange::BusAdded { bus_id });
             }
             Some(before_bus) => {
-                diff_bus(bus_id, before_bus, after_bus, &mut changes);
+                let before_meta = before.group_bus_meta.get(&bus_id);
+                let after_meta = after.group_bus_meta.get(&bus_id);
+                diff_bus(
+                    bus_id,
+                    before_bus,
+                    after_bus,
+                    before_meta != after_meta,
+                    &mut changes,
+                );
             }
         }
     }
@@ -215,8 +223,15 @@ fn diff_track(track_id: TrackId, before: &Track, after: &Track, changes: &mut Ve
     }
 }
 
-fn diff_bus(bus_id: BusId, before: &MixerBus, after: &MixerBus, changes: &mut Vec<EntityChange>) {
-    if before.name != after.name
+fn diff_bus(
+    bus_id: BusId,
+    before: &MixerBus,
+    after: &MixerBus,
+    meta_changed: bool,
+    changes: &mut Vec<EntityChange>,
+) {
+    if meta_changed
+        || before.name != after.name
         || before.kind != after.kind
         || before.mute != after.mute
         || before.solo != after.solo

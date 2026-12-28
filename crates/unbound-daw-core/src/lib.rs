@@ -10,6 +10,7 @@ pub mod bundle;
 pub mod bus;
 pub mod diff;
 pub mod freeze;
+pub mod group_bus;
 pub mod id;
 pub mod midi_record;
 pub mod model;
@@ -90,6 +91,11 @@ pub use diff::{
 };
 pub use freeze::{
     BounceInPlaceOptions, BounceTargetMode, FreezeAssetMeta, StemTelemetryReport, TrackFreezeState,
+};
+pub use group_bus::{
+    EffectiveAudibility, GroupBusDissolvePolicy, GroupBusEntity, GroupBusMember, GroupBusMetadata,
+    GroupBusRouteEdge, GroupBusTopology, GroupBusTopologyError, MAX_GROUP_BUS_COLOR_INDEX,
+    apply_group_bus_command, group_bus_metadata_or_default, validate_group_bus_routing,
 };
 pub use id::{
     AudioAssetId, AudioClipId, AutoMixSessionId, AutomationLaneId, AutomationPointId, BusId,

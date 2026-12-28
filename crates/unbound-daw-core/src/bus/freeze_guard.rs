@@ -141,7 +141,13 @@ pub(super) fn guard_frozen_track_write(
         | Command::ApplyTimeSignatureWriteOp { .. }
         | Command::ApplyTimeSignatureWriteOps { .. }
         | Command::FreezeTrack { .. }
-        | Command::UnfreezeTrack { .. } => Ok(()),
+        | Command::UnfreezeTrack { .. }
+        | Command::CreateGroupBus { .. }
+        | Command::DissolveGroupBus { .. }
+        | Command::AssignGroupBusMembers { .. }
+        | Command::DetachGroupBusMembers { .. }
+        | Command::SetGroupBusMix { .. }
+        | Command::SetGroupBusMuteSolo { .. } => Ok(()),
     }
 }
 
