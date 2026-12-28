@@ -1,0 +1,233 @@
+{
+  "schema_version": 2,
+  "name": "epoch8-workspace",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "dwellTiers": {
+    "transition": 250,
+    "milestone": 700
+  },
+  "states": [
+    {
+      "id": "freeze_before_and_after",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 550,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.track.freeze",
+          "params": {
+            "track_index": 0
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.export.wav",
+          "params": {
+            "file_name": "unbound-daw-mixdown.wav"
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.export.wav",
+          "params": {
+            "file_name": "unbound-daw-mixdown-pass2.wav"
+          }
+        }
+      ]
+    },
+    {
+      "id": "frozen_waveform_lock_and_write_guard",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 600,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.track.freeze",
+          "params": {
+            "track_index": 0
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.track.trigger_write_guard",
+          "params": {
+            "track_index": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "bounce_in_place_dialog_and_result",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 600,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.track.bounce_in_place",
+          "params": {
+            "track_index": 0,
+            "replace_in_place": false,
+            "tail_seconds": 2.0,
+            "open_dialog": true,
+            "execute": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "stem_telemetry_badges_narrow_hidpi",
+      "viewport": {
+        "width": 1024,
+        "height": 720
+      },
+      "scaleFactor": 1.5,
+      "isolatedInstance": true,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "settleMs": 600,
+      "steps": [
+        {
+          "action": "wait_ready"
+        },
+        {
+          "action": "control",
+          "name": "daw.track.freeze",
+          "params": {
+            "track_index": 0
+          }
+        },
+        {
+          "action": "control",
+          "name": "daw.stem.telemetry_refresh",
+          "params": {
+            "open_drawer": true
+          }
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "daw_e8_full_workflow",
+      "initialTheme": "dark",
+      "fps": 15,
+      "crf": 28,
+      "dwellTiers": {
+        "transition": 250,
+        "milestone": 700
+      },
+      "steps": [
+        {
+          "action": "control",
+          "name": "daw.track.freeze",
+          "params": {
+            "track_index": 0
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.track.trigger_write_guard",
+          "params": {
+            "track_index": 0
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.track.unfreeze",
+          "params": {
+            "track_index": 0
+          },
+          "dwellTier": "transition"
+        },
+        {
+          "action": "control",
+          "name": "daw.track.bounce_in_place",
+          "params": {
+            "track_index": 0,
+            "open_dialog": true,
+            "execute": false,
+            "tail_seconds": 2.0
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.track.bounce_in_place",
+          "params": {
+            "track_index": 0,
+            "replace_in_place": false,
+            "tail_seconds": 1.5,
+            "open_dialog": false,
+            "execute": true
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.stem.telemetry_refresh",
+          "params": {
+            "open_drawer": true
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.export.wav",
+          "params": {
+            "file_name": "unbound-daw-mixdown.wav"
+          },
+          "dwellTier": "milestone"
+        },
+        {
+          "action": "control",
+          "name": "daw.theme.set",
+          "params": {
+            "theme": "light"
+          },
+          "dwellTier": "milestone"
+        }
+      ]
+    }
+  ]
+}

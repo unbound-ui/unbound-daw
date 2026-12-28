@@ -84,6 +84,10 @@ impl DawApp {
         self.bridge.snapshot()
     }
 
+    pub fn active_project(&self) -> std::sync::Arc<unbound_daw_core::Project> {
+        self.bridge.active_project()
+    }
+
     pub fn workspace(&self) -> &WorkspaceViewState {
         &self.workspace
     }

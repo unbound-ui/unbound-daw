@@ -380,7 +380,7 @@ pub fn build_timeline_draw_commands_full(
         push_clip_ghost_overlays(
             &mut cmds,
             &tracks,
-            visible_tracks,
+            visible_tracks.clone(),
             view_state,
             overlay,
             vis_start,
@@ -389,6 +389,15 @@ pub fn build_timeline_draw_commands_full(
             h,
         );
     }
+    crate::views::timeline::ghost::push_frozen_track_waveform_overlays(
+        &mut cmds,
+        &tracks,
+        visible_tracks,
+        view_state,
+        w,
+        h,
+        is_dark,
+    );
 
     if playhead_tick >= vis_start
         && playhead_tick <= vis_end
@@ -453,20 +462,15 @@ fn push_loop_brace(
             });
             let cap_w = 4.0_f32.min((x1 - x0) * 0.25);
             if cap_w >= 2.0 {
-                cmds.push(Draw2dCommand::Rect {
-                    rect: Rect::new(x0, 2.0, cap_w, TIMELINE_LOOP_LANE_HEIGHT_PX - 4.0),
-                    fill: Draw2dColor::Token(Token::ON_PRIMARY),
-                    stroke: Draw2dColor::Token(Token::NONE),
-                    stroke_width: 0.0,
-                    opacity: 0.9,
-                });
-                cmds.push(Draw2dCommand::Rect {
-                    rect: Rect::new(x1 - cap_w, 2.0, cap_w, TIMELINE_LOOP_LANE_HEIGHT_PX - 4.0),
-                    fill: Draw2dColor::Token(Token::ON_PRIMARY),
-                    stroke: Draw2dColor::Token(Token::NONE),
-                    stroke_width: 0.0,
-                    opacity: 0.9,
-                });
+                for cap_x in [x0, x1 - cap_w] {
+                    cmds.push(Draw2dCommand::Rect {
+                        rect: Rect::new(cap_x, 2.0, cap_w, TIMELINE_LOOP_LANE_HEIGHT_PX - 4.0),
+                        fill: Draw2dColor::Token(Token::ON_PRIMARY),
+                        stroke: Draw2dColor::Token(Token::NONE),
+                        stroke_width: 0.0,
+                        opacity: 0.9,
+                    });
+                }
             }
         }
     }

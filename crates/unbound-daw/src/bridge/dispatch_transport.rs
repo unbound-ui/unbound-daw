@@ -405,4 +405,10 @@ impl UiEngineBridge for ShellEngineBridge {
     fn analyze_track_stems(&self) -> Vec<StemTelemetryUiSummary> {
         self.analyze_track_stems_impl()
     }
+
+    fn analyze_track_stems_recommended(
+        &self,
+    ) -> Vec<unbound_daw_core::freeze::StemTelemetryReport> {
+        self.analyze_track_stems_recommended_impl()
+    }
 }

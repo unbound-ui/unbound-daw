@@ -71,6 +71,15 @@ pub(crate) fn try_execute(
                 "automix" | "auto_mix" | "智能混音"
             ) {
                 workspace.layout.select_automix_tab();
+            } else if matches!(
+                tab_raw.trim().to_ascii_lowercase().as_str(),
+                "stem_telemetry" | "stem" | "分轨遥测"
+            ) {
+                workspace.layout.select_stem_telemetry_tab();
+                if workspace.freeze_ui.stem_reports.is_empty() {
+                    let reports = bridge.analyze_track_stems_recommended();
+                    workspace.freeze_ui.set_stem_reports(reports);
+                }
             } else {
                 let tab = parse_drawer_tab(tab_raw)
                     .ok_or_else(|| BridgeError::InvalidParam(format!("未知抽屉页签：{tab_raw}")))?;

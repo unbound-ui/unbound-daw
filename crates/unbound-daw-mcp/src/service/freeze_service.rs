@@ -18,7 +18,7 @@ use crate::error::McpError;
 use crate::service::McpSessionHost;
 use crate::service::freeze_adapter::{
     StemAnalysisEntry, StemRenderParams, analyze_single_track_stem, frames_to_ticks_ceil,
-    render_track_pre_fader_stem,
+    render_track_pre_fader_stem, sort_analysis_recommendations,
 };
 use crate::telemetry_gate::{
     AcousticGatePolicy, ExportAcousticSummary, GateVerdictStatus, evaluate_acoustic_gate,
@@ -460,7 +460,7 @@ impl McpSessionHost {
         }
 
         let frozen_track_count = entries.iter().filter(|e| e.is_frozen).count();
-        let mut candidates: Vec<&StemAnalysisEntry> = entries
+        let mut candidate_reports: Vec<unbound_daw_core::freeze::StemTelemetryReport> = entries
             .iter()
             .filter(|e| {
                 !e.is_frozen
@@ -468,19 +468,15 @@ impl McpSessionHost {
                     && (e.report.freeze_recommended
                         || e.report.estimated_cpu_saving_ratio >= req.cpu_saving_threshold)
             })
+            .map(|e| e.report.clone())
             .collect();
-        candidates.sort_by(|a, b| {
-            b.report
-                .freeze_recommended
-                .cmp(&a.report.freeze_recommended)
-                .then_with(|| {
-                    b.report
-                        .estimated_cpu_saving_ratio
-                        .total_cmp(&a.report.estimated_cpu_saving_ratio)
-                })
-                .then_with(|| b.report.active_dsp_nodes.cmp(&a.report.active_dsp_nodes))
-                .then_with(|| a.report.track_id.cmp(&b.report.track_id))
-        });
+        sort_analysis_recommendations(&mut candidate_reports);
+        let entry_by_id: BTreeMap<TrackId, &StemAnalysisEntry> =
+            entries.iter().map(|e| (e.report.track_id, e)).collect();
+        let candidates: Vec<&StemAnalysisEntry> = candidate_reports
+            .iter()
+            .filter_map(|rep| entry_by_id.get(&rep.track_id).copied())
+            .collect();
 
         let stems_json: Vec<Value> = entries
             .iter()

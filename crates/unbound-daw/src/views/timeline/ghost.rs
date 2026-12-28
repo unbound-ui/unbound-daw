@@ -303,3 +303,80 @@ pub fn push_automix_track_ghost_overlays(
         ));
     }
 }
+
+pub fn push_frozen_track_waveform_overlays(
+    cmds: &mut Vec<Draw2dCommand>,
+    tracks: &[&Track],
+    visible_tracks: std::ops::Range<usize>,
+    view_state: &TimelineViewState,
+    canvas_w: f32,
+    canvas_h: f32,
+    is_dark: bool,
+) {
+    for track_idx in visible_tracks {
+        if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 24 {
+            break;
+        }
+        let track = tracks[track_idx];
+        if !matches!(
+            track.freeze_state,
+            unbound_daw_core::freeze::TrackFreezeState::Frozen(_)
+        ) {
+            continue;
+        }
+        let lane_y = TIMELINE_RULER_HEIGHT_PX
+            + (track_idx as f32 * view_state.track_height_px - view_state.scroll_y_px);
+        let lane_h = (view_state.track_height_px - 4.0).max(20.0);
+        if lane_y + lane_h < TIMELINE_RULER_HEIGHT_PX || lane_y > canvas_h {
+            continue;
+        }
+        let oy = lane_y + 2.0;
+        let overlay = crate::views::freeze_panel::build_frozen_waveform_overlay_commands(
+            (canvas_w - 4.0).max(32.0),
+            lane_h,
+            is_dark,
+        );
+        for cmd in overlay {
+            if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 4 {
+                break;
+            }
+            let shifted = match cmd {
+                Draw2dCommand::RoundedRect {
+                    rect,
+                    radii,
+                    fill,
+                    stroke,
+                    stroke_width,
+                    opacity,
+                } => Draw2dCommand::RoundedRect {
+                    rect: Rect::new(
+                        rect.origin.x + 2.0,
+                        rect.origin.y + oy,
+                        rect.size.x,
+                        rect.size.y,
+                    ),
+                    radii,
+                    fill,
+                    stroke,
+                    stroke_width,
+                    opacity,
+                },
+                Draw2dCommand::Line {
+                    start,
+                    end,
+                    color,
+                    width,
+                    opacity,
+                } => Draw2dCommand::Line {
+                    start: unbound_ui::math::Vec2::new(start.x + 2.0, start.y + oy),
+                    end: unbound_ui::math::Vec2::new(end.x + 2.0, end.y + oy),
+                    color,
+                    width,
+                    opacity,
+                },
+                other => other,
+            };
+            cmds.push(shifted);
+        }
+    }
+}

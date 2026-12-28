@@ -1,8 +1,11 @@
 pub mod badge;
 pub mod bounce_dialog;
 pub mod copy;
+pub mod state;
 pub mod stem_telemetry;
 pub mod types;
+
+pub use state::FreezeWorkspaceState;
 
 pub use badge::{
     build_freeze_status_badge, build_frozen_lock_banner, build_frozen_waveform_overlay_commands,
