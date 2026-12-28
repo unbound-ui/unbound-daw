@@ -14,6 +14,7 @@ pub mod midi_recorder;
 pub mod midir_backend;
 pub mod null_clock;
 pub mod ring_adapter;
+pub mod rt_budget;
 pub mod snapshot;
 
 pub use audio_capture_virtual::{
