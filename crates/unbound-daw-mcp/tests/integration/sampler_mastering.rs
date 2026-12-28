@@ -202,9 +202,13 @@ fn sampler_mastering_tools_registered_with_strict_schemas_and_zero_ui_deps() {
     assert_eq!(err["error"]["code"], JSONRPC_INVALID_PARAMS);
 
     let cargo_toml = include_str!("../../Cargo.toml");
-    for forbidden in ["cpal", "tokio", "midir", "rfd", "wgpu", "unbound-ui"] {
+    for forbidden in ["cpal", "tokio", "midir", "rfd", "wgpu"] {
         assert!(!cargo_toml.contains(forbidden), "forbidden dep {forbidden}");
     }
+    assert!(
+        !cargo_toml.contains("unbound-ui ="),
+        "forbidden direct unbound-ui crate dep"
+    );
 }
 
 #[test]

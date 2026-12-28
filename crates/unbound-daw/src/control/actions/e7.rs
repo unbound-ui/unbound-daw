@@ -7,7 +7,9 @@ use unbound_daw_core::tempo_ops::{TempoWriteOp, TimeSignatureWriteOp};
 use unbound_daw_core::timebase::{BeatUnit, BpmMilli, Tick, TimeSignature};
 
 use crate::bridge::{BridgeError, EngineSnapshot, UiEngineBridge};
-use crate::control::actions::{mutating_cmd, req_f64, req_str, req_u64, resolve_target_track};
+use crate::control::actions::{
+    destructive_cmd, mutating_cmd, readonly_cmd, req_f64, req_str, req_u64, resolve_target_track,
+};
 use crate::views::shortcuts::NativeFocusEvent;
 use crate::views::{
     KEY_PARAM_NUMERIC_INPUT, KEY_PROJECT_TITLE_INPUT, KEY_TEMPO_BPM_INPUT, WorkspaceViewState,
@@ -75,7 +77,7 @@ fn resolve_widget_key_for_field(params: &Value) -> u64 {
 
 pub fn e7_control_commands() -> Vec<ControlCommandSpec> {
     vec![
-        mutating_cmd(
+        readonly_cmd(
             "daw.tempo_track.toggle",
             "展开或折叠速度与拍号轨面板",
             json!({ "type": "object", "properties": { "expanded": { "type": "boolean" } } }),
@@ -90,7 +92,7 @@ pub fn e7_control_commands() -> Vec<ControlCommandSpec> {
             "更新指定刻度的速度变化点",
             json!({ "type": "object", "required": ["tick", "bpm"], "properties": { "tick": { "type": "integer", "minimum": 0 }, "bpm": { "type": "number", "minimum": 20, "maximum": 300 }, "curve": { "type": "string", "enum": ["step", "linear"] } } }),
         ),
-        mutating_cmd(
+        destructive_cmd(
             "daw.tempo.remove_point",
             "删除指定刻度的速度变化点",
             json!({ "type": "object", "required": ["tick"], "properties": { "tick": { "type": "integer", "minimum": 1 } } }),
@@ -100,7 +102,7 @@ pub fn e7_control_commands() -> Vec<ControlCommandSpec> {
             "在指定刻度新增拍号标记",
             json!({ "type": "object", "required": ["tick", "numerator", "denominator"], "properties": { "tick": { "type": "integer", "minimum": 0 }, "numerator": { "type": "integer", "minimum": 1, "maximum": 32 }, "denominator": { "type": "integer", "enum": [1, 2, 4, 8, 16] } } }),
         ),
-        mutating_cmd(
+        destructive_cmd(
             "daw.time_signature.remove",
             "删除指定刻度的拍号标记",
             json!({ "type": "object", "required": ["tick"], "properties": { "tick": { "type": "integer", "minimum": 1 } } }),
@@ -110,7 +112,7 @@ pub fn e7_control_commands() -> Vec<ControlCommandSpec> {
             "设置音频片段时域伸缩模式与倍率",
             json!({ "type": "object", "required": ["mode"], "properties": { "track_id": { "type": "integer", "minimum": 1 }, "clip_id": { "type": "integer", "minimum": 1 }, "mode": { "type": "string", "enum": ["off", "wsola", "transient_preserve"] }, "ratio_milli": { "type": "integer", "minimum": 500, "maximum": 2000 } } }),
         ),
-        mutating_cmd(
+        readonly_cmd(
             "daw.focus.native_event",
             "触发原生文本输入框焦点或提交/取消事件",
             json!({ "type": "object", "required": ["event"], "properties": { "event": { "type": "string", "enum": ["focus", "blur", "commit", "cancel", "pointer_down_outside"] }, "field": { "type": "string", "enum": ["project_title", "tempo_bpm", "param_numeric", "track_rename"] }, "track_id": { "type": "integer", "minimum": 1 } } }),

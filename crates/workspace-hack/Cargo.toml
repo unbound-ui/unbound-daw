@@ -8,4 +8,20 @@ publish = false
 workspace = true
 
 ### BEGIN HAKARI SECTION
+[dependencies]
+crossbeam-utils = { version = "0.8" }
+hashbrown = { version = "0.17", default-features = false, features = ["default-hasher"] }
+log = { version = "0.4", default-features = false, features = ["std"] }
+memchr = { version = "2" }
+serde = { version = "1", features = ["alloc", "derive"] }
+serde_core = { version = "1", default-features = false, features = ["alloc", "result", "std"] }
+
+[build-dependencies]
+hashbrown = { version = "0.17", default-features = false, features = ["default-hasher"] }
+proc-macro2 = { version = "1" }
+quote = { version = "1" }
+serde = { version = "1", features = ["alloc", "derive"] }
+serde_core = { version = "1", default-features = false, features = ["alloc", "result", "std"] }
+syn = { version = "3", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
+
 ### END HAKARI SECTION

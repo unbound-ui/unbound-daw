@@ -51,6 +51,8 @@ pub enum McpError {
     InvalidRequest(String),
     #[error("method not found: {0}")]
     MethodNotFound(String),
+    #[error("unauthorized capability tier: {0}")]
+    UnauthorizedTier(String),
     #[error("invalid request parameters: {message}")]
     InvalidParams {
         message: String,
@@ -123,6 +125,7 @@ impl McpError {
             Self::ParseError(_) => JSONRPC_PARSE_ERROR,
             Self::InvalidRequest(_) => JSONRPC_INVALID_REQUEST,
             Self::MethodNotFound(_) => JSONRPC_METHOD_NOT_FOUND,
+            Self::UnauthorizedTier(_) => i64::from(unbound_mcp::ERR_UNAUTHORIZED_TIER),
             Self::InvalidParams { .. }
             | Self::AcousticPolicy(_)
             | Self::AutoMixConfig(_)
@@ -148,6 +151,7 @@ impl McpError {
             Self::ParseError(_) => "parse_error",
             Self::InvalidRequest(_) => "invalid_request",
             Self::MethodNotFound(_) => "method_not_found",
+            Self::UnauthorizedTier(_) => "unauthorized_tier",
             Self::InvalidParams { .. }
             | Self::AcousticPolicy(_)
             | Self::AutoMixConfig(_)

@@ -13,6 +13,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use unbound_app::CapabilityRegistry;
+use unbound_app::control_plane::JobManager;
 use unbound_daw_core::arrangement::ProposalId;
 use unbound_daw_core::audio_to_patch::AudioToPatchSessionSnapshot;
 use unbound_daw_core::bus::{
@@ -27,14 +29,20 @@ use unbound_daw_core::model::Project;
 use unbound_daw_core::patch::NonEmptyString;
 use unbound_daw_core::preview::PreviewSession;
 use unbound_daw_dsp::DspNodeRegistry;
+use unbound_mcp::McpPolicy;
 
 use crate::automix::AutoMixSession;
+use crate::capability::{
+    build_daw_mcp_capability_registry, canonical_capability_name, capability_spec_to_mcp_tool,
+    command_risk_to_mcp_tier,
+};
 use crate::error::McpError;
 use crate::optimizer::AudioToPatchSession;
-use crate::protocol::schema::{all_resource_descriptors, all_tool_descriptors};
+use crate::protocol::schema::all_resource_descriptors;
 use crate::protocol::{
     InitializeParams, InitializeResult, JsonRpcId, JsonRpcRequest, JsonRpcResponse,
-    ResourceReadParams, ResourceReadResult, ToolCallParams, ToolCallResult, decode_request_line,
+    ResourceReadParams, ResourceReadResult, ToolCallParams, ToolCallResult, ToolDescriptor,
+    decode_request_line,
 };
 use crate::resources::read_resource;
 use crate::telemetry_gate::{DEFAULT_MAX_RENDER_DURATION_SECS, TelemetryRenderOutcome};
@@ -57,6 +65,9 @@ pub struct McpSessionHost {
     pub(super) proposal_owns_preview: Option<ProposalId>,
     pub(super) revision_snapshots: BTreeMap<ProjectRevision, Arc<Project>>,
     pub(super) last_telemetry: Option<TelemetryRenderOutcome>,
+    job_manager: Arc<JobManager>,
+    capability_registry: Arc<CapabilityRegistry>,
+    policy: McpPolicy,
     initialized: bool,
     max_render_duration_secs: f64,
 }
@@ -84,6 +95,9 @@ impl McpSessionHost {
             proposal_owns_preview: None,
             revision_snapshots,
             last_telemetry: None,
+            job_manager: Arc::new(JobManager::with_defaults()),
+            capability_registry: Arc::new(build_daw_mcp_capability_registry()),
+            policy: McpPolicy::allow_all_builtin(),
             initialized: false,
             max_render_duration_secs: DEFAULT_MAX_RENDER_DURATION_SECS,
         }
@@ -120,6 +134,27 @@ impl McpSessionHost {
 
     pub fn registry(&self) -> &DspNodeRegistry {
         &self.registry
+    }
+
+    pub fn job_manager(&self) -> &Arc<JobManager> {
+        &self.job_manager
+    }
+
+    pub fn capability_registry(&self) -> &CapabilityRegistry {
+        &self.capability_registry
+    }
+
+    pub fn policy(&self) -> &McpPolicy {
+        &self.policy
+    }
+
+    pub fn set_policy(&mut self, policy: McpPolicy) {
+        self.policy = policy;
+    }
+
+    pub fn with_policy(mut self, policy: McpPolicy) -> Self {
+        self.policy = policy;
+        self
     }
 
     pub fn active_preview(&self) -> Option<&PreviewSession> {
@@ -251,7 +286,23 @@ impl McpSessionHost {
                 serde_json::to_value(InitializeResult::current()).map_err(McpError::Serde)
             }
             "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({ "tools": all_tool_descriptors() })),
+            "tools/list" => {
+                let tools: Vec<ToolDescriptor> = self
+                    .capability_registry
+                    .list()
+                    .into_iter()
+                    .filter(|spec| {
+                        let mcp_spec = capability_spec_to_mcp_tool(spec);
+                        self.policy.is_tool_visible(&mcp_spec)
+                    })
+                    .map(|spec| ToolDescriptor {
+                        name: spec.mcp_tool_name(),
+                        description: spec.description.clone(),
+                        input_schema: spec.input_schema.clone(),
+                    })
+                    .collect();
+                Ok(json!({ "tools": tools }))
+            }
             "tools/call" => {
                 let raw =
                     params.ok_or_else(|| McpError::invalid_params("tools/call requires params"))?;
@@ -274,6 +325,27 @@ impl McpSessionHost {
     }
 
     pub fn call_tool(&mut self, name: &str, arguments: Value) -> Result<Value, McpError> {
+        let canonical = canonical_capability_name(name);
+        if let Some(resolved) = self.capability_registry.resolve_name(&canonical)
+            && let Some(spec) = self.capability_registry.get(resolved)
+        {
+            let mcp_spec = capability_spec_to_mcp_tool(spec);
+            if !self.policy.is_tool_visible(&mcp_spec) {
+                return Err(McpError::UnauthorizedTier(format!(
+                    "tool '{}' requires tier '{}'",
+                    spec.mcp_tool_name(),
+                    command_risk_to_mcp_tier(spec.risk)
+                )));
+            }
+        }
+        self.call_tool_unchecked(name, arguments)
+    }
+
+    pub(crate) fn call_tool_unchecked(
+        &mut self,
+        name: &str,
+        arguments: Value,
+    ) -> Result<Value, McpError> {
         dispatch_tool(self, name, arguments)
     }
 

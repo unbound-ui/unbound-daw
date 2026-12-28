@@ -10,7 +10,8 @@ use unbound_daw_dsp::NODE_KIND_FX_SVF_FILTER;
 
 use crate::bridge::{BridgeError, EngineSnapshot, SynthParamKey, UiEngineBridge, UiEngineCommand};
 use crate::control::actions::{
-    dispatch_ws_tx, mutating_cmd, req_f64, req_str, req_u64, resolve_target_track, resolve_track_id,
+    destructive_cmd, dispatch_ws_tx, mutating_cmd, readonly_cmd, req_f64, req_str, req_u64,
+    resolve_target_track, resolve_track_id,
 };
 use crate::views::WorkspaceViewState;
 use crate::views::viewmodel::{
@@ -19,7 +20,7 @@ use crate::views::viewmodel::{
 
 pub(crate) fn automation_control_commands() -> Vec<ControlCommandSpec> {
     vec![
-        mutating_cmd(
+        readonly_cmd(
             "daw.automation.toggle",
             "切换时间轴自动化曲线层显示开关",
             json!({ "type": "object", "properties": { "enabled": { "type": "boolean" } } }),
@@ -34,7 +35,7 @@ pub(crate) fn automation_control_commands() -> Vec<ControlCommandSpec> {
             "新增或更新自动化曲线关键帧",
             json!({ "type": "object", "required": ["tick", "value"], "properties": { "lane_id": { "type": "integer" }, "point_id": { "type": "integer" }, "tick": { "type": "integer" }, "value": { "type": "number" }, "curve": { "type": "string" } } }),
         ),
-        mutating_cmd(
+        destructive_cmd(
             "daw.automation.remove_point",
             "删除指定自动化曲线关键帧",
             json!({ "type": "object", "required": ["point_id"], "properties": { "lane_id": { "type": "integer" }, "point_id": { "type": "integer" } } }),

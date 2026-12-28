@@ -9,7 +9,7 @@ use crate::bridge::{
     BridgeError, DEFAULT_SMF_FILE_NAME, EngineSnapshot, UiEngineBridge, UiEngineCommand,
 };
 use crate::config::DEFAULT_EXPORT_FILE_NAME;
-use crate::control::actions::{empty_schema, mutating_cmd, resolve_target_track};
+use crate::control::actions::{destructive_cmd, empty_schema, mutating_cmd, resolve_target_track};
 use crate::views::WorkspaceViewState;
 use crate::views::layout::ToastNotice;
 
@@ -35,12 +35,12 @@ pub(crate) fn midi_audio_control_commands() -> Vec<ControlCommandSpec> {
             "写入自动保存并模拟异常退出以显示启动恢复横幅",
             empty_schema(),
         ),
-        mutating_cmd(
+        destructive_cmd(
             "daw.autosave.restore",
             "从自动保存快照恢复工程",
             empty_schema(),
         ),
-        mutating_cmd(
+        destructive_cmd(
             "daw.autosave.dismiss",
             "忽略当前自动保存恢复提示",
             empty_schema(),

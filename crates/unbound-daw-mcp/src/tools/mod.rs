@@ -11,6 +11,7 @@ pub mod transaction;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use unbound_app::{InvocationActor, InvocationContext};
 
 use crate::error::McpError;
 use crate::service::McpSessionHost;
@@ -35,12 +36,39 @@ pub fn parse_args<T: DeserializeOwned>(arguments: Value) -> Result<T, McpError> 
     serde_json::from_value(normalized).map_err(|err| McpError::invalid_params(err.to_string()))
 }
 
+fn to_mcp_tool_name(name: &str) -> String {
+    if name.contains('.') {
+        name.replace('.', "_")
+    } else {
+        name.to_string()
+    }
+}
+
 pub fn dispatch_tool(
     host: &mut McpSessionHost,
     name: &str,
     arguments: Value,
 ) -> Result<Value, McpError> {
-    match name {
+    let normalized = to_mcp_tool_name(name);
+    match normalized.as_str() {
+        "job_status" => {
+            let ctx = InvocationContext::new(InvocationActor::Agent, "mcp-job-status");
+            host.job_manager()
+                .invoke_builtin("job.status", &ctx, arguments)
+                .map_err(|err| McpError::invalid_params(err.to_string()))
+        }
+        "job_cancel" => {
+            let ctx = InvocationContext::new(InvocationActor::Agent, "mcp-job-cancel");
+            host.job_manager()
+                .invoke_builtin("job.cancel", &ctx, arguments)
+                .map_err(|err| McpError::invalid_params(err.to_string()))
+        }
+        "job_list" => {
+            let ctx = InvocationContext::new(InvocationActor::Agent, "mcp-job-list");
+            host.job_manager()
+                .invoke_builtin("job.list", &ctx, arguments)
+                .map_err(|err| McpError::invalid_params(err.to_string()))
+        }
         "daw_get_project_snapshot" => query::get_project_snapshot(host, arguments),
         "daw_list_tracks" => query::list_tracks(host, arguments),
         "daw_get_track_detail" => query::get_track_detail(host, arguments),
@@ -138,6 +166,7 @@ pub fn dispatch_tool(
         "daw_perf_profile_project" => crate::perf_export::perf_profile_project(host, arguments),
         "daw_perf_stress_gate" => crate::perf_export::perf_stress_gate(host, arguments),
         "daw_export_stems_delivery" => crate::perf_export::export_stems_delivery(host, arguments),
+        "daw_export_mixdown" => crate::perf_export::export_mixdown(host, arguments),
         "daw_recovery_audit" => crate::perf_export::recovery_audit(host, arguments),
         _ => Err(McpError::MethodNotFound(format!("unknown tool '{name}'"))),
     }

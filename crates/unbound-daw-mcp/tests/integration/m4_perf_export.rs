@@ -49,8 +49,8 @@ fn track_weight(host: &McpSessionHost, track_id: TrackId) -> f64 {
 #[test]
 fn schemas_enforce_additional_properties_false() {
     let descriptors = perf_export_tool_descriptors();
-    assert_eq!(descriptors.len(), 4);
-    assert_eq!(register_tools().len(), 4);
+    assert_eq!(descriptors.len(), 5);
+    assert_eq!(register_tools().len(), 5);
 
     for desc in &descriptors {
         assert_eq!(
@@ -200,7 +200,7 @@ fn batch_stem_export_writes_wav_and_audits_loudness() {
     assert!(track_ids.len() >= 2);
     let out_dir = unique_temp_dir("m4_stems_export");
 
-    let val = dispatch_perf_export_tool(
+    let handle = dispatch_perf_export_tool(
         &mut host,
         TOOL_EXPORT_STEMS_DELIVERY,
         json!({
@@ -218,7 +218,25 @@ fn batch_stem_export_writes_wav_and_audits_loudness() {
     .unwrap()
     .unwrap();
 
-    let report: BatchStemDeliveryReport = serde_json::from_value(val).unwrap();
+    let job_id = handle["jobId"]
+        .as_str()
+        .expect("async export jobId")
+        .to_string();
+    let mut final_status = Value::Null;
+    for _ in 0..200 {
+        let status = host
+            .call_tool("job_status", json!({ "jobId": job_id }))
+            .unwrap();
+        let state = status["state"].as_str().unwrap_or_default();
+        if matches!(state, "succeeded" | "failed" | "cancelled") {
+            final_status = status;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    assert_eq!(final_status["state"].as_str(), Some("succeeded"));
+    let report: BatchStemDeliveryReport =
+        serde_json::from_value(final_status["result"].clone()).unwrap();
     assert_eq!(report.files_written, 3);
     assert!(report.total_bytes > 0);
     for stem in &report.stems {

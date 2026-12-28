@@ -3,12 +3,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::json;
 use unbound_app::prelude::AppRuntime;
+use unbound_app::{CommandRisk, ExecutionMode as CapabilityExecutionMode};
 use unbound_daw::app::DawApp;
 use unbound_daw::bridge::{
     ACOUSTIC_REPORT_FILE_NAME, ExportAcousticArtifact, ExportState, SynthParamKey, TransportState,
 };
 use unbound_daw::config::LaunchConfig;
-use unbound_daw::control::daw_control_commands;
+use unbound_daw::control::{daw_capability_registry, daw_control_commands};
 use unbound_daw::views::DawAction;
 use unbound_daw::views::layout::BottomDrawerTab;
 use unbound_daw::views::viewmodel::WorkspaceAction;
@@ -28,6 +29,7 @@ fn control_plane_registers_expected_semantic_commands() {
     let specs = daw_control_commands();
     let names: Vec<&str> = specs.iter().map(|s| s.name.as_str()).collect();
     for expected in [
+        "daw.inspect",
         "daw.transport.play",
         "daw.transport.stop",
         "daw.transport.loop",
@@ -56,6 +58,51 @@ fn control_plane_registers_expected_semantic_commands() {
             "missing control command {expected}"
         );
     }
+    assert!(
+        !names.contains(&"daw.m4.mcp.dispatch"),
+        "legacy daw.m4.mcp.dispatch must be removed"
+    );
+
+    let readonly_count = specs
+        .iter()
+        .filter(|s| s.risk == CommandRisk::ReadOnly)
+        .count();
+    let destructive_count = specs
+        .iter()
+        .filter(|s| s.risk == CommandRisk::Destructive)
+        .count();
+    let mutating_count = specs
+        .iter()
+        .filter(|s| s.risk == CommandRisk::Mutating)
+        .count();
+    assert!(readonly_count >= 20, "expected >= 20 ReadOnly commands");
+    assert!(
+        destructive_count >= 12,
+        "expected >= 12 Destructive commands"
+    );
+    assert!(mutating_count >= 60, "expected >= 60 Mutating commands");
+
+    let registry = daw_capability_registry();
+    assert!(registry.get("daw.m4.mcp.dispatch").is_none());
+    assert_eq!(
+        registry.get("daw.inspect").unwrap().risk,
+        CommandRisk::ReadOnly
+    );
+    assert_eq!(
+        registry.get("daw.track.remove").unwrap().risk,
+        CommandRisk::Destructive
+    );
+    assert_eq!(
+        registry.get("daw.export.wav").unwrap().execution_mode,
+        CapabilityExecutionMode::AsyncJob
+    );
+    assert_eq!(
+        registry.get("daw.m4.export.run").unwrap().execution_mode,
+        CapabilityExecutionMode::AsyncJob
+    );
+    assert!(registry.get("job.status").is_some());
+    assert!(registry.get("job.cancel").is_some());
+    assert!(registry.get("job.list").is_some());
 }
 
 #[test]

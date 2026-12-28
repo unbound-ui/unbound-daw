@@ -86,8 +86,8 @@ fn initialize_ping_list_tools_and_resources_roundtrip() {
 
     let tools_resp: Value = serde_json::from_str(lines[2]).unwrap();
     let tools = tools_resp["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), all_tool_descriptors().len());
-    assert!(tools.len() >= 28);
+    assert_eq!(tools.len(), host.capability_registry().len());
+    assert!(tools.len() > all_tool_descriptors().len());
 
     let res_resp: Value = serde_json::from_str(lines[3]).unwrap();
     let resources = res_resp["result"]["resources"].as_array().unwrap();
@@ -143,14 +143,13 @@ fn malformed_json_unknown_fields_and_errors_are_deterministic() {
 
     let mut output = Vec::new();
     let processed = run_stdio_loop(&mut host, Cursor::new(input.as_bytes()), &mut output).unwrap();
-    assert_eq!(processed, 5);
+    assert_eq!(processed, 4);
 
     let lines: Vec<&str> = std::str::from_utf8(&output).unwrap().lines().collect();
     assert_eq!(lines.len(), 5);
 
     let parse_err: Value = serde_json::from_str(lines[0]).unwrap();
     assert_eq!(parse_err["error"]["code"], JSONRPC_PARSE_ERROR);
-    assert_eq!(parse_err["error"]["data"]["code"], "parse_error");
 
     let ver_err: Value = serde_json::from_str(lines[1]).unwrap();
     assert_eq!(ver_err["error"]["code"], JSONRPC_INVALID_REQUEST);

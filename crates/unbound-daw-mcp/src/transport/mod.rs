@@ -1,35 +1,44 @@
 use std::io::{self, BufRead, Write};
 
-use crate::protocol::encode_response_line;
+use unbound_mcp::{McpDispatcher, run_stdio_bridge, run_stdio_with_dispatcher};
+
+use crate::protocol::JsonRpcRequest;
 use crate::service::McpSessionHost;
 
 pub fn run_stdio_loop<R: BufRead, W: Write>(
     host: &mut McpSessionHost,
-    mut reader: R,
-    mut writer: W,
+    reader: R,
+    writer: W,
 ) -> io::Result<usize> {
     let mut processed = 0usize;
-    let mut line = String::new();
-
-    loop {
-        line.clear();
-        let bytes = reader.read_line(&mut line)?;
-        if bytes == 0 {
-            break;
-        }
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
+    run_stdio_bridge(reader, writer, |req_value| {
         processed += 1;
-        if let Some(response) = host.handle_json_rpc_line(trimmed) {
-            let encoded = encode_response_line(&response)
-                .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err.to_string()))?;
-            writer.write_all(encoded.as_bytes())?;
-            writer.write_all(b"\n")?;
-            writer.flush()?;
+        let response = match serde_json::from_value::<JsonRpcRequest>(req_value) {
+            Ok(request) => host.handle_json_rpc_request(request),
+            Err(err) => {
+                let rpc_err =
+                    crate::error::McpError::InvalidRequest(err.to_string()).to_rpc_error();
+                Some(crate::protocol::JsonRpcResponse::err(
+                    crate::protocol::JsonRpcId::Null,
+                    rpc_err,
+                ))
+            }
+        };
+        match response {
+            Some(resp) => serde_json::to_value(resp)
+                .map(Some)
+                .map_err(|err| err.to_string()),
+            None => Ok(None),
         }
-    }
-
+    })
+    .map_err(io::Error::other)?;
     Ok(processed)
+}
+
+pub fn run_stdio_dispatcher<R: BufRead, W: Write>(
+    dispatcher: &McpDispatcher,
+    reader: R,
+    writer: W,
+) -> io::Result<()> {
+    run_stdio_with_dispatcher(reader, writer, dispatcher).map_err(io::Error::other)
 }

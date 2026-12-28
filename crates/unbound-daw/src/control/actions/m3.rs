@@ -3,7 +3,7 @@ use unbound_app::ControlCommandSpec;
 use unbound_daw_core::preset_library::PresetKind;
 
 use crate::bridge::{BridgeError, EngineSnapshot, UiEngineBridge};
-use crate::control::actions::{mutating_cmd, req_str};
+use crate::control::actions::{mutating_cmd, readonly_cmd, req_str};
 use crate::views::WorkspaceViewState;
 use crate::views::layout::ToastNotice;
 use crate::views::mastering_rack::{MasteringPresetKind, MasteringRackAction};
@@ -11,7 +11,7 @@ use crate::views::sampler_matrix::{SamplerMatrixAction, SamplerMatrixMode};
 
 pub fn m3_control_commands() -> Vec<ControlCommandSpec> {
     vec![
-        mutating_cmd(
+        readonly_cmd(
             "daw.m3.sampler.open",
             "打开多采样器与鼓机矩阵面板，并可选切换工作模式",
             json!({
@@ -46,7 +46,7 @@ pub fn m3_control_commands() -> Vec<ControlCommandSpec> {
                 }
             }),
         ),
-        mutating_cmd(
+        readonly_cmd(
             "daw.m3.mastering.open",
             "打开母带混音链、侧链路由与参数宏控制面板",
             json!({
@@ -83,7 +83,7 @@ pub fn m3_control_commands() -> Vec<ControlCommandSpec> {
                 }
             }),
         ),
-        mutating_cmd(
+        readonly_cmd(
             "daw.m3.presets.open",
             "打开白盒音色、鼓组与母带预设库面板",
             json!({

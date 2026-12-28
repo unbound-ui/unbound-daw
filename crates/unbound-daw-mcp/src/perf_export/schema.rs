@@ -5,6 +5,7 @@ use crate::protocol::ToolDescriptor;
 pub const TOOL_PERF_PROFILE_PROJECT: &str = "daw_perf_profile_project";
 pub const TOOL_PERF_STRESS_GATE: &str = "daw_perf_stress_gate";
 pub const TOOL_EXPORT_STEMS_DELIVERY: &str = "daw_export_stems_delivery";
+pub const TOOL_EXPORT_MIXDOWN: &str = "daw_export_mixdown";
 pub const TOOL_RECOVERY_AUDIT: &str = "daw_recovery_audit";
 
 pub fn perf_export_tool_descriptors() -> Vec<ToolDescriptor> {
@@ -42,7 +43,7 @@ pub fn perf_export_tool_descriptors() -> Vec<ToolDescriptor> {
         },
         ToolDescriptor {
             name: TOOL_EXPORT_STEMS_DELIVERY.to_string(),
-            description: "Atomically export headless stereo WAV stems and/or master mix to an output directory with integrated LUFS, true peak dBTP, DC offset, clipping count, and target loudness deviation audits.".to_string(),
+            description: "Submit an asynchronous batch stem/master WAV export job to an output directory with integrated LUFS, true peak dBTP, DC offset, clipping count, and target loudness deviation audits; poll progress via job_status and cancel cooperatively via job_cancel.".to_string(),
             input_schema: json!({
                 "type": "object",
                 "additionalProperties": false,
@@ -55,6 +56,24 @@ pub fn perf_export_tool_descriptors() -> Vec<ToolDescriptor> {
                         "items": { "type": "integer", "minimum": 1 }
                     },
                     "include_master": { "type": "boolean" },
+                    "sample_rate_hz": { "type": "integer", "minimum": 8000, "maximum": 192000 },
+                    "duration_secs": { "type": "number", "exclusiveMinimum": 0.0, "maximum": 60.0 },
+                    "target_lufs": { "type": "number", "minimum": -60.0, "maximum": 0.0 },
+                    "max_true_peak_dbtp": { "type": "number", "minimum": -24.0, "maximum": 6.0 },
+                    "seed": { "type": "integer", "minimum": 0 },
+                    "mode": { "type": "string", "enum": ["commit", "preview"] }
+                }
+            }),
+        },
+        ToolDescriptor {
+            name: TOOL_EXPORT_MIXDOWN.to_string(),
+            description: "Submit an asynchronous offline stereo WAV mixdown job to an output file path with integrated LUFS, true peak dBTP, DC offset, and clipping audit; poll progress via job_status and cancel cooperatively via job_cancel.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["output_path"],
+                "properties": {
+                    "output_path": { "type": "string", "minLength": 1 },
                     "sample_rate_hz": { "type": "integer", "minimum": 8000, "maximum": 192000 },
                     "duration_secs": { "type": "number", "exclusiveMinimum": 0.0, "maximum": 60.0 },
                     "target_lufs": { "type": "number", "minimum": -60.0, "maximum": 0.0 },
