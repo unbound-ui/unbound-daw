@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::freeze::{BounceTargetMode, TrackFreezeState};
+use crate::group_bus::apply_group_bus_command;
 use crate::midi_record::apply_recorded_midi_take;
 use crate::model::{MidiClip, Project};
 use crate::tempo_ops::apply_tempo_ops_to_project;
@@ -435,6 +436,14 @@ pub(super) fn apply_arrangement_command(
                 clip_id: rendered_clip.id,
                 sha256_hex,
             });
+        }
+        Command::CreateGroupBus { .. }
+        | Command::DissolveGroupBus { .. }
+        | Command::AssignGroupBusMembers { .. }
+        | Command::DetachGroupBusMembers { .. }
+        | Command::SetGroupBusMix { .. }
+        | Command::SetGroupBusMuteSolo { .. } => {
+            apply_group_bus_command(project, command)?;
         }
         _ => unreachable!(),
     }

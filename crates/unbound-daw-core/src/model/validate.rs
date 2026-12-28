@@ -4,12 +4,13 @@ use crate::automation::{
     AutomationCurve, AutomationTarget, MAX_AUTOMATION_TENSION, MAX_MODULATION_DEPTH,
     MIN_AUTOMATION_TENSION, MIN_MODULATION_DEPTH,
 };
+use crate::group_bus::GroupBusTopologyError;
 use crate::id::{AudioClipId, AutomationLaneId, ClipId};
 use crate::patch::{FiniteF64, NodeRegistry};
 use crate::timebase::TickRange;
 
 use super::error::ModelError;
-use super::types::{BusTarget, MAX_TRACK_COLOR_INDEX, MidiClip, MixerBus, Project, Track};
+use super::types::{BusKind, BusTarget, MAX_TRACK_COLOR_INDEX, MidiClip, MixerBus, Project, Track};
 use super::validate_graph::validate_bus_routing_acyclic;
 
 impl MixerBus {
@@ -178,6 +179,17 @@ impl Project {
         }
 
         validate_bus_routing_acyclic(&self.buses)?;
+
+        for (&bus_id, meta) in &self.group_bus_meta {
+            let bus = self
+                .buses
+                .get(&bus_id)
+                .ok_or(GroupBusTopologyError::DanglingGroupBusMeta(bus_id))?;
+            if bus.kind != BusKind::Group {
+                return Err(GroupBusTopologyError::NonGroupBusMeta(bus_id).into());
+            }
+            meta.validate(bus_id)?;
+        }
 
         for (&key, track) in &self.tracks {
             if key != track.id {

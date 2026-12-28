@@ -5,6 +5,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::audio_clip::{AudioAssetRef, AudioClip};
 use crate::automation::{AutomationLane, ModulationRoute, Modulator};
 use crate::freeze::TrackFreezeState;
+use crate::group_bus::GroupBusMetadata;
 use crate::id::{
     AudioAssetId, AudioClipId, AutomationLaneId, BusId, ClipId, IdAllocator, ModulationRouteId,
     ModulatorId, NoteId, ProjectRevision, SendId, TrackId,
@@ -265,6 +266,8 @@ pub struct Project {
     #[serde(default)]
     pub buses: BTreeMap<BusId, MixerBus>,
     #[serde(default)]
+    pub group_bus_meta: BTreeMap<BusId, GroupBusMetadata>,
+    #[serde(default)]
     pub master_fx: Option<PatchGraph>,
     #[serde(default)]
     pub automation_lanes: BTreeMap<AutomationLaneId, AutomationLane>,
@@ -290,6 +293,7 @@ impl Project {
             id_allocator: IdAllocator::new(),
             tracks: BTreeMap::new(),
             buses: BTreeMap::new(),
+            group_bus_meta: BTreeMap::new(),
             master_fx: None,
             automation_lanes: BTreeMap::new(),
             modulators: BTreeMap::new(),

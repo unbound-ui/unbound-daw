@@ -136,6 +136,11 @@ pub fn decode_json(input: &str, registry: &dyn NodeRegistry) -> Result<LoadOutco
         collect_unknown_fields(&asset_path, &asset.extra_fields, &mut warnings);
     }
 
+    for (bus_id, meta) in &envelope.project.group_bus_meta {
+        let meta_path = format!("$.project.group_bus_meta.{}", bus_id.get());
+        collect_unknown_fields(&meta_path, &meta.extra_fields, &mut warnings);
+    }
+
     for (track_id, track) in &envelope.project.tracks {
         let track_path = format!("$.project.tracks.{}", track_id.get());
         collect_unknown_fields(&track_path, &track.extra_fields, &mut warnings);
