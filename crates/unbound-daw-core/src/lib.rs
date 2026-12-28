@@ -1,6 +1,7 @@
 pub mod acoustic;
 pub mod arrangement;
 pub mod audio_clip;
+pub mod audio_elastic;
 pub mod audio_record;
 pub mod audio_to_patch;
 pub mod automation;
@@ -42,6 +43,19 @@ pub use audio_clip::{
     AudioAssetRef, AudioClip, AudioFadeCurve, MAX_AUDIO_ASSET_CHANNELS,
     MAX_AUDIO_ASSET_SAMPLE_RATE_HZ, MIN_AUDIO_ASSET_CHANNELS, MIN_AUDIO_ASSET_SAMPLE_RATE_HZ,
     WAVEFORM_PYRAMID_BUCKET_SIZES, WaveformPeakBucket, WaveformPeakLevel, WaveformPeaks,
+};
+pub use audio_elastic::{
+    AUDIO_ELASTIC_EXTENSION_KEY, AudioElasticCommand, AudioElasticError, AudioElasticHistory,
+    AudioElasticUndoRecord, ClipElasticState, ClipFadeEnvelope, ClipFadeMirror, CrossfadeOverlap,
+    FadeCurvature, M2_AUDIO_ELASTIC_BASELINE_SCENARIO_ID, M2ElasticBaselineSummary,
+    M2ElasticVisualBaseline, MAX_ELASTIC_STRETCH_RATIO, MAX_FADE_CURVATURE,
+    MAX_TRANSIENT_CONFIDENCE, MIN_ELASTIC_STRETCH_RATIO, MIN_FADE_CURVATURE,
+    MIN_TRANSIENT_CONFIDENCE, ProjectAudioElasticState, TransientMarker, WarpMarker, WarpMarkerId,
+    apply_audio_elastic_command, build_m2_audio_elastic_baseline, clip_elastic_state,
+    ensure_track_not_frozen, find_clip_with_track, load_project_audio_elastic,
+    redo_audio_elastic_record, store_project_audio_elastic, undo_audio_elastic_record,
+    validate_clip_fade_envelope, validate_crossfade_overlap, validate_project_audio_elastic,
+    validate_transients, validate_warp_markers,
 };
 pub use audio_record::{
     AudioCaptureTake, AudioInputDeviceInfo, AudioRecordError, AudioRecordState,
