@@ -4,6 +4,7 @@ pub mod demo;
 pub mod freeze;
 pub mod group_bus_mix;
 pub mod kernel;
+pub mod mastering_chain;
 pub mod nodes;
 pub mod offline;
 pub mod phase_vocoder;
@@ -53,6 +54,17 @@ pub use group_bus_mix::{
     MIN_GROUP_BUS_GAIN_DB,
 };
 pub use kernel::{BlockOutput, KernelEvent, LoopRegion, RenderKernel, SEEK_HARD_FADE_FRAMES};
+pub use mastering_chain::{
+    DynamicEq, DynamicEqBandConfig, DynamicEqBandKind, DynamicEqConfig,
+    HIGH_DYNAMIC_ACOUSTIC_CEILING_DBTP, LIMITER_LOOKAHEAD_FRAMES, MACRO_SLOT_COUNT,
+    MAX_DYNAMIC_EQ_BANDS, MAX_MAPPINGS_PER_MACRO, MacroCurveKind, MacroEvaluatedParam,
+    MacroMapping, MacroRouter, MacroSlot, MacroSlotSpec, MasteringChain, MasteringChainConfig,
+    MasteringChainError, MasteringChainPreset, MasteringChainTelemetry, MasteringLimiter,
+    MasteringLimiterConfig, MasteringOfflineRenderOutput, MasteringParamId, MasteringPresetKind,
+    STREAMING_BALANCED_CEILING_DBTP, SidechainCompressor, SidechainCompressorConfig,
+    SidechainSource, WARM_TAPE_CEILING_DBTP, all_mastering_presets, build_mastering_preset,
+    default_mastering_acoustic_policy, render_mastering_offline,
+};
 pub use nodes::{
     BYPASS_CROSSFADE_FRAMES, Compressor, CompressorParams, DrumKit, DrumKitParams, LEAD_MAX_VOICES,
     NodeProcessor, NoteSource, PAD_MAX_VOICES, PLUCK_MAX_VOICES, POLY_MAX_VOICES, ParametricEq,
