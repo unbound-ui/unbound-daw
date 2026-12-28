@@ -13,6 +13,7 @@ use unbound_daw_core::autosave::{AutosaveSlotEntry, RecoveryAction, RecoveryCand
 use unbound_daw_core::bundle::{LoadedProjectBundle, ProjectBundleManifest};
 use unbound_daw_core::bus::{Actor, Command, Transaction};
 use unbound_daw_core::diff::DiffOverlaySnapshot;
+use unbound_daw_core::freeze::StemTelemetryReport;
 use unbound_daw_core::id::{AudioAssetId, ClipId, PatchNodeId, TrackId};
 use unbound_daw_core::midi_record::{MidiQuantizeGrid, MidiRecordMode, MidiRecordingSnapshot};
 use unbound_daw_core::model::Project;
@@ -399,6 +400,10 @@ pub trait UiEngineBridge: Send {
     }
 
     fn analyze_track_stems(&self) -> Vec<StemTelemetryUiSummary> {
+        Vec::new()
+    }
+
+    fn analyze_track_stems_recommended(&self) -> Vec<StemTelemetryReport> {
         Vec::new()
     }
 }

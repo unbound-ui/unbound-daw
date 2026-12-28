@@ -131,6 +131,12 @@ pub struct ControlInspectSummary {
     pub time_signature_count: usize,
     pub tempo_stretch_mode: String,
     pub active_text_input_field: Option<String>,
+    pub frozen_track_count: usize,
+    pub write_guard_active: bool,
+    pub bounce_dialog_open: bool,
+    pub stem_telemetry_drawer_active: bool,
+    pub stem_telemetry_count: usize,
+    pub recommended_freeze_count: usize,
     pub last_actor: Option<String>,
 }
 
@@ -214,6 +220,12 @@ impl ControlInspectSummary {
             time_signature_count: 1,
             tempo_stretch_mode: "off".to_string(),
             active_text_input_field: None,
+            frozen_track_count: 0,
+            write_guard_active: false,
+            bounce_dialog_open: false,
+            stem_telemetry_drawer_active: false,
+            stem_telemetry_count: 0,
+            recommended_freeze_count: 0,
             last_actor: snapshot.last_actor.clone(),
         }
     }
@@ -234,10 +246,13 @@ impl ControlInspectSummary {
         summary.loop_end_tick = project.loop_region.map(|r| r.end().get());
         summary.sound_match_drawer_active = workspace.layout.sound_match_drawer_active;
         summary.automix_drawer_active = workspace.layout.automix_drawer_active;
+        summary.stem_telemetry_drawer_active = workspace.layout.stem_telemetry_drawer_active;
         summary.active_drawer_tab = if workspace.layout.sound_match_drawer_active {
             "sound_match".to_string()
         } else if workspace.layout.automix_drawer_active {
             "automix".to_string()
+        } else if workspace.layout.stem_telemetry_drawer_active {
+            "stem_telemetry".to_string()
         } else {
             drawer_tab_slug(workspace.layout.bottom_drawer_tab).to_string()
         };
@@ -360,6 +375,25 @@ impl ControlInspectSummary {
             .last_midi_hotplug
             .as_ref()
             .map(|notice| notice.message.clone());
+        summary.frozen_track_count = project
+            .tracks
+            .values()
+            .filter(|t| {
+                matches!(
+                    t.freeze_state,
+                    unbound_daw_core::freeze::TrackFreezeState::Frozen(_)
+                )
+            })
+            .count();
+        summary.write_guard_active = workspace.freeze_ui.write_guard_track_id.is_some();
+        summary.bounce_dialog_open = workspace.freeze_ui.bounce_dialog.is_some();
+        summary.stem_telemetry_count = workspace.freeze_ui.stem_reports.len();
+        summary.recommended_freeze_count = workspace
+            .freeze_ui
+            .stem_reports
+            .iter()
+            .filter(|r| r.freeze_recommended)
+            .count();
         summary
     }
 }

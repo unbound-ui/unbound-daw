@@ -4,8 +4,14 @@ use unbound_app::prelude::{
 use unbound_app::{Edges, ViewBuilder};
 use unbound_daw_core::model::Track;
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
+use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+
+use crate::bridge::{DEFAULT_SAMPLE_RATE_HZ, StemTelemetryUiSummary};
+use crate::views::freeze_panel::{
+    FreezeBadgeProps, FreezeWorkspaceState, StemTelemetryItemProps, build_freeze_status_badge,
+    build_stem_telemetry_badge,
+};
 
 use crate::views::meters::{
     METER_RED_THRESHOLD_DBFS, METER_YELLOW_THRESHOLD_DBFS, TrackMeterReading, dbfs_to_meter_norm,
@@ -123,6 +129,35 @@ pub(crate) fn build_track_mixer_strip(
                     let gain_text = format!("{:+.1} dB", track.gain_db.get());
                     card.badge(ui_key!("daw_mix_gain") ^ seed, BadgeDesc::label(gain_text));
                 }
+
+                let theme = if is_dark {
+                    ThemeKind::Dark
+                } else {
+                    ThemeKind::Light
+                };
+                let freeze_snap = FreezeWorkspaceState::default()
+                    .freeze_snapshot_for_track(track, DEFAULT_SAMPLE_RATE_HZ);
+                let badge_props = FreezeBadgeProps {
+                    track_id: track.id,
+                    track_name: track.name.as_str().to_string(),
+                    snapshot: freeze_snap.clone(),
+                    compact: true,
+                    theme,
+                };
+                build_freeze_status_badge(&badge_props, card);
+                let peak_db = linear_to_dbfs(meter.peak_l.max(meter.peak_r));
+                let stem_item = StemTelemetryItemProps {
+                    track_id: track.id,
+                    track_name: track.name.as_str().to_string(),
+                    summary: StemTelemetryUiSummary {
+                        track_id: track.id,
+                        lufs_integrated: peak_db,
+                        true_peak_dbtp: peak_db,
+                        active_dsp_nodes: unbound_daw_dsp::telemetry::count_active_dsp_nodes(track),
+                    },
+                    freeze_snapshot: Some(freeze_snap),
+                };
+                build_stem_telemetry_badge(&stem_item, true, is_dark, card);
             },
         );
     });

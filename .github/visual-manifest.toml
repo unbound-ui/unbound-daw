@@ -40,7 +40,7 @@ ui_paths = [
 [capture]
 artifact_source = "workflow-artifact"
 artifact_pattern = "unbound-daw-*"
-driver = "node .github/visual-scenarios/run-e7-visual-capture.mjs"
+driver = "node .github/visual-scenarios/run-e8-visual-capture.mjs"
 coverage_check_cmd = "node .github/visual-scenarios/check-visual-coverage.mjs"
 settle_timeout_ms = 8000
 
@@ -63,24 +63,24 @@ regression_issue_number = 0
 regression_label = "visual-regression"
 
 [[visual_boards]]
-id = "epoch7-workspace"
-name = "Epoch 7 速度轨、原生焦点隔离、HiDPI 1.5x 与 MP4 门禁双平台视觉声学矩阵"
+id = "epoch8-workspace"
+name = "Epoch 8 轨道冻结、原地并轨、分轨遥测、HiDPI 1.5x 与 MP4/WAV 门禁双平台视觉声学矩阵"
 watch_paths = ["crates/unbound-daw/src/**", ".github/visual-scenarios/**"]
 issue_number = 0
 
 [[surfaces]]
-id = "daw-e7-workspace"
-board = "epoch7-workspace"
-name = "DAW Epoch 7 总装接线全功能与双平台 HiDPI/MP4 视觉声学矩阵"
-description = "Epoch 7 总装验收：速度/拍号轨编辑与音频时域伸缩、原生输入框焦点隔离零泄漏、1280×800 @ 1.5× HiDPI 抽检、1024×720 @ 1.5× 窄视口导出响度胶囊（全量 Dark + Light 双主题），以及通过 ISO BMFF +faststart 与时长门禁的端到端录屏"
+id = "daw-e8-workspace"
+board = "epoch8-workspace"
+name = "DAW Epoch 8 轨道冻结、原地并轨与分轨遥测双平台视觉声学矩阵"
+description = "Epoch 8 总装验收：轨道冻结状态徽章与只读锁态波形覆盖层、写保护拦截横幅与一键解冻引导、原地并轨双模式弹窗与新建/替换结果、1024×720 @ 1.5× 窄视口分轨遥测抽屉与推荐冻结徽章（全量 Dark + Light 双主题），以及通过 ISO BMFF +faststart 与 48kHz WAV 逐字节 SHA-256 门禁的端到端录屏"
 viewport = "1280x800"
 overlay = false
 states = [
-  { id = "native_focus_and_tempo_curve", description = "Epoch 7 速度/拍号曲线、音频伸缩模式与原生焦点隔离（1280×800，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e7-visual-capture.mjs --scenario .github/visual-scenarios/epoch7-workspace.json --only native_focus_and_tempo_curve" },
-  { id = "piano_roll_dense_hidpi_150", description = "Epoch 7 钢琴卷帘与速度轨 HiDPI 1.5× 实拍抽检（1280×800 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e7-visual-capture.mjs --scenario .github/visual-scenarios/epoch7-workspace.json --only piano_roll_dense_hidpi_150" },
-  { id = "mixer_multitrack_hidpi_150", description = "Epoch 7 多轨混音台与导出响度胶囊 HiDPI 1.5× 实拍抽检（1280×800 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e7-visual-capture.mjs --scenario .github/visual-scenarios/epoch7-workspace.json --only mixer_multitrack_hidpi_150" },
-  { id = "narrow_hidpi_status_loudness", description = "Epoch 7 1024×720 @ 1.5× 窄视口走带栏与 ITU-R BS.1770 响度胶囊（深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e7-visual-capture.mjs --scenario .github/visual-scenarios/epoch7-workspace.json --only narrow_hidpi_status_loudness" },
+  { id = "freeze_before_and_after", description = "Epoch 8 轨道冻结状态徽章与锁定态总览（1280×800，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e8-visual-capture.mjs --scenario .github/visual-scenarios/epoch8-workspace.json --only freeze_before_and_after" },
+  { id = "frozen_waveform_lock_and_write_guard", description = "Epoch 8 锁态波形覆盖层与写保护解冻引导横幅 HiDPI 1.5× 实拍（1280×800 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e8-visual-capture.mjs --scenario .github/visual-scenarios/epoch8-workspace.json --only frozen_waveform_lock_and_write_guard" },
+  { id = "bounce_in_place_dialog_and_result", description = "Epoch 8 原地并轨双模式弹窗与执行结果 HiDPI 1.5× 实拍（1280×800 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e8-visual-capture.mjs --scenario .github/visual-scenarios/epoch8-workspace.json --only bounce_in_place_dialog_and_result" },
+  { id = "stem_telemetry_badges_narrow_hidpi", description = "Epoch 8 1024×720 @ 1.5× 窄视口分轨遥测抽屉与推荐冻结徽章（深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-e8-visual-capture.mjs --scenario .github/visual-scenarios/epoch8-workspace.json --only stem_telemetry_badges_narrow_hidpi" },
 ]
 flows = [
-  { id = "daw_e7_full_workflow", description = "Epoch 7 速度/拍号轨、原生焦点隔离、混音台与 WAV 导出端到端闭环录屏（ISO BMFF +faststart 门禁 + 开场双帧 SHA-256 收敛）", media = "mp4", script = "node .github/visual-scenarios/run-e7-visual-capture.mjs --scenario .github/visual-scenarios/epoch7-workspace.json --only daw_e7_full_workflow" },
+  { id = "daw_e8_full_workflow", description = "Epoch 8 冻结、写保护拦截、解冻、原地并轨、分轨遥测与 WAV 导出端到端闭环录屏（ISO BMFF +faststart 门禁 + 开场双帧 SHA-256 收敛）", media = "mp4", script = "node .github/visual-scenarios/run-e8-visual-capture.mjs --scenario .github/visual-scenarios/epoch8-workspace.json --only daw_e8_full_workflow" },
 ]

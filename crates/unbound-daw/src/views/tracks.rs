@@ -11,7 +11,11 @@ use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::app::DawAppState;
-use crate::bridge::LOOP_LENGTH_TICKS;
+use crate::bridge::{DEFAULT_SAMPLE_RATE_HZ, LOOP_LENGTH_TICKS};
+use crate::views::freeze_panel::{
+    FreezeBadgeProps, FreezePanelAction, FreezeWorkspaceState, build_freeze_status_badge,
+    track_scoped_key,
+};
 use crate::views::project_ux::track_audio_record_badges;
 use crate::views::viewmodel::{
     MAX_TRACK_COLOR_INDEX, TRACK_COLOR_COUNT, WorkspaceAction, track_color_draw, track_color_label,
@@ -260,6 +264,28 @@ pub fn build_track_header_list_with_audio_record(
                             WorkspaceAction::RemoveTrack { track_id: track.id },
                         );
                     }
+                });
+
+                box_col.row(ui_key!("daw_arr_th_freeze") ^ seed, |frz| {
+                    let freeze_snap = FreezeWorkspaceState::default()
+                        .freeze_snapshot_for_track(track, DEFAULT_SAMPLE_RATE_HZ);
+                    let badge_props = FreezeBadgeProps {
+                        track_id: track.id,
+                        track_name: track.name.as_str().to_string(),
+                        snapshot: freeze_snap,
+                        compact: true,
+                        theme: ThemeKind::Dark,
+                    };
+                    build_freeze_status_badge(&badge_props, frz);
+                    let bounce_btn = ButtonDesc::new(Rect::ZERO, "并轨")
+                        .with_variant(ButtonVariant::Subtle)
+                        .compact()
+                        .with_accessible_name(format!("原地并轨 {}", track.name.as_str()));
+                    frz.button_action(
+                        track_scoped_key(ui_key!("daw_arr_th_bounce"), track.id),
+                        bounce_btn,
+                        FreezePanelAction::OpenBounceDialog { track_id: track.id },
+                    );
                 });
             });
         }

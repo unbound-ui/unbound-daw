@@ -12,6 +12,7 @@ use unbound_daw_core::midi_record::{
 use unbound_daw_core::preview::PreviewSlot;
 
 use crate::bridge::SynthParamKey;
+use crate::views::freeze_panel::FreezePanelAction;
 use crate::views::layout::BottomDrawerTab;
 use crate::views::shortcuts::TextInputFieldKind;
 use crate::views::viewmodel::{NoteUpdateSpec, QuantizeGrid};
@@ -183,6 +184,8 @@ pub enum WorkspaceAction {
     SetBottomDrawerTab(BottomDrawerTab),
     SelectSoundMatchTab,
     SelectAutoMixTab,
+    SelectStemTelemetryTab,
+    FreezePanel(FreezePanelAction),
     ToggleBottomDrawer,
     SetBottomDrawerHeight(f32),
     ToggleRightInspector,

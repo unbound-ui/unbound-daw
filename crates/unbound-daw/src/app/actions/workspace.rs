@@ -1,11 +1,11 @@
 use unbound_app::prelude::DirtyFlags;
 use unbound_daw_core::audio_to_patch::AudioToPatchPreviewMode;
-use unbound_daw_core::bus::Actor;
+use unbound_daw_core::bus::{Actor, BusError};
 
 use crate::app::{DawApp, DawAppState};
-use crate::bridge::UiEngineCommand;
+use crate::bridge::{BridgeError, UiEngineCommand};
 use crate::views::DawAction;
-use crate::views::layout::BottomDrawerTab;
+use crate::views::layout::{BottomDrawerTab, ToastNotice};
 use crate::views::viewmodel::{WorkspaceAction, compile_workspace_action};
 use crate::views::whitebox::default_synth_param;
 
@@ -28,6 +28,17 @@ impl DawApp {
             WorkspaceAction::SelectAutoMixTab => {
                 self.workspace.layout.select_automix_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
+            WorkspaceAction::SelectStemTelemetryTab => {
+                self.workspace.layout.select_stem_telemetry_tab();
+                if self.workspace.freeze_ui.stem_reports.is_empty() {
+                    let reports = self.bridge.analyze_track_stems_recommended();
+                    self.workspace.freeze_ui.set_stem_reports(reports);
+                }
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
+            WorkspaceAction::FreezePanel(panel_action) => {
+                self.apply_freeze_panel_action(state, panel_action)
             }
             WorkspaceAction::ToggleBottomDrawer => {
                 self.workspace.layout.toggle_bottom_drawer();
@@ -232,7 +243,21 @@ impl DawApp {
                             self.sync_workspace_from_bridge();
                         }
                         Err(err) => {
-                            state.notice_message = Some(err.to_string());
+                            if let BridgeError::Bus(BusError::TrackFrozenWriteProtected {
+                                track_id,
+                            }) = &err
+                            {
+                                let msg = "当前音轨已冻结，请先解冻后再编辑".to_string();
+                                self.workspace.freeze_ui.write_guard_track_id = Some(*track_id);
+                                self.workspace.layout.toast_notice = Some(ToastNotice {
+                                    message: msg.clone(),
+                                    detail: None,
+                                    is_error: true,
+                                });
+                                state.notice_message = Some(msg);
+                            } else {
+                                state.notice_message = Some(err.to_string());
+                            }
                         }
                     },
                     Ok(None) => {

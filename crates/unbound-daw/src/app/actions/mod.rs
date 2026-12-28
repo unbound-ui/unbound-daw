@@ -1,3 +1,4 @@
+mod freeze;
 mod sound_match;
 mod workspace;
 

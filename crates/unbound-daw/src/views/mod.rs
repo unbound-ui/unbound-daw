@@ -33,6 +33,7 @@ use unbound_ui::theme::Token;
 
 use crate::app::DawAppState;
 use crate::bridge::SynthParamKey;
+use crate::views::freeze_panel::FreezeWorkspaceState;
 use crate::views::layout::{
     BottomDrawerTab, KEY_BOTTOM_DRAWER_ROOT, WorkspaceLayoutState, build_bottom_drawer_header,
     build_bottom_drawer_resize_handle, build_collab_strip_for_budget,
@@ -162,6 +163,7 @@ pub struct WorkspaceViewState {
     pub last_midi_hotplug: Option<MidiHotplugNotice>,
     pub tempo_track: TempoTrackViewState,
     pub last_export_summary: Option<ExportAcousticSummary>,
+    pub freeze_ui: FreezeWorkspaceState,
 }
 
 pub struct WorkspaceShellContext<'a> {
@@ -295,6 +297,14 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                     );
                 }
 
+                ctx.workspace.freeze_ui.build_active_freeze_overlays(
+                    ctx.project,
+                    ctx.workspace.timeline.selected_track_id,
+                    ctx.app_state.snapshot.sample_rate_hz,
+                    ctx.app_state.theme,
+                    main_col,
+                );
+
                 let tl_wrap = RawNodeDesc::container()
                     .width(Dim::percent(100.0))
                     .flex_grow(1.0);
@@ -362,6 +372,15 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                                 ctx.workspace.automix.as_ref(),
                                 geom.timeline_width,
                                 dark,
+                                drawer,
+                            );
+                        } else if ctx.workspace.layout.stem_telemetry_drawer_active {
+                            ctx.workspace.freeze_ui.build_stem_drawer(
+                                ctx.project,
+                                selected_track,
+                                ctx.app_state.snapshot.sample_rate_hz,
+                                ctx.viewport_width,
+                                ctx.app_state.theme,
                                 drawer,
                             );
                         } else {

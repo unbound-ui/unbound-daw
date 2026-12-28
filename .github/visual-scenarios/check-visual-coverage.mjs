@@ -23,7 +23,7 @@ const FORBIDDEN_SKIP_VISUAL_RE = new RegExp("\\[" + "skip-" + "visual(?::\\s*[^\
 
 const REPO_ROOT = process.cwd();
 const MANIFEST_PATH = path.join(REPO_ROOT, ".github", "visual-manifest.toml");
-const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "epoch7-workspace.json");
+const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "epoch8-workspace.json");
 
 function resolveDefaultBoardId(manifestPath = MANIFEST_PATH) {
   if (fs.existsSync(manifestPath)) {
@@ -775,21 +775,21 @@ function createValidFixture(baseDir) {
     JSON.stringify({ ok: true, errors: [], skippedActions: 0 }),
   );
   const stateFiles = [
-    { name: "native_focus_and_tempo_curve-dark.webp", w: 1280, h: 800 },
-    { name: "native_focus_and_tempo_curve-light.webp", w: 1280, h: 800 },
-    { name: "piano_roll_dense_hidpi_150-dark.webp", w: 1280, h: 800 },
-    { name: "piano_roll_dense_hidpi_150-light.webp", w: 1280, h: 800 },
-    { name: "mixer_multitrack_hidpi_150-dark.webp", w: 1280, h: 800 },
-    { name: "mixer_multitrack_hidpi_150-light.webp", w: 1280, h: 800 },
-    { name: "narrow_hidpi_status_loudness-dark.webp", w: 1024, h: 720 },
-    { name: "narrow_hidpi_status_loudness-light.webp", w: 1024, h: 720 },
+    { name: "freeze_before_and_after-dark.webp", w: 1280, h: 800 },
+    { name: "freeze_before_and_after-light.webp", w: 1280, h: 800 },
+    { name: "frozen_waveform_lock_and_write_guard-dark.webp", w: 1280, h: 800 },
+    { name: "frozen_waveform_lock_and_write_guard-light.webp", w: 1280, h: 800 },
+    { name: "bounce_in_place_dialog_and_result-dark.webp", w: 1280, h: 800 },
+    { name: "bounce_in_place_dialog_and_result-light.webp", w: 1280, h: 800 },
+    { name: "stem_telemetry_badges_narrow_hidpi-dark.webp", w: 1024, h: 720 },
+    { name: "stem_telemetry_badges_narrow_hidpi-light.webp", w: 1024, h: 720 },
   ];
   for (let idx = 0; idx < stateFiles.length; idx += 1) {
     const f = stateFiles[idx];
     fs.writeFileSync(path.join(baseDir, f.name), createSyntheticWebp(f.w, f.h, 0x30 + idx));
   }
   fs.writeFileSync(
-    path.join(baseDir, "daw_e7_full_workflow.mp4"),
+    path.join(baseDir, "daw_e8_full_workflow.mp4"),
     createSyntheticMp4({ durationSecs: 4.5, faststart: true }),
   );
   const wav = Buffer.alloc(128, 0);
@@ -848,7 +848,7 @@ async function runLiveApiSelfTest() {
           labels: [{ name: "visual-board" }],
           body: "<!-- visual-board-id: epoch8-workspace -->\n![shot](https://github.com/user-attachments/assets/11111111-2222-3333-4444-555555555555)",
         },
-        { number: 157, state: "open", labels: [{ name: "visual-board" }], body: "<!-- visual-board-id: epoch7-workspace -->" },
+        { number: 157, state: "open", labels: [{ name: "visual-board" }], body: "<!-- visual-board-id: epoch8-workspace -->" },
       ]);
     }
     if (p === "/repos/test/repo/issues/170/comments?per_page=100&page=1") {
@@ -957,7 +957,7 @@ async function runSelfTest() {
     const nonFaststartDir = path.join(tmpRoot, "non-faststart");
     createValidFixture(nonFaststartDir);
     fs.writeFileSync(
-      path.join(nonFaststartDir, "daw_e7_full_workflow.mp4"),
+      path.join(nonFaststartDir, "daw_e8_full_workflow.mp4"),
       createSyntheticMp4({ durationSecs: 4.5, faststart: false }),
     );
     const nonFaststartErrs = verifyArtifactBundle(nonFaststartDir);
@@ -968,7 +968,7 @@ async function runSelfTest() {
     const shortMp4Dir = path.join(tmpRoot, "short-mp4");
     createValidFixture(shortMp4Dir);
     fs.writeFileSync(
-      path.join(shortMp4Dir, "daw_e7_full_workflow.mp4"),
+      path.join(shortMp4Dir, "daw_e8_full_workflow.mp4"),
       createSyntheticMp4({ durationSecs: 0.8, faststart: true }),
     );
     const shortMp4Errs = verifyArtifactBundle(shortMp4Dir);
@@ -979,7 +979,7 @@ async function runSelfTest() {
     const missingFtypDir = path.join(tmpRoot, "no-ftyp");
     createValidFixture(missingFtypDir);
     fs.writeFileSync(
-      path.join(missingFtypDir, "daw_e7_full_workflow.mp4"),
+      path.join(missingFtypDir, "daw_e8_full_workflow.mp4"),
       createSyntheticMp4({ durationSecs: 4.5, faststart: true, includeFtyp: false }),
     );
     const noFtypErrs = verifyArtifactBundle(missingFtypDir);
@@ -990,8 +990,8 @@ async function runSelfTest() {
     const dupStateDir = path.join(tmpRoot, "dup-state");
     createValidFixture(dupStateDir);
     fs.copyFileSync(
-      path.join(dupStateDir, "piano_roll_dense_hidpi_150-dark.webp"),
-      path.join(dupStateDir, "mixer_multitrack_hidpi_150-dark.webp"),
+      path.join(dupStateDir, "frozen_waveform_lock_and_write_guard-dark.webp"),
+      path.join(dupStateDir, "bounce_in_place_dialog_and_result-dark.webp"),
     );
     const dupErrors = verifyArtifactBundle(dupStateDir);
     if (!dupErrors.some((e) => e.includes("duplicate state artifact"))) {
@@ -1001,7 +1001,7 @@ async function runSelfTest() {
     const badDimDir = path.join(tmpRoot, "bad-dim");
     createValidFixture(badDimDir);
     fs.writeFileSync(
-      path.join(badDimDir, "narrow_hidpi_status_loudness-dark.webp"),
+      path.join(badDimDir, "stem_telemetry_badges_narrow_hidpi-dark.webp"),
       createSyntheticWebp(1280, 800, 0x77),
     );
     const dimErrors = verifyArtifactBundle(badDimDir);
@@ -1011,12 +1011,12 @@ async function runSelfTest() {
 
     const validClosure = {
       goal: { number: 1, state: "open" },
-      hub: { number: 29, state: "open", body: "<!-- visual-hub -->\n- Epoch 7: #157 (`epoch7-workspace`)" },
+      hub: { number: 29, state: "open", body: "<!-- visual-hub -->\n- Epoch 8: #157 (`epoch8-workspace`)" },
       board: {
         number: 157,
         state: "open",
         labels: ["visual-board"],
-        body: "<!-- visual-board-id: epoch7-workspace -->\n# Epoch 7",
+        body: "<!-- visual-board-id: epoch8-workspace -->\n# Epoch 8",
       },
       preservedBoards: [
         { number: 132, state: "open" },
@@ -1036,7 +1036,7 @@ async function runSelfTest() {
     };
     const enforceOpts = {
       mode: "enforce",
-      boardId: "epoch7-workspace",
+      boardId: "epoch8-workspace",
       requiredSpecs: [158, 159, 160],
       requiredMilestones: [22, 23, 24],
       requireGoal: true,

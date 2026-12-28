@@ -5,6 +5,7 @@ use unbound_daw_core::audio_to_patch::AudioToPatchStage;
 
 use crate::app::{DawApp, DawAppState};
 use crate::bridge::TransportState;
+use crate::views::freeze_panel::FreezePanelAction;
 use crate::views::shortcuts::NativeFocusEvent;
 use crate::views::viewmodel::WorkspaceAction;
 use crate::views::{
@@ -48,6 +49,10 @@ impl Application for DawApp {
             }
             if let Some(action) = event.action::<WorkspaceAction>(ctx) {
                 let dirty = self.apply_workspace_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<FreezePanelAction>(ctx) {
+                let dirty = self.apply_freeze_panel_action(state, action);
                 return EventOutcome::new(dirty);
             }
             if let Some(dirty) = self.handle_tempo_track_click(state, node) {
