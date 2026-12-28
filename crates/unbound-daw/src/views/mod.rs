@@ -6,6 +6,7 @@ pub mod layout;
 pub mod mastering_rack;
 pub mod meters;
 pub mod mixer;
+pub mod perf_export_hud;
 pub mod piano_roll;
 pub mod piano_roll_expr;
 pub mod project_ux;
