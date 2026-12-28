@@ -310,11 +310,16 @@ pub(super) fn apply_arrangement_command(
             track_id,
             asset_meta,
         } => {
+            let asset = project
+                .audio_assets
+                .get(&asset_meta.asset_id)
+                .ok_or(BusError::AudioAssetNotFound(asset_meta.asset_id))?;
+            asset_meta.validate_against_asset(asset)?;
             let track = project
                 .tracks
                 .get_mut(track_id)
                 .ok_or(BusError::TrackNotFound(*track_id))?;
-            if matches!(track.freeze_state, TrackFreezeState::Frozen(_)) {
+            if track.freeze_state.is_frozen() {
                 return Err(BusError::TrackAlreadyFrozen(*track_id));
             }
             track.freeze_state = TrackFreezeState::Frozen(asset_meta.clone());
@@ -386,6 +391,18 @@ pub(super) fn apply_arrangement_command(
                         for &edge_id in new_track.patch.edges.keys() {
                             project.id_allocator.ensure_above(edge_id.get())?;
                         }
+                        for &send_id in new_track.sends.keys() {
+                            project.id_allocator.ensure_above(send_id.get())?;
+                        }
+                        for (&clip_id, clip) in &new_track.clips {
+                            project.id_allocator.ensure_above(clip_id.get())?;
+                            for &note_id in clip.notes.keys() {
+                                project.id_allocator.ensure_above(note_id.get())?;
+                            }
+                        }
+                        for &audio_clip_id in new_track.audio_clips.keys() {
+                            project.id_allocator.ensure_above(audio_clip_id.get())?;
+                        }
                         let mut track = new_track.clone();
                         track
                             .audio_clips
@@ -399,6 +416,12 @@ pub(super) fn apply_arrangement_command(
                             .tracks
                             .get_mut(&source_track_id)
                             .ok_or(BusError::TrackNotFound(source_track_id))?;
+                        if source.audio_clips.contains_key(&rendered_clip.id) {
+                            return Err(BusError::DuplicateAudioClipId {
+                                track_id: source_track_id,
+                                clip_id: rendered_clip.id,
+                            });
+                        }
                         source
                             .audio_clips
                             .insert(rendered_clip.id, rendered_clip.clone());

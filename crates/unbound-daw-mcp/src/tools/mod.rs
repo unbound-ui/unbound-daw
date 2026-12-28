@@ -1,5 +1,6 @@
 pub mod arrangement;
 pub mod automix;
+pub mod freeze;
 pub mod optimize;
 pub mod preview;
 pub mod query;
@@ -103,6 +104,10 @@ pub fn dispatch_tool(
         }
         "daw_proposal_commit" => arrangement::preview_ab::proposal_commit(host, arguments),
         "daw_proposal_rollback" => arrangement::preview_ab::proposal_rollback(host, arguments),
+        "daw_freeze_track" => freeze::freeze_track(host, arguments),
+        "daw_unfreeze_track" => freeze::unfreeze_track(host, arguments),
+        "daw_bounce_in_place" => freeze::bounce_in_place(host, arguments),
+        "daw_analyze_track_stems" => freeze::analyze_track_stems(host, arguments),
         _ => Err(McpError::MethodNotFound(format!("unknown tool '{name}'"))),
     }
 }

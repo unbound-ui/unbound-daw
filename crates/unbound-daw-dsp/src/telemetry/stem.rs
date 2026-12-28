@@ -1,0 +1,198 @@
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use unbound_daw_core::freeze::{StemTelemetryReport, TrackFreezeState};
+use unbound_daw_core::id::TrackId;
+use unbound_daw_core::model::{Project, Track};
+use unbound_daw_core::timebase::{SampleFrame, SampleRate};
+
+use crate::audio_clip::AudioAssetStore;
+use crate::kernel::{BlockOutput, RenderKernel};
+use crate::plan::CompiledRenderPlan;
+use crate::registry::{
+    DspNodeRegistry, NODE_KIND_DRUM_KIT, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_PARAMETRIC_EQ,
+    NODE_KIND_FX_REVERB, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_STEREO_CHORUS,
+    NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER,
+    NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD,
+    NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WIND,
+};
+use crate::telemetry::analyze_stereo_slices_detailed;
+use crate::{BLOCK_FRAMES, DspError, RenderSeed};
+
+pub const STEM_CPU_BASE_WEIGHT: f64 = 1.0;
+pub const STEM_CPU_SAVING_RATIO_MAX: f64 = 0.95;
+pub const STEM_FREEZE_RECOMMEND_MIN_NODES: u32 = 3;
+pub const STEM_FREEZE_RECOMMEND_MIN_SAVING_RATIO: f32 = 0.35;
+
+pub fn node_kind_cpu_weight(kind: &str) -> f64 {
+    match kind {
+        NODE_KIND_OUTPUT => 0.0,
+        NODE_KIND_SYNTH_PAD => 0.65,
+        NODE_KIND_FX_REVERB => 0.60,
+        NODE_KIND_SYNTH_POLY | NODE_KIND_SYNTH_WIND => 0.55,
+        NODE_KIND_SYNTH_PLUCK => 0.50,
+        NODE_KIND_SYNTH_LEAD | NODE_KIND_DRUM_KIT => 0.45,
+        NODE_KIND_SYNTH_BASS => 0.40,
+        NODE_KIND_FX_STEREO_CHORUS => 0.35,
+        NODE_KIND_FX_STEREO_DELAY => 0.30,
+        NODE_KIND_FX_COMPRESSOR => 0.25,
+        NODE_KIND_FX_PARAMETRIC_EQ => 0.22,
+        NODE_KIND_FX_SOFT_LIMITER => 0.20,
+        NODE_KIND_FX_SVF_FILTER => 0.15,
+        NODE_KIND_FX_STEREO_IMAGER => 0.12,
+        _ => 0.25,
+    }
+}
+
+pub fn count_active_dsp_nodes(track: &Track) -> u32 {
+    if matches!(track.freeze_state, TrackFreezeState::Frozen(_)) {
+        return 0;
+    }
+    let count = track
+        .patch
+        .nodes
+        .values()
+        .filter(|node| !node.bypass && node.kind.as_str() != NODE_KIND_OUTPUT)
+        .count();
+    u32::try_from(count).unwrap_or(u32::MAX)
+}
+
+pub fn estimate_track_cpu_saving_ratio(track: &Track) -> f32 {
+    if matches!(track.freeze_state, TrackFreezeState::Frozen(_)) {
+        return 0.0;
+    }
+    let mut total_weight = 0.0_f64;
+    for node in track.patch.nodes.values() {
+        if !node.bypass {
+            total_weight += node_kind_cpu_weight(node.kind.as_str());
+        }
+    }
+    if total_weight <= 0.0 {
+        return 0.0;
+    }
+    let ratio = (total_weight / (total_weight + STEM_CPU_BASE_WEIGHT))
+        .clamp(0.0, STEM_CPU_SAVING_RATIO_MAX);
+    ratio as f32
+}
+
+pub fn recommend_track_freeze(
+    track: &Track,
+    active_dsp_nodes: u32,
+    estimated_cpu_saving_ratio: f32,
+) -> bool {
+    if matches!(track.freeze_state, TrackFreezeState::Frozen(_)) || active_dsp_nodes == 0 {
+        return false;
+    }
+    active_dsp_nodes >= STEM_FREEZE_RECOMMEND_MIN_NODES
+        || estimated_cpu_saving_ratio >= STEM_FREEZE_RECOMMEND_MIN_SAVING_RATIO
+}
+
+pub fn analyze_track_stem(
+    track: &Track,
+    left: &[f32],
+    right: &[f32],
+    sample_rate: SampleRate,
+) -> StemTelemetryReport {
+    let detailed = analyze_stereo_slices_detailed(left, right, sample_rate);
+    let active_dsp_nodes = count_active_dsp_nodes(track);
+    let estimated_cpu_saving_ratio = estimate_track_cpu_saving_ratio(track);
+    let freeze_recommended =
+        recommend_track_freeze(track, active_dsp_nodes, estimated_cpu_saving_ratio);
+
+    StemTelemetryReport {
+        track_id: track.id,
+        rms_dbfs: detailed.core.rms_dbfs as f32,
+        lufs_integrated: detailed.integrated_lufs as f32,
+        true_peak_dbtp: detailed.true_peak_dbtp as f32,
+        active_dsp_nodes,
+        estimated_cpu_saving_ratio,
+        freeze_recommended,
+    }
+}
+
+pub fn analyze_project_stems(
+    project: &Project,
+    stems: &BTreeMap<TrackId, (Vec<f32>, Vec<f32>)>,
+    sample_rate: SampleRate,
+) -> Vec<StemTelemetryReport> {
+    let mut reports = Vec::with_capacity(project.tracks.len());
+    for track in project.tracks.values() {
+        let (left, right) = match stems.get(&track.id) {
+            Some((l, r)) => (l.as_slice(), r.as_slice()),
+            None => (&[][..], &[][..]),
+        };
+        reports.push(analyze_track_stem(track, left, right, sample_rate));
+    }
+    reports
+}
+
+pub fn render_and_analyze_project_stems(
+    project: &Arc<Project>,
+    sample_rate: SampleRate,
+    seed: RenderSeed,
+    start: SampleFrame,
+    end: SampleFrame,
+    registry: &DspNodeRegistry,
+    assets: &AudioAssetStore,
+) -> Result<Vec<StemTelemetryReport>, DspError> {
+    if end.get() <= start.get() {
+        return Err(DspError::InvalidRenderRange {
+            start: start.get(),
+            end: end.get(),
+        });
+    }
+    let total_frames =
+        usize::try_from(end.get() - start.get()).map_err(|_| DspError::InvalidRenderRange {
+            start: start.get(),
+            end: end.get(),
+        })?;
+
+    let mut plan =
+        CompiledRenderPlan::compile_with_assets(project, sample_rate, seed, registry, assets)?;
+    let mut kernel = RenderKernel::new(start);
+    let mut block = BlockOutput::zeroed();
+
+    let mut stems: BTreeMap<TrackId, (Vec<f32>, Vec<f32>)> = BTreeMap::new();
+    for track in &plan.tracks {
+        stems.insert(
+            track.id,
+            (
+                Vec::with_capacity(total_frames),
+                Vec::with_capacity(total_frames),
+            ),
+        );
+    }
+
+    let mut rendered = 0usize;
+    while rendered < total_frames {
+        kernel.process_block(&mut plan, true, &[], &mut block);
+        let take = (total_frames - rendered).min(BLOCK_FRAMES);
+        for track in &plan.tracks {
+            if let Some((buf_l, buf_r)) = stems.get_mut(&track.id) {
+                let out_idx = track.output_buffer_idx;
+                let src_l = &track.scratch_l[out_idx][..take];
+                let src_r = &track.scratch_r[out_idx][..take];
+                buf_l.extend(src_l.iter().map(|&v| v as f32));
+                buf_r.extend(src_r.iter().map(|&v| v as f32));
+            }
+        }
+        rendered += take;
+    }
+
+    Ok(analyze_project_stems(project, &stems, sample_rate))
+}
+
+pub fn sort_stem_freeze_recommendations(reports: &mut [StemTelemetryReport]) {
+    reports.sort_by(|a, b| {
+        b.freeze_recommended
+            .cmp(&a.freeze_recommended)
+            .then_with(|| {
+                b.estimated_cpu_saving_ratio
+                    .total_cmp(&a.estimated_cpu_saving_ratio)
+            })
+            .then_with(|| b.active_dsp_nodes.cmp(&a.active_dsp_nodes))
+            .then_with(|| a.track_id.cmp(&b.track_id))
+            .then(Ordering::Equal)
+    });
+}

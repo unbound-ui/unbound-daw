@@ -48,18 +48,26 @@ jobs:
           if printf '%s' "$base" | grep -qE '^0+$' || [ -z "$base" ] || ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null 2>&1; then
             echo "code_changed=true" >> "$GITHUB_OUTPUT"
             echo "hakari_check_needed=$has_hakari" >> "$GITHUB_OUTPUT"
+            echo "visual_scripts_changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed=$(git diff --name-only "$base"..HEAD 2>/dev/null || true)
           if [ -z "$changed" ]; then
             echo "code_changed=false" >> "$GITHUB_OUTPUT"
             echo "hakari_check_needed=false" >> "$GITHUB_OUTPUT"
+            echo "visual_scripts_changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           code_changed=false
           hakari_touched=false
+          visual_scripts_changed=false
           while IFS= read -r file; do
             [ -z "$file" ] && continue
+            case "$file" in
+              .github/visual-scenarios/*)
+                visual_scripts_changed=true
+                ;;
+            esac
             case "$file" in
               Cargo.toml|*/Cargo.toml|Cargo.lock|.config/hakari.toml|.github/workflows/gate.yml|submodules/*)
                 hakari_touched=true
@@ -81,6 +89,7 @@ jobs:
           $changed
           EOF
           echo "code_changed=$code_changed" >> "$GITHUB_OUTPUT"
+          echo "visual_scripts_changed=$visual_scripts_changed" >> "$GITHUB_OUTPUT"
           if [ "$has_hakari" = "true" ] && [ "$hakari_touched" = "true" ]; then
             echo "hakari_check_needed=true" >> "$GITHUB_OUTPUT"
           else
@@ -123,6 +132,96 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$status"
+
+      - name: 校验禁止跳过视觉门禁标记
+        env:
+          GATE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          GITHUB_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - << 'PY'
+          import json, os, re, subprocess, sys, urllib.request
+
+          forbidden_re = re.compile(r"\[" + "skip-" + r"visual(?::\s*[^\]]*)?\]", re.IGNORECASE)
+          violations = []
+
+          event_name = os.environ.get("EVENT_NAME", "")
+          pr_title = os.environ.get("PR_TITLE") or ""
+          pr_body = os.environ.get("PR_BODY") or ""
+          repo = os.environ.get("GITHUB_REPO", "")
+          pr_num = os.environ.get("PR_NUMBER", "")
+          token = os.environ.get("GH_TOKEN", "")
+
+          if event_name == "pull_request" and repo and pr_num and token:
+              headers = {
+                  "Authorization": f"Bearer {token}",
+                  "Accept": "application/vnd.github+json",
+              }
+              try:
+                  req = urllib.request.Request(
+                      f"https://api.github.com/repos/{repo}/issues/{pr_num}",
+                      headers=headers,
+                  )
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      live = json.loads(resp.read().decode("utf-8"))
+                  if isinstance(live.get("title"), str):
+                      pr_title = live["title"]
+                  if isinstance(live.get("body"), str):
+                      pr_body = live["body"]
+              except Exception as exc:
+                  print(f"Warning: failed to fetch live PR metadata ({exc}); falling back to event payload.")
+
+          if forbidden_re.search(pr_title):
+              violations.append("PR 标题包含禁止的跳过视觉门禁标记")
+          if forbidden_re.search(pr_body):
+              violations.append("PR 正文包含禁止的跳过视觉门禁标记")
+
+          base = (os.environ.get("GATE_BASE") or "").strip()
+          rev_range = "HEAD"
+          if base and not re.fullmatch(r"0+", base):
+              check = subprocess.run(
+                  ["git", "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"],
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+              )
+              if check.returncode == 0:
+                  rev_range = f"{base}..HEAD"
+
+          log_cmd = ["git", "log", "--format=%H%x1f%B%x1e"]
+          if rev_range == "HEAD":
+              log_cmd.extend(["-n", "1", "HEAD"])
+          else:
+              log_cmd.append(rev_range)
+
+          raw_log = subprocess.check_output(log_cmd, text=True)
+          for record in raw_log.split("\x1e"):
+              if not record.strip():
+                  continue
+              parts = record.split("\x1f", 1)
+              sha = parts[0].strip()[:12]
+              msg = parts[1] if len(parts) > 1 else ""
+              if forbidden_re.search(msg):
+                  first_line = msg.strip().splitlines()[0] if msg.strip() else ""
+                  violations.append(f"提交 {sha} 的提交信息包含禁止的跳过视觉门禁标记: {first_line}")
+
+          if violations:
+              summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary_path:
+                  with open(summary_path, "a", encoding="utf-8") as fh:
+                      fh.write("## 检测到禁止的跳过视觉门禁标记\n\n")
+                      for item in violations:
+                          fh.write(f"- {item}\n")
+                      fh.write("\n请移除提交信息与 PR 标题/正文中的跳过视觉门禁豁免标记，并按规范补充真实的视觉交付证据。\n")
+              for item in violations:
+                  print(f"ERROR: {item}", file=sys.stderr)
+              sys.exit(1)
+
+          print("Forbidden visual-skip marker check passed.")
+          PY
 
       - name: 校验 ADR 编号唯一性
         run: |
@@ -318,6 +417,20 @@ jobs:
           fi
           exit "$status"
 
+      - name: 校验视觉覆盖与上传抽检脚本单测
+        if: steps.changes.outputs.visual_scripts_changed == 'true'
+        run: |
+          node .github/visual-scenarios/verify-visual-upload.mjs --self-test
+          node .github/visual-scenarios/check-visual-coverage.mjs --self-test
+
+      - name: 校验常驻视觉看板实态闭环
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node .github/visual-scenarios/check-visual-coverage.mjs --live-github --repo "${{ github.repository }}" --closure-mode advisory
+
       - name: 校验视觉交付证据
         if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
         env:
@@ -327,7 +440,7 @@ jobs:
           GITHUB_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           SUMMARY_TITLE: "视觉交付门禁未通过"
-          SUMMARY_HINT: "请使用 `gh >= v2.107.0 --attach` 上传省流量 WebP 截图（目标 `< 300 KB`、硬上限 `<= 1 MiB`）与高压缩 H.264 MP4 短视频（`<= 20s, <= 4 MiB`，且满足 ISO BMFF `+faststart`）；Epoch 7 强制模式（`enforce`）零 `[skip-visual]` 豁免。"
+          SUMMARY_HINT: "请使用 `gh >= v2.107.0 --attach` 上传省流量 WebP 截图（目标 `< 300 KB`、硬上限 `<= 1 MiB`）与高压缩 H.264 MP4 短视频（`<= 20s, <= 4 MiB`，且满足 ISO BMFF `+faststart`）；强制模式（`enforce`）零视觉豁免，禁止在提交信息或 PR 元数据中使用跳过视觉门禁的标记。"
         run: |
           python3 - << 'PY'
           import json, os, re, subprocess, sys, tomllib, urllib.request
@@ -420,9 +533,9 @@ jobs:
               page += 1
 
           combined = "\n".join(texts)
-          skip_match = re.search(r"\[skip-visual(?::\s*([^\]]*))?\]", combined, re.IGNORECASE)
-          if skip_match:
-              print("Visual evidence gate failed (closure-mode enforce): [skip-visual] exemption is forbidden.", file=sys.stderr)
+          skip_re = re.compile(r"\[" + "skip-" + r"visual(?::\s*([^\]]*))?\]", re.IGNORECASE)
+          if skip_re.search(combined):
+              print("Visual evidence gate failed (closure-mode enforce): visual-skip exemption marker is forbidden.", file=sys.stderr)
               sys.exit(1)
 
           attachment_re = re.compile(

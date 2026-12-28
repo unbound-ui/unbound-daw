@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use thiserror::Error;
-use unbound_daw_core::acoustic::AcousticPolicyError;
+use unbound_daw_core::acoustic::{AcousticGateVerdict, AcousticPolicyError, ExportAcousticSummary};
 use unbound_daw_core::automix::AutoMixConfigError;
 use unbound_daw_core::bus::BusError;
 use unbound_daw_core::id::ProjectRevision;
@@ -70,6 +70,12 @@ pub enum McpError {
     PreviewSessionMissing,
     #[error("invalid telemetry render parameters: {0}")]
     TelemetryInvalid(String),
+    #[error("acoustic gate failed: {summary}")]
+    AcousticGateFailed {
+        summary: String,
+        verdict: Box<AcousticGateVerdict>,
+        export_summary: Box<ExportAcousticSummary>,
+    },
     #[error("acoustic policy error: {0}")]
     AcousticPolicy(#[from] AcousticPolicyError),
     #[error("automix config error: {0}")]
@@ -123,7 +129,9 @@ impl McpError {
             Self::PreviewSessionConflict(_) | Self::PreviewSessionMissing => {
                 ERR_PREVIEW_SESSION_CONFLICT
             }
-            Self::TelemetryInvalid(_) | Self::Timebase(_) => ERR_TELEMETRY_RENDER_INVALID,
+            Self::TelemetryInvalid(_) | Self::AcousticGateFailed { .. } | Self::Timebase(_) => {
+                ERR_TELEMETRY_RENDER_INVALID
+            }
             Self::Model(_) | Self::Patch(_) | Self::Value(_) => ERR_MODEL_OR_PATCH_INVARIANT,
             Self::Bus(bus_err) => bus_error_rpc_code(bus_err),
             Self::Dsp(dsp_err) => dsp_error_rpc_code(dsp_err),
@@ -146,6 +154,7 @@ impl McpError {
             Self::PreviewSessionConflict(_) => "preview_session_conflict",
             Self::PreviewSessionMissing => "preview_session_missing",
             Self::TelemetryInvalid(_) => "telemetry_invalid",
+            Self::AcousticGateFailed { .. } => "acoustic_gate_failed",
             Self::Model(_) => "model_invariant_violation",
             Self::Patch(_) => "patch_invariant_violation",
             Self::Value(_) => "invalid_value",
@@ -192,6 +201,18 @@ impl McpError {
             }
             Self::Bus(BusError::RevisionNotFound(rev)) => {
                 data.insert("target_revision".to_string(), json!(rev.get()));
+            }
+            Self::AcousticGateFailed {
+                verdict,
+                export_summary,
+                ..
+            } => {
+                if let Ok(verdict_value) = serde_json::to_value(verdict) {
+                    data.insert("verdict".to_string(), verdict_value);
+                }
+                if let Ok(summary_value) = serde_json::to_value(export_summary) {
+                    data.insert("export_summary".to_string(), summary_value);
+                }
             }
             Self::Bus(BusError::TrackFrozenWriteProtected { track_id }) => {
                 data.insert("track_id".to_string(), json!(track_id.get()));

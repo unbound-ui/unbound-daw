@@ -1,6 +1,8 @@
 mod arrangement;
 mod audio_to_patch;
 mod automix;
+pub(crate) mod freeze_adapter;
+pub(crate) mod freeze_service;
 mod optimize;
 mod preview;
 mod telemetry;

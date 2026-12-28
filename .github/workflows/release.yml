@@ -29,16 +29,73 @@ on:
         required: false
         type: boolean
         default: false
+      closure_board_id:
+        description: "实态闭环核验目标视觉看板 ID（留空则读取 .github/visual-manifest.toml 默认值）"
+        required: false
+        type: string
+        default: "epoch8-workspace"
+      closure_specs:
+        description: "发版实态闭环必查 Spec Issue 编号列表（逗号分隔，如 158,159,160）"
+        required: false
+        type: string
+        default: "158,159,160"
+      closure_milestones:
+        description: "发版实态闭环必查 Milestone 编号列表（逗号分隔，如 22,23,24）"
+        required: false
+        type: string
+        default: "22,23,24"
 
 permissions:
   contents: write
+  issues: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  closure-guard:
+    name: 实态闭环与视觉附件门禁
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 检出目标版本代码
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.target_ref || github.sha }}
+
+      - name: 校验视觉覆盖与上传抽检脚本单测
+        run: |
+          node .github/visual-scenarios/verify-visual-upload.mjs --self-test
+          node .github/visual-scenarios/check-visual-coverage.mjs --self-test
+
+      - name: 校验实态看板闭环与视觉附件 HTTP 200
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          CLOSURE_BOARD_ID: ${{ inputs.closure_board_id }}
+          CLOSURE_SPECS: ${{ inputs.closure_specs }}
+          CLOSURE_MILESTONES: ${{ inputs.closure_milestones }}
+        run: |
+          mode="enforce"
+          if [ "${DRY_RUN}" = "true" ]; then
+            mode="advisory"
+          fi
+          args=(--live-github --repo "${{ github.repository }}" --closure-mode "$mode" --verify-uploads)
+          if [ -n "${CLOSURE_BOARD_ID}" ]; then
+            args+=(--board-id "${CLOSURE_BOARD_ID}")
+          fi
+          if [ -n "${CLOSURE_SPECS}" ]; then
+            args+=(--required-specs "${CLOSURE_SPECS}")
+          fi
+          if [ -n "${CLOSURE_MILESTONES}" ]; then
+            args+=(--required-milestones "${CLOSURE_MILESTONES}")
+          fi
+          node .github/visual-scenarios/check-visual-coverage.mjs "${args[@]}"
+
   release:
+    needs: [closure-guard]
     uses: pengjiaxusz/pengj-templates/.github/workflows/release-manual-reusable.yml@main
     secrets: inherit
     with:

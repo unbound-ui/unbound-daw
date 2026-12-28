@@ -1,6 +1,7 @@
 pub mod audio_clip;
 pub mod automation;
 pub mod demo;
+pub mod freeze;
 pub mod kernel;
 pub mod nodes;
 pub mod offline;
@@ -33,6 +34,15 @@ pub use automation::{
     compile_automation_lane_patch_with_tempo, evaluate_segment_curve,
 };
 pub use demo::{DEMO_BARS, DEMO_TOTAL_TICKS, build_demo_project};
+pub use freeze::{
+    BounceRenderConfig, BounceRenderOutput, DEFAULT_FREEZE_RENDER_SEED,
+    FREEZE_DEFAULT_SAMPLE_RATE_HZ, FREEZE_RENDER_BLOCK_FRAMES, FREEZE_STEREO_CHANNELS,
+    FreezeRenderConfig, FreezeRenderError, FreezeRenderOutput, MAX_NORMALIZE_PEAK_DBFS,
+    MAX_TAIL_SECONDS, MIN_NORMALIZE_PEAK_DBFS, NORMALIZE_PEAK_FLOOR_LINEAR, SILENCE_PEAK_THRESHOLD,
+    SILENCE_WINDOW_FRAMES, TAIL_FADEOUT_FRAMES, TrackFreezeRenderer, compute_wav_sha256_hex,
+    default_freeze_acoustic_policy, default_freeze_sample_rate, encode_stereo_f32_wav_bytes,
+    render_bounce_in_place, render_track_freeze,
+};
 pub use kernel::{BlockOutput, KernelEvent, LoopRegion, RenderKernel, SEEK_HARD_FADE_FRAMES};
 pub use nodes::{
     BYPASS_CROSSFADE_FRAMES, Compressor, CompressorParams, DrumKit, DrumKitParams, LEAD_MAX_VOICES,
@@ -67,9 +77,13 @@ pub use telemetry::{
     AcousticPolicyError, AcousticReport, BandAssertion, BandAssertions, BandEnergies,
     BandEnergyDeltas, DetailedAcousticReport, EnvelopeProfile, ExportAcousticSummary,
     ExtendedAcousticFeatures, GateFinding, GateFindingSeverity, GateVerdictStatus,
-    KWeightingFilter, PitchEstimate, SILENCE_DBFS, SixBandCrossover, SpectralBandProfile,
-    ThreeBandCrossover, analyze_interleaved_stereo, analyze_interleaved_stereo_detailed,
-    analyze_stereo_slices, analyze_stereo_slices_detailed, compute_acoustic_delta, linear_to_dbfs,
+    KWeightingFilter, PitchEstimate, SILENCE_DBFS, STEM_CPU_BASE_WEIGHT, STEM_CPU_SAVING_RATIO_MAX,
+    STEM_FREEZE_RECOMMEND_MIN_NODES, STEM_FREEZE_RECOMMEND_MIN_SAVING_RATIO, SixBandCrossover,
+    SpectralBandProfile, StemTelemetryReport, ThreeBandCrossover, analyze_interleaved_stereo,
+    analyze_interleaved_stereo_detailed, analyze_project_stems, analyze_stereo_slices,
+    analyze_stereo_slices_detailed, analyze_track_stem, compute_acoustic_delta,
+    count_active_dsp_nodes, estimate_track_cpu_saving_ratio, linear_to_dbfs, node_kind_cpu_weight,
+    recommend_track_freeze, render_and_analyze_project_stems, sort_stem_freeze_recommendations,
 };
 pub use tempo::TempoIntegrator;
 pub use time_stretch::{
