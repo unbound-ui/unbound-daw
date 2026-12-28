@@ -1,9 +1,16 @@
-use crate::time_stretch::{WsolaStretcher, clamp_stretch_ratio};
+mod fft;
+mod stretcher;
 
-const DEFAULT_PV_FFT_SIZE: usize = 2048;
+use crate::time_stretch::clamp_stretch_ratio;
+
+pub use stretcher::PhaseVocoderStretcher;
+
+const DEFAULT_PV_FFT_SIZE_LOW_SR: usize = 1024;
+const DEFAULT_PV_FFT_SIZE_HIGH_SR: usize = 2048;
+const HIGH_SR_THRESHOLD_HZ: u32 = 48_000;
 const MIN_PV_FFT_SIZE: usize = 256;
 const MAX_PV_FFT_SIZE: usize = 4096;
-const DEFAULT_TRANSIENT_THRESHOLD: f64 = 2.0;
+const DEFAULT_TRANSIENT_THRESHOLD: f64 = 2.2;
 const DEFAULT_TRANSIENT_COOLDOWN_HOPS: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -19,10 +26,10 @@ pub struct PhaseVocoderConfig {
 impl PhaseVocoderConfig {
     pub fn new(sample_rate_hz: u32, stretch_ratio: f64) -> Self {
         let clamped_ratio = clamp_stretch_ratio(stretch_ratio);
-        let fft_size = if sample_rate_hz >= 88_200 {
-            MAX_PV_FFT_SIZE
+        let fft_size = if sample_rate_hz > HIGH_SR_THRESHOLD_HZ {
+            DEFAULT_PV_FFT_SIZE_HIGH_SR
         } else {
-            DEFAULT_PV_FFT_SIZE
+            DEFAULT_PV_FFT_SIZE_LOW_SR
         };
         let synthesis_hop = (fft_size / 4).max(1);
         Self {
@@ -35,7 +42,7 @@ impl PhaseVocoderConfig {
         }
     }
 
-    fn normalized(mut self) -> Self {
+    pub(super) fn normalized(mut self) -> Self {
         self.stretch_ratio = clamp_stretch_ratio(self.stretch_ratio);
         let clamped_fft = self
             .fft_size
@@ -53,45 +60,6 @@ impl PhaseVocoderConfig {
             self.transient_threshold = DEFAULT_TRANSIENT_THRESHOLD;
         }
         self
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct PhaseVocoderStretcher {
-    config: PhaseVocoderConfig,
-    fallback: WsolaStretcher,
-}
-
-impl PhaseVocoderStretcher {
-    pub fn new(sample_rate_hz: u32, stretch_ratio: f64) -> Self {
-        Self::with_config(PhaseVocoderConfig::new(sample_rate_hz, stretch_ratio))
-    }
-
-    pub fn with_config(config: PhaseVocoderConfig) -> Self {
-        let normalized = config.normalized();
-        let fallback = WsolaStretcher::new(normalized.sample_rate_hz, normalized.stretch_ratio);
-        Self {
-            config: normalized,
-            fallback,
-        }
-    }
-
-    pub const fn config(&self) -> PhaseVocoderConfig {
-        self.config
-    }
-
-    pub fn reset(&mut self) {
-        self.fallback.reset();
-    }
-
-    pub fn render_block(
-        &mut self,
-        src_l: &[f32],
-        src_r: &[f32],
-        out_l: &mut [f32],
-        out_r: &mut [f32],
-    ) -> usize {
-        self.fallback.render_block(src_l, src_r, out_l, out_r)
     }
 }
 

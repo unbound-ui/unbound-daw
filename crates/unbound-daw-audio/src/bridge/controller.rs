@@ -1,0 +1,95 @@
+use rtrb::{Consumer, Producer};
+use triple_buffer::Output;
+use unbound_daw_dsp::{CompiledAutomationLanePatch, CompiledRenderPlan};
+
+use crate::backend::AudioError;
+use crate::command::EngineCommand;
+use crate::snapshot::EngineSnapshot;
+
+pub struct AudioEngineController {
+    plan_tx: Producer<Box<CompiledRenderPlan>>,
+    retired_rx: Consumer<Box<CompiledRenderPlan>>,
+    lane_patch_tx: Producer<Box<CompiledAutomationLanePatch>>,
+    retired_lane_rx: Consumer<Box<CompiledAutomationLanePatch>>,
+    cmd_tx: Producer<EngineCommand>,
+    snapshot_rx: Output<EngineSnapshot>,
+}
+
+impl AudioEngineController {
+    pub(super) fn new(
+        plan_tx: Producer<Box<CompiledRenderPlan>>,
+        retired_rx: Consumer<Box<CompiledRenderPlan>>,
+        lane_patch_tx: Producer<Box<CompiledAutomationLanePatch>>,
+        retired_lane_rx: Consumer<Box<CompiledAutomationLanePatch>>,
+        cmd_tx: Producer<EngineCommand>,
+        snapshot_rx: Output<EngineSnapshot>,
+    ) -> Self {
+        Self {
+            plan_tx,
+            retired_rx,
+            lane_patch_tx,
+            retired_lane_rx,
+            cmd_tx,
+            snapshot_rx,
+        }
+    }
+
+    pub fn drain_retired_plans(&mut self) -> usize {
+        let mut drained = 0usize;
+        while let Ok(plan) = self.retired_rx.pop() {
+            drop(plan);
+            drained += 1;
+        }
+        drained
+    }
+
+    pub fn push_plan(&mut self, plan: Box<CompiledRenderPlan>) -> Result<(), AudioError> {
+        self.drain_retired_plans();
+        self.push_plan_without_drain(plan)
+    }
+
+    pub fn push_plan_without_drain(
+        &mut self,
+        plan: Box<CompiledRenderPlan>,
+    ) -> Result<(), AudioError> {
+        self.plan_tx
+            .push(plan)
+            .map_err(|_| AudioError::PlanQueueFull)
+    }
+
+    pub fn drain_retired_automation_patches(&mut self) -> usize {
+        let mut drained = 0usize;
+        while let Ok(patch) = self.retired_lane_rx.pop() {
+            drop(patch);
+            drained += 1;
+        }
+        drained
+    }
+
+    pub fn push_automation_patch(
+        &mut self,
+        patch: Box<CompiledAutomationLanePatch>,
+    ) -> Result<(), AudioError> {
+        self.drain_retired_automation_patches();
+        self.push_automation_patch_without_drain(patch)
+    }
+
+    pub fn push_automation_patch_without_drain(
+        &mut self,
+        patch: Box<CompiledAutomationLanePatch>,
+    ) -> Result<(), AudioError> {
+        self.lane_patch_tx
+            .push(patch)
+            .map_err(|_| AudioError::AutomationPatchQueueFull)
+    }
+
+    pub fn send_command(&mut self, command: EngineCommand) -> Result<(), AudioError> {
+        self.cmd_tx
+            .push(command)
+            .map_err(|_| AudioError::CommandQueueFull)
+    }
+
+    pub fn latest_snapshot(&mut self) -> EngineSnapshot {
+        *self.snapshot_rx.read()
+    }
+}
