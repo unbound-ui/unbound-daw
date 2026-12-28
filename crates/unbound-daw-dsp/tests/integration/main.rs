@@ -8,6 +8,7 @@ mod e6_tempo_map;
 mod e6_wsola;
 mod e7_phase_vocoder;
 mod e8_w1_dsp_freeze_bounce;
+mod e8_w1_dsp_stem_telemetry;
 mod mixer_bus_routing;
 mod offline_wav_gate;
 mod registry_and_telemetry;
