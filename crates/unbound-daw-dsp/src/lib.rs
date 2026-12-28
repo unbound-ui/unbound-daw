@@ -9,6 +9,7 @@ pub mod phase_vocoder;
 pub mod plan;
 pub mod registry;
 pub mod smoother;
+pub mod stretch;
 pub mod telemetry;
 pub mod tempo;
 pub mod time_stretch;
@@ -72,6 +73,13 @@ pub use registry::{
     NodeCategory, PORT_AUDIO_IN, PORT_AUDIO_OUT, PORT_MIDI_IN, ParamCurve, ParamUnit,
 };
 pub use smoother::{DENORMAL_FLUSH_THRESHOLD, ParamSmoother, flush_denormal, param_key_hash};
+pub use stretch::{
+    CrossfadeConfig, DEFAULT_LOG_STEEPNESS, ElasticStretchConfig, ElasticStretchEngine,
+    FadeCurveKind, FadeShapeConfig, MAX_LOG_STEEPNESS, MIN_LOG_STEEPNESS, StretchError,
+    TransientDetectorConfig, TransientMarker, WarpMap, WarpMarker, apply_fade_envelope_in_place,
+    detect_transients, evaluate_clip_envelope, evaluate_crossfade_gains, evaluate_curve_gain,
+    render_crossfade_block, render_elastic_offline, splice_clips_with_crossfade,
+};
 pub use telemetry::{
     AcousticDelta, AcousticGatePolicy, AcousticGateProfile, AcousticGateVerdict,
     AcousticPolicyError, AcousticReport, BandAssertion, BandAssertions, BandEnergies,
