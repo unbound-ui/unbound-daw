@@ -108,6 +108,15 @@ pub fn dispatch_tool(
         "daw_unfreeze_track" => freeze::unfreeze_track(host, arguments),
         "daw_bounce_in_place" => freeze::bounce_in_place(host, arguments),
         "daw_analyze_track_stems" => freeze::analyze_track_stems(host, arguments),
+        "daw_midi_expr_read" => crate::midi_expr::midi_expr_read(host, arguments),
+        "daw_midi_expr_write_cc" => crate::midi_expr::midi_expr_write_cc(host, arguments),
+        "daw_midi_expr_write_pitch_bend" => {
+            crate::midi_expr::midi_expr_write_pitch_bend(host, arguments)
+        }
+        "daw_midi_expr_humanize" => crate::midi_expr::midi_expr_humanize(host, arguments),
+        "daw_midi_expr_verify_acoustics" => {
+            crate::midi_expr::midi_expr_verify_acoustics(host, arguments)
+        }
         _ => Err(McpError::MethodNotFound(format!("unknown tool '{name}'"))),
     }
 }

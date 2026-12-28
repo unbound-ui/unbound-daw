@@ -1,5 +1,6 @@
 pub mod automix;
 pub mod error;
+pub mod midi_expr;
 pub mod optimizer;
 pub mod protocol;
 pub mod resources;
