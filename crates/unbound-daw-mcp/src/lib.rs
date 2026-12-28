@@ -2,6 +2,7 @@ pub mod automix;
 pub mod error;
 pub mod midi_expr;
 pub mod optimizer;
+pub mod perf_export;
 pub mod protocol;
 pub mod resources;
 pub mod sampler_mastering;
