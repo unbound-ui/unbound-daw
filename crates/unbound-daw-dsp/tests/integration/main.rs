@@ -19,6 +19,7 @@ mod m2_consolidate_wiring;
 mod m2_dsp_group_bus_mix;
 mod m2_dsp_stretch;
 mod m3_dsp_mastering_chain;
+mod m3_dsp_sampler_matrix;
 mod mixer_bus_routing;
 mod offline_wav_gate;
 mod registry_and_telemetry;

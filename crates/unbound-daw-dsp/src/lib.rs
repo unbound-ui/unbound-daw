@@ -10,6 +10,7 @@ pub mod offline;
 pub mod phase_vocoder;
 pub mod plan;
 pub mod registry;
+pub mod sampler_matrix;
 pub mod smoother;
 pub mod stretch;
 pub mod telemetry;
@@ -91,6 +92,18 @@ pub use registry::{
     NODE_KIND_FX_SVF_FILTER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_LEAD,
     NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WIND,
     NodeCategory, PORT_AUDIO_IN, PORT_AUDIO_OUT, PORT_MIDI_IN, ParamCurve, ParamUnit,
+};
+pub use sampler_matrix::{
+    ChokeGroupId, CompiledLoopRange, CompiledRoundRobinGroup, CompiledSamplerMatrix,
+    CompiledSamplerSlot, CompiledZone, KeyVelocityZone, MAX_CHOKE_FADE_MS, MAX_FILTER_CUTOFF_HZ,
+    MAX_FILTER_Q, MAX_PITCH_SEMITONES, MAX_SAMPLER_GAIN_DB, MAX_WHITEBOX_DURATION_MS,
+    MIN_CHOKE_FADE_MS, MIN_FILTER_CUTOFF_HZ, MIN_FILTER_Q, MIN_PITCH_SEMITONES,
+    MIN_SAMPLER_GAIN_DB, MIN_WHITEBOX_DURATION_MS, RoundRobinGroup, RoundRobinMode,
+    SAMPLER_MATRIX_MAX_SEND_BUSES, SAMPLER_MATRIX_MAX_VOICES, SamplerAdsrConfig,
+    SamplerFilterConfig, SamplerFilterMode, SamplerLoopRange, SamplerMatrixEngine,
+    SamplerMatrixError, SamplerMatrixOfflineOutput, SamplerMatrixPatch, SamplerNoteEvent,
+    SamplerNoteEventKind, SamplerPitchTune, SamplerSendGain, SamplerSlot, SamplerSlotSource,
+    WhiteboxDrumKind, render_whitebox_percussion,
 };
 pub use smoother::{DENORMAL_FLUSH_THRESHOLD, ParamSmoother, flush_denormal, param_key_hash};
 pub use stretch::{
