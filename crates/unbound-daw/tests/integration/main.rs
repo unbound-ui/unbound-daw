@@ -5,6 +5,7 @@ mod e5_wave1_ui_views;
 mod e5_wave2_integration;
 mod e6_wave1c_ui_views;
 mod e6_wave2_consolidate;
+mod e7_wave1c_ui_views;
 mod shell_smoke;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;
