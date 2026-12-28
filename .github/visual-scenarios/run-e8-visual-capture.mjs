@@ -65,7 +65,18 @@ function enqueueHttp(fn) {
   return next;
 }
 
-function httpRequestJson(baseUrl, method, reqPath, payload = null, timeoutMs = 20000) {
+function isTransientHttpError(err) {
+  const msg = String(err?.message || err || "");
+  return (
+    msg.includes("10035") ||
+    msg.includes("ECONNRESET") ||
+    msg.includes("EPIPE") ||
+    msg.includes("socket hang up") ||
+    msg.includes("WouldBlock")
+  );
+}
+
+function httpRequestJsonOnce(baseUrl, method, reqPath, payload = null, timeoutMs = 20000) {
   return enqueueHttp(
     () =>
       new Promise((resolve, reject) => {
@@ -116,6 +127,23 @@ function httpRequestJson(baseUrl, method, reqPath, payload = null, timeoutMs = 2
         req.end();
       }),
   );
+}
+
+async function httpRequestJson(baseUrl, method, reqPath, payload = null, timeoutMs = 20000) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      return await httpRequestJsonOnce(baseUrl, method, reqPath, payload, timeoutMs);
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 3 && isTransientHttpError(err)) {
+        await sleep(250 * (attempt + 1));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
 }
 
 function resolveAppBin(opts) {
@@ -333,11 +361,15 @@ async function executeStep(baseUrl, step) {
   }
   if (step.action === "control") {
     const method = step.name.startsWith("app.") ? step.name : `app.${step.name}`;
-    await httpRequestJson(baseUrl, "POST", "/ext", {
-      method,
-      params: step.params ?? {},
-      settle: true,
-    });
+    try {
+      await httpRequestJson(baseUrl, "POST", "/ext", {
+        method,
+        params: step.params ?? {},
+        settle: true,
+      });
+    } catch (err) {
+      throw new Error(`step ${method} failed: ${err?.message || err}`);
+    }
     return;
   }
   throw new Error(`unsupported step action: ${step.action}`);
