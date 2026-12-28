@@ -154,7 +154,7 @@ pub fn format_target_lufs(lufs: f64) -> String {
 }
 
 pub fn format_safety_limit(limit_dbtp: f64) -> String {
-    format!("{COPY_SAFETY_BADGE_PREFIX} ≤ {limit_dbtp:.1} 分贝")
+    format!("真峰值安全红线 ≤ {limit_dbtp:.1} 分贝")
 }
 
 pub fn format_db(val: f64) -> String {

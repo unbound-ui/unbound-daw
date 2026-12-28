@@ -11,6 +11,7 @@ pub mod export;
 pub mod file_dialog;
 pub mod freeze_ops;
 pub mod m2_ops;
+pub mod m3_ops;
 pub mod midi_record;
 pub mod port;
 pub mod project_bundle;
@@ -90,6 +91,7 @@ pub struct ShellEngineBridge {
     pub(crate) waveform_peaks: BTreeMap<AudioAssetId, WaveformPeaks>,
     pub(crate) midi_record: MidiRecordBridgeState,
     pub(crate) audio_capture: AudioCaptureBridgeState,
+    pub(crate) m3: crate::bridge::m3_ops::M3BridgeState,
 }
 
 impl ShellEngineBridge {
@@ -159,6 +161,7 @@ impl ShellEngineBridge {
             waveform_peaks: BTreeMap::new(),
             midi_record: MidiRecordBridgeState::new(),
             audio_capture: AudioCaptureBridgeState::new(),
+            m3: crate::bridge::m3_ops::M3BridgeState::default(),
         };
         bridge.sync_after_mutation(true, true)?;
         Ok(bridge)

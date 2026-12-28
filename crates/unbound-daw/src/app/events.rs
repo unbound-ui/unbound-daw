@@ -6,7 +6,9 @@ use unbound_daw_core::audio_to_patch::AudioToPatchStage;
 use crate::app::{DawApp, DawAppState};
 use crate::bridge::TransportState;
 use crate::views::freeze_panel::FreezePanelAction;
+use crate::views::mastering_rack::MasteringRackAction;
 use crate::views::piano_roll_expr::PianoRollExprAction;
+use crate::views::sampler_matrix::SamplerMatrixAction;
 use crate::views::shortcuts::NativeFocusEvent;
 use crate::views::timeline_elastic::TimelineElasticAction;
 use crate::views::viewmodel::WorkspaceAction;
@@ -63,6 +65,14 @@ impl Application for DawApp {
             }
             if let Some(action) = event.action::<TimelineElasticAction>(ctx) {
                 let dirty = self.apply_timeline_elastic_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<SamplerMatrixAction>(ctx) {
+                let dirty = self.apply_sampler_matrix_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<MasteringRackAction>(ctx) {
+                let dirty = self.apply_mastering_rack_action(state, action);
                 return EventOutcome::new(dirty);
             }
             if let Some(dirty) = self.handle_tempo_track_click(state, node) {

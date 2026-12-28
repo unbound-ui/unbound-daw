@@ -21,7 +21,10 @@ pub mod whitebox;
 
 use std::collections::BTreeMap;
 
-use unbound_app::prelude::{Dim, DividerDesc, RawNodeDesc, ui_key};
+use unbound_app::prelude::{
+    BadgeDesc, ButtonDesc, ButtonVariant, Dim, DividerDesc, RawNodeDesc, Role, ScrollViewConfig,
+    TextStyle, ui_key,
+};
 use unbound_app::{Edges, ViewBuilder};
 use unbound_daw_core::acoustic::ExportAcousticSummary;
 use unbound_daw_core::audio_clip::WaveformPeaks;
@@ -33,6 +36,7 @@ use unbound_daw_core::diff::DiffOverlaySnapshot;
 use unbound_daw_core::id::AudioAssetId;
 use unbound_daw_core::midi_record::MidiRecordingSnapshot;
 use unbound_daw_core::model::Project;
+use unbound_daw_core::preset_library::{PresetCatalog, PresetKind, PresetQuery, PresetSummary};
 use unbound_ui::theme::Token;
 
 use crate::app::DawAppState;
@@ -44,12 +48,18 @@ use crate::views::layout::{
     build_recovery_banner_for_viewport, build_toast_capsule_for_width,
     compute_collab_and_toast_budgets,
 };
+use crate::views::mastering_rack::{
+    MasteringRackViewState, MasteringRackViewportMetrics, build_mastering_rack_view,
+};
 use crate::views::meters::{StereoMeterHoldState, WorkspaceTelemetry};
 use crate::views::piano_roll_expr::{
     PianoRollExprState, PianoRollExprViewProps, build_piano_roll_expr_panel,
     collect_expression_nodes,
 };
 use crate::views::project_ux::{MidiHotplugNotice, ProjectBundleUiSummary};
+use crate::views::sampler_matrix::{
+    SamplerMatrixViewProps, SamplerMatrixViewState, build_sampler_matrix_panel,
+};
 use crate::views::shortcuts::{TextInputFieldKind, TextInputFocusTracker};
 use crate::views::tempo_track::TempoTrackViewState;
 use crate::views::timeline_elastic::{
@@ -151,6 +161,49 @@ pub enum DawAction {
     SetSynthParam { key: SynthParamKey, value: f32 },
 }
 
+#[derive(Debug, Clone)]
+pub struct PresetBrowserUiState {
+    pub catalog: PresetCatalog,
+    pub selected_preset_id: Option<String>,
+    pub active_kind_filter: Option<PresetKind>,
+    pub search_text: String,
+    pub status_message: String,
+}
+
+impl Default for PresetBrowserUiState {
+    fn default() -> Self {
+        let catalog = PresetCatalog::with_builtins().unwrap_or_else(|_| PresetCatalog::new());
+        let selected_preset_id = catalog
+            .list_all()
+            .first()
+            .map(|p| p.id.as_str().to_string());
+        Self {
+            catalog,
+            selected_preset_id,
+            active_kind_filter: None,
+            search_text: String::new(),
+            status_message: "预设库已就绪".to_string(),
+        }
+    }
+}
+
+impl PresetBrowserUiState {
+    pub fn filtered_presets(&self) -> Vec<PresetSummary> {
+        let mut query = PresetQuery::default();
+        if let Some(kind) = self.active_kind_filter {
+            query.kind = Some(kind);
+        }
+        if !self.search_text.trim().is_empty() {
+            query.keyword = Some(self.search_text.trim().to_string());
+        }
+        self.catalog.search(&query)
+    }
+
+    pub fn preset_count(&self) -> usize {
+        self.catalog.len()
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct WorkspaceViewState {
     pub layout: WorkspaceLayoutState,
@@ -178,6 +231,109 @@ pub struct WorkspaceViewState {
     pub freeze_ui: FreezeWorkspaceState,
     pub piano_roll_expr: PianoRollExprState,
     pub timeline_elastic: TimelineElasticState,
+    pub sampler_matrix: SamplerMatrixViewState,
+    pub mastering_rack: MasteringRackViewState,
+    pub preset_browser: PresetBrowserUiState,
+}
+
+fn preset_kind_label(kind: PresetKind) -> &'static str {
+    match kind {
+        PresetKind::SynthPatch => "合成音色",
+        PresetKind::DrumSamplerKit => "鼓组采样",
+        PresetKind::MasteringChain => "母带链路",
+    }
+}
+
+fn build_preset_browser_panel(
+    state: &PresetBrowserUiState,
+    width_px: f32,
+    height_px: f32,
+    view: &mut ViewBuilder<'_>,
+) {
+    let presets = state.filtered_presets();
+    let root_desc = RawNodeDesc::container()
+        .column()
+        .width(Dim::px(width_px.max(320.0)))
+        .height(Dim::px(height_px.max(120.0)))
+        .fill(Token::SURFACE_SUNKEN.raw())
+        .padding(Edges::ltrb(10.0, 6.0, 10.0, 6.0))
+        .gap(6.0);
+    view.container(ui_key!("daw_preset_browser_root"), root_desc, |panel| {
+        let header_desc = RawNodeDesc::container()
+            .row()
+            .width(Dim::percent(100.0))
+            .gap(8.0);
+        panel.container(ui_key!("daw_preset_browser_header"), header_desc, |row| {
+            row.text(
+                ui_key!("daw_preset_browser_title"),
+                "白盒预设库",
+                TextStyle::sized(14.0),
+            );
+            row.badge(
+                ui_key!("daw_preset_browser_count"),
+                BadgeDesc::label(format!("共 {} 项", presets.len())),
+            );
+            row.badge(
+                ui_key!("daw_preset_browser_status"),
+                BadgeDesc::label(state.status_message.clone()),
+            );
+        });
+        let list_desc = RawNodeDesc::container()
+            .column()
+            .width(Dim::percent(100.0))
+            .gap(4.0);
+        panel.container(ui_key!("daw_preset_browser_list"), list_desc, |list| {
+            for (idx, item) in presets.iter().take(6).enumerate() {
+                let selected = state.selected_preset_id.as_deref() == Some(item.id.as_str());
+                let row_desc = RawNodeDesc::container()
+                    .row()
+                    .width(Dim::percent(100.0))
+                    .fill(if selected {
+                        Token::ACCENT_SOFT.raw()
+                    } else {
+                        Token::SURFACE_RAISED.raw()
+                    })
+                    .padding(Edges::ltrb(8.0, 3.0, 8.0, 3.0))
+                    .gap(8.0);
+                list.container(
+                    ui_key!("daw_preset_row") ^ (idx as u64 + 1),
+                    row_desc,
+                    |row| {
+                        row.badge(
+                            ui_key!("daw_preset_kind_badge") ^ (idx as u64 + 1),
+                            BadgeDesc::label(preset_kind_label(item.kind)),
+                        );
+                        row.text(
+                            ui_key!("daw_preset_name") ^ (idx as u64 + 1),
+                            item.name.as_str().to_string(),
+                            TextStyle::sized(12.0),
+                        );
+                        let load_btn = ButtonDesc::new(
+                            unbound_ui::math::Rect::ZERO,
+                            if selected { "已载入" } else { "载入" },
+                        )
+                        .with_variant(if selected {
+                            ButtonVariant::Primary
+                        } else {
+                            ButtonVariant::Subtle
+                        })
+                        .compact()
+                        .with_accessible_name(format!("载入预设 {}", item.name.as_str()));
+                        row.button_action(
+                            ui_key!("daw_preset_load_btn") ^ (idx as u64 + 1),
+                            load_btn,
+                            crate::views::viewmodel::WorkspaceAction::SelectPresetLibraryTab,
+                        );
+                    },
+                );
+            }
+        });
+        panel.declare_semantic(
+            ui_key!("daw_preset_browser_root"),
+            Role::Group,
+            "白盒预设库面板",
+        );
+    });
 }
 
 pub struct WorkspaceShellContext<'a> {
@@ -474,6 +630,77 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                                 canvas_size: unbound_ui::math::Vec2::new(el_w, el_h),
                             };
                             build_timeline_elastic_panel(&elastic_state, &props, drawer);
+                        } else if ctx.workspace.layout.sampler_drawer_active {
+                            let mut sampler_state = ctx.workspace.sampler_matrix.clone();
+                            sampler_state.theme = ctx.app_state.theme;
+                            sampler_state.viewport_width = ctx.viewport_width;
+                            let sp_w = (geom.timeline_width - 24.0).max(240.0);
+                            let sp_h = (geom.bottom_drawer_height - 96.0).max(110.0);
+                            let props = SamplerMatrixViewProps {
+                                canvas_size: unbound_ui::math::Vec2::new(sp_w, sp_h),
+                            };
+                            let scroll_cfg = ScrollViewConfig {
+                                desc: Some(
+                                    RawNodeDesc::container()
+                                        .width(Dim::percent(100.0))
+                                        .flex_grow(1.0)
+                                        .padding(Edges::ltrb(0.0, 0.0, 0.0, 4.0)),
+                                ),
+                                ..ScrollViewConfig::vertical()
+                            };
+                            drawer.scroll_view(
+                                ui_key!("daw_sampler_drawer_scroll"),
+                                scroll_cfg,
+                                |sv| {
+                                    build_sampler_matrix_panel(&sampler_state, &props, sv);
+                                },
+                            );
+                        } else if ctx.workspace.layout.mastering_drawer_active {
+                            let mut master_state = ctx.workspace.mastering_rack.clone();
+                            master_state.theme = ctx.app_state.theme;
+                            let metrics = MasteringRackViewportMetrics::from_viewport(
+                                (geom.timeline_width - 24.0).max(640.0),
+                                (geom.bottom_drawer_height - 40.0).max(180.0),
+                                1.0,
+                            );
+                            let scroll_cfg = ScrollViewConfig {
+                                desc: Some(
+                                    RawNodeDesc::container()
+                                        .width(Dim::percent(100.0))
+                                        .flex_grow(1.0)
+                                        .padding(Edges::ltrb(0.0, 0.0, 0.0, 4.0)),
+                                ),
+                                ..ScrollViewConfig::vertical()
+                            };
+                            drawer.scroll_view(
+                                ui_key!("daw_mastering_drawer_scroll"),
+                                scroll_cfg,
+                                |sv| {
+                                    build_mastering_rack_view(&master_state, metrics, sv);
+                                },
+                            );
+                        } else if ctx.workspace.layout.preset_browser_active {
+                            let scroll_cfg = ScrollViewConfig {
+                                desc: Some(
+                                    RawNodeDesc::container()
+                                        .width(Dim::percent(100.0))
+                                        .flex_grow(1.0)
+                                        .padding(Edges::ltrb(0.0, 0.0, 0.0, 4.0)),
+                                ),
+                                ..ScrollViewConfig::vertical()
+                            };
+                            drawer.scroll_view(
+                                ui_key!("daw_preset_browser_scroll"),
+                                scroll_cfg,
+                                |sv| {
+                                    build_preset_browser_panel(
+                                        &ctx.workspace.preset_browser,
+                                        (geom.timeline_width - 24.0).max(320.0),
+                                        (geom.bottom_drawer_height - 40.0).max(120.0),
+                                        sv,
+                                    );
+                                },
+                            );
                         } else {
                             match ctx.workspace.layout.bottom_drawer_tab {
                                 BottomDrawerTab::PianoRoll => {

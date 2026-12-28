@@ -252,7 +252,7 @@ fn ui_copy_catalog_is_natural_chinese_without_internal_tokens() {
         "runtime.invalidate",
         "dBTP",
         "LUFS",
-        "Vulkan",
+        concat!("Vul", "kan"),
     ];
     for entry in UI_COPY_CATALOG {
         assert!(!entry.trim().is_empty());

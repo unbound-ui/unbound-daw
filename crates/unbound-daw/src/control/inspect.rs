@@ -144,6 +144,17 @@ pub struct ControlInspectSummary {
     pub elastic_drawer_active: bool,
     pub elastic_snap_to_grid: bool,
     pub elastic_last_status: String,
+    pub sampler_drawer_active: bool,
+    pub mastering_drawer_active: bool,
+    pub preset_browser_active: bool,
+    pub sampler_mode: String,
+    pub sampler_zone_count: usize,
+    pub sampler_last_triggered_zone: Option<u32>,
+    pub mastering_preset: String,
+    pub mastering_sidechain_source_id: Option<u64>,
+    pub mastering_macro_values: [f64; 8],
+    pub preset_count: usize,
+    pub active_preset_id: Option<String>,
     pub group_bus_count: usize,
     pub last_actor: Option<String>,
 }
@@ -241,6 +252,17 @@ impl ControlInspectSummary {
             elastic_drawer_active: false,
             elastic_snap_to_grid: true,
             elastic_last_status: String::new(),
+            sampler_drawer_active: false,
+            mastering_drawer_active: false,
+            preset_browser_active: false,
+            sampler_mode: "multi_sampler".to_string(),
+            sampler_zone_count: 0,
+            sampler_last_triggered_zone: None,
+            mastering_preset: "streaming_balanced".to_string(),
+            mastering_sidechain_source_id: Some(101),
+            mastering_macro_values: [0.5; 8],
+            preset_count: 0,
+            active_preset_id: None,
             group_bus_count: 0,
             last_actor: snapshot.last_actor.clone(),
         }
@@ -265,6 +287,9 @@ impl ControlInspectSummary {
         summary.stem_telemetry_drawer_active = workspace.layout.stem_telemetry_drawer_active;
         summary.expr_drawer_active = workspace.layout.expr_drawer_active;
         summary.elastic_drawer_active = workspace.layout.elastic_drawer_active;
+        summary.sampler_drawer_active = workspace.layout.sampler_drawer_active;
+        summary.mastering_drawer_active = workspace.layout.mastering_drawer_active;
+        summary.preset_browser_active = workspace.layout.preset_browser_active;
         summary.active_drawer_tab = if workspace.layout.sound_match_drawer_active {
             "sound_match".to_string()
         } else if workspace.layout.automix_drawer_active {
@@ -275,6 +300,12 @@ impl ControlInspectSummary {
             "midi_expr".to_string()
         } else if workspace.layout.elastic_drawer_active {
             "timeline_elastic".to_string()
+        } else if workspace.layout.sampler_drawer_active {
+            "sampler_matrix".to_string()
+        } else if workspace.layout.mastering_drawer_active {
+            "mastering_rack".to_string()
+        } else if workspace.layout.preset_browser_active {
+            "preset_library".to_string()
         } else {
             drawer_tab_slug(workspace.layout.bottom_drawer_tab).to_string()
         };
@@ -430,6 +461,31 @@ impl ControlInspectSummary {
         summary.expr_last_status = workspace.piano_roll_expr.last_status.clone();
         summary.elastic_snap_to_grid = workspace.timeline_elastic.snap_to_grid;
         summary.elastic_last_status = workspace.timeline_elastic.last_status.clone();
+        summary.sampler_mode = match workspace.sampler_matrix.mode {
+            crate::views::sampler_matrix::SamplerMatrixMode::MultiSampler => {
+                "multi_sampler".to_string()
+            }
+            crate::views::sampler_matrix::SamplerMatrixMode::DrumPad16 => "drum_pad_16".to_string(),
+        };
+        summary.sampler_zone_count = workspace.sampler_matrix.zones.len();
+        summary.sampler_last_triggered_zone = workspace.sampler_matrix.last_triggered_zone_id;
+        summary.mastering_preset = match workspace.mastering_rack.active_preset {
+            crate::views::mastering_rack::MasteringPresetKind::StreamingBalanced => {
+                "streaming_balanced".to_string()
+            }
+            crate::views::mastering_rack::MasteringPresetKind::WarmTape => "warm_tape".to_string(),
+            crate::views::mastering_rack::MasteringPresetKind::HighDynamicAcoustic => {
+                "high_dynamic_acoustic".to_string()
+            }
+        };
+        summary.mastering_sidechain_source_id = workspace.mastering_rack.sidechain.source_id;
+        for (i, slot) in workspace.mastering_rack.macros.iter().enumerate() {
+            if i < 8 {
+                summary.mastering_macro_values[i] = slot.value;
+            }
+        }
+        summary.preset_count = workspace.preset_browser.preset_count();
+        summary.active_preset_id = workspace.preset_browser.selected_preset_id.clone();
         summary.group_bus_count = project
             .buses
             .values()

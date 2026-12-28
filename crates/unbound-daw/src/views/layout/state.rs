@@ -59,6 +59,9 @@ pub struct WorkspaceLayoutState {
     pub stem_telemetry_drawer_active: bool,
     pub expr_drawer_active: bool,
     pub elastic_drawer_active: bool,
+    pub sampler_drawer_active: bool,
+    pub mastering_drawer_active: bool,
+    pub preset_browser_active: bool,
     pub bottom_drawer_height_px: f32,
     pub track_header_width_px: f32,
     pub right_inspector_open: bool,
@@ -76,6 +79,9 @@ impl Default for WorkspaceLayoutState {
             stem_telemetry_drawer_active: false,
             expr_drawer_active: false,
             elastic_drawer_active: false,
+            sampler_drawer_active: false,
+            mastering_drawer_active: false,
+            preset_browser_active: false,
             bottom_drawer_height_px: DEFAULT_BOTTOM_DRAWER_HEIGHT_PX,
             track_header_width_px: DEFAULT_TRACK_HEADER_WIDTH_PX,
             right_inspector_open: true,
@@ -90,58 +96,68 @@ impl WorkspaceLayoutState {
         self.bottom_drawer_open = !self.bottom_drawer_open;
     }
 
-    pub fn select_bottom_tab(&mut self, tab: BottomDrawerTab) {
-        self.bottom_drawer_tab = tab;
+    pub fn clear_special_drawers(&mut self) {
         self.sound_match_drawer_active = false;
         self.automix_drawer_active = false;
         self.stem_telemetry_drawer_active = false;
         self.expr_drawer_active = false;
         self.elastic_drawer_active = false;
+        self.sampler_drawer_active = false;
+        self.mastering_drawer_active = false;
+        self.preset_browser_active = false;
+    }
+
+    pub fn select_bottom_tab(&mut self, tab: BottomDrawerTab) {
+        self.bottom_drawer_tab = tab;
+        self.clear_special_drawers();
         self.bottom_drawer_open = true;
     }
 
     pub fn select_sound_match_tab(&mut self) {
+        self.clear_special_drawers();
         self.sound_match_drawer_active = true;
-        self.automix_drawer_active = false;
-        self.stem_telemetry_drawer_active = false;
-        self.expr_drawer_active = false;
-        self.elastic_drawer_active = false;
         self.bottom_drawer_open = true;
     }
 
     pub fn select_automix_tab(&mut self) {
+        self.clear_special_drawers();
         self.automix_drawer_active = true;
-        self.sound_match_drawer_active = false;
-        self.stem_telemetry_drawer_active = false;
-        self.expr_drawer_active = false;
-        self.elastic_drawer_active = false;
         self.bottom_drawer_open = true;
     }
 
     pub fn select_stem_telemetry_tab(&mut self) {
+        self.clear_special_drawers();
         self.stem_telemetry_drawer_active = true;
-        self.sound_match_drawer_active = false;
-        self.automix_drawer_active = false;
-        self.expr_drawer_active = false;
-        self.elastic_drawer_active = false;
         self.bottom_drawer_open = true;
     }
 
     pub fn select_expr_tab(&mut self) {
+        self.clear_special_drawers();
         self.expr_drawer_active = true;
-        self.elastic_drawer_active = false;
-        self.sound_match_drawer_active = false;
-        self.automix_drawer_active = false;
-        self.stem_telemetry_drawer_active = false;
         self.bottom_drawer_open = true;
     }
 
     pub fn select_elastic_tab(&mut self) {
+        self.clear_special_drawers();
         self.elastic_drawer_active = true;
-        self.expr_drawer_active = false;
-        self.sound_match_drawer_active = false;
-        self.automix_drawer_active = false;
-        self.stem_telemetry_drawer_active = false;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_sampler_tab(&mut self) {
+        self.clear_special_drawers();
+        self.sampler_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_mastering_tab(&mut self) {
+        self.clear_special_drawers();
+        self.mastering_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_presets_tab(&mut self) {
+        self.clear_special_drawers();
+        self.preset_browser_active = true;
         self.bottom_drawer_open = true;
     }
 

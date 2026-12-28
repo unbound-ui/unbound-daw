@@ -446,4 +446,53 @@ pub trait UiEngineBridge: Send {
             "当前桥接未启用弹性音频演示片段".to_string(),
         ))
     }
+
+    fn execute_sampler_matrix_action(
+        &mut self,
+        _sampler_state: &mut crate::views::sampler_matrix::SamplerMatrixViewState,
+        _action: crate::views::sampler_matrix::SamplerMatrixAction,
+    ) -> Result<bool, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用采样器矩阵".to_string(),
+        ))
+    }
+
+    fn execute_mastering_rack_action(
+        &mut self,
+        _mastering_state: &mut crate::views::mastering_rack::MasteringRackViewState,
+        _action: crate::views::mastering_rack::MasteringRackAction,
+    ) -> Result<bool, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用母带混音链".to_string(),
+        ))
+    }
+
+    fn load_m3_preset(
+        &mut self,
+        _preset_id: &str,
+        _mastering_state: &mut crate::views::mastering_rack::MasteringRackViewState,
+        _sampler_state: &mut crate::views::sampler_matrix::SamplerMatrixViewState,
+    ) -> Result<String, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用预设库载入".to_string(),
+        ))
+    }
+
+    fn undo_m3(&mut self) -> Result<bool, BridgeError> {
+        Ok(false)
+    }
+
+    fn redo_m3(&mut self) -> Result<bool, BridgeError> {
+        Ok(false)
+    }
+
+    fn m3_state_snapshot(&self) -> crate::bridge::m3_ops::M3BridgeState {
+        crate::bridge::m3_ops::M3BridgeState::default()
+    }
+
+    fn run_m3_parity(&self) -> Result<crate::bridge::m3_ops::M3ParityReport, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用双路径一致性校验".to_string(),
+        ))
+    }
 }
