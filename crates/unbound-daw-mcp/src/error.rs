@@ -8,6 +8,7 @@ use unbound_daw_core::id::ProjectRevision;
 use unbound_daw_core::model::ModelError;
 use unbound_daw_core::patch::{PatchError, ValueError};
 use unbound_daw_core::persistence::PersistError;
+use unbound_daw_core::sampler_mastering::SamplerMasteringError;
 use unbound_daw_core::timebase::TimebaseError;
 use unbound_daw_dsp::DspError;
 
@@ -94,6 +95,8 @@ pub enum McpError {
     Timebase(#[from] TimebaseError),
     #[error("persistence error: {0}")]
     Persist(#[from] PersistError),
+    #[error("sampler mastering error: {0}")]
+    SamplerMastering(#[from] SamplerMasteringError),
     #[error("serialization error: {0}")]
     Serde(#[from] serde_json::Error),
     #[error("internal error: {0}")]
@@ -133,6 +136,7 @@ impl McpError {
                 ERR_TELEMETRY_RENDER_INVALID
             }
             Self::Model(_) | Self::Patch(_) | Self::Value(_) => ERR_MODEL_OR_PATCH_INVARIANT,
+            Self::SamplerMastering(err) => sampler_mastering_error_rpc_code(err),
             Self::Bus(bus_err) => bus_error_rpc_code(bus_err),
             Self::Dsp(dsp_err) => dsp_error_rpc_code(dsp_err),
             Self::Persist(_) | Self::Internal(_) => JSONRPC_INTERNAL_ERROR,
@@ -159,6 +163,7 @@ impl McpError {
             Self::Patch(_) => "patch_invariant_violation",
             Self::Value(_) => "invalid_value",
             Self::Timebase(_) => "timebase_error",
+            Self::SamplerMastering(err) => sampler_mastering_error_machine_code(err),
             Self::Bus(bus_err) => bus_error_machine_code(bus_err),
             Self::Dsp(dsp_err) => dsp_error_machine_code(dsp_err),
             Self::Persist(_) => "persistence_error",
@@ -353,5 +358,27 @@ fn dsp_error_machine_code(err: &DspError) -> &'static str {
         DspError::Value(_) => "dsp_value_error",
         DspError::Io(_) => "dsp_io_error",
         DspError::Wav(_) => "dsp_wav_error",
+    }
+}
+
+fn sampler_mastering_error_rpc_code(err: &SamplerMasteringError) -> i64 {
+    match err {
+        SamplerMasteringError::TrackNotFound(_)
+        | SamplerMasteringError::BusNotFound(_)
+        | SamplerMasteringError::AudioAssetNotFound(_)
+        | SamplerMasteringError::SamplerMatrixNotFound(_)
+        | SamplerMasteringError::SamplerZoneNotFound { .. } => ERR_ENTITY_OR_ID,
+        _ => ERR_MODEL_OR_PATCH_INVARIANT,
+    }
+}
+
+fn sampler_mastering_error_machine_code(err: &SamplerMasteringError) -> &'static str {
+    match err {
+        SamplerMasteringError::TrackNotFound(_)
+        | SamplerMasteringError::BusNotFound(_)
+        | SamplerMasteringError::AudioAssetNotFound(_)
+        | SamplerMasteringError::SamplerMatrixNotFound(_)
+        | SamplerMasteringError::SamplerZoneNotFound { .. } => "sampler_mastering_entity_not_found",
+        _ => "sampler_mastering_invariant_violation",
     }
 }

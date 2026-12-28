@@ -117,6 +117,24 @@ pub fn dispatch_tool(
         "daw_midi_expr_verify_acoustics" => {
             crate::midi_expr::midi_expr_verify_acoustics(host, arguments)
         }
+        "daw_sampler_mastering_read" => {
+            crate::sampler_mastering::sampler_mastering_read(host, arguments)
+        }
+        "daw_sampler_matrix_configure" => {
+            crate::sampler_mastering::sampler_matrix_configure(host, arguments)
+        }
+        "daw_mastering_apply_preset" => {
+            crate::sampler_mastering::mastering_apply_preset(host, arguments)
+        }
+        "daw_mastering_configure_macros" => {
+            crate::sampler_mastering::mastering_configure_macros(host, arguments)
+        }
+        "daw_sampler_mastering_verify_acoustics" => {
+            crate::sampler_mastering::sampler_mastering_verify_acoustics(host, arguments)
+        }
+        "daw_sampler_mastering_rollback" => {
+            crate::sampler_mastering::sampler_mastering_rollback(host, arguments)
+        }
         _ => Err(McpError::MethodNotFound(format!("unknown tool '{name}'"))),
     }
 }

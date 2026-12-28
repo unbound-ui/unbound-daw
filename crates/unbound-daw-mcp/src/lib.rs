@@ -4,6 +4,7 @@ pub mod midi_expr;
 pub mod optimizer;
 pub mod protocol;
 pub mod resources;
+pub mod sampler_mastering;
 pub mod service;
 pub mod telemetry_gate;
 pub mod tools;
