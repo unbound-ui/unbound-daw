@@ -1,12 +1,20 @@
 mod features;
 mod filters;
+mod stem;
 
 pub use unbound_daw_core::acoustic::*;
+pub use unbound_daw_core::freeze::StemTelemetryReport;
 use unbound_daw_core::timebase::SampleRate;
 
 use features::{compute_bs1770_4_integrated_lufs, extract_extended_acoustic_features};
 use filters::TruePeakDetector;
 pub use filters::{KWeightingFilter, SixBandCrossover, ThreeBandCrossover};
+pub use stem::{
+    STEM_CPU_BASE_WEIGHT, STEM_CPU_SAVING_RATIO_MAX, STEM_FREEZE_RECOMMEND_MIN_NODES,
+    STEM_FREEZE_RECOMMEND_MIN_SAVING_RATIO, analyze_project_stems, analyze_track_stem,
+    count_active_dsp_nodes, estimate_track_cpu_saving_ratio, node_kind_cpu_weight,
+    recommend_track_freeze, render_and_analyze_project_stems, sort_stem_freeze_recommendations,
+};
 
 pub fn linear_to_dbfs(amplitude: f64) -> f64 {
     if !amplitude.is_finite() || amplitude <= 0.0 {
