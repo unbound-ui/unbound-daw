@@ -29,3 +29,10 @@ Issue 存放在本仓库的 GitHub Issues（`unbound-ui/unbound-daw`），统一
 ### Domain docs
 
 single-context 布局：仓库根目录 `GLOSSARY.md` + `docs/adr/`。详见 `docs/agents/domain.md`。
+
+### 视觉门禁、附件抽检与实态闭环规范（ADR-0046）
+
+- **严禁跳过视觉门禁标记**：禁止在任何 commit message、PR 标题、PR 正文、Issue/PR 评论或脚本源码中字面写入跳过视觉门禁的方括号豁免标记。`gate.yml` 已配置无条件阻断校验；如需编写规则匹配器或单测，一律使用分段字符串拼接构造正则，避免自检误报。
+- **上传后 HTTP 200 强制抽检**：上传 `user-attachments` 视觉证据后，必须执行 `node .github/visual-scenarios/verify-visual-upload.mjs --url <URL>`（或 `--repo unbound-ui/unbound-daw --issue <编号>`）验证外链真实可访问（HTTP 200、非 HTML、非 0 字节），严禁凭上传回显盲贴死链。
+- **收口/发版实态闭环校验**：PR 门禁自动执行 `node .github/visual-scenarios/check-visual-coverage.mjs --live-github --closure-mode advisory`；发版流水线（`.github/workflows/release.yml`）在正式发版时强制执行 `--live-github --closure-mode enforce --verify-uploads`，核验 `#1`、`#29`、常驻 `visual-board`、Spec 与 Milestone 实态一致。
+
