@@ -3,6 +3,7 @@ pub mod automix;
 pub mod file_dialog;
 pub mod freeze_panel;
 pub mod layout;
+pub mod mastering_rack;
 pub mod meters;
 pub mod mixer;
 pub mod piano_roll;
