@@ -8,6 +8,7 @@ pub mod kernel;
 pub mod mastering_chain;
 pub mod nodes;
 pub mod offline;
+pub mod perf_bench;
 pub mod phase_vocoder;
 pub mod plan;
 pub mod registry;
