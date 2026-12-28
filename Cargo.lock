@@ -2669,6 +2669,7 @@ dependencies = [
 name = "unbound-daw-dsp"
 version = "0.1.0"
 dependencies = [
+ "assert_no_alloc",
  "hound",
  "serde",
  "thiserror 2.0.24",

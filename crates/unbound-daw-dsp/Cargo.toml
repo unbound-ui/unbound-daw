@@ -12,3 +12,6 @@ serde.workspace = true
 thiserror.workspace = true
 unbound-daw-core = { path = "../unbound-daw-core" }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+assert_no_alloc.workspace = true

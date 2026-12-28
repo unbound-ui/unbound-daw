@@ -1,3 +1,8 @@
+use assert_no_alloc::AllocDisabler;
+
+#[global_allocator]
+static ALLOC: AllocDisabler = AllocDisabler;
+
 mod dsp_kernel;
 mod e3_automation_mod;
 mod e3_phys_telemetry;
@@ -10,6 +15,7 @@ mod e7_phase_vocoder;
 mod e8_w1_dsp_freeze_bounce;
 mod e8_w1_dsp_stem_telemetry;
 mod m1_freeze_bypass;
+mod m2_dsp_stretch;
 mod mixer_bus_routing;
 mod offline_wav_gate;
 mod registry_and_telemetry;
