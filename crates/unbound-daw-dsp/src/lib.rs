@@ -2,6 +2,7 @@ pub mod audio_clip;
 pub mod automation;
 pub mod demo;
 pub mod freeze;
+pub mod group_bus_mix;
 pub mod kernel;
 pub mod nodes;
 pub mod offline;
@@ -43,6 +44,13 @@ pub use freeze::{
     SILENCE_WINDOW_FRAMES, TAIL_FADEOUT_FRAMES, TrackFreezeRenderer, compute_wav_sha256_hex,
     default_freeze_acoustic_policy, default_freeze_sample_rate, encode_stereo_f32_wav_bytes,
     render_bounce_in_place, render_track_freeze,
+};
+pub use group_bus_mix::{
+    CompiledGroupBusNode, CompiledGroupBusPlan, CompiledGroupBusTrack,
+    DEFAULT_GROUP_BUS_SMOOTHING_TAU_MS, DEFAULT_MAX_PDC_LATENCY_SAMPLES, GroupBusMixAdapter,
+    GroupBusMixConfig, GroupBusMixEngine, GroupBusMixError, GroupBusNodeSpec,
+    GroupBusOfflineRenderOutput, GroupBusStemTelemetry, GroupBusTrackSpec, MAX_GROUP_BUS_GAIN_DB,
+    MIN_GROUP_BUS_GAIN_DB,
 };
 pub use kernel::{BlockOutput, KernelEvent, LoopRegion, RenderKernel, SEEK_HARD_FADE_FRAMES};
 pub use nodes::{
