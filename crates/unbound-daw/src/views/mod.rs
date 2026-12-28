@@ -8,6 +8,7 @@ pub mod mixer;
 pub mod piano_roll;
 pub mod piano_roll_expr;
 pub mod project_ux;
+pub mod sampler_matrix;
 pub mod shortcuts;
 pub mod tempo_track;
 pub mod timeline;
