@@ -1,6 +1,7 @@
 pub mod audio_clip;
 pub mod automation;
 pub mod demo;
+pub mod freeze;
 pub mod kernel;
 pub mod nodes;
 pub mod offline;
@@ -33,6 +34,15 @@ pub use automation::{
     compile_automation_lane_patch_with_tempo, evaluate_segment_curve,
 };
 pub use demo::{DEMO_BARS, DEMO_TOTAL_TICKS, build_demo_project};
+pub use freeze::{
+    BounceRenderConfig, BounceRenderOutput, DEFAULT_FREEZE_RENDER_SEED,
+    FREEZE_DEFAULT_SAMPLE_RATE_HZ, FREEZE_RENDER_BLOCK_FRAMES, FREEZE_STEREO_CHANNELS,
+    FreezeRenderConfig, FreezeRenderError, FreezeRenderOutput, MAX_NORMALIZE_PEAK_DBFS,
+    MAX_TAIL_SECONDS, MIN_NORMALIZE_PEAK_DBFS, NORMALIZE_PEAK_FLOOR_LINEAR, SILENCE_PEAK_THRESHOLD,
+    SILENCE_WINDOW_FRAMES, TAIL_FADEOUT_FRAMES, TrackFreezeRenderer, compute_wav_sha256_hex,
+    default_freeze_acoustic_policy, default_freeze_sample_rate, encode_stereo_f32_wav_bytes,
+    render_bounce_in_place, render_track_freeze,
+};
 pub use kernel::{BlockOutput, KernelEvent, LoopRegion, RenderKernel, SEEK_HARD_FADE_FRAMES};
 pub use nodes::{
     BYPASS_CROSSFADE_FRAMES, Compressor, CompressorParams, DrumKit, DrumKitParams, LEAD_MAX_VOICES,
