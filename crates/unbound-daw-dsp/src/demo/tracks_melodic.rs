@@ -105,6 +105,7 @@ pub(super) fn add_pad_track(
             patch: graph,
             clips,
             audio_clips: BTreeMap::new(),
+            freeze_state: Default::default(),
             extra_fields: BTreeMap::new(),
         },
     );
@@ -202,6 +203,7 @@ pub(super) fn add_pluck_track(
             patch: graph,
             clips,
             audio_clips: BTreeMap::new(),
+            freeze_state: Default::default(),
             extra_fields: BTreeMap::new(),
         },
     );

@@ -22,6 +22,7 @@ pub const ERR_ENTITY_OR_ID: i64 = -32002;
 pub const ERR_MODEL_OR_PATCH_INVARIANT: i64 = -32003;
 pub const ERR_PREVIEW_SESSION_CONFLICT: i64 = -32004;
 pub const ERR_TELEMETRY_RENDER_INVALID: i64 = -32005;
+pub const ERR_TRACK_FROZEN_WRITE_PROTECTED: i64 = -32006;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RpcError {
@@ -192,6 +193,17 @@ impl McpError {
             Self::Bus(BusError::RevisionNotFound(rev)) => {
                 data.insert("target_revision".to_string(), json!(rev.get()));
             }
+            Self::Bus(BusError::TrackFrozenWriteProtected { track_id }) => {
+                data.insert("track_id".to_string(), json!(track_id.get()));
+                data.insert(
+                    "remediation".to_string(),
+                    json!("call daw_unfreeze_track before mutating track content"),
+                );
+            }
+            Self::Bus(BusError::TrackAlreadyFrozen(track_id))
+            | Self::Bus(BusError::TrackNotFrozen(track_id)) => {
+                data.insert("track_id".to_string(), json!(track_id.get()));
+            }
             _ => {}
         }
         RpcError::new(self.rpc_code(), self.to_string(), Some(Value::Object(data)))
@@ -203,6 +215,7 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         BusError::BaseRevisionConflict { .. } | BusError::RevisionConflict(_) => {
             ERR_BASE_REVISION_CONFLICT
         }
+        BusError::TrackFrozenWriteProtected { .. } => ERR_TRACK_FROZEN_WRITE_PROTECTED,
         BusError::TrackNotFound(_)
         | BusError::DuplicateTrackId(_)
         | BusError::ClipNotFound { .. }
@@ -237,6 +250,8 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         | BusError::MissingSplitNoteId { .. }
         | BusError::MissingDuplicateNoteId { .. }
         | BusError::InsufficientAllocatedNoteIds { .. }
+        | BusError::TrackAlreadyFrozen(_)
+        | BusError::TrackNotFrozen(_)
         | BusError::Model(_)
         | BusError::TempoWrite(_) => ERR_MODEL_OR_PATCH_INVARIANT,
     }
@@ -249,6 +264,9 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         }
         BusError::TrackNotFound(_) => "track_not_found",
         BusError::DuplicateTrackId(_) => "duplicate_track_id",
+        BusError::TrackFrozenWriteProtected { .. } => "track_frozen_write_protected",
+        BusError::TrackAlreadyFrozen(_) => "track_already_frozen",
+        BusError::TrackNotFrozen(_) => "track_not_frozen",
         BusError::ClipNotFound { .. } => "clip_not_found",
         BusError::DuplicateClipId { .. } => "duplicate_clip_id",
         BusError::NoteNotFound { .. } => "note_not_found",

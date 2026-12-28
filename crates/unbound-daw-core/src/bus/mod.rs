@@ -5,6 +5,7 @@ mod command;
 mod conflict;
 mod engine;
 mod error;
+mod event;
 
 pub(crate) use apply::apply_transaction_to_snapshot;
 pub use command::{
@@ -14,3 +15,6 @@ pub use command::{
 pub use conflict::collect_affected_entities;
 pub use engine::TransactionBus;
 pub use error::BusError;
+pub use event::BusEvent;
+
+pub type CoreError = BusError;

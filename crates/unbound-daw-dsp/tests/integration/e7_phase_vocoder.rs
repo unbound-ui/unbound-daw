@@ -91,6 +91,7 @@ fn build_pv_project(
     project.tracks.insert(
         track_id,
         Track {
+            freeze_state: Default::default(),
             id: track_id,
             name: NonEmptyString::new("Audio 1").unwrap(),
             color_index: 0,

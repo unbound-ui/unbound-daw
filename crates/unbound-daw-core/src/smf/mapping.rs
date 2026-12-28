@@ -149,6 +149,7 @@ pub(crate) fn assemble_project_from_tracks(
             patch,
             clips,
             audio_clips: BTreeMap::new(),
+            freeze_state: Default::default(),
             extra_fields: BTreeMap::new(),
         };
         project.tracks.insert(track_id, track);

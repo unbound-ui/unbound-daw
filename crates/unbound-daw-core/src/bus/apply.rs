@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::diff::{ProjectDiff, compute_project_diff};
+use crate::freeze::TrackFreezeState;
 use crate::midi_record::TrackRecordArm;
 use crate::model::{BusTarget, MixerBus, Project, Track};
 use crate::patch::{NodeRegistry, PatchGraph};
@@ -8,12 +9,22 @@ use crate::patch::{NodeRegistry, PatchGraph};
 use super::apply_arrangement::apply_arrangement_command;
 use super::command::{Command, Transaction};
 use super::error::BusError;
+use super::event::BusEvent;
 
 pub(crate) fn apply_transaction_to_snapshot(
     base: &Project,
     tx: &Transaction,
     registry: &dyn NodeRegistry,
 ) -> Result<(Project, ProjectDiff), BusError> {
+    let (working, diff, _) = apply_transaction_with_events(base, tx, registry)?;
+    Ok((working, diff))
+}
+
+pub(crate) fn apply_transaction_with_events(
+    base: &Project,
+    tx: &Transaction,
+    registry: &dyn NodeRegistry,
+) -> Result<(Project, ProjectDiff, Vec<BusEvent>), BusError> {
     if tx.commands.is_empty() {
         return Err(BusError::EmptyTransaction);
     }
@@ -21,13 +32,14 @@ pub(crate) fn apply_transaction_to_snapshot(
     let mut working = base.clone();
     working.id_allocator.ensure_above(tx.id.get())?;
 
+    let mut events = Vec::new();
     for command in &tx.commands {
-        apply_command(&mut working, command)?;
+        apply_command(&mut working, command, &mut events)?;
     }
 
     working.validate(registry)?;
     let diff = compute_project_diff(base, &working);
-    Ok((working, diff))
+    Ok((working, diff, events))
 }
 
 fn ensure_patch_ids(project: &mut Project, patch: &PatchGraph) -> Result<(), BusError> {
@@ -40,7 +52,11 @@ fn ensure_patch_ids(project: &mut Project, patch: &PatchGraph) -> Result<(), Bus
     Ok(())
 }
 
-fn apply_command(project: &mut Project, command: &Command) -> Result<(), BusError> {
+fn apply_command(
+    project: &mut Project,
+    command: &Command,
+    events: &mut Vec<BusEvent>,
+) -> Result<(), BusError> {
     match command {
         Command::RenameProject { name } => {
             project.name = name.clone();
@@ -80,6 +96,7 @@ fn apply_command(project: &mut Project, command: &Command) -> Result<(), BusErro
                     patch: patch.clone(),
                     clips: BTreeMap::new(),
                     audio_clips: BTreeMap::new(),
+                    freeze_state: TrackFreezeState::Unfrozen,
                     extra_fields: BTreeMap::new(),
                 },
             );
@@ -424,7 +441,7 @@ fn apply_command(project: &mut Project, command: &Command) -> Result<(), BusErro
                 .ok_or(BusError::TrackNotFound(*track_id))?;
             track.record_arm = record_arm.clone();
         }
-        other => apply_arrangement_command(project, other)?,
+        other => apply_arrangement_command(project, other, events)?,
     }
     Ok(())
 }

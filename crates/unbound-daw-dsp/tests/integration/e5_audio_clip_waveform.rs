@@ -219,6 +219,7 @@ fn audio_clip_resampling_offline_realtime_parity_and_wav_determinism() {
             }),
             clips: BTreeMap::new(),
             audio_clips,
+            freeze_state: Default::default(),
             extra_fields: BTreeMap::new(),
         },
     );

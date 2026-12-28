@@ -160,6 +160,7 @@ fn model_allows_polyphony_and_adjacent_clips_but_rejects_overlaps_and_oob_notes(
             patch,
             clips,
             audio_clips: BTreeMap::new(),
+            freeze_state: Default::default(),
             extra_fields: BTreeMap::new(),
         },
     );

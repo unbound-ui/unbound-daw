@@ -258,6 +258,7 @@ fn realtime_zero_alloc_gate_for_audio_clips_and_midi_recorder_tap_over_1024_bloc
             }),
             clips: BTreeMap::new(),
             audio_clips,
+            freeze_state: Default::default(),
             extra_fields: BTreeMap::new(),
         },
     );

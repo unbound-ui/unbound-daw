@@ -100,6 +100,7 @@ fn build_sample_project() -> Project {
             patch,
             clips,
             audio_clips: BTreeMap::new(),
+            freeze_state: Default::default(),
             extra_fields: BTreeMap::new(),
         },
     );

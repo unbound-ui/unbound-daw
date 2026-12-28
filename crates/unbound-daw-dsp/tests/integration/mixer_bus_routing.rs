@@ -93,6 +93,7 @@ fn synth_track(id: u64, pitch: u8, gain_db: f64, target: BusTarget) -> Track {
         clips,
         audio_clips: BTreeMap::new(),
         patch: graph,
+        freeze_state: Default::default(),
         extra_fields: BTreeMap::new(),
     }
 }

@@ -132,6 +132,7 @@ pub(super) fn build_two_track_project(
                 patch,
                 clips,
                 audio_clips: BTreeMap::new(),
+                freeze_state: Default::default(),
                 extra_fields: BTreeMap::new(),
             },
         );

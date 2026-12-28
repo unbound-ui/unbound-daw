@@ -161,6 +161,7 @@ fn add_wind_track(project: &mut Project) -> (TrackId, PatchNodeId) {
             patch: graph,
             clips,
             audio_clips: BTreeMap::new(),
+            freeze_state: Default::default(),
             extra_fields: BTreeMap::new(),
         },
     );

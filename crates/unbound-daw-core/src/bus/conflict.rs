@@ -347,6 +347,33 @@ pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef>
                     path: Some("stretch_mode".to_string()),
                 });
             }
+            Command::FreezeTrack { track_id, .. } | Command::UnfreezeTrack { track_id } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "track".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: Some("freeze_state".to_string()),
+                });
+            }
+            Command::BounceTrackInPlace {
+                options,
+                rendered_clip,
+                created_track,
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "track".to_string(),
+                    entity_id: options.track_id.get().to_string(),
+                    path: None,
+                });
+                let target_track_id = created_track
+                    .as_ref()
+                    .map(|track| track.id)
+                    .unwrap_or(options.track_id);
+                set.insert(ConflictEntityRef {
+                    entity_kind: "audio_clip".to_string(),
+                    entity_id: format!("{}:{}", target_track_id.get(), rendered_clip.id.get()),
+                    path: None,
+                });
+            }
         }
     }
     set.into_iter().collect()

@@ -6,19 +6,21 @@ use serde::{Deserialize, Serialize};
 use crate::audio_clip::{AudioAssetRef, AudioClip};
 use crate::automation::{AutomationLane, AutomationPoint, ModulationRoute, Modulator};
 use crate::diff::ProjectDiff;
+use crate::freeze::{BounceInPlaceOptions, FreezeAssetMeta};
 use crate::id::{
     AudioAssetId, AudioClipId, AutomationLaneId, AutomationPointId, BusId, ClipId,
     ModulationRouteId, ModulatorId, NoteId, PatchNodeId, ProjectRevision, SendId, TrackId,
     TransactionId,
 };
 use crate::midi_record::{MidiQuantizeGrid, MidiRecordMode, RecordedMidiNote, TrackRecordArm};
-use crate::model::{BusKind, BusSend, BusTarget, GainDb, MidiNote, Pan};
+use crate::model::{BusKind, BusSend, BusTarget, GainDb, MidiNote, Pan, Track};
 use crate::patch::{NonEmptyString, ParamKey, ParamValue, PatchGraph};
 use crate::tempo_map::{AudioStretchMode, StretchRatioMilli};
 use crate::tempo_ops::{TempoWriteOp, TimeSignatureWriteOp};
 use crate::timebase::{BpmMilli, Tick, TickDuration, TickRange, Timebase};
 
 use super::error::BusError;
+use super::event::BusEvent;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -49,6 +51,7 @@ pub struct HistoryEntrySummary {
     pub label: NonEmptyString,
 }
 
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
@@ -292,6 +295,19 @@ pub enum Command {
         #[serde(default)]
         source_bpm_milli: Option<BpmMilli>,
     },
+    FreezeTrack {
+        track_id: TrackId,
+        asset_meta: FreezeAssetMeta,
+    },
+    UnfreezeTrack {
+        track_id: TrackId,
+    },
+    BounceTrackInPlace {
+        options: BounceInPlaceOptions,
+        rendered_clip: AudioClip,
+        #[serde(default)]
+        created_track: Option<Track>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -327,4 +343,6 @@ pub struct CommitOutcome {
     pub label: NonEmptyString,
     pub revision: ProjectRevision,
     pub diff: ProjectDiff,
+    #[serde(default)]
+    pub events: Vec<BusEvent>,
 }

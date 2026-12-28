@@ -9,6 +9,7 @@ pub mod autosave;
 pub mod bundle;
 pub mod bus;
 pub mod diff;
+pub mod freeze;
 pub mod id;
 pub mod midi_record;
 pub mod model;
@@ -79,13 +80,16 @@ pub use bundle::{
     sha256_hex,
 };
 pub use bus::{
-    Actor, BusError, Command, CommitOutcome, ConflictEntityRef, HistoryConfig, HistoryEntrySummary,
-    RevisionConflict, Transaction, TransactionBus, collect_affected_entities,
+    Actor, BusError, BusEvent, Command, CommitOutcome, ConflictEntityRef, CoreError, HistoryConfig,
+    HistoryEntrySummary, RevisionConflict, Transaction, TransactionBus, collect_affected_entities,
 };
 pub use diff::{
     DetailedProjectDiff, DiffOverlaySnapshot, DiffSummary, EntityChange, FieldChange,
     GhostChangeKind, GhostClipOverlay, GhostNoteOverlay, GhostParamOverlay, ProjectDiff,
     build_diff_overlay_snapshot, compute_detailed_project_diff, compute_project_diff,
+};
+pub use freeze::{
+    BounceInPlaceOptions, BounceTargetMode, FreezeAssetMeta, StemTelemetryReport, TrackFreezeState,
 };
 pub use id::{
     AudioAssetId, AudioClipId, AutoMixSessionId, AutomationLaneId, AutomationPointId, BusId,

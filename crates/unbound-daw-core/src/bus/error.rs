@@ -20,6 +20,12 @@ pub enum BusError {
     TrackNotFound(TrackId),
     #[error("track {} already exists", .0.get())]
     DuplicateTrackId(TrackId),
+    #[error("track {} is frozen and write-protected", track_id.get())]
+    TrackFrozenWriteProtected { track_id: TrackId },
+    #[error("track {} is already frozen", .0.get())]
+    TrackAlreadyFrozen(TrackId),
+    #[error("track {} is not frozen", .0.get())]
+    TrackNotFrozen(TrackId),
     #[error("clip {} not found on track {}", clip_id.get(), track_id.get())]
     ClipNotFound { track_id: TrackId, clip_id: ClipId },
     #[error("clip {} already exists on track {}", clip_id.get(), track_id.get())]

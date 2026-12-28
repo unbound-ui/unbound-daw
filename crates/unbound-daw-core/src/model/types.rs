@@ -4,6 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::audio_clip::{AudioAssetRef, AudioClip};
 use crate::automation::{AutomationLane, ModulationRoute, Modulator};
+use crate::freeze::TrackFreezeState;
 use crate::id::{
     AudioAssetId, AudioClipId, AutomationLaneId, BusId, ClipId, IdAllocator, ModulationRouteId,
     ModulatorId, NoteId, ProjectRevision, SendId, TrackId,
@@ -242,6 +243,8 @@ pub struct Track {
     pub clips: BTreeMap<ClipId, MidiClip>,
     #[serde(default)]
     pub audio_clips: BTreeMap<AudioClipId, AudioClip>,
+    #[serde(default)]
+    pub freeze_state: TrackFreezeState,
     #[serde(flatten)]
     pub extra_fields: BTreeMap<String, serde_json::Value>,
 }
