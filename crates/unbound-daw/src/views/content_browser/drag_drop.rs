@@ -1,8 +1,7 @@
 use crate::views::content_browser::copy::{
     COPY_DROP_HINT_MASTER_INSERT, COPY_DROP_HINT_NEW_INSTRUMENT, COPY_DROP_HINT_PROJECT_WORKSPACE,
     COPY_DROP_HINT_TRACK_INSERT, COPY_DROP_HINT_TRACK_INSTRUMENT, COPY_DROP_INCOMPATIBLE_DEMO,
-    COPY_DROP_INCOMPATIBLE_FX, COPY_DROP_INCOMPATIBLE_INSTRUMENT,
-    COPY_DROP_INCOMPATIBLE_MASTERING,
+    COPY_DROP_INCOMPATIBLE_FX, COPY_DROP_INCOMPATIBLE_INSTRUMENT, COPY_DROP_INCOMPATIBLE_MASTERING,
 };
 use crate::views::content_browser::types::{
     BrowserDragPayload, BrowserDropTarget, BrowserItem, BrowserItemKind, ContentBrowserError,
@@ -170,10 +169,7 @@ pub fn resolve_drop_action(
     Ok(event)
 }
 
-pub fn resolve_quick_load_action(
-    item: &BrowserItem,
-    ctx: QuickLoadContext,
-) -> EmittedBrowserEvent {
+pub fn resolve_quick_load_action(item: &BrowserItem, ctx: QuickLoadContext) -> EmittedBrowserEvent {
     let item_id = item.id.clone();
     match item.kind {
         BrowserItemKind::InstrumentPreset | BrowserItemKind::DrumKitPreset => {

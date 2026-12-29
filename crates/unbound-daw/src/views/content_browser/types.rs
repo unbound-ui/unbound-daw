@@ -334,8 +334,13 @@ pub struct BrowserDragPayload {
 pub enum BrowserDropTarget {
     TrackInstrument(TrackId),
     NewInstrumentTrack,
-    TrackInsertSlot { track_id: TrackId, slot_index: usize },
-    MasterInsertSlot { slot_index: usize },
+    TrackInsertSlot {
+        track_id: TrackId,
+        slot_index: usize,
+    },
+    MasterInsertSlot {
+        slot_index: usize,
+    },
     ProjectWorkspace,
 }
 

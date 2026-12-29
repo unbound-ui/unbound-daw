@@ -131,11 +131,7 @@ fn category_matches_prefix(category_path: &str, prefix: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-fn matches_tags(
-    item: &BrowserItem,
-    selected_tags: &BTreeSet<String>,
-    mode: TagMatchMode,
-) -> bool {
+fn matches_tags(item: &BrowserItem, selected_tags: &BTreeSet<String>, mode: TagMatchMode) -> bool {
     if selected_tags.is_empty() {
         return true;
     }
@@ -161,17 +157,25 @@ fn matches_keyword(item: &BrowserItem, keyword: &str) -> bool {
 
 fn compare_items(a: &BrowserItem, b: &BrowserItem, order: BrowserSortOrder) -> Ordering {
     let primary = match order {
-        BrowserSortOrder::NameAsc => a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()),
-        BrowserSortOrder::CategoryAsc => a
-            .category_path
-            .cmp(&b.category_path)
-            .then_with(|| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase())),
+        BrowserSortOrder::NameAsc => a
+            .name
+            .to_ascii_lowercase()
+            .cmp(&b.name.to_ascii_lowercase()),
+        BrowserSortOrder::CategoryAsc => a.category_path.cmp(&b.category_path).then_with(|| {
+            a.name
+                .to_ascii_lowercase()
+                .cmp(&b.name.to_ascii_lowercase())
+        }),
         BrowserSortOrder::KindAsc => a
             .kind
             .sort_rank()
             .cmp(&b.kind.sort_rank())
             .then_with(|| a.category_path.cmp(&b.category_path))
-            .then_with(|| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase())),
+            .then_with(|| {
+                a.name
+                    .to_ascii_lowercase()
+                    .cmp(&b.name.to_ascii_lowercase())
+            }),
     };
     primary.then_with(|| a.id.cmp(&b.id))
 }

@@ -87,10 +87,7 @@ fn build_category_children(
         if let Some(seg) = parts.next() {
             let clean = seg.trim();
             if !clean.is_empty() {
-                grouped
-                    .entry(clean.to_string())
-                    .or_default()
-                    .push(item);
+                grouped.entry(clean.to_string()).or_default().push(item);
             }
         }
     }
@@ -189,10 +186,7 @@ pub fn navigate_tree(
     if rows.is_empty() {
         return None;
     }
-    let idx = rows
-        .iter()
-        .position(|r| &r.key == selected)
-        .unwrap_or(0);
+    let idx = rows.iter().position(|r| &r.key == selected).unwrap_or(0);
     let current = &rows[idx];
     match direction {
         TreeNavDirection::Up => {

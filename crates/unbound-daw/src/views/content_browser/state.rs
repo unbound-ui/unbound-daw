@@ -117,7 +117,12 @@ impl ContentBrowserViewState {
     }
 
     pub fn filtered_items(&self) -> Vec<&BrowserItem> {
-        filter_and_sort_items(&self.items, &self.selected_node, &self.filter, &self.favorites)
+        filter_and_sort_items(
+            &self.items,
+            &self.selected_node,
+            &self.filter,
+            &self.favorites,
+        )
     }
 
     pub fn available_tags(&self) -> Vec<String> {
@@ -457,11 +462,7 @@ fn default_factory_fx_items() -> Vec<BrowserItem> {
             kind: BrowserItemKind::FxChainPreset,
             source: BrowserItemSource::Factory,
             category_path: "fx/vocal".to_string(),
-            tags: BTreeSet::from([
-                "vocal".to_string(),
-                "bright".to_string(),
-                "pop".to_string(),
-            ]),
+            tags: BTreeSet::from(["vocal".to_string(), "bright".to_string(), "pop".to_string()]),
             author: "原厂音色团队".to_string(),
             description: "清亮高频空气感与轻柔压缩组合，适合流行与民谣人声".to_string(),
             bpm: None,

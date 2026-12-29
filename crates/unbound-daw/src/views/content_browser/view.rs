@@ -148,7 +148,10 @@ pub fn build_content_browser_view(
         if state.active_drag.is_some() {
             build_drag_banner(state, panel);
         }
-        panel.divider(browser_key("daw_content_browser_div_top"), DividerDesc::rule());
+        panel.divider(
+            browser_key("daw_content_browser_div_top"),
+            DividerDesc::rule(),
+        );
         build_main_split(state, &filtered, metrics, panel);
         panel.divider(
             browser_key("daw_content_browser_div_bottom"),
@@ -235,52 +238,56 @@ fn build_filter_toolbar(
             .row()
             .width(Dim::percent(100.0))
             .gap(6.0);
-        bar.container(browser_key("daw_cb_toolbar_controls"), controls_row, |row| {
-            row.badge(
-                browser_key("daw_cb_search_badge"),
-                BadgeDesc::label(format_search_badge(&state.filter.search_query)),
-            );
-            row.button_action(
-                KEY_BROWSER_FAVORITES_TOGGLE,
-                ButtonDesc::new(Rect::ZERO, COPY_FILTER_FAVORITES_ONLY)
-                    .with_variant(if state.filter.favorites_only {
-                        ButtonVariant::Primary
-                    } else {
-                        ButtonVariant::Subtle
-                    })
-                    .compact(),
-                ContentBrowserAction::ToggleFavoritesOnly,
-            );
-            let mode_label = match state.filter.tag_match_mode {
-                TagMatchMode::All => COPY_FILTER_MATCH_ALL,
-                TagMatchMode::Any => COPY_FILTER_MATCH_ANY,
-            };
-            let next_mode = match state.filter.tag_match_mode {
-                TagMatchMode::All => TagMatchMode::Any,
-                TagMatchMode::Any => TagMatchMode::All,
-            };
-            row.button_action(
-                KEY_BROWSER_TAG_MODE_TOGGLE,
-                ButtonDesc::new(Rect::ZERO, mode_label)
-                    .with_variant(ButtonVariant::Subtle)
-                    .compact(),
-                ContentBrowserAction::SetTagMatchMode(next_mode),
-            );
-            row.button_action(
-                browser_key("daw_cb_sort_btn"),
-                ButtonDesc::new(Rect::ZERO, state.filter.sort_order.label())
-                    .with_variant(ButtonVariant::Subtle)
-                    .compact(),
-                ContentBrowserAction::SetSortOrder(state.filter.sort_order.next()),
-            );
-            row.button_action(
-                KEY_BROWSER_CLEAR_FILTERS_BTN,
-                ButtonDesc::new(Rect::ZERO, COPY_FILTER_CLEAR)
-                    .with_variant(ButtonVariant::Subtle)
-                    .compact(),
-                ContentBrowserAction::ClearFilters,
-            );
-        });
+        bar.container(
+            browser_key("daw_cb_toolbar_controls"),
+            controls_row,
+            |row| {
+                row.badge(
+                    browser_key("daw_cb_search_badge"),
+                    BadgeDesc::label(format_search_badge(&state.filter.search_query)),
+                );
+                row.button_action(
+                    KEY_BROWSER_FAVORITES_TOGGLE,
+                    ButtonDesc::new(Rect::ZERO, COPY_FILTER_FAVORITES_ONLY)
+                        .with_variant(if state.filter.favorites_only {
+                            ButtonVariant::Primary
+                        } else {
+                            ButtonVariant::Subtle
+                        })
+                        .compact(),
+                    ContentBrowserAction::ToggleFavoritesOnly,
+                );
+                let mode_label = match state.filter.tag_match_mode {
+                    TagMatchMode::All => COPY_FILTER_MATCH_ALL,
+                    TagMatchMode::Any => COPY_FILTER_MATCH_ANY,
+                };
+                let next_mode = match state.filter.tag_match_mode {
+                    TagMatchMode::All => TagMatchMode::Any,
+                    TagMatchMode::Any => TagMatchMode::All,
+                };
+                row.button_action(
+                    KEY_BROWSER_TAG_MODE_TOGGLE,
+                    ButtonDesc::new(Rect::ZERO, mode_label)
+                        .with_variant(ButtonVariant::Subtle)
+                        .compact(),
+                    ContentBrowserAction::SetTagMatchMode(next_mode),
+                );
+                row.button_action(
+                    browser_key("daw_cb_sort_btn"),
+                    ButtonDesc::new(Rect::ZERO, state.filter.sort_order.label())
+                        .with_variant(ButtonVariant::Subtle)
+                        .compact(),
+                    ContentBrowserAction::SetSortOrder(state.filter.sort_order.next()),
+                );
+                row.button_action(
+                    KEY_BROWSER_CLEAR_FILTERS_BTN,
+                    ButtonDesc::new(Rect::ZERO, COPY_FILTER_CLEAR)
+                        .with_variant(ButtonVariant::Subtle)
+                        .compact(),
+                    ContentBrowserAction::ClearFilters,
+                );
+            },
+        );
 
         let tags = state.available_tags();
         let max_tags = if metrics.compact { 6 } else { 10 };

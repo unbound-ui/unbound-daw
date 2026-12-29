@@ -289,11 +289,13 @@ fn drag_drop_compatibility_matrix_and_quick_load_emit_typed_events() {
 
     let mut state = ContentBrowserViewState::with_default_catalog(ThemeKind::Dark);
     state
-        .apply_action(ContentBrowserAction::SetQuickLoadContext(QuickLoadContext {
-            selected_track_id: Some(tid),
-            selected_insert_slot: 2,
-            master_insert_slot: 0,
-        }))
+        .apply_action(ContentBrowserAction::SetQuickLoadContext(
+            QuickLoadContext {
+                selected_track_id: Some(tid),
+                selected_insert_slot: 2,
+                master_insert_slot: 0,
+            },
+        ))
         .expect("set quick load context");
 
     state
