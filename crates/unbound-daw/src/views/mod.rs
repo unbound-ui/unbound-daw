@@ -9,6 +9,7 @@ pub mod meters;
 pub mod mixer;
 pub mod perf_export_hud;
 pub mod piano_roll;
+pub mod piano_roll_compose;
 pub mod piano_roll_expr;
 pub mod piano_roll_lanes;
 pub mod project_ux;
