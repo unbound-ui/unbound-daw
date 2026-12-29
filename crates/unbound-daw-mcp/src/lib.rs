@@ -9,6 +9,7 @@ pub mod perf_export;
 pub mod protocol;
 pub mod resources;
 pub mod sampler_mastering;
+pub mod semantic_timbre;
 pub mod service;
 pub mod telemetry_gate;
 pub mod tools;

@@ -204,5 +204,6 @@ pub fn all_tool_descriptors() -> Vec<ToolDescriptor> {
     tools.extend(crate::sampler_mastering::sampler_mastering_tool_descriptors());
     tools.extend(crate::perf_export::perf_export_tool_descriptors());
     tools.extend(crate::patch_synth_v2::patch_synth_v2_tool_descriptors());
+    tools.extend(crate::semantic_timbre::semantic_timbre_tool_descriptors());
     tools
 }
