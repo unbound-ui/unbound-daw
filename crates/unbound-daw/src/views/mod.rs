@@ -1,6 +1,7 @@
 pub mod arranger_track;
 pub mod audio_to_patch;
 pub mod automix;
+pub mod content_browser;
 pub mod dsp_curves;
 pub mod file_dialog;
 pub mod folder_vca;
