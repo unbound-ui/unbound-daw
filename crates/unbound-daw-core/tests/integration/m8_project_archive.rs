@@ -301,7 +301,9 @@ fn smart_relocator_exact_heuristic_conflict_batch_manual_and_silent() {
     fs::write(conflict_a.join("vocal_hook.wav"), &vocal_take_a).unwrap();
     fs::write(&manual_vocal_path, &vocal_take_b).unwrap();
 
-    let scan = scan_relocation_candidates(&loaded.missing_assets, &[search_root.clone()]).unwrap();
+    let scan =
+        scan_relocation_candidates(&loaded.missing_assets, std::slice::from_ref(&search_root))
+            .unwrap();
     assert_eq!(scan.scanned_file_count, 4);
 
     let kick_entry = scan

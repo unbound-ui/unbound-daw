@@ -17,7 +17,7 @@ use crate::project_archive::error::ProjectArchiveError;
 
 pub const MAX_SCAN_DEPTH: usize = 16;
 pub const MAX_SCANNED_FILES: usize = 4_096;
-pub const MIN_HEURISTIC_CANDIDATE_SCORE: u16 = 250;
+pub const MIN_HEURISTIC_CANDIDATE_SCORE: u16 = 400;
 pub const EXACT_SHA256_SCORE: u16 = 1_000;
 pub const CONFLICT_SCORE_MARGIN: u16 = 50;
 pub const MAX_SILENT_PLACEHOLDER_FRAMES: u64 = 48_000 * 600;
