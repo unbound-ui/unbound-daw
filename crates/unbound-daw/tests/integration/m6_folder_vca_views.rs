@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 
 use unbound_app::AppRuntime;
+use unbound_app::testing::OffscreenTestHarness;
 use unbound_daw::views::folder_vca::{
     FolderTreeRowKind, FolderVcaHarnessApp, FolderVcaViewAction, FolderVcaViewController,
-    apply_folder_vca_action, build_folder_summary_draw_commands, build_ghost_fader_draw_commands,
+    KEY_FOLDER_TREE_CARD, KEY_FOLDER_VCA_ROOT, KEY_VCA_STRIP_CARD, apply_folder_vca_action,
+    build_folder_summary_draw_commands, build_ghost_fader_draw_commands,
     build_visible_folder_tree_rows, compute_vca_ghost_faders,
 };
 use unbound_daw_core::folder_vca::{
@@ -14,7 +16,8 @@ use unbound_daw_core::id::TrackId;
 use unbound_daw_core::model::{BusTarget, GainDb, MidiClip, Pan, Project, Track};
 use unbound_daw_core::patch::{NodeKindId, NonEmptyString, PatchGraph, PatchNode};
 use unbound_daw_core::timebase::{BeatUnit, BpmMilli, Tick, TickDuration, TimeSignature, Timebase};
-use unbound_ui::math::Vec2;
+use unbound_ui::math::{Rect, Vec2};
+use unbound_ui::theme::ThemeKind;
 
 fn build_fixture_project() -> (Project, TrackId, TrackId, TrackFolderId, VcaGroupId) {
     let timebase = Timebase::new(
@@ -213,4 +216,45 @@ fn folder_collapse_and_vca_actions_update_ghost_faders_and_invalidate_runtime() 
     )
     .expect("overview check");
     assert_eq!(overview_check.total_clip_count, 2);
+}
+
+#[test]
+fn folder_vca_offscreen_render_and_visual_snapshot() {
+    let (mut project, _t1, _t2, folder_id, _vca_id) = build_fixture_project();
+    apply_folder_vca_command(
+        &mut project,
+        &FolderVcaCommand::SetFolderCollapsed {
+            folder_id,
+            collapsed: true,
+        },
+    )
+    .expect("collapse folder for visual snapshot");
+
+    let app = FolderVcaHarnessApp::new(project, Vec2::new(1080.0, 520.0));
+    let Ok(mut harness) = OffscreenTestHarness::try_new(app, 1080, 520) else {
+        return;
+    };
+    harness.runtime_mut().set_theme(ThemeKind::Dark);
+    let img = harness.render_frame(0.0).expect("render offscreen frame");
+    assert!(!img.region_is_uniform(Rect::new(0.0, 0.0, 1080.0, 520.0)));
+
+    let root_rect = harness
+        .runtime_mut()
+        .widget_rect(KEY_FOLDER_VCA_ROOT)
+        .expect("root rect");
+    let tree_rect = harness
+        .runtime_mut()
+        .widget_rect(KEY_FOLDER_TREE_CARD)
+        .expect("tree card rect");
+    let vca_rect = harness
+        .runtime_mut()
+        .widget_rect(KEY_VCA_STRIP_CARD)
+        .expect("vca strip card rect");
+    assert!(root_rect.size.x >= 520.0 && root_rect.size.y >= 240.0);
+    assert!(tree_rect.size.x > 100.0 && vca_rect.size.x > 100.0);
+
+    if let Ok(out_path) = std::env::var("M6_FOLDER_VCA_SNAPSHOT_OUT") {
+        img.save_png(out_path)
+            .expect("save folder_vca snapshot png");
+    }
 }
