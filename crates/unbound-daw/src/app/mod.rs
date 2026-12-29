@@ -5,6 +5,7 @@ mod events;
 mod project_audio;
 mod shortcuts;
 mod tempo_actions;
+pub mod theme_host;
 
 use std::path::PathBuf;
 

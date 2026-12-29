@@ -2,6 +2,10 @@ pub mod actions;
 pub mod inspect;
 
 use serde_json::{Value, json};
+use unbound_app::capability::{
+    CAPABILITY_THEME_DIAGNOSTICS, CAPABILITY_THEME_GET, CAPABILITY_THEME_PATCH,
+    CAPABILITY_THEME_RESET, register_theme_capabilities,
+};
 use unbound_app::control_plane::JobCapabilityProvider;
 use unbound_app::{
     CapabilityError, CapabilityProvider, CapabilityRegistry, CapabilitySpec, CommandRisk,
@@ -44,8 +48,19 @@ pub fn parse_drawer_tab(raw: &str) -> Option<BottomDrawerTab> {
 pub fn theme_label(theme: ThemeKind) -> &'static str {
     match theme {
         ThemeKind::Light => "light",
-        ThemeKind::Dark | ThemeKind::HighContrast => "dark",
+        ThemeKind::Dark => "dark",
+        ThemeKind::HighContrast => "high-contrast",
     }
+}
+
+pub fn is_theme_capability(method: &str) -> bool {
+    matches!(
+        method,
+        CAPABILITY_THEME_GET
+            | CAPABILITY_THEME_PATCH
+            | CAPABILITY_THEME_DIAGNOSTICS
+            | CAPABILITY_THEME_RESET
+    )
 }
 
 fn readonly_cmd(name: &str, description: &str, params_schema: Value) -> ControlCommandSpec {
@@ -242,8 +257,18 @@ fn base_control_commands() -> Vec<ControlCommandSpec> {
         ),
         mutating_cmd(
             "daw.theme.set",
-            "切换应用明暗主题",
-            json!({ "type": "object", "required": ["theme"], "properties": { "theme": { "type": "string", "enum": ["dark", "light"] } } }),
+            "切换应用主题模式（深色、浅色或高对比度无障碍）",
+            json!({ "type": "object", "required": ["theme"], "properties": { "theme": { "type": "string", "enum": ["dark", "light", "high-contrast"] } } }),
+        ),
+        mutating_cmd(
+            "daw.theme.editor.open",
+            "打开独立窗口主题编辑器",
+            empty_schema(),
+        ),
+        mutating_cmd(
+            "daw.theme.editor.close",
+            "关闭独立窗口主题编辑器",
+            empty_schema(),
         ),
     ];
     cmds.extend(actions::extra_control_commands());
@@ -280,6 +305,7 @@ pub fn daw_capability_registry() -> CapabilityRegistry {
     let mut registry = CapabilityRegistry::new();
     let _ = registry.register_provider(&DawControlCapabilityProvider);
     let _ = registry.register_provider(&JobCapabilityProvider);
+    let _ = register_theme_capabilities(&mut registry);
     registry
 }
 
