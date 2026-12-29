@@ -86,7 +86,7 @@ fn all_five_demo_songs_validate_and_roundtrip_persistence() {
         project.validate(&registry).unwrap();
 
         let encoded = encode_json(&project).unwrap();
-        let decoded = decode_json(&encoded).unwrap();
+        let decoded = decode_json(&encoded, &registry).unwrap();
         assert!(
             decoded.warnings.is_empty(),
             "demo song '{}' produced persistence warnings: {:?}",

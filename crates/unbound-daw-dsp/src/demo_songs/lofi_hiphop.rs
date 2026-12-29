@@ -171,7 +171,7 @@ pub fn build_lofi_hiphop_project() -> Result<Arc<Project>, DspError> {
                 push_note(&mut project, &mut perc_notes, tick, SIXTEENTH, 42, vel)?;
             }
         }
-        if bar >= 4 && bar < 14 {
+        if (4..14).contains(&bar) {
             push_note(&mut project, &mut perc_notes, base + PPQ * 2 - SIXTEENTH, SIXTEENTH, 37, 68)?;
             push_note(&mut project, &mut perc_notes, base + PPQ * 3 + HALF_BEAT, SIXTEENTH, 37, 62)?;
         }
