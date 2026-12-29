@@ -23,6 +23,7 @@ mod m5_upstream_sync;
 mod m6_folder_vca_views;
 mod m6_ui_comping;
 mod m7_content_browser;
+mod m8_collab_proposal_review;
 mod shell_smoke;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;
