@@ -1,5 +1,6 @@
 pub mod acoustic;
 pub mod arrangement;
+pub mod arranger_track;
 pub mod audio_clip;
 pub mod audio_elastic;
 pub mod audio_record;

@@ -1,6 +1,8 @@
+pub mod arranger_track;
 pub mod audio_to_patch;
 pub mod automix;
 pub mod content_browser;
+pub mod dsp_curves;
 pub mod file_dialog;
 pub mod freeze_panel;
 pub mod layout;
@@ -9,6 +11,7 @@ pub mod meters;
 pub mod mixer;
 pub mod perf_export_hud;
 pub mod piano_roll;
+pub mod piano_roll_compose;
 pub mod piano_roll_expr;
 pub mod piano_roll_lanes;
 pub mod project_ux;
@@ -23,6 +26,7 @@ pub mod track_header_pro;
 pub mod tracks;
 pub mod transport;
 pub mod viewmodel;
+pub mod visualizers;
 pub mod whitebox;
 
 use std::collections::BTreeMap;
