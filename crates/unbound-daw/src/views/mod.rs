@@ -3,6 +3,7 @@ pub mod audio_to_patch;
 pub mod automix;
 pub mod dsp_curves;
 pub mod file_dialog;
+pub mod folder_vca;
 pub mod freeze_panel;
 pub mod layout;
 pub mod mastering_rack;

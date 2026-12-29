@@ -19,6 +19,7 @@ mod m5_dsp_curves_views;
 mod m5_piano_roll_compose;
 mod m5_piano_roll_lanes_views;
 mod m5_studio_transport_views;
+mod m6_folder_vca_views;
 mod shell_smoke;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;
