@@ -1,4 +1,4 @@
-use unbound_app::prelude::{AppRuntime, Application, DirtyFlags};
+use unbound_app::prelude::{AppRuntime, Application};
 use unbound_ui::theme::ThemeKind;
 
 use crate::views::streaming_delivery::copy::{
@@ -318,7 +318,7 @@ pub fn apply_streaming_delivery_action<A: Application>(
 ) -> Result<bool, StreamingDeliveryError> {
     let changed = state.apply_action(action)?;
     if changed {
-        runtime.invalidate(DirtyFlags::ALL);
+        runtime.invalidate();
     }
     Ok(changed)
 }
