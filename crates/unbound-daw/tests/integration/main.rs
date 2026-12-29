@@ -24,6 +24,7 @@ mod m5_upstream_sync;
 mod m6_folder_vca_views;
 mod m6_step_sequencer_views;
 mod m6_ui_comping;
+mod m6_ui_session_view;
 mod m7_content_browser;
 mod m8_collab_proposal_review;
 mod shell_smoke;
