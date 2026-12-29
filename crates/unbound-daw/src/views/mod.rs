@@ -3,6 +3,7 @@ pub mod audio_to_patch;
 pub mod audio_widgets;
 pub mod automix;
 pub mod collab_proposal_review;
+pub mod command_palette;
 pub mod comping;
 pub mod content_browser;
 pub mod dsp_curves;
