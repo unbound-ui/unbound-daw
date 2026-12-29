@@ -1,5 +1,6 @@
 pub mod audio_to_patch;
 pub mod automix;
+pub mod content_browser;
 pub mod file_dialog;
 pub mod freeze_panel;
 pub mod layout;
