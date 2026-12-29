@@ -20,6 +20,7 @@ pub mod piano_roll_lanes;
 pub mod project_ux;
 pub mod sampler_matrix;
 pub mod shortcuts;
+pub mod step_sequencer;
 pub mod studio_theme;
 pub mod studio_transport;
 pub mod tempo_track;
