@@ -21,6 +21,7 @@ mod m5_piano_roll_lanes_views;
 mod m5_studio_transport_views;
 mod m5_timeline_clip_ops;
 mod m5_upstream_sync;
+mod m5_workspace_shell;
 mod m6_folder_vca_views;
 mod m6_step_sequencer_views;
 mod m6_ui_comping;
