@@ -196,6 +196,13 @@ pub fn dispatch_tool(
         "daw_timbre_apply_style_macro" => {
             crate::semantic_timbre::timbre_apply_style_macro(host, arguments)
         }
+        "daw_ref_extract_acoustic_profile" => {
+            crate::ref_master_mix::ref_extract_acoustic_profile(host, arguments)
+        }
+        "daw_ref_match_master_mix" => crate::ref_master_mix::ref_match_master_mix(host, arguments),
+        "daw_ref_compare_acoustic_report" => {
+            crate::ref_master_mix::ref_compare_acoustic_report(host, arguments)
+        }
         _ => Err(McpError::MethodNotFound(format!("unknown tool '{name}'"))),
     }
 }
