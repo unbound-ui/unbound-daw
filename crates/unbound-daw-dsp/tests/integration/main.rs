@@ -29,6 +29,7 @@ mod m7_factory_fx_chains_acoustic;
 mod m7_factory_instruments_acoustic;
 mod m7_fm_synth;
 mod m7_fx_delay_mod;
+mod m7_fx_mastering_dynamics;
 mod m7_fx_pitch_correct;
 mod m7_granular;
 mod m7_phys_model;
