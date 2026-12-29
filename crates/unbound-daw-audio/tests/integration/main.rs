@@ -12,4 +12,5 @@ mod e7_bridge_modular_parity;
 mod m1_freeze_bypass_realtime;
 mod m4_audio_rt_budget;
 mod m7_audio_telemetry_fft;
+mod m8_hardware_prefs;
 mod realtime_bridge_and_null_clock;

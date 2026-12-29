@@ -1,4 +1,5 @@
 mod driver;
+pub mod hardware_prefs;
 mod snapshot;
 mod synth_params;
 mod telemetry;
