@@ -240,6 +240,7 @@ fn m8_async_ref_match_converges_and_commits_with_single_step_undo() {
     assert!(!outcome.proposed_commands.is_empty());
 
     let before_rev = host.bus().snapshot().revision;
+    let before_master_fx = host.bus().snapshot().master_fx.clone();
     let _ = host
         .execute_commands(
             NonEmptyString::new("Apply M8 Reference Master Mix").unwrap(),
@@ -250,6 +251,7 @@ fn m8_async_ref_match_converges_and_commits_with_single_step_undo() {
         .unwrap();
     assert_eq!(host.bus().snapshot().revision.get(), before_rev.get() + 1);
     assert!(host.bus().snapshot().master_fx.is_some());
+    assert_ne!(host.bus().snapshot().master_fx, before_master_fx);
 
     let compare_res = host
         .call_tool(
@@ -270,7 +272,7 @@ fn m8_async_ref_match_converges_and_commits_with_single_step_undo() {
     assert!(comparison.true_peak_dbtp <= -1.0);
 
     let _ = host.call_tool("daw_history_undo", json!({})).unwrap();
-    assert!(host.bus().snapshot().master_fx.is_none());
+    assert_eq!(host.bus().snapshot().master_fx, before_master_fx);
 }
 
 #[test]
