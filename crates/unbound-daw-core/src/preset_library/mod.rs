@@ -2,6 +2,7 @@ pub mod builtins;
 pub mod catalog;
 pub mod codec;
 pub mod factory_fx_chains;
+pub mod factory_instruments;
 pub mod types;
 pub mod validate;
 
@@ -12,6 +13,7 @@ pub use codec::{
     import_preset_json,
 };
 pub use factory_fx_chains::build_factory_fx_chain_presets;
+pub use factory_instruments::build_factory_instrument_presets;
 pub use types::{
     BatchImportOutcome, DrumSamplerPresetPayload, ImportAction, ImportConflictPolicy,
     ImportedPresetRecord, MAX_PRESET_CATEGORY_LEN, MAX_PRESET_ID_LEN, MAX_PRESET_TAG_LEN,
