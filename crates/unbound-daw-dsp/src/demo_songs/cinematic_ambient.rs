@@ -7,11 +7,11 @@ use unbound_daw_core::patch::ParamKey;
 use unbound_daw_core::timebase::PPQ;
 
 use crate::{
-    DspError, DspNodeRegistry, NODE_KIND_DRUM_KIT, NODE_KIND_FX_COMPRESSOR,
-    NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_REVERB, NODE_KIND_FX_STEREO_CHORUS,
-    NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER,
-    NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PLUCK,
-    NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WIND,
+    DspError, DspNodeRegistry, NODE_KIND_DRUM_KIT, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_PARAMETRIC_EQ,
+    NODE_KIND_FX_REVERB, NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY,
+    NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER, NODE_KIND_SYNTH_BASS,
+    NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY,
+    NODE_KIND_SYNTH_WIND,
 };
 
 use super::catalog::DEMO_SONG_TOTAL_TICKS;
@@ -297,13 +297,7 @@ pub fn build_cinematic_ambient_project() -> Result<Arc<Project>, DspError> {
     let mut pad_high_notes = BTreeMap::new();
     for bar in (4..16u64).step_by(2) {
         let chord = high_chords[((bar / 2) as usize) % high_chords.len()];
-        let vel = if bar < 12 {
-            74
-        } else if bar < 14 {
-            88
-        } else {
-            62
-        };
+        let vel = if bar < 12 { 74 } else if bar < 14 { 88 } else { 62 };
         push_chord(
             &mut project,
             &mut pad_high_notes,
@@ -374,7 +368,14 @@ pub fn build_cinematic_ambient_project() -> Result<Arc<Project>, DspError> {
         for (step, &pitch) in arp.iter().enumerate() {
             let offset = bar * BAR_TICKS + (step as u64) * HALF_BEAT;
             let vel = if step % 2 == 0 { 76 } else { 62 };
-            push_note(&mut project, &mut harp_notes, offset, PPQ, pitch, vel)?;
+            push_note(
+                &mut project,
+                &mut harp_notes,
+                offset,
+                HALF_BEAT,
+                pitch,
+                vel,
+            )?;
         }
     }
     let _ = add_track(
@@ -622,14 +623,7 @@ pub fn build_cinematic_ambient_project() -> Result<Arc<Project>, DspError> {
     for bar in 8..14u64 {
         let base = bar * BAR_TICKS;
         let heavy = bar >= 12;
-        push_note(
-            &mut project,
-            &mut taiko_notes,
-            base,
-            PPQ,
-            36,
-            if heavy { 112 } else { 94 },
-        )?;
+        push_note(&mut project, &mut taiko_notes, base, PPQ, 36, if heavy { 112 } else { 94 })?;
         push_note(
             &mut project,
             &mut taiko_notes,
@@ -648,14 +642,7 @@ pub fn build_cinematic_ambient_project() -> Result<Arc<Project>, DspError> {
         )?;
         if heavy {
             push_note(&mut project, &mut taiko_notes, base + PPQ, HALF_BEAT, 37, 74)?;
-            push_note(
-                &mut project,
-                &mut taiko_notes,
-                base + PPQ * 3,
-                HALF_BEAT,
-                36,
-                102,
-            )?;
+            push_note(&mut project, &mut taiko_notes, base + PPQ * 3, HALF_BEAT, 36, 102)?;
         }
     }
     let _ = add_track(

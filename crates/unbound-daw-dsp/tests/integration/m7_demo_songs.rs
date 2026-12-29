@@ -11,6 +11,85 @@ use unbound_daw_dsp::{
     OfflineRenderer, RenderKernel, RenderSeed, analyze_stereo_slices_detailed,
 };
 
+fn assert_demo_song_acoustic_quality(id: DemoSongId, seed_value: u64) {
+    let registry = DspNodeRegistry::new();
+    let sr = SampleRate::new(48_000).unwrap();
+    let project = build_demo_song(id).unwrap();
+    let seed = RenderSeed::new(seed_value);
+    let end_frame = project
+        .timebase
+        .tick_to_sample(Tick::new(DEMO_SONG_TOTAL_TICKS), sr, RoundingMode::Nearest)
+        .unwrap();
+
+    let buf = OfflineRenderer::render_buffer(
+        &project,
+        sr,
+        seed,
+        SampleFrame::ZERO,
+        end_frame,
+        &registry,
+    )
+    .unwrap();
+    assert_eq!(buf.left.len() as u64, end_frame.get());
+    assert_eq!(buf.right.len() as u64, end_frame.get());
+
+    let report = analyze_stereo_slices_detailed(&buf.left, &buf.right, sr);
+    let gate = AcousticGatePolicy::clean_mix().evaluate(&report);
+    assert!(
+        gate.passed(),
+        "demo song '{}' failed clean_mix acoustic gate: {:?} (lufs={:.2}, dbtp={:.2}, rms={:.2}, dc_l={:.5}, dc_r={:.5})",
+        id.as_str(),
+        gate.findings,
+        report.integrated_lufs,
+        report.true_peak_dbtp,
+        report.core.rms_dbfs,
+        report.core.dc_offset_l,
+        report.core.dc_offset_r
+    );
+    assert_eq!(report.core.nan_inf_count, 0);
+    assert_eq!(report.core.clip_sample_count, 0);
+    assert!(report.core.dc_offset_l.abs() < 0.02);
+    assert!(report.core.dc_offset_r.abs() < 0.02);
+    assert!(
+        report.true_peak_dbtp <= -0.5,
+        "demo song '{}' true peak too hot: {:.2} dBTP",
+        id.as_str(),
+        report.true_peak_dbtp
+    );
+    assert!(report.integrated_lufs.is_finite());
+    assert!(report.lufs_gated);
+    assert!(
+        (-22.0..=-8.0).contains(&report.integrated_lufs),
+        "demo song '{}' integrated LUFS out of commercial range [-22, -8]: {:.2} LUFS",
+        id.as_str(),
+        report.integrated_lufs
+    );
+    assert!(
+        (-30.0..=-6.0).contains(&report.core.rms_dbfs),
+        "demo song '{}' rms_dbfs out of range: {:.2}",
+        id.as_str(),
+        report.core.rms_dbfs
+    );
+    assert!(
+        report.core.band_energies.low_dbfs > -60.0,
+        "demo song '{}' low band too quiet: {:.2}",
+        id.as_str(),
+        report.core.band_energies.low_dbfs
+    );
+    assert!(
+        report.core.band_energies.mid_dbfs > -60.0,
+        "demo song '{}' mid band too quiet: {:.2}",
+        id.as_str(),
+        report.core.band_energies.mid_dbfs
+    );
+    assert!(
+        report.core.band_energies.high_dbfs > -60.0,
+        "demo song '{}' high band too quiet: {:.2}",
+        id.as_str(),
+        report.core.band_energies.high_dbfs
+    );
+}
+
 #[test]
 fn catalog_lists_all_five_demo_songs_and_matches_built_projects() {
     let catalog = demo_song_catalog();
@@ -99,86 +178,28 @@ fn all_five_demo_songs_validate_and_roundtrip_persistence() {
 }
 
 #[test]
-fn all_five_demo_songs_pass_headless_acoustic_quality_gate() {
-    let registry = DspNodeRegistry::new();
-    let sr = SampleRate::new(48_000).unwrap();
+fn electronic_house_passes_headless_acoustic_quality_gate() {
+    assert_demo_song_acoustic_quality(DemoSongId::ElectronicHouse, 0x2026_0700_0001);
+}
 
-    for (idx, id) in DemoSongId::ALL.iter().copied().enumerate() {
-        let project = build_demo_song(id).unwrap();
-        let seed = RenderSeed::new(0x2026_0700_0001 + idx as u64);
-        let end_frame = project
-            .timebase
-            .tick_to_sample(Tick::new(DEMO_SONG_TOTAL_TICKS), sr, RoundingMode::Nearest)
-            .unwrap();
+#[test]
+fn lofi_hiphop_passes_headless_acoustic_quality_gate() {
+    assert_demo_song_acoustic_quality(DemoSongId::LofiHipHop, 0x2026_0700_0002);
+}
 
-        let buf = OfflineRenderer::render_buffer(
-            &project,
-            sr,
-            seed,
-            SampleFrame::ZERO,
-            end_frame,
-            &registry,
-        )
-        .unwrap();
-        assert_eq!(buf.left.len() as u64, end_frame.get());
-        assert_eq!(buf.right.len() as u64, end_frame.get());
+#[test]
+fn synthwave_passes_headless_acoustic_quality_gate() {
+    assert_demo_song_acoustic_quality(DemoSongId::Synthwave, 0x2026_0700_0003);
+}
 
-        let report = analyze_stereo_slices_detailed(&buf.left, &buf.right, sr);
-        let gate = AcousticGatePolicy::clean_mix().evaluate(&report);
-        assert!(
-            gate.passed(),
-            "demo song '{}' failed clean_mix acoustic gate: {:?} (lufs={:.2}, dbtp={:.2}, rms={:.2}, dc_l={:.5}, dc_r={:.5})",
-            id.as_str(),
-            gate.findings,
-            report.integrated_lufs,
-            report.true_peak_dbtp,
-            report.core.rms_dbfs,
-            report.core.dc_offset_l,
-            report.core.dc_offset_r
-        );
-        assert_eq!(report.core.nan_inf_count, 0);
-        assert_eq!(report.core.clip_sample_count, 0);
-        assert!(report.core.dc_offset_l.abs() < 0.02);
-        assert!(report.core.dc_offset_r.abs() < 0.02);
-        assert!(
-            report.true_peak_dbtp <= -0.5,
-            "demo song '{}' true peak too hot: {:.2} dBTP",
-            id.as_str(),
-            report.true_peak_dbtp
-        );
-        assert!(report.integrated_lufs.is_finite());
-        assert!(report.lufs_gated);
-        assert!(
-            (-22.0..=-8.0).contains(&report.integrated_lufs),
-            "demo song '{}' integrated LUFS out of commercial range [-22, -8]: {:.2} LUFS",
-            id.as_str(),
-            report.integrated_lufs
-        );
-        assert!(
-            (-30.0..=-6.0).contains(&report.core.rms_dbfs),
-            "demo song '{}' rms_dbfs out of range: {:.2}",
-            id.as_str(),
-            report.core.rms_dbfs
-        );
-        assert!(
-            report.core.band_energies.low_dbfs > -60.0,
-            "demo song '{}' low band too quiet: {:.2}",
-            id.as_str(),
-            report.core.band_energies.low_dbfs
-        );
-        assert!(
-            report.core.band_energies.mid_dbfs > -60.0,
-            "demo song '{}' mid band too quiet: {:.2}",
-            id.as_str(),
-            report.core.band_energies.mid_dbfs
-        );
-        assert!(
-            report.core.band_energies.high_dbfs > -60.0,
-            "demo song '{}' high band too quiet: {:.2}",
-            id.as_str(),
-            report.core.band_energies.high_dbfs
-        );
-    }
+#[test]
+fn cinematic_ambient_passes_headless_acoustic_quality_gate() {
+    assert_demo_song_acoustic_quality(DemoSongId::CinematicAmbient, 0x2026_0700_0004);
+}
+
+#[test]
+fn funk_pop_passes_headless_acoustic_quality_gate() {
+    assert_demo_song_acoustic_quality(DemoSongId::FunkPop, 0x2026_0700_0005);
 }
 
 #[test]
