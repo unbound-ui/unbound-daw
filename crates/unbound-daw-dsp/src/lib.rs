@@ -1,4 +1,5 @@
 pub mod audio_clip;
+pub mod audio_slicing;
 pub mod automation;
 pub mod comping_render;
 pub mod delivery_export;

@@ -4,6 +4,7 @@ pub mod arranger_track;
 pub mod audio_clip;
 pub mod audio_elastic;
 pub mod audio_record;
+pub mod audio_slicing;
 pub mod audio_to_patch;
 pub mod automation;
 pub mod automix;
