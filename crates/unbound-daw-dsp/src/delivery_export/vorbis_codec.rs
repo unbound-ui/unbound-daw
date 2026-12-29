@@ -257,18 +257,10 @@ pub fn decode_ogg_vorbis_stereo(
                         ));
                     }
                     channels = payload[11];
-                    sample_rate_hz = u32::from_le_bytes([
-                        payload[12],
-                        payload[13],
-                        payload[14],
-                        payload[15],
-                    ]);
-                    nominal_bitrate_bps = u32::from_le_bytes([
-                        payload[20],
-                        payload[21],
-                        payload[22],
-                        payload[23],
-                    ]);
+                    sample_rate_hz =
+                        u32::from_le_bytes([payload[12], payload[13], payload[14], payload[15]]);
+                    nominal_bitrate_bps =
+                        u32::from_le_bytes([payload[20], payload[21], payload[22], payload[23]]);
                     saw_id = true;
                 }
                 3 => {

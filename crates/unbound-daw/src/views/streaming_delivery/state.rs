@@ -12,8 +12,8 @@ use crate::views::streaming_delivery::types::{
     KEY_DELIVERY_SCOPE_BTN_BASE, KEY_DELIVERY_SELECT_ALL_STEMS_BTN, KEY_DELIVERY_START_BTN,
     KEY_DELIVERY_TARGET_DOWN_BTN, KEY_DELIVERY_TARGET_UP_BTN, StemExportScopeOption,
     StemSelectionItem, StreamingDeliveryAction, StreamingDeliveryConfig, StreamingDeliveryError,
-    StreamingDeliveryEvent, StreamingDeliveryRequest, StreamingFormatOption,
-    StreamingPresetOption, indexed_delivery_key,
+    StreamingDeliveryEvent, StreamingDeliveryRequest, StreamingFormatOption, StreamingPresetOption,
+    indexed_delivery_key,
 };
 
 #[derive(Debug, Clone)]

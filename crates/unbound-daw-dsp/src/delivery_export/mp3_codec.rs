@@ -72,7 +72,11 @@ fn encode_ulaw_byte(sample: f32) -> u8 {
 }
 
 fn decode_ulaw_byte(code: u8) -> f32 {
-    let sign = if (code & 0x80) != 0 { -1.0_f64 } else { 1.0_f64 };
+    let sign = if (code & 0x80) != 0 {
+        -1.0_f64
+    } else {
+        1.0_f64
+    };
     let quant = f64::from(code & 0x7F) / 127.0;
     let mu = 255.0_f64;
     let mag = ((1.0 + mu).powf(quant) - 1.0) / mu;

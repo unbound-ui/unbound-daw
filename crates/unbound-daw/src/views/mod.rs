@@ -27,9 +27,9 @@ pub mod sampler_matrix;
 pub mod session_view;
 pub mod shortcuts;
 pub mod step_sequencer;
+pub mod streaming_delivery;
 pub mod studio_theme;
 pub mod studio_transport;
-pub mod streaming_delivery;
 pub mod tempo_track;
 pub mod timeline;
 pub mod timeline_clip_ops;
@@ -259,6 +259,7 @@ pub struct WorkspaceViewState {
     pub mastering_rack: MasteringRackViewState,
     pub preset_browser: PresetBrowserUiState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
+    pub streaming_delivery: streaming_delivery::StreamingDeliveryWizardState,
 }
 
 fn preset_kind_label(kind: PresetKind) -> &'static str {

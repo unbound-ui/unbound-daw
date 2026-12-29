@@ -184,7 +184,9 @@ pub fn compute_loudness_metrics(
     }
 }
 
-pub fn evaluate_platform_compliance_badges(metrics: LoudnessMetrics) -> Vec<PlatformComplianceBadge> {
+pub fn evaluate_platform_compliance_badges(
+    metrics: LoudnessMetrics,
+) -> Vec<PlatformComplianceBadge> {
     let platforms = [
         ("spotify", SPOTIFY_TARGET_LUFS, SPOTIFY_CEILING_DBTP),
         (
@@ -389,7 +391,11 @@ impl LoudnessComplianceCertificate {
         let _ = writeln!(
             out,
             "- 总体门禁：{}",
-            if self.all_passed { "通过" } else { "未通过" }
+            if self.all_passed {
+                "通过"
+            } else {
+                "未通过"
+            }
         );
         let _ = writeln!(out);
         let _ = writeln!(out, "## 母带实测指标");
@@ -424,7 +430,10 @@ impl LoudnessComplianceCertificate {
         let _ = writeln!(out);
         let _ = writeln!(out, "## 流媒体平台合规徽章");
         let _ = writeln!(out);
-        let _ = writeln!(out, "| 平台 | 目标响度 | 真峰值上限 | 响度偏差 | 峰值余量 | 状态 |");
+        let _ = writeln!(
+            out,
+            "| 平台 | 目标响度 | 真峰值上限 | 响度偏差 | 峰值余量 | 状态 |"
+        );
         let _ = writeln!(out, "| --- | --- | --- | --- | --- | --- |");
         for badge in &self.platform_badges {
             let _ = writeln!(
@@ -441,7 +450,10 @@ impl LoudnessComplianceCertificate {
         let _ = writeln!(out);
         let _ = writeln!(out, "## 交付文件校验清单 (SHA-256)");
         let _ = writeln!(out);
-        let _ = writeln!(out, "| 文件名 | 角色 | 格式 | 大小(字节) | 响度 | 真峰值 | SHA-256 |");
+        let _ = writeln!(
+            out,
+            "| 文件名 | 角色 | 格式 | 大小(字节) | 响度 | 真峰值 | SHA-256 |"
+        );
         let _ = writeln!(out, "| --- | --- | --- | --- | --- | --- | --- |");
         for file in &self.files {
             let _ = writeln!(

@@ -210,18 +210,39 @@ fn evaluate_item_gate(metrics: LoudnessMetrics, ceiling_dbtp: f64) -> (bool, Str
     (true, "ok".to_string())
 }
 
-#[allow(clippy::too_many_arguments)]
-fn prepare_single_streaming_item(
-    output_dir: &Path,
+struct StreamingItemInput<'a> {
+    output_dir: &'a Path,
     file_name: String,
-    kind: &str,
+    kind: &'a str,
     track_id: Option<u64>,
     track_name: Option<String>,
-    left: &[f32],
-    right: &[f32],
-    spec: &StreamingDeliverySpec,
+    left: &'a [f32],
+    right: &'a [f32],
+    spec: &'a StreamingDeliverySpec,
     dither_seed: u64,
-) -> Result<(CertificateFileChecksum, LoudnessMetrics, PreparedDeliveryArtifact), DeliveryExportError> {
+}
+
+fn prepare_single_streaming_item(
+    input: StreamingItemInput<'_>,
+) -> Result<
+    (
+        CertificateFileChecksum,
+        LoudnessMetrics,
+        PreparedDeliveryArtifact,
+    ),
+    DeliveryExportError,
+> {
+    let StreamingItemInput {
+        output_dir,
+        file_name,
+        kind,
+        track_id,
+        track_name,
+        left,
+        right,
+        spec,
+        dither_seed,
+    } = input;
     let target_lufs = spec.preset.target_lufs();
     let ceiling_dbtp = spec.preset.true_peak_ceiling_dbtp();
 
@@ -389,17 +410,17 @@ pub fn render_streaming_delivery_bundle(
 
     if capture_master {
         let file_name = format!("{}_master.{ext}", spec.file_prefix);
-        let (entry, metrics, artifact) = prepare_single_streaming_item(
-            &spec.output_dir,
+        let (entry, metrics, artifact) = prepare_single_streaming_item(StreamingItemInput {
+            output_dir: &spec.output_dir,
             file_name,
-            "master",
-            None,
-            None,
-            &master_l,
-            &master_r,
+            kind: "master",
+            track_id: None,
+            track_name: None,
+            left: &master_l,
+            right: &master_r,
             spec,
-            spec.seed.0,
-        )?;
+            dither_seed: spec.seed.0,
+        })?;
         master_metrics = Some(metrics);
         file_entries.push(entry);
         artifacts.push(artifact);
@@ -413,17 +434,17 @@ pub fn render_streaming_delivery_bundle(
             .unwrap_or_else(|| format!("track_{}", track_id.get()));
         let slug = sanitize_file_slug(&track_name);
         let file_name = format!("{}_stem_{}_{slug}.{ext}", spec.file_prefix, track_id.get());
-        let (entry, metrics, artifact) = prepare_single_streaming_item(
-            &spec.output_dir,
+        let (entry, metrics, artifact) = prepare_single_streaming_item(StreamingItemInput {
+            output_dir: &spec.output_dir,
             file_name,
-            "stem",
-            Some(track_id.get()),
-            Some(track_name),
-            &buf_l,
-            &buf_r,
+            kind: "stem",
+            track_id: Some(track_id.get()),
+            track_name: Some(track_name),
+            left: &buf_l,
+            right: &buf_r,
             spec,
-            spec.seed.0.wrapping_add(track_id.get()),
-        )?;
+            dither_seed: spec.seed.0.wrapping_add(track_id.get()),
+        })?;
         if master_metrics.is_none() {
             master_metrics = Some(metrics);
         }

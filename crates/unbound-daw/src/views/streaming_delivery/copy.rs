@@ -1,5 +1,6 @@
 pub const COPY_WIZARD_TITLE: &str = "商业成品导出与流媒体交付向导";
-pub const COPY_WIZARD_SUBTITLE: &str = "内置平台响度预设、四倍过采样真峰值限幅、三角抖动与分轨合规证书";
+pub const COPY_WIZARD_SUBTITLE: &str =
+    "内置平台响度预设、四倍过采样真峰值限幅、三角抖动与分轨合规证书";
 
 pub const COPY_SECTION_PRESET: &str = "流媒体平台响度预设";
 pub const COPY_SECTION_FORMAT: &str = "音频封装格式与位深";
@@ -118,7 +119,10 @@ pub fn format_target_badge(target_lufs: f64, ceiling_dbtp: f64) -> String {
 }
 
 pub fn format_progress_caption(percent: f32, current_label: &str) -> String {
-    format!("当前进度 {:.0}%：{current_label}", percent.clamp(0.0, 100.0))
+    format!(
+        "当前进度 {:.0}%：{current_label}",
+        percent.clamp(0.0, 100.0)
+    )
 }
 
 pub fn format_certificate_metrics(

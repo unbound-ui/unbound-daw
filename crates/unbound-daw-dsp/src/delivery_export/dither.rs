@@ -48,12 +48,7 @@ fn bit_depth_bounds(bit_depth: u16) -> (f64, i32, i32) {
     }
 }
 
-fn quantize_channel(
-    samples: &[f32],
-    bit_depth: u16,
-    mode: DitherMode,
-    seed: u64,
-) -> Vec<i32> {
+fn quantize_channel(samples: &[f32], bit_depth: u16, mode: DitherMode, seed: u64) -> Vec<i32> {
     let (scale, min_q, max_q) = bit_depth_bounds(bit_depth);
     let mut rng = XorShift64::new(seed);
     let mut out = Vec::with_capacity(samples.len());

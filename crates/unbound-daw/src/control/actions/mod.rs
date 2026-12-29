@@ -8,6 +8,7 @@ pub mod m3;
 pub mod m4;
 pub mod midi_audio;
 pub mod mix_collab;
+pub mod streaming_delivery;
 pub mod transport;
 
 use std::path::Path;
@@ -160,6 +161,7 @@ pub fn extra_control_commands() -> Vec<ControlCommandSpec> {
     cmds.extend(m2::m2_control_commands());
     cmds.extend(m3::m3_control_commands());
     cmds.extend(m4::m4_control_commands());
+    cmds.extend(streaming_delivery::streaming_delivery_control_commands());
     cmds
 }
 
@@ -260,6 +262,14 @@ pub fn execute_workspace_control_action(
         });
     }
     if let Some(snapshot) = m4::try_execute(bridge, workspace, default_export_dir, name, params)? {
+        return Ok(ControlActionResult {
+            snapshot,
+            theme: current_theme,
+        });
+    }
+    if let Some(snapshot) =
+        streaming_delivery::try_execute(bridge, workspace, default_export_dir, name, params)?
+    {
         return Ok(ControlActionResult {
             snapshot,
             theme: current_theme,

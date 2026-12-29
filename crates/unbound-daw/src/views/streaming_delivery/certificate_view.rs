@@ -8,8 +8,8 @@ use crate::views::streaming_delivery::copy::{
     format_file_checksum_line,
 };
 use crate::views::streaming_delivery::types::{
-    ComplianceCertificatePreview, KEY_DELIVERY_CERTIFICATE_PANEL,
-    StreamingDeliveryViewportMetrics, delivery_key, indexed_delivery_key,
+    ComplianceCertificatePreview, KEY_DELIVERY_CERTIFICATE_PANEL, StreamingDeliveryViewportMetrics,
+    delivery_key, indexed_delivery_key,
 };
 
 pub fn build_compliance_certificate_preview(

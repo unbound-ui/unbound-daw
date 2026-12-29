@@ -281,6 +281,56 @@ fn streaming_bundle_validation_and_format_matrix_cover_all_formats() {
         let bytes = encode_streaming_audio_bytes(&left, &right, sr, fmt, DitherMode::Tpdf, 7)
             .expect("encode format");
         assert!(!bytes.is_empty(), "empty bytes for {fmt:?}");
+        match fmt {
+            StreamingDeliveryFormat::WavPcm16
+            | StreamingDeliveryFormat::WavPcm24
+            | StreamingDeliveryFormat::WavFloat32 => {
+                assert_eq!(&bytes[0..4], b"RIFF");
+                assert_eq!(&bytes[8..12], b"WAVE");
+                let mut reader =
+                    hound::WavReader::new(std::io::Cursor::new(&bytes)).expect("decode wav bytes");
+                let spec = reader.spec();
+                assert_eq!(spec.channels, 2);
+                assert_eq!(spec.sample_rate, sr.get());
+                assert_eq!(spec.bits_per_sample, fmt.bits_per_sample());
+                if fmt == StreamingDeliveryFormat::WavFloat32 {
+                    let samples: Vec<f32> = reader
+                        .samples::<f32>()
+                        .map(|s| s.expect("f32 sample"))
+                        .collect();
+                    assert_eq!(samples.len(), 2_048 * 2);
+                    assert!(samples.iter().any(|&s| s.abs() > 0.05));
+                } else {
+                    let samples: Vec<i32> = reader
+                        .samples::<i32>()
+                        .map(|s| s.expect("int sample"))
+                        .collect();
+                    assert_eq!(samples.len(), 2_048 * 2);
+                    assert!(samples.iter().any(|&s| s != 0));
+                }
+            }
+            StreamingDeliveryFormat::Flac16 | StreamingDeliveryFormat::Flac24 => {
+                let info = verify_flac_bytes(&bytes).expect("verify flac");
+                assert_eq!(info.channels, 2);
+                assert_eq!(info.sample_rate, sr.get());
+                assert_eq!(u16::from(info.bits_per_sample), fmt.bits_per_sample());
+                let decoded = decode_flac_stereo(&bytes).expect("decode flac");
+                assert_eq!(decoded.left_f32.len(), 2_048);
+                assert!(decoded.left_f32.iter().any(|&s| s.abs() > 0.05));
+            }
+            StreamingDeliveryFormat::OggVorbis => {
+                let info = verify_ogg_vorbis_bytes(&bytes).expect("verify ogg");
+                assert_eq!(info.channels, 2);
+                assert_eq!(info.sample_rate_hz, sr.get());
+                assert_eq!(info.total_frames, 2_048);
+            }
+            StreamingDeliveryFormat::Mp3 => {
+                let info = verify_mp3_bytes(&bytes).expect("verify mp3");
+                assert_eq!(info.channels, 2);
+                assert_eq!(info.sample_rate_hz, sr.get());
+                assert_eq!(info.total_samples, 2_048);
+            }
+        }
     }
 
     let metrics = compute_loudness_metrics(&left, &right, sr);
