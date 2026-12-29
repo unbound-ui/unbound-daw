@@ -74,10 +74,7 @@ fn theory_generate_sections_is_deterministic_and_supports_dry_run_and_undo() {
 
     let sections = preview_a["sections"].as_array().unwrap();
     assert!(!sections.is_empty());
-    let total_allocated: u64 = sections
-        .iter()
-        .map(|s| s["bars"].as_u64().unwrap())
-        .sum();
+    let total_allocated: u64 = sections.iter().map(|s| s["bars"].as_u64().unwrap()).sum();
     assert_eq!(total_allocated, 32);
 
     let committed = host
@@ -344,10 +341,7 @@ fn theory_generate_drum_groove_uses_valid_drum_kit_pitches_ghost_notes_and_fills
 
     for note in preview_a["notes"].as_array().unwrap() {
         let p = note["pitch"].as_u64().unwrap();
-        assert!(
-            valid_pitches.contains(&p),
-            "unexpected drum pitch {p}"
-        );
+        assert!(valid_pitches.contains(&p), "unexpected drum pitch {p}");
     }
 
     let committed = host

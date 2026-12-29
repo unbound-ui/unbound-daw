@@ -195,7 +195,9 @@ pub fn generate_drum_groove(
     let start_bar = args.start_bar.unwrap_or(0);
     let base = host.working_snapshot(args.execution_mode);
     let ticks_per_bar = base.timebase.time_signature.ticks_per_bar();
-    let steps_per_bar = usize::from(base.timebase.time_signature.numerator()).saturating_mul(4).max(4);
+    let steps_per_bar = usize::from(base.timebase.time_signature.numerator())
+        .saturating_mul(4)
+        .max(4);
     let step_ticks = (ticks_per_bar / (steps_per_bar as u64)).max(1);
     let hit_dur = (step_ticks * 3 / 4).max(1);
 
@@ -212,9 +214,8 @@ pub fn generate_drum_groove(
 
         for step in 0..steps_per_bar {
             let rel_step = step % 16;
-            let onset = bar_start
-                + (step as u64) * step_ticks
-                + swing_offset(step, step_ticks, swing);
+            let onset =
+                bar_start + (step as u64) * step_ticks + swing_offset(step, step_ticks, swing);
 
             if is_fill_bar && step >= fill_start_step {
                 let fill_phase = step - fill_start_step;
@@ -288,9 +289,7 @@ pub fn generate_drum_groove(
                     is_ghost: false,
                     is_fill: false,
                 });
-            } else if matches!(rel_step, 3 | 7 | 9 | 11 | 15)
-                && rng.next_f64() < ghost_density
-            {
+            } else if matches!(rel_step, 3 | 7 | 9 | 11 | 15) && rng.next_f64() < ghost_density {
                 hits.push(DrumHitSpec {
                     start_offset: onset,
                     duration: hit_dur,

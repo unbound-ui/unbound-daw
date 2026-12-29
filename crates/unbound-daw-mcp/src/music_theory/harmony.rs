@@ -148,10 +148,7 @@ fn select_degree_pattern(style: Genre, mode: ScaleMode, rng: &mut SplitMix64) ->
     }
 }
 
-pub fn generate_harmony(
-    host: &mut McpSessionHost,
-    arguments: Value,
-) -> Result<Value, McpError> {
+pub fn generate_harmony(host: &mut McpSessionHost, arguments: Value) -> Result<Value, McpError> {
     let args: GenerateHarmonyArgs = parse_args(arguments)?;
     let key_pc = parse_key_pitch_class(&args.key)?;
     if !(1..=128).contains(&args.bars) {
@@ -217,10 +214,7 @@ pub fn generate_harmony(
                 );
             }
         }
-        if allow_tritone
-            && planned[slot].1 == ChordQuality::Dominant7
-            && rng.next_f64() < 0.55
-        {
+        if allow_tritone && planned[slot].1 == ChordQuality::Dominant7 && rng.next_f64() < 0.55 {
             let sub_root = (planned[slot].0 + 6) % 12;
             planned[slot] = (
                 sub_root,
@@ -324,7 +318,11 @@ pub fn generate_harmony(
                 .allocate_track()
                 .map_err(|err| McpError::Bus(err.into()))?;
             let name = NonEmptyString::new(args.track_name.unwrap_or_else(|| {
-                format!("Harmony ({} {})", pitch_class_name(key_pc), args.mode.as_str())
+                format!(
+                    "Harmony ({} {})",
+                    pitch_class_name(key_pc),
+                    args.mode.as_str()
+                )
             }))
             .map_err(|err| McpError::invalid_field("track_name", err.to_string()))?;
             let patch = build_default_patch(&mut alloc)?;

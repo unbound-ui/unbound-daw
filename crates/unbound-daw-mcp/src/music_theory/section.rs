@@ -294,10 +294,7 @@ fn allocate_section_bars(total_bars: u32, template: &[TemplateSlot]) -> Vec<(usi
     bars.into_iter().enumerate().collect()
 }
 
-pub fn generate_sections(
-    host: &mut McpSessionHost,
-    arguments: Value,
-) -> Result<Value, McpError> {
+pub fn generate_sections(host: &mut McpSessionHost, arguments: Value) -> Result<Value, McpError> {
     let args: GenerateSectionsArgs = parse_args(arguments)?;
     if !(4..=256).contains(&args.total_bars) {
         return Err(McpError::invalid_field(

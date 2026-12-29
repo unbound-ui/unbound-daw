@@ -126,7 +126,10 @@ fn extract_frames_from_clip(clip: &MidiClip) -> Result<Vec<HarmonyFrame>, McpErr
         chord_pcs.dedup();
         let next_start = starts.get(idx + 1).copied().unwrap_or(clip_end);
         let max_note_dur = entries.iter().map(|(_, d)| *d).max().unwrap_or(1);
-        let duration_ticks = next_start.saturating_sub(start_tick).max(1).min(max_note_dur.max(next_start.saturating_sub(start_tick)));
+        let duration_ticks = next_start
+            .saturating_sub(start_tick)
+            .max(1)
+            .min(max_note_dur.max(next_start.saturating_sub(start_tick)));
         frames.push(HarmonyFrame {
             start_tick,
             duration_ticks,
