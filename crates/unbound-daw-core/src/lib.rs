@@ -11,6 +11,7 @@ pub mod bundle;
 pub mod bus;
 pub mod diff;
 pub mod freeze;
+pub mod groove_pool;
 pub mod group_bus;
 pub mod id;
 pub mod midi_record;
