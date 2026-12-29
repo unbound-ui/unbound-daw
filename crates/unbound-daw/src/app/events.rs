@@ -8,7 +8,9 @@ use unbound_daw_core::audio_to_patch::AudioToPatchStage;
 
 use crate::app::{DawApp, DawAppState};
 use crate::bridge::TransportState;
-use crate::control::DawControlCapabilityProvider;
+use crate::control::{
+    DawControlCapabilityProvider, check_expected_revision, resolve_expected_revision,
+};
 use crate::views::freeze_panel::FreezePanelAction;
 use crate::views::mastering_rack::MasteringRackAction;
 use crate::views::perf_export_hud::PerfExportHudAction;
@@ -254,9 +256,11 @@ impl Application for DawApp {
         state: &mut Self::State,
         method: &str,
         params: serde_json::Value,
-        _ctx: &InvocationContext,
+        ctx: &InvocationContext,
         _app_ctx: &mut AppContext,
     ) -> CapabilityResult {
+        let expected = resolve_expected_revision(ctx.expected_revision, &params);
+        check_expected_revision(expected, state.snapshot.project_revision)?;
         if method == "daw.inspect" {
             let summary = self.inspect_summary(state);
             return serde_json::to_value(summary)

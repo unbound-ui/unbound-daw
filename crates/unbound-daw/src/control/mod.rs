@@ -4,8 +4,8 @@ pub mod inspect;
 use serde_json::{Value, json};
 use unbound_app::control_plane::JobCapabilityProvider;
 use unbound_app::{
-    CapabilityProvider, CapabilityRegistry, CapabilitySpec, CommandRisk, ControlCommandSpec,
-    ExecutionMode,
+    CapabilityError, CapabilityProvider, CapabilityRegistry, CapabilitySpec, CommandRisk,
+    ControlCommandSpec, ExecutionMode,
 };
 use unbound_ui::theme::ThemeKind;
 
@@ -289,4 +289,26 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
         .into_iter()
         .map(|spec| spec.to_control_command_spec())
         .collect()
+}
+
+pub fn resolve_expected_revision(ctx_expected: Option<u64>, params: &Value) -> Option<u64> {
+    ctx_expected.or_else(|| {
+        params
+            .get("expectedRevision")
+            .or_else(|| params.get("expected_revision"))
+            .and_then(Value::as_u64)
+    })
+}
+
+pub fn check_expected_revision(expected: Option<u64>, actual: u64) -> Result<(), CapabilityError> {
+    if let Some(expected_rev) = expected
+        && expected_rev != actual
+    {
+        return Err(CapabilityError::revision_conflict(
+            format!("工程版本冲突：期望版本 {expected_rev}，当前版本 {actual}"),
+            Some(expected_rev),
+            Some(actual),
+        ));
+    }
+    Ok(())
 }

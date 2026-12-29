@@ -32,7 +32,7 @@ name = "unbound-ui"
 repo = "unbound-ui/unbound-ui"
 kind = "cargo-git"
 manifest_path = "crates/unbound-daw/Cargo.toml"
-last_migrated_ref = "8c7fdb21d6af683cad1279c65c8953febc4253f7"
+last_migrated_ref = "085c53d646e0213e1c4c526638dfafbe1f3004e2"
 applied_ids = []
 dismissed_ids = []
 

@@ -6,6 +6,7 @@ use unbound_app::launch::launch_options;
 use unbound_app::prelude::{AppRuntime, HostProfile, WindowConfig, WindowedRunner};
 use unbound_daw::app::DawApp;
 use unbound_daw::config::parse_launch_config_from_env;
+use unbound_daw::control::{check_expected_revision, resolve_expected_revision};
 use unbound_daw_core::bus::HistoryConfig;
 use unbound_daw_dsp::build_demo_project;
 use unbound_daw_mcp::{McpSessionHost, run_stdio_loop};
@@ -63,6 +64,9 @@ fn run_desktop_window(
                     .apply_launch_options_for_host(launch, &host_capabilities),
             )
             .with_control_extension(|runtime, method, params| {
+                let expected = resolve_expected_revision(None, &params);
+                check_expected_revision(expected, runtime.state().snapshot.project_revision)
+                    .map_err(|err| err.to_string())?;
                 let cmd = method.strip_prefix("app.").unwrap_or(method);
                 if cmd == "daw.inspect" {
                     let (app, state) = runtime.application_and_state_mut();

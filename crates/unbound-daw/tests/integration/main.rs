@@ -16,5 +16,6 @@ mod m2_timeline_elastic_views;
 mod m3_shell_wiring;
 mod m4_shell_wiring;
 mod shell_smoke;
+mod upstream_sync_m5;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;
