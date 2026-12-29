@@ -182,7 +182,7 @@ pub fn generate_harmony(host: &mut McpSessionHost, arguments: Value) -> Result<V
     let start_bar = args.start_bar.unwrap_or(0);
 
     let base = host.working_snapshot(args.execution_mode);
-    let ticks_per_bar = base.timebase.time_signature.ticks_per_bar();
+    let ticks_per_bar = base.timebase.time_signature().ticks_per_bar();
     let slot_ticks = ticks_per_bar / u64::from(chords_per_bar);
     let total_slots = (args.bars as usize) * usize::from(chords_per_bar);
 

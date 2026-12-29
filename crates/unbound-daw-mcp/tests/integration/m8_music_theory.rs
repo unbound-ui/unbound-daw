@@ -91,7 +91,7 @@ fn theory_generate_sections_is_deterministic_and_supports_dry_run_and_undo() {
         .unwrap();
     assert_eq!(committed["dry_run"], json!(false));
     assert_eq!(host.bus().snapshot().tracks.len(), 1);
-    assert_eq!(host.bus().snapshot().timebase.bpm_milli.get(), 128_000);
+    assert_eq!(host.bus().snapshot().timebase.bpm_milli().get(), 128_000);
     assert!(host.bus().snapshot().loop_enabled);
 
     let after_commit = host.bus().snapshot();

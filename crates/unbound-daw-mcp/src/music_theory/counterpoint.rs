@@ -238,8 +238,8 @@ pub fn generate_counterpoint(
     }
 
     let base = host.working_snapshot(args.execution_mode);
-    let ticks_per_bar = base.timebase.time_signature.ticks_per_bar();
-    let ticks_per_beat = base.timebase.time_signature.ticks_per_beat();
+    let ticks_per_bar = base.timebase.time_signature().ticks_per_bar();
+    let ticks_per_beat = base.timebase.time_signature().ticks_per_beat();
 
     let (frames, clip_start_tick, clip_total_ticks) = if let Some(h_tid) = args.harmony_track_id {
         let track = base.tracks.get(&h_tid).ok_or_else(|| {

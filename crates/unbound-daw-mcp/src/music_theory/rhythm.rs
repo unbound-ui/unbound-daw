@@ -194,8 +194,8 @@ pub fn generate_drum_groove(
 
     let start_bar = args.start_bar.unwrap_or(0);
     let base = host.working_snapshot(args.execution_mode);
-    let ticks_per_bar = base.timebase.time_signature.ticks_per_bar();
-    let steps_per_bar = usize::from(base.timebase.time_signature.numerator())
+    let ticks_per_bar = base.timebase.time_signature().ticks_per_bar();
+    let steps_per_bar = usize::from(base.timebase.time_signature().numerator())
         .saturating_mul(4)
         .max(4);
     let step_ticks = (ticks_per_bar / (steps_per_bar as u64)).max(1);
