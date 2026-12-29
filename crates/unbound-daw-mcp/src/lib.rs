@@ -7,6 +7,7 @@ pub mod optimizer;
 pub mod patch_synth_v2;
 pub mod perf_export;
 pub mod protocol;
+pub mod ref_master_mix;
 pub mod resources;
 pub mod sampler_mastering;
 pub mod semantic_timbre;
