@@ -15,6 +15,7 @@ pub mod m3_ops;
 pub mod m4_ops;
 pub mod midi_record;
 pub mod port;
+pub mod project_archive;
 pub mod project_bundle;
 pub mod smf_autosave;
 pub mod sound_match;
