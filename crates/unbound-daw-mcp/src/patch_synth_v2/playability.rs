@@ -69,16 +69,20 @@ fn pitch_error_mod_octave_cents(detected_hz: f64, expected_hz: f64) -> f64 {
     wrapped * 1_200.0
 }
 
+struct ProbeRenderEnv<'a> {
+    sample_rate: SampleRate,
+    seed: u64,
+    registry: &'a DspNodeRegistry,
+    assets: &'a AudioAssetStore,
+}
+
 fn render_patch_probe(
     patch: &PatchGraph,
     pitches: &[u8],
     velocity: u8,
     note_duration_secs: f64,
     total_duration_secs: f64,
-    sample_rate: SampleRate,
-    seed: u64,
-    registry: &DspNodeRegistry,
-    assets: &AudioAssetStore,
+    env: &ProbeRenderEnv<'_>,
 ) -> Result<(Vec<f32>, Vec<f32>), McpError> {
     let timebase = Timebase::new(
         BpmMilli::new(120_000)?,
@@ -151,16 +155,16 @@ fn render_patch_probe(
         },
     );
 
-    let frames = ((total_duration_secs * f64::from(sample_rate.get())).round() as u64).max(512);
+    let frames = ((total_duration_secs * f64::from(env.sample_rate.get())).round() as u64).max(512);
     let arc_project = Arc::new(project);
     let rendered = OfflineRenderer::render_buffer_with_assets(
         &arc_project,
-        sample_rate,
-        RenderSeed::new(seed),
+        env.sample_rate,
+        RenderSeed::new(env.seed),
         SampleFrame::new(0),
         SampleFrame::new(frames),
-        registry,
-        assets,
+        env.registry,
+        env.assets,
     )?;
     Ok((rendered.left, rendered.right))
 }
@@ -180,16 +184,19 @@ fn evaluate_checkpoint(
     registry: &DspNodeRegistry,
     assets: &AudioAssetStore,
 ) -> Result<PlayabilityCheckPoint, McpError> {
+    let env = ProbeRenderEnv {
+        sample_rate,
+        seed,
+        registry,
+        assets,
+    };
     let (left, right) = render_patch_probe(
         patch,
         pitches,
         velocity,
         note_duration_secs,
         total_duration_secs,
-        sample_rate,
-        seed,
-        registry,
-        assets,
+        &env,
     )?;
     let report = analyze_stereo_slices_detailed(&left, &right, sample_rate);
     let dc_offset_max = report

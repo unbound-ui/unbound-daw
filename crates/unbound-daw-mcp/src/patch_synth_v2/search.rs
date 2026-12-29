@@ -211,16 +211,20 @@ pub fn apply_matched_patch_to_track(
     )
 }
 
+struct CandidateRenderEnv<'a> {
+    sample_rate: SampleRate,
+    seed: u64,
+    registry: &'a DspNodeRegistry,
+    assets: &'a AudioAssetStore,
+}
+
 fn render_candidate_audio(
     engine_kind: &str,
     params: &BTreeMap<String, ParamValue>,
     midi_pitch: u8,
     velocity: u8,
     duration_secs: f64,
-    sample_rate: SampleRate,
-    seed: u64,
-    registry: &DspNodeRegistry,
-    assets: &AudioAssetStore,
+    env: &CandidateRenderEnv<'_>,
 ) -> Result<Vec<f32>, McpError> {
     let timebase = Timebase::new(
         BpmMilli::new(120_000)?,
@@ -291,16 +295,16 @@ fn render_candidate_audio(
         },
     );
 
-    let frames = ((duration_secs * f64::from(sample_rate.get())).round() as u64).max(512);
+    let frames = ((duration_secs * f64::from(env.sample_rate.get())).round() as u64).max(512);
     let arc_project = Arc::new(project);
     let rendered = OfflineRenderer::render_buffer_with_assets(
         &arc_project,
-        sample_rate,
-        RenderSeed::new(seed),
+        env.sample_rate,
+        RenderSeed::new(env.seed),
         SampleFrame::new(0),
         SampleFrame::new(frames),
-        registry,
-        assets,
+        env.registry,
+        env.assets,
     )?;
 
     let mut mono = Vec::with_capacity(rendered.left.len());
@@ -578,16 +582,19 @@ pub fn run_multi_engine_patch_match(
                 perturb_params(desc, &best_params, radius, &mut rng)
             };
 
+            let render_env = CandidateRenderEnv {
+                sample_rate,
+                seed: options.seed,
+                registry,
+                assets: &assets,
+            };
             let mono = render_candidate_audio(
                 &prior.engine_kind,
                 &candidate_params,
                 detected_midi_pitch,
                 options.note_velocity,
                 eval_duration,
-                sample_rate,
-                options.seed,
-                registry,
-                &assets,
+                &render_env,
             )?;
             let feat = extract_audio_features(&mono, sample_rate);
             let res = compute_feature_residuals(&target_features, &feat);
