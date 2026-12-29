@@ -1,5 +1,6 @@
 pub mod compressor;
 pub mod drum_kit;
+pub mod granular;
 pub mod parametric_eq;
 pub mod reverb;
 pub mod soft_limiter;
