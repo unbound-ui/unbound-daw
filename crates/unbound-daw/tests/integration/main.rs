@@ -15,6 +15,7 @@ mod m2_shell_wiring;
 mod m2_timeline_elastic_views;
 mod m3_shell_wiring;
 mod m4_shell_wiring;
+mod m5_studio_transport_views;
 mod shell_smoke;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;

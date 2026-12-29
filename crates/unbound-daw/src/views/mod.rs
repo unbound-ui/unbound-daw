@@ -12,6 +12,7 @@ pub mod piano_roll_expr;
 pub mod project_ux;
 pub mod sampler_matrix;
 pub mod shortcuts;
+pub mod studio_transport;
 pub mod tempo_track;
 pub mod timeline;
 pub mod timeline_elastic;
