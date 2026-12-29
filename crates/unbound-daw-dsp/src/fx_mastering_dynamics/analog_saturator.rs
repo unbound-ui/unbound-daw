@@ -135,11 +135,7 @@ impl SaturatorChannel {
         ch
     }
 
-    fn configure_oversampling(
-        &mut self,
-        sample_rate_hz: f64,
-        oversampling: OversamplingFactor,
-    ) {
+    fn configure_oversampling(&mut self, sample_rate_hz: f64, oversampling: OversamplingFactor) {
         let factor = oversampling.factor();
         if factor == 1 {
             self.up_lpf1.set_bypass();
@@ -183,7 +179,8 @@ impl SaturatorChannel {
             SaturationMode::Tape => {
                 let magnet = driven + 0.14 * self.hysteresis_state + 0.25 * bias;
                 let shaped = magnet.tanh() + 0.08 * (magnet / (1.0 + magnet * magnet));
-                self.hysteresis_state = flush_denormal(0.85 * self.hysteresis_state + 0.15 * shaped);
+                self.hysteresis_state =
+                    flush_denormal(0.85 * self.hysteresis_state + 0.15 * shaped);
                 shaped - (0.25 * bias).tanh()
             }
             SaturationMode::Tube => {

@@ -286,11 +286,7 @@ impl BandDynamicsState {
 fn soft_knee_downward_db(over: f64, ratio: f64, knee: f64) -> f64 {
     let slope = 1.0 - 1.0 / ratio;
     if knee <= 1e-6 {
-        if over > 0.0 {
-            -over * slope
-        } else {
-            0.0
-        }
+        if over > 0.0 { -over * slope } else { 0.0 }
     } else {
         let half_knee = knee * 0.5;
         if over <= -half_knee {
@@ -308,11 +304,7 @@ fn soft_knee_downward_db(over: f64, ratio: f64, knee: f64) -> f64 {
 fn soft_knee_upward_db(under: f64, upward_ratio: f64, knee: f64) -> f64 {
     let slope = 1.0 - 1.0 / upward_ratio;
     if knee <= 1e-6 {
-        if under > 0.0 {
-            under * slope
-        } else {
-            0.0
-        }
+        if under > 0.0 { under * slope } else { 0.0 }
     } else {
         let half_knee = knee * 0.5;
         if under <= -half_knee {
@@ -390,8 +382,16 @@ impl MultibandCompressor {
         ];
         Ok(Self {
             sample_rate_hz,
-            xover_l: ThreeBandLr4Channel::new(sample_rate_hz, config.low_mid_hz, config.mid_high_hz),
-            xover_r: ThreeBandLr4Channel::new(sample_rate_hz, config.low_mid_hz, config.mid_high_hz),
+            xover_l: ThreeBandLr4Channel::new(
+                sample_rate_hz,
+                config.low_mid_hz,
+                config.mid_high_hz,
+            ),
+            xover_r: ThreeBandLr4Channel::new(
+                sample_rate_hz,
+                config.low_mid_hz,
+                config.mid_high_hz,
+            ),
             bands,
             ott_depth: ParamSmoother::new(config.ott_depth, tau, sample_rate_hz),
             output_gain_db: ParamSmoother::new(config.output_gain_db, tau, sample_rate_hz),

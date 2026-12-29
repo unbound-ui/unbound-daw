@@ -339,7 +339,11 @@ fn commands_undo_redo_frozen_protection_and_persistence_roundtrip() {
     }
 
     assert!(clip_slice_plan(&project, clip_id).unwrap().is_none());
-    assert!(!project.extra_fields.contains_key(AUDIO_SLICING_EXTENSION_KEY));
+    assert!(
+        !project
+            .extra_fields
+            .contains_key(AUDIO_SLICING_EXTENSION_KEY)
+    );
 
     for step in (0..commands.len()).rev() {
         history.undo(&mut project).unwrap().unwrap();
@@ -386,5 +390,9 @@ fn commands_undo_redo_frozen_protection_and_persistence_roundtrip() {
 
     project.tracks.get_mut(&track_id).unwrap().freeze_state = TrackFreezeState::Unfrozen;
     store_project_audio_slicing(&mut project, &ProjectAudioSlicingState::default()).unwrap();
-    assert!(!project.extra_fields.contains_key(AUDIO_SLICING_EXTENSION_KEY));
+    assert!(
+        !project
+            .extra_fields
+            .contains_key(AUDIO_SLICING_EXTENSION_KEY)
+    );
 }

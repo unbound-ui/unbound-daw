@@ -152,9 +152,7 @@ pub fn validate_strip_silence_config(config: &StripSilenceConfig) -> Result<(), 
     Ok(())
 }
 
-pub fn validate_slice_to_drum_pad_spec(
-    spec: &SliceToDrumPadSpec,
-) -> Result<(), AudioSlicingError> {
+pub fn validate_slice_to_drum_pad_spec(spec: &SliceToDrumPadSpec) -> Result<(), AudioSlicingError> {
     if spec.max_pads == 0 || usize::from(spec.max_pads) > MAX_DRUM_PAD_SLICES {
         return Err(AudioSlicingError::InvalidDrumPadMaxPads {
             max_pads: spec.max_pads,
@@ -300,12 +298,14 @@ pub fn validate_audio_slice_plan(
             actual: plan.asset_id,
         });
     }
-    let asset = project.audio_assets.get(&plan.asset_id).ok_or(
-        AudioSlicingError::AudioAssetNotFound {
-            clip_id: plan.clip_id,
-            asset_id: plan.asset_id,
-        },
-    )?;
+    let asset =
+        project
+            .audio_assets
+            .get(&plan.asset_id)
+            .ok_or(AudioSlicingError::AudioAssetNotFound {
+                clip_id: plan.clip_id,
+                asset_id: plan.asset_id,
+            })?;
     validate_slice_mode(&plan.mode)?;
     validate_auto_crossfade_config(&plan.crossfade)?;
     validate_slice_markers(plan.clip_id, &plan.markers, asset.frame_count)?;

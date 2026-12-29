@@ -267,8 +267,13 @@ fn empty_and_silent_audio_handled_cleanly_without_panic() {
     .unwrap();
     assert!(silent_transients.is_empty());
 
-    let silent_regions =
-        strip_silence(&silent, &silent, SAMPLE_RATE, &StripSilenceConfig::default()).unwrap();
+    let silent_regions = strip_silence(
+        &silent,
+        &silent,
+        SAMPLE_RATE,
+        &StripSilenceConfig::default(),
+    )
+    .unwrap();
     assert!(silent_regions.is_empty());
 
     let empty_regions =
@@ -354,12 +359,7 @@ fn realtime_128_frame_vs_offline_parity_zero_alloc_and_click_free_boundaries() {
         .unwrap();
 
         let reordered = vec![
-            markers[0],
-            markers[3],
-            markers[1],
-            markers[5],
-            markers[2],
-            markers[7],
+            markers[0], markers[3], markers[1], markers[5], markers[2], markers[7],
         ];
         let seq =
             CompiledSliceSequence::from_markers(&reordered, total_frames, SAMPLE_RATE, &xfade)

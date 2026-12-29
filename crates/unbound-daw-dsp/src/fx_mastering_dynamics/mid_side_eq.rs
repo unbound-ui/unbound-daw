@@ -278,7 +278,12 @@ impl MidSideEq {
         let mut mid = 0.5 * (dry_l + dry_r);
         let mut side = 0.5 * (dry_l - dry_r);
 
-        for (cfg, flt) in self.config.mid_bands.iter().zip(self.mid_filters.iter_mut()) {
+        for (cfg, flt) in self
+            .config
+            .mid_bands
+            .iter()
+            .zip(self.mid_filters.iter_mut())
+        {
             if cfg.enabled {
                 mid = flt.process(mid);
             }
@@ -286,7 +291,9 @@ impl MidSideEq {
         mid *= mid_gain;
 
         if self.config.side_hpf_enabled {
-            side = self.side_hpf_stage2.process(self.side_hpf_stage1.process(side));
+            side = self
+                .side_hpf_stage2
+                .process(self.side_hpf_stage1.process(side));
         }
         for (cfg, flt) in self
             .config

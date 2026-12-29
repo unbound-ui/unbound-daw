@@ -313,8 +313,10 @@ impl Lr4Pair {
     }
 
     pub fn set_frequency(&mut self, sample_rate_hz: f64, freq_hz: f64) {
-        self.lp1.set_low_pass(sample_rate_hz, freq_hz, FRAC_1_SQRT_2);
-        self.lp2.set_low_pass(sample_rate_hz, freq_hz, FRAC_1_SQRT_2);
+        self.lp1
+            .set_low_pass(sample_rate_hz, freq_hz, FRAC_1_SQRT_2);
+        self.lp2
+            .set_low_pass(sample_rate_hz, freq_hz, FRAC_1_SQRT_2);
         self.hp1
             .set_high_pass(sample_rate_hz, freq_hz, FRAC_1_SQRT_2);
         self.hp2

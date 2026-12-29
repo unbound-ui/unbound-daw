@@ -11,9 +11,7 @@ pub use analog_saturator::{
 };
 pub use error::MasteringDynamicsError;
 pub use lofi_bitcrusher::{LoFiBitcrusher, LoFiBitcrusherConfig};
-pub use mid_side_eq::{
-    MAX_MS_EQ_BANDS, MidSideEq, MidSideEqConfig, MsEqBandConfig, MsEqBandKind,
-};
+pub use mid_side_eq::{MAX_MS_EQ_BANDS, MidSideEq, MidSideEqConfig, MsEqBandConfig, MsEqBandKind};
 pub use multiband_comp::{
     MULTIBAND_COUNT, MultibandBandConfig, MultibandCompressor, MultibandCompressorConfig,
     MultibandMode,
