@@ -329,11 +329,15 @@ impl TelemetryFftConsumer {
     }
 
     pub fn request_reset_integrated(&mut self) -> bool {
-        self.control_tx.push(TelemetryResetCommand::Integrated).is_ok()
+        self.control_tx
+            .push(TelemetryResetCommand::Integrated)
+            .is_ok()
     }
 
     pub fn request_reset_peak_hold(&mut self) -> bool {
-        self.control_tx.push(TelemetryResetCommand::PeakHold).is_ok()
+        self.control_tx
+            .push(TelemetryResetCommand::PeakHold)
+            .is_ok()
     }
 
     pub fn request_reset_all(&mut self) -> bool {
@@ -375,8 +379,7 @@ pub fn create_telemetry_fft_channel(
 
     let initial = TelemetryFftSnapshot::initial(sample_rate_hz, fft_size);
     let (snapshot_input, snapshot_output) = triple_buffer(&initial);
-    let (control_tx, control_rx) =
-        RingBuffer::<TelemetryResetCommand>::new(CONTROL_RING_CAPACITY);
+    let (control_tx, control_rx) = RingBuffer::<TelemetryResetCommand>::new(CONTROL_RING_CAPACITY);
     let (raw_tap_tx, raw_tap_rx) = if config.raw_tap_capacity_frames > 0 {
         let (tx, rx) = RingBuffer::<[f32; 2]>::new(config.raw_tap_capacity_frames);
         (Some(tx), Some(rx))
