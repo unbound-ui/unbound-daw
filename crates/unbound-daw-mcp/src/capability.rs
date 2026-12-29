@@ -61,6 +61,8 @@ pub fn capability_risk_for(canonical_name: &str) -> CommandRisk {
         | "daw.perf_profile_project"
         | "daw.perf_stress_gate"
         | "daw.recovery_audit"
+        | "daw.patch_v2_list_engines"
+        | "daw.patch_v2_verify_playability"
         | "job.status"
         | "job.list" => CommandRisk::ReadOnly,
         "daw.remove_track"
@@ -78,7 +80,9 @@ pub fn capability_risk_for(canonical_name: &str) -> CommandRisk {
 
 pub fn capability_execution_mode_for(canonical_name: &str) -> CapabilityExecutionMode {
     match canonical_name {
-        "daw.export_stems_delivery" | "daw.export_mixdown" => CapabilityExecutionMode::AsyncJob,
+        "daw.export_stems_delivery" | "daw.export_mixdown" | "daw.patch_v2_match_audio" => {
+            CapabilityExecutionMode::AsyncJob
+        }
         _ => CapabilityExecutionMode::Sync,
     }
 }

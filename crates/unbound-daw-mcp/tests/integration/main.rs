@@ -11,6 +11,7 @@ mod e7_optimizer_and_tempo;
 mod e8_w1_mcp_freeze;
 mod m4_perf_export;
 mod m8_music_theory;
+mod m8_patch_synth_v2;
 mod midi_expr;
 mod preview_rollback;
 mod protocol;

@@ -4,6 +4,7 @@ pub mod error;
 pub mod midi_expr;
 pub mod music_theory;
 pub mod optimizer;
+pub mod patch_synth_v2;
 pub mod perf_export;
 pub mod protocol;
 pub mod resources;

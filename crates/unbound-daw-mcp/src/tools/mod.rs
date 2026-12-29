@@ -180,6 +180,13 @@ pub fn dispatch_tool(
         "daw_export_stems_delivery" => crate::perf_export::export_stems_delivery(host, arguments),
         "daw_export_mixdown" => crate::perf_export::export_mixdown(host, arguments),
         "daw_recovery_audit" => crate::perf_export::recovery_audit(host, arguments),
+        "daw_patch_v2_list_engines" => {
+            crate::patch_synth_v2::patch_v2_list_engines(host, arguments)
+        }
+        "daw_patch_v2_match_audio" => crate::patch_synth_v2::patch_v2_match_audio(host, arguments),
+        "daw_patch_v2_verify_playability" => {
+            crate::patch_synth_v2::patch_v2_verify_playability(host, arguments)
+        }
         _ => Err(McpError::MethodNotFound(format!("unknown tool '{name}'"))),
     }
 }
