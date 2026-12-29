@@ -21,15 +21,9 @@ fn assert_demo_song_acoustic_quality(id: DemoSongId, seed_value: u64) {
         .tick_to_sample(Tick::new(DEMO_SONG_TOTAL_TICKS), sr, RoundingMode::Nearest)
         .unwrap();
 
-    let buf = OfflineRenderer::render_buffer(
-        &project,
-        sr,
-        seed,
-        SampleFrame::ZERO,
-        end_frame,
-        &registry,
-    )
-    .unwrap();
+    let buf =
+        OfflineRenderer::render_buffer(&project, sr, seed, SampleFrame::ZERO, end_frame, &registry)
+            .unwrap();
     assert_eq!(buf.left.len() as u64, end_frame.get());
     assert_eq!(buf.right.len() as u64, end_frame.get());
 
@@ -137,13 +131,17 @@ fn catalog_lists_all_five_demo_songs_and_matches_built_projects() {
     }
 
     assert_eq!(
-        catalog.filter_by_genre(DemoSongGenre::ElectronicHouse).len(),
+        catalog
+            .filter_by_genre(DemoSongGenre::ElectronicHouse)
+            .len(),
         1
     );
     assert_eq!(catalog.filter_by_genre(DemoSongGenre::LofiHipHop).len(), 1);
     assert_eq!(catalog.filter_by_genre(DemoSongGenre::Synthwave).len(), 1);
     assert_eq!(
-        catalog.filter_by_genre(DemoSongGenre::CinematicAmbient).len(),
+        catalog
+            .filter_by_genre(DemoSongGenre::CinematicAmbient)
+            .len(),
         1
     );
     assert_eq!(catalog.filter_by_genre(DemoSongGenre::FunkPop).len(), 1);

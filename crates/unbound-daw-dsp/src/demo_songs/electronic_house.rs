@@ -123,15 +123,36 @@ pub fn build_electronic_house_project() -> Result<Arc<Project>, DspError> {
         let is_breakdown = bar == 12 || bar == 13;
         if !is_breakdown {
             for beat in 0..4 {
-                push_note(&mut project, &mut kick_notes, base + beat * PPQ, SIXTEENTH, 36, 118)?;
+                push_note(
+                    &mut project,
+                    &mut kick_notes,
+                    base + beat * PPQ,
+                    SIXTEENTH,
+                    36,
+                    118,
+                )?;
             }
         }
         if bar >= 2 && !is_breakdown {
             push_note(&mut project, &mut kick_notes, base + PPQ, SIXTEENTH, 39, 98)?;
-            push_note(&mut project, &mut kick_notes, base + PPQ * 3, SIXTEENTH, 39, 102)?;
+            push_note(
+                &mut project,
+                &mut kick_notes,
+                base + PPQ * 3,
+                SIXTEENTH,
+                39,
+                102,
+            )?;
             if bar >= 8 {
                 push_note(&mut project, &mut kick_notes, base + PPQ, SIXTEENTH, 38, 86)?;
-                push_note(&mut project, &mut kick_notes, base + PPQ * 3, SIXTEENTH, 38, 92)?;
+                push_note(
+                    &mut project,
+                    &mut kick_notes,
+                    base + PPQ * 3,
+                    SIXTEENTH,
+                    38,
+                    92,
+                )?;
             }
         }
         if bar == 7 {
@@ -192,9 +213,30 @@ pub fn build_electronic_house_project() -> Result<Arc<Project>, DspError> {
             push_note(&mut project, &mut hat_notes, tick, SIXTEENTH, pitch, vel)?;
         }
         if bar >= 8 && bar != 13 {
-            push_note(&mut project, &mut hat_notes, base + SIXTEENTH * 3, SIXTEENTH, 37, 74)?;
-            push_note(&mut project, &mut hat_notes, base + SIXTEENTH * 11, SIXTEENTH, 37, 78)?;
-            push_note(&mut project, &mut hat_notes, base + PPQ * 2, SIXTEENTH, 51, 64)?;
+            push_note(
+                &mut project,
+                &mut hat_notes,
+                base + SIXTEENTH * 3,
+                SIXTEENTH,
+                37,
+                74,
+            )?;
+            push_note(
+                &mut project,
+                &mut hat_notes,
+                base + SIXTEENTH * 11,
+                SIXTEENTH,
+                37,
+                78,
+            )?;
+            push_note(
+                &mut project,
+                &mut hat_notes,
+                base + PPQ * 2,
+                SIXTEENTH,
+                51,
+                64,
+            )?;
         }
     }
     let (hat_graph, _) = build_linear_chain(
@@ -234,10 +276,31 @@ pub fn build_electronic_house_project() -> Result<Arc<Project>, DspError> {
         let base = bar * BAR_TICKS;
         let root = roots[(bar % 4) as usize];
         if bar == 12 || bar == 13 {
-            push_note(&mut project, &mut sub_notes, base, BAR_TICKS - SIXTEENTH, root, 90)?;
+            push_note(
+                &mut project,
+                &mut sub_notes,
+                base,
+                BAR_TICKS - SIXTEENTH,
+                root,
+                90,
+            )?;
         } else {
-            push_note(&mut project, &mut sub_notes, base + HALF_BEAT, PPQ, root, 108)?;
-            push_note(&mut project, &mut sub_notes, base + PPQ * 2, HALF_BEAT, root, 100)?;
+            push_note(
+                &mut project,
+                &mut sub_notes,
+                base + HALF_BEAT,
+                PPQ,
+                root,
+                108,
+            )?;
+            push_note(
+                &mut project,
+                &mut sub_notes,
+                base + PPQ * 2,
+                HALF_BEAT,
+                root,
+                100,
+            )?;
             push_note(
                 &mut project,
                 &mut sub_notes,
@@ -259,7 +322,8 @@ pub fn build_electronic_house_project() -> Result<Arc<Project>, DspError> {
         ("gain", 0.84),
     ])?;
     insert_enum(&mut sub_params, "waveform", "triangle")?;
-    let (sub_graph, _) = build_linear_chain(&mut project, vec![(NODE_KIND_SYNTH_BASS, sub_params)])?;
+    let (sub_graph, _) =
+        build_linear_chain(&mut project, vec![(NODE_KIND_SYNTH_BASS, sub_params)])?;
     add_track(
         &mut project,
         TrackSpec {
@@ -338,13 +402,26 @@ pub fn build_electronic_house_project() -> Result<Arc<Project>, DspError> {
         [60, 64, 67, 71],
         [55, 59, 62, 67],
     ];
-    let stab_steps: [u64; 5] = [0, SIXTEENTH * 3, SIXTEENTH * 6, SIXTEENTH * 10, SIXTEENTH * 14];
+    let stab_steps: [u64; 5] = [
+        0,
+        SIXTEENTH * 3,
+        SIXTEENTH * 6,
+        SIXTEENTH * 10,
+        SIXTEENTH * 14,
+    ];
     let mut piano_notes = BTreeMap::new();
     for bar in 0..DEMO_SONG_BARS {
         let base = bar * BAR_TICKS;
         let chord = &house_chords[(bar % 4) as usize];
         if bar == 12 || bar == 13 {
-            push_chord(&mut project, &mut piano_notes, base, BAR_TICKS - SIXTEENTH, chord, 82)?;
+            push_chord(
+                &mut project,
+                &mut piano_notes,
+                base,
+                BAR_TICKS - SIXTEENTH,
+                chord,
+                82,
+            )?;
         } else {
             for &step in &stab_steps {
                 push_chord(
@@ -460,7 +537,14 @@ pub fn build_electronic_house_project() -> Result<Arc<Project>, DspError> {
         let phrase_start = phrase * BAR_TICKS;
         for &(offset, dur, pitch, vel) in &hook_pattern {
             if phrase_start + offset + dur <= DEMO_SONG_TOTAL_TICKS {
-                push_note(&mut project, &mut lead_notes, phrase_start + offset, dur, pitch, vel)?;
+                push_note(
+                    &mut project,
+                    &mut lead_notes,
+                    phrase_start + offset,
+                    dur,
+                    pitch,
+                    vel,
+                )?;
             }
         }
     }
@@ -512,7 +596,14 @@ pub fn build_electronic_house_project() -> Result<Arc<Project>, DspError> {
         let base = bar * BAR_TICKS;
         for (idx, &pitch) in arp_notes_seq.iter().enumerate() {
             let tick = base + (idx as u64) * HALF_BEAT;
-            push_note(&mut project, &mut arp_notes, tick, HALF_BEAT - 40, pitch, 86)?;
+            push_note(
+                &mut project,
+                &mut arp_notes,
+                tick,
+                HALF_BEAT - 40,
+                pitch,
+                86,
+            )?;
         }
     }
     let (arp_graph, _) = build_linear_chain(
@@ -545,8 +636,22 @@ pub fn build_electronic_house_project() -> Result<Arc<Project>, DspError> {
     )?;
 
     let mut riser_notes = BTreeMap::new();
-    push_chord(&mut project, &mut riser_notes, 4 * BAR_TICKS, 4 * BAR_TICKS - SIXTEENTH, &[57, 64, 69], 84)?;
-    push_chord(&mut project, &mut riser_notes, 13 * BAR_TICKS, BAR_TICKS - SIXTEENTH, &[57, 64, 72], 88)?;
+    push_chord(
+        &mut project,
+        &mut riser_notes,
+        4 * BAR_TICKS,
+        4 * BAR_TICKS - SIXTEENTH,
+        &[57, 64, 69],
+        84,
+    )?;
+    push_chord(
+        &mut project,
+        &mut riser_notes,
+        13 * BAR_TICKS,
+        BAR_TICKS - SIXTEENTH,
+        &[57, 64, 72],
+        88,
+    )?;
     let mut riser_pad = float_params(&[
         ("unison_spread_cents", 26.0),
         ("stereo_width", 0.95),
@@ -587,7 +692,14 @@ pub fn build_electronic_house_project() -> Result<Arc<Project>, DspError> {
     let mut stab_notes = BTreeMap::new();
     for bar in [8_u64, 10, 14, 15] {
         let base = bar * BAR_TICKS;
-        push_chord(&mut project, &mut stab_notes, base, HALF_BEAT, &[69, 72, 76], 96)?;
+        push_chord(
+            &mut project,
+            &mut stab_notes,
+            base,
+            HALF_BEAT,
+            &[69, 72, 76],
+            96,
+        )?;
         push_chord(
             &mut project,
             &mut stab_notes,
@@ -606,7 +718,8 @@ pub fn build_electronic_house_project() -> Result<Arc<Project>, DspError> {
         ("gain", 0.76),
     ])?;
     insert_enum(&mut stab_params, "waveform", "square")?;
-    let (stab_graph, _) = build_linear_chain(&mut project, vec![(NODE_KIND_SYNTH_POLY, stab_params)])?;
+    let (stab_graph, _) =
+        build_linear_chain(&mut project, vec![(NODE_KIND_SYNTH_POLY, stab_params)])?;
     add_track(
         &mut project,
         TrackSpec {

@@ -130,13 +130,41 @@ pub fn build_synthwave_project() -> Result<Arc<Project>, DspError> {
         }
         let base = bar * BAR_TICKS;
         push_note(&mut project, &mut drum_notes, base, SIXTEENTH, 36, 116)?;
-        push_note(&mut project, &mut drum_notes, base + PPQ, SIXTEENTH, 38, 112)?;
-        push_note(&mut project, &mut drum_notes, base + PPQ * 2, SIXTEENTH, 36, 114)?;
-        push_note(&mut project, &mut drum_notes, base + PPQ * 3, SIXTEENTH, 38, 114)?;
+        push_note(
+            &mut project,
+            &mut drum_notes,
+            base + PPQ,
+            SIXTEENTH,
+            38,
+            112,
+        )?;
+        push_note(
+            &mut project,
+            &mut drum_notes,
+            base + PPQ * 2,
+            SIXTEENTH,
+            36,
+            114,
+        )?;
+        push_note(
+            &mut project,
+            &mut drum_notes,
+            base + PPQ * 3,
+            SIXTEENTH,
+            38,
+            114,
+        )?;
         for eighth in 0..8 {
             let pitch = if eighth == 7 { 46 } else { 42 };
             let vel = if eighth % 2 == 0 { 84 } else { 66 };
-            push_note(&mut project, &mut drum_notes, base + eighth * HALF_BEAT, SIXTEENTH, pitch, vel)?;
+            push_note(
+                &mut project,
+                &mut drum_notes,
+                base + eighth * HALF_BEAT,
+                SIXTEENTH,
+                pitch,
+                vel,
+            )?;
         }
     }
     let (drum_graph, _) = build_linear_chain(
@@ -173,10 +201,38 @@ pub fn build_synthwave_project() -> Result<Arc<Project>, DspError> {
     let mut tom_notes = BTreeMap::new();
     for fill_bar in [3_u64, 7, 11, 13, 15] {
         let base = fill_bar * BAR_TICKS;
-        push_note(&mut project, &mut tom_notes, base + PPQ * 2, SIXTEENTH, 48, 102)?;
-        push_note(&mut project, &mut tom_notes, base + PPQ * 2 + HALF_BEAT, SIXTEENTH, 45, 104)?;
-        push_note(&mut project, &mut tom_notes, base + PPQ * 3, SIXTEENTH, 45, 106)?;
-        push_note(&mut project, &mut tom_notes, base + PPQ * 3 + HALF_BEAT, SIXTEENTH, 41, 110)?;
+        push_note(
+            &mut project,
+            &mut tom_notes,
+            base + PPQ * 2,
+            SIXTEENTH,
+            48,
+            102,
+        )?;
+        push_note(
+            &mut project,
+            &mut tom_notes,
+            base + PPQ * 2 + HALF_BEAT,
+            SIXTEENTH,
+            45,
+            104,
+        )?;
+        push_note(
+            &mut project,
+            &mut tom_notes,
+            base + PPQ * 3,
+            SIXTEENTH,
+            45,
+            106,
+        )?;
+        push_note(
+            &mut project,
+            &mut tom_notes,
+            base + PPQ * 3 + HALF_BEAT,
+            SIXTEENTH,
+            41,
+            110,
+        )?;
     }
     let (tom_graph, _) = build_linear_chain(
         &mut project,
@@ -260,7 +316,14 @@ pub fn build_synthwave_project() -> Result<Arc<Project>, DspError> {
     for bar in 4..DEMO_SONG_BARS {
         let base = bar * BAR_TICKS;
         let root = roots[(bar % 4) as usize];
-        push_note(&mut project, &mut sub_notes, base, BAR_TICKS - SIXTEENTH, root, 92)?;
+        push_note(
+            &mut project,
+            &mut sub_notes,
+            base,
+            BAR_TICKS - SIXTEENTH,
+            root,
+            92,
+        )?;
     }
     let mut sub_params = float_params(&[
         ("sub_mix", 0.85),
@@ -273,7 +336,8 @@ pub fn build_synthwave_project() -> Result<Arc<Project>, DspError> {
         ("gain", 0.78),
     ])?;
     insert_enum(&mut sub_params, "waveform", "triangle")?;
-    let (sub_graph, _) = build_linear_chain(&mut project, vec![(NODE_KIND_SYNTH_BASS, sub_params)])?;
+    let (sub_graph, _) =
+        build_linear_chain(&mut project, vec![(NODE_KIND_SYNTH_BASS, sub_params)])?;
     add_track(
         &mut project,
         TrackSpec {
@@ -290,12 +354,7 @@ pub fn build_synthwave_project() -> Result<Arc<Project>, DspError> {
         },
     )?;
 
-    let chords: [[u8; 3]; 4] = [
-        [60, 63, 67],
-        [56, 60, 63],
-        [58, 62, 65],
-        [55, 58, 62],
-    ];
+    let chords: [[u8; 3]; 4] = [[60, 63, 67], [56, 60, 63], [58, 62, 65], [55, 58, 62]];
     let mut pad_notes = BTreeMap::new();
     for bar in 0..DEMO_SONG_BARS {
         let base = bar * BAR_TICKS;
@@ -363,7 +422,14 @@ pub fn build_synthwave_project() -> Result<Arc<Project>, DspError> {
         let base = start_bar * BAR_TICKS;
         for &(offset, dur, pitch, vel) in &lead_phrase {
             if base + offset + dur <= DEMO_SONG_TOTAL_TICKS {
-                push_note(&mut project, &mut lead_notes, base + offset, dur, pitch, vel)?;
+                push_note(
+                    &mut project,
+                    &mut lead_notes,
+                    base + offset,
+                    dur,
+                    pitch,
+                    vel,
+                )?;
             }
         }
     }
@@ -461,7 +527,14 @@ pub fn build_synthwave_project() -> Result<Arc<Project>, DspError> {
         let base = bar * BAR_TICKS;
         let chord = &chords[(bar % 4) as usize];
         push_chord(&mut project, &mut stab_notes, base, HALF_BEAT, chord, 90)?;
-        push_chord(&mut project, &mut stab_notes, base + PPQ * 2 + HALF_BEAT, HALF_BEAT, chord, 86)?;
+        push_chord(
+            &mut project,
+            &mut stab_notes,
+            base + PPQ * 2 + HALF_BEAT,
+            HALF_BEAT,
+            chord,
+            86,
+        )?;
     }
     let mut stab_params = float_params(&[
         ("attack_ms", 6.0),
@@ -472,7 +545,8 @@ pub fn build_synthwave_project() -> Result<Arc<Project>, DspError> {
         ("gain", 0.74),
     ])?;
     insert_enum(&mut stab_params, "waveform", "square")?;
-    let (stab_graph, _) = build_linear_chain(&mut project, vec![(NODE_KIND_SYNTH_POLY, stab_params)])?;
+    let (stab_graph, _) =
+        build_linear_chain(&mut project, vec![(NODE_KIND_SYNTH_POLY, stab_params)])?;
     add_track(
         &mut project,
         TrackSpec {
@@ -559,7 +633,8 @@ pub fn build_synthwave_project() -> Result<Arc<Project>, DspError> {
         ("gain", 0.64),
     ])?;
     insert_enum(&mut choir_params, "waveform", "triangle")?;
-    let (choir_graph, _) = build_linear_chain(&mut project, vec![(NODE_KIND_SYNTH_PAD, choir_params)])?;
+    let (choir_graph, _) =
+        build_linear_chain(&mut project, vec![(NODE_KIND_SYNTH_PAD, choir_params)])?;
     add_track(
         &mut project,
         TrackSpec {

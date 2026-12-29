@@ -180,7 +180,14 @@ pub fn build_funk_pop_project() -> Result<Arc<Project>, DspError> {
             36,
             106,
         )?;
-        push_note(&mut project, &mut kit_notes, base + PPQ, SIXTEENTH * 2, 38, 110)?;
+        push_note(
+            &mut project,
+            &mut kit_notes,
+            base + PPQ,
+            SIXTEENTH * 2,
+            38,
+            110,
+        )?;
         push_note(
             &mut project,
             &mut kit_notes,
@@ -272,7 +279,14 @@ pub fn build_funk_pop_project() -> Result<Arc<Project>, DspError> {
         }
         if bar >= 8 {
             push_note(&mut project, &mut perc_notes, base + PPQ, SIXTEENTH, 39, 84)?;
-            push_note(&mut project, &mut perc_notes, base + PPQ * 3, SIXTEENTH, 39, 88)?;
+            push_note(
+                &mut project,
+                &mut perc_notes,
+                base + PPQ * 3,
+                SIXTEENTH,
+                39,
+                88,
+            )?;
         }
     }
     let _ = add_track(
@@ -379,7 +393,14 @@ pub fn build_funk_pop_project() -> Result<Arc<Project>, DspError> {
     for bar in 4..16u64 {
         let base = bar * BAR_TICKS;
         let root = bass_roots[(bar as usize) % bass_roots.len()] - 12;
-        push_note(&mut project, &mut sub_notes, base, PPQ + HALF_BEAT, root, 92)?;
+        push_note(
+            &mut project,
+            &mut sub_notes,
+            base,
+            PPQ + HALF_BEAT,
+            root,
+            92,
+        )?;
         push_note(
             &mut project,
             &mut sub_notes,
@@ -591,7 +612,14 @@ pub fn build_funk_pop_project() -> Result<Arc<Project>, DspError> {
     for bar in 4..16u64 {
         let base = bar * BAR_TICKS;
         let pitch = brass_notes_seq[(bar as usize) % brass_notes_seq.len()];
-        push_note(&mut project, &mut brass_notes, base + PPQ, SIXTEENTH * 3, pitch, 96)?;
+        push_note(
+            &mut project,
+            &mut brass_notes,
+            base + PPQ,
+            SIXTEENTH * 3,
+            pitch,
+            96,
+        )?;
         push_note(
             &mut project,
             &mut brass_notes,
@@ -792,7 +820,14 @@ pub fn build_funk_pop_project() -> Result<Arc<Project>, DspError> {
     let flute_bars: [u64; 6] = [5, 7, 9, 11, 13, 15];
     for &bar in &flute_bars {
         let base = bar * BAR_TICKS;
-        push_note(&mut project, &mut flute_notes, base + PPQ * 2, HALF_BEAT, 83, 84)?;
+        push_note(
+            &mut project,
+            &mut flute_notes,
+            base + PPQ * 2,
+            HALF_BEAT,
+            83,
+            84,
+        )?;
         push_note(
             &mut project,
             &mut flute_notes,

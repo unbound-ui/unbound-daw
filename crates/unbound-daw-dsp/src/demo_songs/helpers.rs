@@ -169,7 +169,10 @@ pub fn insert_float(
     key: &str,
     value: f64,
 ) -> Result<(), DspError> {
-    params.insert(ParamKey::new(key)?, ParamValue::Float(FiniteF64::new(value)?));
+    params.insert(
+        ParamKey::new(key)?,
+        ParamValue::Float(FiniteF64::new(value)?),
+    );
     Ok(())
 }
 
@@ -212,7 +215,9 @@ pub fn build_linear_chain(
 
     for (kind, params) in stages {
         let node_id = allocate_node(project)?;
-        graph.nodes.insert(node_id, make_node(node_id, kind, params)?);
+        graph
+            .nodes
+            .insert(node_id, make_node(node_id, kind, params)?);
         node_ids.push(node_id);
     }
 

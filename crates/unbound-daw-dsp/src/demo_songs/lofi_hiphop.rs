@@ -108,7 +108,14 @@ pub fn build_lofi_hiphop_project() -> Result<Arc<Project>, DspError> {
         }
         let base = bar * BAR_TICKS;
         push_note(&mut project, &mut drum_notes, base, SIXTEENTH, 36, 108)?;
-        push_note(&mut project, &mut drum_notes, base + PPQ + swing_delay / 2, SIXTEENTH, 38, 96)?;
+        push_note(
+            &mut project,
+            &mut drum_notes,
+            base + PPQ + swing_delay / 2,
+            SIXTEENTH,
+            38,
+            96,
+        )?;
         push_note(
             &mut project,
             &mut drum_notes,
@@ -117,7 +124,14 @@ pub fn build_lofi_hiphop_project() -> Result<Arc<Project>, DspError> {
             36,
             94,
         )?;
-        push_note(&mut project, &mut drum_notes, base + PPQ * 3 + swing_delay / 2, SIXTEENTH, 38, 98)?;
+        push_note(
+            &mut project,
+            &mut drum_notes,
+            base + PPQ * 3 + swing_delay / 2,
+            SIXTEENTH,
+            38,
+            98,
+        )?;
         if bar % 2 == 1 {
             push_note(
                 &mut project,
@@ -172,8 +186,22 @@ pub fn build_lofi_hiphop_project() -> Result<Arc<Project>, DspError> {
             }
         }
         if (4..14).contains(&bar) {
-            push_note(&mut project, &mut perc_notes, base + PPQ * 2 - SIXTEENTH, SIXTEENTH, 37, 68)?;
-            push_note(&mut project, &mut perc_notes, base + PPQ * 3 + HALF_BEAT, SIXTEENTH, 37, 62)?;
+            push_note(
+                &mut project,
+                &mut perc_notes,
+                base + PPQ * 2 - SIXTEENTH,
+                SIXTEENTH,
+                37,
+                68,
+            )?;
+            push_note(
+                &mut project,
+                &mut perc_notes,
+                base + PPQ * 3 + HALF_BEAT,
+                SIXTEENTH,
+                37,
+                62,
+            )?;
         }
     }
     let (perc_graph, _) = build_linear_chain(
@@ -217,7 +245,14 @@ pub fn build_lofi_hiphop_project() -> Result<Arc<Project>, DspError> {
     for bar in 0..DEMO_SONG_BARS {
         let base = bar * BAR_TICKS;
         let chord = &jazz_chords[(bar % 4) as usize];
-        push_chord(&mut project, &mut ep_notes, base, PPQ * 2 + HALF_BEAT, chord, 84)?;
+        push_chord(
+            &mut project,
+            &mut ep_notes,
+            base,
+            PPQ * 2 + HALF_BEAT,
+            chord,
+            84,
+        )?;
         if bar % 2 == 1 {
             push_chord(
                 &mut project,
@@ -293,7 +328,8 @@ pub fn build_lofi_hiphop_project() -> Result<Arc<Project>, DspError> {
         ("gain", 0.86),
     ])?;
     insert_enum(&mut bass_params, "waveform", "triangle")?;
-    let (bass_graph, _) = build_linear_chain(&mut project, vec![(NODE_KIND_SYNTH_BASS, bass_params)])?;
+    let (bass_graph, _) =
+        build_linear_chain(&mut project, vec![(NODE_KIND_SYNTH_BASS, bass_params)])?;
     add_track(
         &mut project,
         TrackSpec {
@@ -323,7 +359,14 @@ pub fn build_lofi_hiphop_project() -> Result<Arc<Project>, DspError> {
         let start = phrase * BAR_TICKS;
         for &(offset, dur, pitch, vel) in &guitar_lick {
             if start + offset + dur <= DEMO_SONG_TOTAL_TICKS {
-                push_note(&mut project, &mut guitar_notes, start + offset, dur, pitch, vel)?;
+                push_note(
+                    &mut project,
+                    &mut guitar_notes,
+                    start + offset,
+                    dur,
+                    pitch,
+                    vel,
+                )?;
             }
         }
     }
@@ -414,7 +457,14 @@ pub fn build_lofi_hiphop_project() -> Result<Arc<Project>, DspError> {
         let base = start_bar * BAR_TICKS;
         for &(offset, dur, pitch, vel) in &flute_melody {
             if base + offset + dur <= DEMO_SONG_TOTAL_TICKS {
-                push_note(&mut project, &mut flute_notes, base + offset, dur, pitch, vel)?;
+                push_note(
+                    &mut project,
+                    &mut flute_notes,
+                    base + offset,
+                    dur,
+                    pitch,
+                    vel,
+                )?;
             }
         }
     }
@@ -502,7 +552,14 @@ pub fn build_lofi_hiphop_project() -> Result<Arc<Project>, DspError> {
     for bar in [0_u64, 4, 8, 12, 14] {
         let base = bar * BAR_TICKS;
         push_note(&mut project, &mut bell_notes, base, PPQ * 2, 77, 74)?;
-        push_note(&mut project, &mut bell_notes, base + PPQ * 2, PPQ * 2, 81, 68)?;
+        push_note(
+            &mut project,
+            &mut bell_notes,
+            base + PPQ * 2,
+            PPQ * 2,
+            81,
+            68,
+        )?;
     }
     let (bell_graph, _) = build_linear_chain(
         &mut project,
