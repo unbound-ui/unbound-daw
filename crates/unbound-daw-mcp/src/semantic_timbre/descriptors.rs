@@ -262,10 +262,8 @@ fn build_isolated_audition_project(
         inferred_start = 0;
         inferred_end = DEFAULT_AUDITION_DURATION_TICKS;
         if track_has_instrument(track, registry) {
-            let clip_id = ClipId::new(900_001)
-                .map_err(|err| McpError::Internal(format!("synthetic clip id: {err}")))?;
-            let note_id = NoteId::new(900_001)
-                .map_err(|err| McpError::Internal(format!("synthetic note id: {err}")))?;
+            let clip_id = ClipId::new(900_001);
+            let note_id = NoteId::new(900_001);
             let mut notes = BTreeMap::new();
             let note = MidiNote {
                 id: note_id,
@@ -779,7 +777,7 @@ pub fn extract_track_semantic_description(
 
     let audition = AuditionMetrics {
         sample_rate_hz: options.sample_rate.get(),
-        frame_count: report.core.frame_count,
+        frame_count: report.core.frame_count as u64,
         start_tick: tick_range.start().get(),
         end_tick: tick_range.end().get(),
         audible,

@@ -33,13 +33,13 @@ fn build_rich_timbre_host() -> (McpSessionHost, u64) {
         timebase,
     );
 
-    let track_id = TrackId::new(1).unwrap();
-    let n_synth = PatchNodeId::new(1).unwrap();
-    let n_eq = PatchNodeId::new(2).unwrap();
-    let n_comp = PatchNodeId::new(3).unwrap();
-    let n_imager = PatchNodeId::new(4).unwrap();
-    let n_reverb = PatchNodeId::new(5).unwrap();
-    let n_out = PatchNodeId::new(6).unwrap();
+    let track_id = TrackId::new(1);
+    let n_synth = PatchNodeId::new(1);
+    let n_eq = PatchNodeId::new(2);
+    let n_comp = PatchNodeId::new(3);
+    let n_imager = PatchNodeId::new(4);
+    let n_reverb = PatchNodeId::new(5);
+    let n_out = PatchNodeId::new(6);
 
     let mut synth_params = BTreeMap::new();
     synth_params.insert(
@@ -114,7 +114,7 @@ fn build_rich_timbre_host() -> (McpSessionHost, u64) {
         (5, n_reverb, n_out),
     ];
     for (edge_num, from_id, to_id) in chain {
-        let edge_id = PatchEdgeId::new(edge_num).unwrap();
+        let edge_id = PatchEdgeId::new(edge_num);
         patch.edges.insert(
             edge_id,
             PatchEdge {
@@ -132,13 +132,13 @@ fn build_rich_timbre_host() -> (McpSessionHost, u64) {
         );
     }
 
-    let clip_id = ClipId::new(1).unwrap();
+    let clip_id = ClipId::new(1);
     let mut notes = BTreeMap::new();
     for (idx, (start, pitch)) in [(0_u64, 60_u8), (480, 64), (960, 67), (1440, 72)]
         .into_iter()
         .enumerate()
     {
-        let note_id = NoteId::new((idx as u64) + 1).unwrap();
+        let note_id = NoteId::new((idx as u64) + 1);
         notes.insert(
             note_id,
             MidiNote {
@@ -182,6 +182,7 @@ fn build_rich_timbre_host() -> (McpSessionHost, u64) {
         extra_fields: BTreeMap::new(),
     };
     project.tracks.insert(track_id, track);
+    project.id_allocator.ensure_above(100).unwrap();
 
     let host = McpSessionHost::from_project(project, HistoryConfig::new(16).unwrap()).unwrap();
     (host, track_id.get())
@@ -529,18 +530,10 @@ fn style_macro_commits_atomically_with_single_undo_and_acoustic_verification() {
 
     let _ = host.call_tool("daw_history_undo", json!({})).unwrap();
     let snapshot_after_undo = host.bus().snapshot();
-    assert_eq!(
-        snapshot_after_undo
-            .tracks
-            .get(&TrackId::new(track_id).unwrap())
-            .unwrap()
-            .patch,
-        snapshot_before
-            .tracks
-            .get(&TrackId::new(track_id).unwrap())
-            .unwrap()
-            .patch
-    );
+    let tid = TrackId::new(track_id);
+    let patch_after_undo = &snapshot_after_undo.tracks[&tid].patch;
+    let patch_before = &snapshot_before.tracks[&tid].patch;
+    assert_eq!(patch_after_undo, patch_before);
 }
 
 #[test]

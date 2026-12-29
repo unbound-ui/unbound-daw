@@ -1138,8 +1138,7 @@ pub fn build_commands_from_plan(
 ) -> Result<Vec<Command>, McpError> {
     let mut commands = Vec::with_capacity(plan.changes.len());
     for change in &plan.changes {
-        let node_id = PatchNodeId::new(change.node_id)
-            .map_err(|err| McpError::Internal(format!("invalid patch node id: {err}")))?;
+        let node_id = PatchNodeId::new(change.node_id);
         let key = ParamKey::new(&change.param_id)
             .map_err(|err| McpError::Internal(format!("invalid param key: {err}")))?;
         let finite = FiniteF64::new(change.after)
@@ -1165,8 +1164,7 @@ pub fn apply_plan_to_project_clone(
         .get_mut(&track_id)
         .ok_or_else(|| McpError::EntityNotFound(format!("track {} not found", track_id.get())))?;
     for change in &plan.changes {
-        let node_id = PatchNodeId::new(change.node_id)
-            .map_err(|err| McpError::Internal(format!("invalid patch node id: {err}")))?;
+        let node_id = PatchNodeId::new(change.node_id);
         let key = ParamKey::new(&change.param_id)
             .map_err(|err| McpError::Internal(format!("invalid param key: {err}")))?;
         let finite = FiniteF64::new(change.after)
