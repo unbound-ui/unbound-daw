@@ -17,7 +17,7 @@ pub enum AudioOutputMode {
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ConfigError {
-    #[error("无效的主题设置 '{0}'，仅支持 dark 或 light")]
+    #[error("无效的主题设置 '{0}'，仅支持 dark、light 或 high-contrast")]
     InvalidTheme(String),
     #[error("无效的音频后端设置 '{0}'，仅支持 auto、hardware 或 null")]
     InvalidAudioBackend(String),
@@ -56,6 +56,7 @@ pub fn parse_theme_value(raw: &str) -> Result<ThemeKind, ConfigError> {
     match raw.trim() {
         "dark" => Ok(ThemeKind::Dark),
         "light" => Ok(ThemeKind::Light),
+        "high-contrast" | "high_contrast" | "highcontrast" => Ok(ThemeKind::HighContrast),
         other => Err(ConfigError::InvalidTheme(other.to_string())),
     }
 }
