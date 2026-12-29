@@ -5,7 +5,10 @@ use unbound_app::prelude::{AppEvent, AppKey, AppRuntime, Modifiers};
 use unbound_app::testing::{KeyboardA11yHarness, OffscreenTestHarness};
 use unbound_daw::app::DawApp;
 use unbound_daw::bridge::{EngineStatus, ExportState, TransportState, UiEngineCommand};
-use unbound_daw::config::{ConfigError, LaunchConfig, parse_launch_config, resolve_theme};
+use unbound_daw::config::{
+    AudioOutputMode, ConfigError, LaunchConfig, parse_launch_config, parse_launch_config_with_env,
+    resolve_audio_backend, resolve_theme,
+};
 use unbound_daw::views::{
     DawAction, KEY_BPM_UP_BTN, KEY_EXPORT_BTN, KEY_PLAY_BTN, KEY_STATUS_BAR, KEY_STOP_BTN,
     KEY_UNDO_BTN, KEY_WORKSPACE_ROW,
@@ -53,6 +56,28 @@ fn theme_config_validates_strictly_and_defaults_to_dark() {
     assert_eq!(cfg.window_width, 1024);
     assert_eq!(cfg.window_height, 720);
     assert!(cfg.mcp_stdio);
+    assert_eq!(cfg.audio_output, AudioOutputMode::Auto);
+
+    let headless_cfg =
+        parse_launch_config(["unbound-daw", "--headless-check"], None).expect("headless args");
+    assert_eq!(headless_cfg.audio_output, AudioOutputMode::NullManual);
+
+    let env_cfg = parse_launch_config_with_env(["unbound-daw"], None, Some("hardware"))
+        .expect("env audio backend");
+    assert_eq!(env_cfg.audio_output, AudioOutputMode::Hardware);
+
+    let cli_override_cfg = parse_launch_config_with_env(
+        ["unbound-daw", "--audio-backend=null"],
+        None,
+        Some("hardware"),
+    )
+    .expect("cli overrides env");
+    assert_eq!(cli_override_cfg.audio_output, AudioOutputMode::NullManual);
+
+    assert_eq!(
+        resolve_audio_backend(Some("alsa")),
+        Err(ConfigError::InvalidAudioBackend("alsa".to_string()))
+    );
 }
 
 #[test]

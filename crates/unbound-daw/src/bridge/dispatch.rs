@@ -24,14 +24,28 @@ impl ShellEngineBridge {
         match command {
             UiEngineCommand::Play if self.status == EngineStatus::Ready => {
                 self.controller.send_command(EngineCommand::Play)?;
+                if self.backend.is_hardware() {
+                    self.pending_transport_playing = Some(true);
+                }
             }
             UiEngineCommand::Play => {}
-            UiEngineCommand::Stop => self.controller.send_command(EngineCommand::Stop)?,
+            UiEngineCommand::Stop => {
+                self.controller.send_command(EngineCommand::Stop)?;
+                if self.backend.is_hardware() {
+                    self.pending_transport_playing = Some(false);
+                }
+            }
             UiEngineCommand::TogglePlay => {
-                if self.last_audio_snapshot.is_playing {
+                if self.effective_is_playing() {
                     self.controller.send_command(EngineCommand::Pause)?;
+                    if self.backend.is_hardware() {
+                        self.pending_transport_playing = Some(false);
+                    }
                 } else if self.status == EngineStatus::Ready {
                     self.controller.send_command(EngineCommand::Play)?;
+                    if self.backend.is_hardware() {
+                        self.pending_transport_playing = Some(true);
+                    }
                 }
             }
             UiEngineCommand::SeekTick(tick) => {
@@ -331,6 +345,9 @@ impl ShellEngineBridge {
                 if offline {
                     self.status = EngineStatus::Offline;
                     self.controller.send_command(EngineCommand::Pause)?;
+                    if self.backend.is_hardware() {
+                        self.pending_transport_playing = Some(false);
+                    }
                 } else {
                     self.status = EngineStatus::Ready;
                 }

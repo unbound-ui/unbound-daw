@@ -64,9 +64,17 @@ impl ShellEngineBridge {
         Ok(())
     }
 
+    pub(crate) fn effective_is_playing(&self) -> bool {
+        self.pending_transport_playing
+            .unwrap_or(self.last_audio_snapshot.is_playing)
+    }
+
     pub(crate) fn refresh_audio_snapshot(&mut self) {
         self.controller.drain_retired_plans();
         self.last_audio_snapshot = self.controller.latest_snapshot();
+        if self.pending_transport_playing == Some(self.last_audio_snapshot.is_playing) {
+            self.pending_transport_playing = None;
+        }
     }
 
     pub(crate) fn sync_after_mutation(
@@ -102,8 +110,7 @@ impl ShellEngineBridge {
             .tick_to_bar_beat_tick(tick);
 
         let tracks = summarize_tracks(&project);
-        let transport = if self.status == EngineStatus::Ready && self.last_audio_snapshot.is_playing
-        {
+        let transport = if self.status == EngineStatus::Ready && self.effective_is_playing() {
             TransportState::Playing
         } else {
             TransportState::Stopped
