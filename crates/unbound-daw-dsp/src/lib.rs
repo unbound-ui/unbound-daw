@@ -3,6 +3,7 @@ pub mod automation;
 pub mod delivery_export;
 pub mod demo;
 pub mod freeze;
+pub mod groove_pool;
 pub mod group_bus_mix;
 pub mod kernel;
 pub mod mastering_chain;
