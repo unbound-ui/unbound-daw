@@ -1,6 +1,7 @@
 pub mod arranger_track;
 pub mod audio_to_patch;
 pub mod automix;
+pub mod command_palette;
 pub mod file_dialog;
 pub mod freeze_panel;
 pub mod layout;
