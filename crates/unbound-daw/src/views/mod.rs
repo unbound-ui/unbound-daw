@@ -23,6 +23,7 @@ pub mod track_header_pro;
 pub mod tracks;
 pub mod transport;
 pub mod viewmodel;
+pub mod visualizers;
 pub mod whitebox;
 
 use std::collections::BTreeMap;
