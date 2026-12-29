@@ -16,6 +16,7 @@ pub mod null_clock;
 pub mod ring_adapter;
 pub mod rt_budget;
 pub mod snapshot;
+pub mod telemetry_fft;
 
 pub use audio_capture_virtual::{
     AudioCaptureStateMachine, DEFAULT_VIRTUAL_AUDIO_INPUT_ID, DEFAULT_VIRTUAL_AUDIO_INPUT_NAME,
