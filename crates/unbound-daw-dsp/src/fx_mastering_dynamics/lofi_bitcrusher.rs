@@ -44,12 +44,7 @@ impl LoFiBitcrusherConfig {
         validate_sample_rate(sample_rate_hz)?;
         validate_finite_range("bit_depth", self.bit_depth, 1.0, 24.0)?;
         validate_finite_range("downsample_factor", self.downsample_factor, 1.0, 64.0)?;
-        validate_freq_below_nyquist(
-            "vintage_lpf_hz",
-            self.vintage_lpf_hz,
-            200.0,
-            sample_rate_hz,
-        )?;
+        validate_freq_below_nyquist("vintage_lpf_hz", self.vintage_lpf_hz, 200.0, sample_rate_hz)?;
         validate_finite_range("vintage_lpf_q", self.vintage_lpf_q, 0.5, 8.0)?;
         validate_finite_range("output_gain_db", self.output_gain_db, -24.0, 24.0)?;
         validate_finite_range("dry_wet", self.dry_wet, 0.0, 1.0)?;

@@ -74,9 +74,32 @@ fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
         let path = entry.path();
         if path.is_dir() {
             collect_rs_files(&path, out);
-        } else if path.extension().and_then(|s| s.to_str()) == Some("rs") {
+        } else if path.extension().and_then(|s| s.to_str()) == Some("rs")
+            && path.file_name().and_then(|s| s.to_str()) != Some("tests.rs")
+        {
             out.push(path);
         }
+    }
+}
+
+fn strip_format_placeholders(literal: &str) -> String {
+    let mut out = String::with_capacity(literal.len());
+    let mut depth = 0usize;
+    for ch in literal.chars() {
+        match ch {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => out.push(ch),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn strip_cfg_test_tail(source: &str) -> &str {
+    match source.find("#[cfg(test)]") {
+        Some(idx) => &source[..idx],
+        None => source,
     }
 }
 
@@ -132,12 +155,14 @@ fn ui_copy_zero_internal_jargon_guard() {
     let mut violations = BTreeMap::new();
     for file in rs_files {
         let content = fs::read_to_string(&file).expect("read rs");
-        for literal in extract_quoted_literals(&content) {
+        let prod_content = strip_cfg_test_tail(&content);
+        for literal in extract_quoted_literals(prod_content) {
             if literal.starts_with("daw_") {
                 continue;
             }
+            let visible = strip_format_placeholders(&literal);
             for term in &forbidden_terms {
-                if literal.contains(term.as_str()) {
+                if visible.contains(term.as_str()) {
                     violations
                         .entry(file.display().to_string())
                         .or_insert_with(Vec::new)

@@ -763,9 +763,7 @@ fn m7_realtime_zero_alloc_and_dual_path_determinism() {
 
         lofi_rt.set_bit_depth(5.0).expect("set bits");
         lofi_rt.set_downsample_factor(3.0).expect("set ds");
-        lofi_rt
-            .set_vintage_lpf(true, 2400.0, 1.2)
-            .expect("set lpf");
+        lofi_rt.set_vintage_lpf(true, 2400.0, 1.2).expect("set lpf");
         lofi_rt.process_block(&mut mod_l, &mut mod_r).expect("lofi");
     });
 }
@@ -837,9 +835,8 @@ fn m7_parameter_validation_and_nan_input_resilience() {
     let mut ts = TransientShaper::new(TransientShaperConfig::default(), SR_HZ).expect("ts");
     let mut ms = MidSideEq::new(MidSideEqConfig::default(), SR_HZ).expect("ms");
     let mut sat = AnalogSaturator::new(AnalogSaturatorConfig::default(), SR_HZ).expect("sat");
-    let mut lofi =
-        LoFiBitcrusher::new(LoFiBitcrusherConfig::default(), SR_HZ, RenderSeed::new(7))
-            .expect("lofi");
+    let mut lofi = LoFiBitcrusher::new(LoFiBitcrusherConfig::default(), SR_HZ, RenderSeed::new(7))
+        .expect("lofi");
 
     mb.process_block(&mut dirty_l, &mut dirty_r).expect("mb");
     ts.process_block(&mut dirty_l, &mut dirty_r).expect("ts");
