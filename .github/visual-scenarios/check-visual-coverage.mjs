@@ -477,36 +477,42 @@ export function verifyHubAndSpecClosure(closureData, options = {}) {
   }
 
   const hub = closureData.hub;
-  if (!hub || Number(hub.number) !== hubIssueNumber) {
+  const hubIsDiscussion = hub?.carrier === "discussion";
+  if (!hub || (!hubIsDiscussion && Number(hub.number) !== hubIssueNumber)) {
     errors.push(`hub issue #${hubIssueNumber} metadata missing or invalid`);
   } else {
     if (hub.state && hub.state !== "open") {
-      errors.push(`hub issue #${hubIssueNumber} must remain open`);
+      errors.push(`hub ${hubIsDiscussion ? "discussion" : "issue"} #${hub.number} must remain open`);
     }
     const body = String(hub.body || "");
     if (!body.includes("<!-- visual-hub -->")) {
-      errors.push(`hub #${hubIssueNumber} missing <!-- visual-hub --> anchor`);
+      errors.push(`hub #${hub.number} missing <!-- visual-hub --> anchor`);
     }
     const boardNum = closureData.board?.number;
     const hasBoardRef =
       body.includes(boardId) ||
       (typeof boardNum === "number" &&
-        (body.includes(`#${boardNum}`) || body.includes(`/issues/${boardNum}`)));
+        (body.includes(`#${boardNum}`) ||
+          body.includes(`/discussions/${boardNum}`) ||
+          body.includes(`/issues/${boardNum}`)));
     if (!hasBoardRef) {
-      errors.push(`hub #${hubIssueNumber} does not register board '${boardId}'`);
+      errors.push(`hub #${hub.number} does not register board '${boardId}'`);
     }
   }
 
   const board = closureData.board;
+  const boardIsDiscussion = board?.carrier === "discussion";
   if (!board) {
     errors.push(`${boardId} visual board metadata missing`);
   } else {
     if (board.state !== "open") {
       errors.push(`visual board #${board.number ?? "?"} must remain open`);
     }
-    const labels = normalizeLabelNames(board.labels);
-    if (!labels.includes("visual-board")) {
-      errors.push("visual board missing 'visual-board' label");
+    if (!boardIsDiscussion) {
+      const labels = normalizeLabelNames(board.labels);
+      if (!labels.includes("visual-board")) {
+        errors.push("visual board missing 'visual-board' label");
+      }
     }
     if (!String(board.body || "").includes(`<!-- visual-board-id: ${boardId} -->`)) {
       errors.push(`visual board missing <!-- visual-board-id: ${boardId} --> anchor`);
@@ -601,6 +607,55 @@ async function githubGetJson(apiPath, { fetchImpl, token, timeoutMs, retryDelays
   throw new Error(`GitHub API ${apiPath} exhausted retries`);
 }
 
+async function githubFetchVisualDiscussions(repo, { fetchImpl, token, timeoutMs }) {
+  const [owner, name] = String(repo || "").split("/");
+  if (!owner || !name) return [];
+  const headers = {
+    Accept: "application/vnd.github+json",
+    "Content-Type": "application/json",
+    "User-Agent": "unbound-daw-closure-gate",
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const query = `query($owner:String!,$name:String!){
+    repository(owner:$owner,name:$name){
+      discussions(first:100, orderBy:{field:UPDATED_AT, direction:DESC}){
+        nodes{ number title body closed comments(first:50){ nodes{ body } } }
+      }
+    }
+  }`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchImpl("https://api.github.com/graphql", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ query, variables: { owner, name } }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!response.ok) return [];
+    const data = await response.json();
+    const nodes = data?.data?.repository?.discussions?.nodes;
+    return Array.isArray(nodes) ? nodes : [];
+  } catch {
+    clearTimeout(timer);
+    return [];
+  }
+}
+
+function simplifyDiscussion(disc) {
+  if (!disc || typeof disc !== "object") return null;
+  return {
+    number: Number(disc.number),
+    state: disc.closed ? "closed" : "open",
+    carrier: "discussion",
+    labels: ["visual-board"],
+    body: String(disc.body || ""),
+  };
+}
+
 function simplifyIssue(issue) {
   if (!issue || typeof issue !== "object") {
     return null;
@@ -635,39 +690,59 @@ export async function fetchLiveClosureData(options = {}) {
   const retryDelaysMs = Array.isArray(options.retryDelaysMs) ? options.retryDelaysMs : DEFAULT_RETRY_DELAYS_MS;
 
   const reqOpts = { fetchImpl, token, timeoutMs, retryDelaysMs };
-  const [goalRaw, hubRaw, boardListRaw] = await Promise.all([
+  const [goalRaw, discussionsRaw] = await Promise.all([
     githubGetJson(`/repos/${repo}/issues/${goalIssueNumber}`, reqOpts),
-    githubGetJson(`/repos/${repo}/issues/${hubIssueNumber}`, reqOpts),
-    githubGetJson(`/repos/${repo}/issues?labels=visual-board&state=all&per_page=100`, reqOpts),
+    githubFetchVisualDiscussions(repo, reqOpts),
   ]);
 
-  const boardByNumber = new Map();
-  for (const item of Array.isArray(boardListRaw) ? boardListRaw : []) {
-    boardByNumber.set(Number(item.number), item);
-  }
+  const discHub = discussionsRaw.find((d) => String(d?.body || "").includes("<!-- visual-hub -->")) || null;
+  const anchor = `<!-- visual-board-id: ${boardId} -->`;
+  const discBoard = discussionsRaw.find((d) => String(d?.body || "").includes(anchor)) || null;
+  const useDiscussions = Boolean(discHub || discBoard);
 
+  let hubObj = null;
+  let boardObj = null;
   let boardRaw = null;
-  if (explicitBoardIssue !== null) {
-    boardRaw =
-      boardByNumber.get(explicitBoardIssue) ??
-      (await githubGetJson(`/repos/${repo}/issues/${explicitBoardIssue}`, reqOpts));
+  let preservedBoards = [];
+
+  if (useDiscussions) {
+    hubObj = simplifyDiscussion(discHub);
+    boardObj = simplifyDiscussion(discBoard);
+    boardRaw = discBoard;
+    preservedBoards = discussionsRaw
+      .filter((d) => d && d !== discHub && d !== discBoard && String(d.body || "").includes("<!-- visual-board-id:"))
+      .map(simplifyDiscussion);
   } else {
-    const anchor = `<!-- visual-board-id: ${boardId} -->`;
-    for (const item of boardByNumber.values()) {
-      if (String(item.body || "").includes(anchor)) {
-        boardRaw = item;
-        break;
+    const [hubRaw, boardListRaw] = await Promise.all([
+      githubGetJson(`/repos/${repo}/issues/${hubIssueNumber}`, reqOpts),
+      githubGetJson(`/repos/${repo}/issues?labels=visual-board&state=all&per_page=100`, reqOpts),
+    ]);
+    const boardByNumber = new Map();
+    for (const item of Array.isArray(boardListRaw) ? boardListRaw : []) {
+      boardByNumber.set(Number(item.number), item);
+    }
+    if (explicitBoardIssue !== null) {
+      boardRaw =
+        boardByNumber.get(explicitBoardIssue) ??
+        (await githubGetJson(`/repos/${repo}/issues/${explicitBoardIssue}`, reqOpts));
+    } else {
+      for (const item of boardByNumber.values()) {
+        if (String(item.body || "").includes(anchor)) {
+          boardRaw = item;
+          break;
+        }
       }
     }
+    hubObj = simplifyIssue(hubRaw);
+    boardObj = simplifyIssue(boardRaw);
+    preservedBoards = await Promise.all(
+      preservedBoardNumbers.map(async (num) => {
+        const existing = boardByNumber.get(num);
+        const raw = existing ?? (await githubGetJson(`/repos/${repo}/issues/${num}`, reqOpts));
+        return simplifyIssue(raw);
+      }),
+    );
   }
-
-  const preservedBoards = await Promise.all(
-    preservedBoardNumbers.map(async (num) => {
-      const existing = boardByNumber.get(num);
-      const raw = existing ?? (await githubGetJson(`/repos/${repo}/issues/${num}`, reqOpts));
-      return simplifyIssue(raw);
-    }),
-  );
 
   const specs = await Promise.all(
     requiredSpecs.map(async (num) => {
@@ -692,19 +767,28 @@ export async function fetchLiveClosureData(options = {}) {
   let uploadUrls = [];
   if (verifyUploads && boardRaw) {
     const texts = [String(boardRaw.body || "")];
-    for (let page = 1; page <= 10; page += 1) {
-      const comments = await githubGetJson(
-        `/repos/${repo}/issues/${boardRaw.number}/comments?per_page=100&page=${page}`,
-        reqOpts,
-      );
-      if (!Array.isArray(comments) || comments.length === 0) {
-        break;
+    if (useDiscussions) {
+      const discComments = boardRaw.comments?.nodes;
+      if (Array.isArray(discComments)) {
+        for (const c of discComments) {
+          texts.push(String(c?.body || ""));
+        }
       }
-      for (const c of comments) {
-        texts.push(String(c?.body || ""));
-      }
-      if (comments.length < 100) {
-        break;
+    } else {
+      for (let page = 1; page <= 10; page += 1) {
+        const comments = await githubGetJson(
+          `/repos/${repo}/issues/${boardRaw.number}/comments?per_page=100&page=${page}`,
+          reqOpts,
+        );
+        if (!Array.isArray(comments) || comments.length === 0) {
+          break;
+        }
+        for (const c of comments) {
+          texts.push(String(c?.body || ""));
+        }
+        if (comments.length < 100) {
+          break;
+        }
       }
     }
     uploadUrls = extractAttachmentUrls(texts.join("\n"));
@@ -713,8 +797,8 @@ export async function fetchLiveClosureData(options = {}) {
   return {
     closureData: {
       goal: simplifyIssue(goalRaw),
-      hub: simplifyIssue(hubRaw),
-      board: simplifyIssue(boardRaw),
+      hub: hubObj,
+      board: boardObj,
       preservedBoards,
       specs,
       milestones,

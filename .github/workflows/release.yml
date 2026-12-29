@@ -48,6 +48,7 @@ on:
 permissions:
   contents: write
   issues: read
+  discussions: read
 
 concurrency:
   group: release-${{ github.ref }}
