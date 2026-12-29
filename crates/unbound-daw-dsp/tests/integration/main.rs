@@ -25,6 +25,7 @@ mod m4_dsp_perf_bench;
 mod m6_dsp_groove_pool;
 mod m7_fm_synth;
 mod m7_granular;
+mod m7_wavetable;
 mod mixer_bus_routing;
 mod offline_wav_gate;
 mod registry_and_telemetry;
