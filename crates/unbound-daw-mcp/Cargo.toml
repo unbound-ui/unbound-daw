@@ -10,8 +10,8 @@ workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-unbound-app = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "8c7fdb21d6af683cad1279c65c8953febc4253f7", default-features = false, features = ["control-plane"] }
+unbound-app = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "085c53d646e0213e1c4c526638dfafbe1f3004e2", default-features = false, features = ["control-plane"] }
 unbound-daw-core = { path = "../unbound-daw-core" }
 unbound-daw-dsp = { path = "../unbound-daw-dsp" }
-unbound-mcp = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "8c7fdb21d6af683cad1279c65c8953febc4253f7" }
+unbound-mcp = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "085c53d646e0213e1c4c526638dfafbe1f3004e2" }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }

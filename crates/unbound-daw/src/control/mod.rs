@@ -4,8 +4,8 @@ pub mod inspect;
 use serde_json::{Value, json};
 use unbound_app::control_plane::JobCapabilityProvider;
 use unbound_app::{
-    CapabilityProvider, CapabilityRegistry, CapabilitySpec, CommandRisk, ControlCommandSpec,
-    ExecutionMode,
+    CapabilityError, CapabilityProvider, CapabilityRegistry, CapabilitySpec, CommandRisk,
+    ControlCommandSpec, ExecutionMode, InvocationContext,
 };
 use unbound_ui::theme::ThemeKind;
 
@@ -289,4 +289,26 @@ pub fn daw_control_commands() -> Vec<ControlCommandSpec> {
         .into_iter()
         .map(|spec| spec.to_control_command_spec())
         .collect()
+}
+
+pub fn resolve_capability_expected_revision(
+    params: &Value,
+    ctx: &InvocationContext,
+) -> Result<Option<u64>, CapabilityError> {
+    let params_rev =
+        match params.get("expected_revision") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(value.as_u64().ok_or_else(|| {
+                CapabilityError::invalid_input("expected_revision 必须是非负整数")
+            })?),
+        };
+    let ctx_rev = ctx.expected_revision();
+    match (params_rev, ctx_rev) {
+        (Some(p), Some(c)) if p != c => Err(CapabilityError::invalid_input(format!(
+            "params.expected_revision ({p}) 与 InvocationContext.expected_revision ({c}) 冲突"
+        ))),
+        (Some(p), _) => Ok(Some(p)),
+        (None, Some(c)) => Ok(Some(c)),
+        (None, None) => Ok(None),
+    }
 }

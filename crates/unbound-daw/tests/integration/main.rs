@@ -19,6 +19,7 @@ mod m5_dsp_curves_views;
 mod m5_piano_roll_compose;
 mod m5_piano_roll_lanes_views;
 mod m5_studio_transport_views;
+mod m5_upstream_sync;
 mod m6_folder_vca_views;
 mod m7_content_browser;
 mod shell_smoke;
