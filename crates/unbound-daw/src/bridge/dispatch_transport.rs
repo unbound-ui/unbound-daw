@@ -103,7 +103,9 @@ impl UiEngineBridge for ShellEngineBridge {
     }
 
     fn poll(&mut self, dt_secs: f32) -> EngineSnapshot {
-        self.poll_audio_tick(dt_secs)
+        let snapshot = self.poll_audio_tick(dt_secs);
+        self.update_acoustic_telemetry(&snapshot);
+        snapshot
     }
 
     fn export_smf(
@@ -542,5 +544,121 @@ impl UiEngineBridge for ShellEngineBridge {
 
     fn m4_snapshot_count(&self) -> usize {
         self.m4.snapshot_count
+    }
+
+    fn latest_acoustic_frame(
+        &self,
+    ) -> crate::views::visualizers::telemetry_feed::RealtimeAcousticFrame {
+        self.latest_acoustic_frame
+    }
+
+    fn channel_gr_telemetry(&self) -> BTreeMap<TrackId, crate::views::mixer::ChannelGrTelemetry> {
+        let project = self.host.active_audio_snapshot();
+        let telemetry = build_workspace_telemetry(self.last_audio_snapshot);
+        let mut map = BTreeMap::new();
+        for (&tid, track) in &project.tracks {
+            let (present, bypassed) = crate::views::mixer::detect_track_compressor_state(track);
+            let meter = telemetry.track_meter(tid.get());
+            let peak = meter.peak_l.max(meter.peak_r);
+            let gr_db = if present && !bypassed && peak > 0.25 {
+                -((peak - 0.25) * 18.0).clamp(0.0, 24.0)
+            } else {
+                0.0
+            };
+            map.insert(
+                tid,
+                crate::views::mixer::ChannelGrTelemetry::from_sample(gr_db, present, bypassed),
+            );
+        }
+        map
+    }
+
+    fn master_gr_telemetry(&self) -> crate::views::mixer::ChannelGrTelemetry {
+        let peak = self
+            .last_audio_snapshot
+            .peak_l
+            .max(self.last_audio_snapshot.peak_r);
+        let gr_db = if peak > 0.3 {
+            -((peak - 0.3) * 16.0).clamp(0.0, 24.0)
+        } else {
+            0.0
+        };
+        crate::views::mixer::ChannelGrTelemetry::from_sample(gr_db, true, false)
+    }
+
+    fn execute_piano_roll_compose_action(
+        &mut self,
+        compose: &mut crate::views::piano_roll_compose::PianoRollComposeState,
+        track_id: TrackId,
+        clip_id: ClipId,
+        selected_notes: &std::collections::BTreeSet<unbound_daw_core::id::NoteId>,
+        action: &crate::views::piano_roll_compose::PianoRollComposeAction,
+    ) -> Result<crate::views::piano_roll_compose::ComposeActionOutcome, BridgeError> {
+        let registry = unbound_daw_dsp::DspNodeRegistry::new();
+        let outcome = compose.apply_action(
+            action,
+            self.host.bus_mut(),
+            &registry,
+            track_id,
+            clip_id,
+            selected_notes,
+        )?;
+        if outcome.committed.is_some() {
+            self.sync_after_mutation(true, false)?;
+        }
+        Ok(outcome)
+    }
+
+    fn execute_piano_roll_lanes_action(
+        &mut self,
+        lanes: &mut crate::views::piano_roll_lanes::MultiChannelExprState,
+        track_id: TrackId,
+        clip_id: ClipId,
+        selected_notes: &std::collections::BTreeSet<unbound_daw_core::id::NoteId>,
+        action: &crate::views::piano_roll_lanes::PianoRollLanesAction,
+    ) -> Result<bool, BridgeError> {
+        let registry = unbound_daw_dsp::DspNodeRegistry::new();
+        let changed = lanes.execute_action_on_bus(
+            self.host.bus_mut(),
+            &registry,
+            track_id,
+            clip_id,
+            selected_notes,
+            action,
+        )?;
+        if changed {
+            self.sync_after_mutation(true, false)?;
+        }
+        Ok(changed)
+    }
+
+    fn load_generated_project(&mut self, project: Project) -> Result<EngineSnapshot, BridgeError> {
+        let allocator = project.id_allocator.clone();
+        let history = unbound_daw_core::bus::HistoryConfig::new(128)?;
+        let next_host = unbound_daw_mcp::McpSessionHost::from_project(project, history)?;
+        self.host = next_host;
+        self.allocator = allocator;
+        self.active_track_index = 0;
+        self.last_collab_diff = None;
+        self.sync_after_mutation(true, true)?;
+        Ok(self.build_snapshot())
+    }
+}
+
+impl ShellEngineBridge {
+    fn update_acoustic_telemetry(&mut self, snapshot: &EngineSnapshot) {
+        let left_amp = snapshot.meters.left_peak.clamp(0.0, 1.0);
+        let right_amp = snapshot.meters.right_peak.clamp(0.0, 1.0);
+        let phase_base = (snapshot.playhead_tick as f32) * 0.015;
+        let mut left = [0.0_f32; 256];
+        let mut right = [0.0_f32; 256];
+        if left_amp > 1e-4 || right_amp > 1e-4 {
+            for i in 0..256 {
+                let t = phase_base + (i as f32) * 0.09;
+                left[i] = (t.sin() * 0.65 + (t * 2.1).sin() * 0.35) * left_amp;
+                right[i] = ((t + 0.25).sin() * 0.65 + (t * 2.1 + 0.4).sin() * 0.35) * right_amp;
+            }
+        }
+        self.latest_acoustic_frame = self.acoustic_analyzer.analyze_block(&left, &right);
     }
 }

@@ -394,6 +394,12 @@ fn shortcut_command_id(command: ShortcutCommand) -> &'static str {
         ShortcutCommand::ToggleLoop => "cmd_toggle_loop",
         ShortcutCommand::ToggleAutomationOverlay => "cmd_toggle_automation_overlay",
         ShortcutCommand::ToggleSnapToGrid => "cmd_toggle_snap_to_grid",
+        ShortcutCommand::SplitAtPlayhead => "cmd_split_at_playhead",
+        ShortcutCommand::DuplicateClip => "cmd_duplicate_clip",
+        ShortcutCommand::OpenCommandPalette => "cmd_open_command_palette",
+        ShortcutCommand::OpenShortcutCheatsheet => "cmd_open_shortcut_cheatsheet",
+        ShortcutCommand::ZoomReset => "cmd_zoom_reset",
+        ShortcutCommand::RenameSelection => "cmd_rename_selection",
         ShortcutCommand::Undo => "cmd_undo",
         ShortcutCommand::Redo => "cmd_redo",
         ShortcutCommand::ZoomInTimeline => "cmd_zoom_in_timeline",
@@ -421,12 +427,18 @@ fn classify_command_category(command: ShortcutCommand) -> CommandCategory {
         ShortcutCommand::Undo
         | ShortcutCommand::Redo
         | ShortcutCommand::ToggleSnapToGrid
+        | ShortcutCommand::SplitAtPlayhead
+        | ShortcutCommand::DuplicateClip
+        | ShortcutCommand::RenameSelection
         | ShortcutCommand::DeleteSelection
         | ShortcutCommand::CancelActiveEdit => CommandCategory::Editing,
         ShortcutCommand::ToggleAutomationOverlay
         | ShortcutCommand::ZoomInTimeline
         | ShortcutCommand::ZoomOutTimeline
+        | ShortcutCommand::ZoomReset
+        | ShortcutCommand::OpenCommandPalette
         | ShortcutCommand::SelectDrawerTab(_) => CommandCategory::ViewWorkspace,
+        ShortcutCommand::OpenShortcutCheatsheet => CommandCategory::Help,
         ShortcutCommand::OpenProjectDialog
         | ShortcutCommand::SaveProjectDialog
         | ShortcutCommand::ImportMidiDialog
@@ -444,11 +456,17 @@ fn classify_cheatsheet_category(command: ShortcutCommand) -> CheatsheetCategory 
         ShortcutCommand::Undo
         | ShortcutCommand::Redo
         | ShortcutCommand::ToggleSnapToGrid
+        | ShortcutCommand::SplitAtPlayhead
+        | ShortcutCommand::DuplicateClip
+        | ShortcutCommand::RenameSelection
         | ShortcutCommand::DeleteSelection
         | ShortcutCommand::CancelActiveEdit => CheatsheetCategory::ArrangeEditing,
         ShortcutCommand::ToggleAutomationOverlay
         | ShortcutCommand::ZoomInTimeline
         | ShortcutCommand::ZoomOutTimeline
+        | ShortcutCommand::ZoomReset
+        | ShortcutCommand::OpenCommandPalette
+        | ShortcutCommand::OpenShortcutCheatsheet
         | ShortcutCommand::SelectDrawerTab(_) => CheatsheetCategory::ViewWorkspace,
         ShortcutCommand::OpenProjectDialog
         | ShortcutCommand::SaveProjectDialog
@@ -478,6 +496,12 @@ fn shortcut_keywords(command: ShortcutCommand) -> Vec<String> {
         ShortcutCommand::ToggleLoop => &["loop", "cycle", "循环"],
         ShortcutCommand::ToggleAutomationOverlay => &["automation", "curve", "自动化", "曲线"],
         ShortcutCommand::ToggleSnapToGrid => &["snap", "grid", "网格", "吸附"],
+        ShortcutCommand::SplitAtPlayhead => &["split", "cut", "clip", "切分", "片段"],
+        ShortcutCommand::DuplicateClip => &["duplicate", "copy", "clip", "复制", "片段"],
+        ShortcutCommand::OpenCommandPalette => &["palette", "command", "search", "命令", "搜索"],
+        ShortcutCommand::OpenShortcutCheatsheet => &["cheatsheet", "shortcut", "help", "快捷键"],
+        ShortcutCommand::ZoomReset => &["zoom", "reset", "fit", "缩放", "重置"],
+        ShortcutCommand::RenameSelection => &["rename", "name", "重命名"],
         ShortcutCommand::Undo => &["undo", "撤销"],
         ShortcutCommand::Redo => &["redo", "重做"],
         ShortcutCommand::ZoomInTimeline => &["zoom", "in", "timeline", "放大", "时间轴"],

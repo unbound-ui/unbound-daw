@@ -23,7 +23,7 @@ const FORBIDDEN_SKIP_VISUAL_RE = new RegExp("\\[" + "skip-" + "visual(?::\\s*[^\
 
 const REPO_ROOT = process.cwd();
 const MANIFEST_PATH = path.join(REPO_ROOT, ".github", "visual-manifest.toml");
-const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "m3-workspace.json");
+const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "m5-workspace.json");
 
 function resolveDefaultBoardId(manifestPath = MANIFEST_PATH) {
   if (fs.existsSync(manifestPath)) {
@@ -859,21 +859,21 @@ function createValidFixture(baseDir) {
     JSON.stringify({ ok: true, errors: [], skippedActions: 0 }),
   );
   const stateFiles = [
-    { name: "m3_sampler_matrix_workspace-dark.webp", w: 1600, h: 900 },
-    { name: "m3_sampler_matrix_workspace-light.webp", w: 1600, h: 900 },
-    { name: "m3_mastering_rack_hidpi-dark.webp", w: 1600, h: 900 },
-    { name: "m3_mastering_rack_hidpi-light.webp", w: 1600, h: 900 },
-    { name: "m3_preset_browser_hidpi-dark.webp", w: 1280, h: 800 },
-    { name: "m3_preset_browser_hidpi-light.webp", w: 1280, h: 800 },
-    { name: "m3_preset_browser_narrow_hidpi-dark.webp", w: 1024, h: 720 },
-    { name: "m3_preset_browser_narrow_hidpi-light.webp", w: 1024, h: 720 },
+    { name: "m5_arrangement_shell_workspace-dark.webp", w: 1600, h: 900 },
+    { name: "m5_arrangement_shell_workspace-light.webp", w: 1600, h: 900 },
+    { name: "m5_mixer_dsp_visualizer_hidpi-dark.webp", w: 1280, h: 800 },
+    { name: "m5_mixer_dsp_visualizer_hidpi-light.webp", w: 1280, h: 800 },
+    { name: "m5_command_palette_overlay_hidpi-dark.webp", w: 1280, h: 800 },
+    { name: "m5_command_palette_overlay_hidpi-light.webp", w: 1280, h: 800 },
+    { name: "m5_narrow_compact_hidpi-dark.webp", w: 1024, h: 720 },
+    { name: "m5_narrow_compact_hidpi-light.webp", w: 1024, h: 720 },
   ];
   for (let idx = 0; idx < stateFiles.length; idx += 1) {
     const f = stateFiles[idx];
     fs.writeFileSync(path.join(baseDir, f.name), createSyntheticWebp(f.w, f.h, 0x30 + idx));
   }
   fs.writeFileSync(
-    path.join(baseDir, "m3_audio_playback_workflow.mp4"),
+    path.join(baseDir, "m5_full_studio_workflow.mp4"),
     createSyntheticMp4({ durationSecs: 4.5, faststart: true }),
   );
   const wav = Buffer.alloc(128, 0);
@@ -1041,7 +1041,7 @@ async function runSelfTest() {
     const nonFaststartDir = path.join(tmpRoot, "non-faststart");
     createValidFixture(nonFaststartDir);
     fs.writeFileSync(
-      path.join(nonFaststartDir, "m3_audio_playback_workflow.mp4"),
+      path.join(nonFaststartDir, "m5_full_studio_workflow.mp4"),
       createSyntheticMp4({ durationSecs: 4.5, faststart: false }),
     );
     const nonFaststartErrs = verifyArtifactBundle(nonFaststartDir);
@@ -1052,7 +1052,7 @@ async function runSelfTest() {
     const shortMp4Dir = path.join(tmpRoot, "short-mp4");
     createValidFixture(shortMp4Dir);
     fs.writeFileSync(
-      path.join(shortMp4Dir, "m3_audio_playback_workflow.mp4"),
+      path.join(shortMp4Dir, "m5_full_studio_workflow.mp4"),
       createSyntheticMp4({ durationSecs: 0.8, faststart: true }),
     );
     const shortMp4Errs = verifyArtifactBundle(shortMp4Dir);
@@ -1063,7 +1063,7 @@ async function runSelfTest() {
     const missingFtypDir = path.join(tmpRoot, "no-ftyp");
     createValidFixture(missingFtypDir);
     fs.writeFileSync(
-      path.join(missingFtypDir, "m3_audio_playback_workflow.mp4"),
+      path.join(missingFtypDir, "m5_full_studio_workflow.mp4"),
       createSyntheticMp4({ durationSecs: 4.5, faststart: true, includeFtyp: false }),
     );
     const noFtypErrs = verifyArtifactBundle(missingFtypDir);
@@ -1074,8 +1074,8 @@ async function runSelfTest() {
     const dupStateDir = path.join(tmpRoot, "dup-state");
     createValidFixture(dupStateDir);
     fs.copyFileSync(
-      path.join(dupStateDir, "m3_sampler_matrix_workspace-dark.webp"),
-      path.join(dupStateDir, "m3_mastering_rack_hidpi-dark.webp"),
+      path.join(dupStateDir, "m5_arrangement_shell_workspace-dark.webp"),
+      path.join(dupStateDir, "m5_mixer_dsp_visualizer_hidpi-dark.webp"),
     );
     const dupErrors = verifyArtifactBundle(dupStateDir);
     if (!dupErrors.some((e) => e.includes("duplicate state artifact"))) {
@@ -1085,7 +1085,7 @@ async function runSelfTest() {
     const badDimDir = path.join(tmpRoot, "bad-dim");
     createValidFixture(badDimDir);
     fs.writeFileSync(
-      path.join(badDimDir, "m3_preset_browser_narrow_hidpi-dark.webp"),
+      path.join(badDimDir, "m5_narrow_compact_hidpi-dark.webp"),
       createSyntheticWebp(1280, 800, 0x77),
     );
     const dimErrors = verifyArtifactBundle(badDimDir);

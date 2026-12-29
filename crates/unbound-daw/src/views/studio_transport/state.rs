@@ -37,13 +37,13 @@ pub const KEY_STUDIO_TEMPO_GROUP: u64 = studio_transport_key("studio_tempo_group
 pub const KEY_STUDIO_METRONOME_GROUP: u64 = studio_transport_key("studio_metronome_group");
 
 pub const KEY_STUDIO_RETURN_ZERO_BTN: u64 = studio_transport_key("studio_return_zero_btn");
-pub const KEY_STUDIO_PLAY_BTN: u64 = studio_transport_key("studio_play_btn");
-pub const KEY_STUDIO_STOP_BTN: u64 = studio_transport_key("studio_stop_btn");
+pub const KEY_STUDIO_PLAY_BTN: u64 = crate::views::KEY_PLAY_BTN;
+pub const KEY_STUDIO_STOP_BTN: u64 = crate::views::KEY_STOP_BTN;
 pub const KEY_STUDIO_RECORD_BTN: u64 = studio_transport_key("studio_record_btn");
 pub const KEY_STUDIO_LOOP_BTN: u64 = studio_transport_key("studio_loop_btn");
 
 pub const KEY_STUDIO_BPM_DOWN_BTN: u64 = studio_transport_key("studio_bpm_down_btn");
-pub const KEY_STUDIO_BPM_UP_BTN: u64 = studio_transport_key("studio_bpm_up_btn");
+pub const KEY_STUDIO_BPM_UP_BTN: u64 = crate::views::KEY_BPM_UP_BTN;
 pub const KEY_STUDIO_TAP_TEMPO_BTN: u64 = studio_transport_key("studio_tap_tempo_btn");
 pub const KEY_STUDIO_TAP_APPLY_BTN: u64 = studio_transport_key("studio_tap_apply_btn");
 pub const KEY_STUDIO_TAP_RESET_BTN: u64 = studio_transport_key("studio_tap_reset_btn");
@@ -60,7 +60,7 @@ pub const KEY_STUDIO_METRONOME_VOL_UP_BTN: u64 =
 pub const KEY_STUDIO_METRONOME_VOL_SLIDER: u64 =
     studio_transport_key("studio_metronome_vol_slider");
 
-pub const KEY_STUDIO_STATUS_BAR: u64 = studio_transport_key("studio_status_bar");
+pub const KEY_STUDIO_STATUS_BAR: u64 = crate::views::KEY_STATUS_BAR;
 pub const KEY_STUDIO_STATUS_AUDIO_CAPSULE: u64 =
     studio_transport_key("studio_status_audio_capsule");
 pub const KEY_STUDIO_STATUS_SR_CAPSULE: u64 = studio_transport_key("studio_status_sr_capsule");

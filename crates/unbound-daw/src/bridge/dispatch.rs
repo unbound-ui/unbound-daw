@@ -1,6 +1,6 @@
 use unbound_daw_audio::EngineCommand;
 use unbound_daw_core::bus::Command;
-use unbound_daw_core::model::{GainDb, MidiPitch, MidiVelocity, Pan};
+use unbound_daw_core::model::{BusSend, GainDb, MidiPitch, MidiVelocity, Pan};
 use unbound_daw_core::patch::{FiniteF64, ParamKey, ParamValue};
 use unbound_daw_core::timebase::{
     BpmMilli, MAX_BPM_MILLI, MIN_BPM_MILLI, RoundingMode, Tick, Timebase,
@@ -351,6 +351,237 @@ impl ShellEngineBridge {
                 } else {
                     self.status = EngineStatus::Ready;
                 }
+            }
+            UiEngineCommand::ReorderTrackFxSlot {
+                track_id,
+                node_id,
+                from_index,
+                to_index,
+                actor,
+            } => {
+                let project = self.host.bus().snapshot();
+                let Some(track) = project.tracks.get(&track_id) else {
+                    return Err(BridgeError::InvalidParam("未找到目标音轨".to_string()));
+                };
+                if !track.patch.nodes.contains_key(&node_id) {
+                    return Err(BridgeError::InvalidParam(
+                        "未找到目标效果器节点".to_string(),
+                    ));
+                }
+                let patch = track.patch.clone();
+                if from_index != to_index {
+                    let mut fx_ids: Vec<_> = patch
+                        .nodes
+                        .iter()
+                        .filter(|(_, n)| crate::views::mixer::is_fx_node_kind(n.kind.as_str()))
+                        .map(|(&id, _)| id)
+                        .collect();
+                    if crate::views::mixer::apply_fx_reorder(&mut fx_ids, from_index, to_index) {
+                        self.dispatch_single_command(
+                            actor,
+                            "调整效果器顺序",
+                            Command::ReplaceTrackPatch { track_id, patch },
+                        )?;
+                        needs_plan_sync = true;
+                    }
+                }
+            }
+            UiEngineCommand::SetFxWetDry {
+                track_id,
+                node_id,
+                wet_dry,
+                actor,
+            } => {
+                let clamped = f64::from(wet_dry.clamp(0.0, 1.0));
+                let finite = FiniteF64::new(clamped)
+                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+                let key = ParamKey::new("wet_dry")
+                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+                self.dispatch_single_command(
+                    actor,
+                    "调节效果器干湿比",
+                    Command::SetPatchNodeParam {
+                        track_id,
+                        node_id,
+                        key,
+                        value: ParamValue::Float(finite),
+                    },
+                )?;
+                self.controller
+                    .send_command(EngineCommand::SetNodeFloatParam {
+                        node_id,
+                        param_hash: param_key_hash("wet_dry"),
+                        value: clamped,
+                    })?;
+                needs_plan_sync = true;
+            }
+            UiEngineCommand::AddTrackSend {
+                track_id,
+                target_bus,
+                tap,
+                actor,
+            } => {
+                let send_id = self
+                    .allocator
+                    .allocate_send()
+                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+                let gain_db =
+                    GainDb::new(-6.0).map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+                let send = BusSend {
+                    id: send_id,
+                    target_bus,
+                    gain_db,
+                    tap,
+                    enabled: true,
+                    extra_fields: std::collections::BTreeMap::new(),
+                };
+                self.dispatch_single_command(
+                    actor,
+                    "新增音轨发送",
+                    Command::UpsertTrackSend { track_id, send },
+                )?;
+                needs_plan_sync = true;
+            }
+            UiEngineCommand::RemoveTrackSend {
+                track_id,
+                send_id,
+                actor,
+            } => {
+                self.dispatch_single_command(
+                    actor,
+                    "移除音轨发送",
+                    Command::RemoveTrackSend { track_id, send_id },
+                )?;
+                needs_plan_sync = true;
+            }
+            UiEngineCommand::SetTrackSendGainDb {
+                track_id,
+                send_id,
+                gain_db,
+                actor,
+            } => {
+                let project = self.host.bus().snapshot();
+                let mut send = project
+                    .tracks
+                    .get(&track_id)
+                    .and_then(|t| t.sends.get(&send_id).cloned())
+                    .ok_or_else(|| BridgeError::InvalidParam("未找到目标发送槽".to_string()))?;
+                send.gain_db = GainDb::new(gain_db.clamp(-60.0, 6.0))
+                    .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+                self.dispatch_single_command(
+                    actor,
+                    "调节发送增益",
+                    Command::UpsertTrackSend { track_id, send },
+                )?;
+                needs_plan_sync = true;
+            }
+            UiEngineCommand::SetTrackSendTap {
+                track_id,
+                send_id,
+                tap,
+                actor,
+            } => {
+                let project = self.host.bus().snapshot();
+                let mut send = project
+                    .tracks
+                    .get(&track_id)
+                    .and_then(|t| t.sends.get(&send_id).cloned())
+                    .ok_or_else(|| BridgeError::InvalidParam("未找到目标发送槽".to_string()))?;
+                send.tap = tap;
+                self.dispatch_single_command(
+                    actor,
+                    "切换发送采样点",
+                    Command::UpsertTrackSend { track_id, send },
+                )?;
+                needs_plan_sync = true;
+            }
+            UiEngineCommand::ToggleTrackSendEnabled {
+                track_id,
+                send_id,
+                actor,
+            } => {
+                let project = self.host.bus().snapshot();
+                let mut send = project
+                    .tracks
+                    .get(&track_id)
+                    .and_then(|t| t.sends.get(&send_id).cloned())
+                    .ok_or_else(|| BridgeError::InvalidParam("未找到目标发送槽".to_string()))?;
+                send.enabled = !send.enabled;
+                self.dispatch_single_command(
+                    actor,
+                    "切换发送开关",
+                    Command::UpsertTrackSend { track_id, send },
+                )?;
+                needs_plan_sync = true;
+            }
+            UiEngineCommand::SetMetronomeConfig {
+                enabled,
+                volume_percent,
+                count_in_bars,
+            } => {
+                self.metronome_enabled = enabled;
+                self.metronome_volume_percent = volume_percent.min(100);
+                self.metronome_count_in_bars = count_in_bars.min(4);
+            }
+            UiEngineCommand::SetTrackColorIndex {
+                track_id,
+                color_index,
+                actor,
+            } => {
+                self.dispatch_single_command(
+                    actor,
+                    "修改轨道色带",
+                    Command::SetTrackColor {
+                        track_id,
+                        color_index: color_index % 12,
+                    },
+                )?;
+            }
+            UiEngineCommand::SetTrackRecordArm {
+                track_id,
+                armed,
+                actor,
+            } => {
+                let mut record_arm = self
+                    .host
+                    .bus()
+                    .snapshot()
+                    .tracks
+                    .get(&track_id)
+                    .map(|t| t.record_arm.clone())
+                    .unwrap_or_default();
+                record_arm.armed = armed;
+                self.dispatch_single_command(
+                    actor,
+                    "切换录音预备状态",
+                    Command::SetTrackRecordArm {
+                        track_id,
+                        record_arm,
+                    },
+                )?;
+            }
+            UiEngineCommand::SetTrackMonitor {
+                track_id,
+                monitoring,
+                actor,
+            } => {
+                let mut record_arm = self
+                    .host
+                    .bus()
+                    .snapshot()
+                    .tracks
+                    .get(&track_id)
+                    .map(|t| t.record_arm.clone())
+                    .unwrap_or_default();
+                record_arm.monitor_input = monitoring;
+                self.dispatch_single_command(
+                    actor,
+                    "切换输入监听",
+                    Command::SetTrackRecordArm {
+                        track_id,
+                        record_arm,
+                    },
+                )?;
             }
         }
 

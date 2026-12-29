@@ -560,4 +560,57 @@ pub trait UiEngineBridge: Send {
     fn m4_snapshot_count(&self) -> usize {
         0
     }
+
+    fn latest_acoustic_frame(
+        &self,
+    ) -> crate::views::visualizers::telemetry_feed::RealtimeAcousticFrame {
+        crate::views::visualizers::telemetry_feed::RealtimeAcousticFrame::default()
+    }
+
+    fn channel_gr_telemetry(&self) -> BTreeMap<TrackId, crate::views::mixer::ChannelGrTelemetry> {
+        BTreeMap::new()
+    }
+
+    fn master_gr_telemetry(&self) -> crate::views::mixer::ChannelGrTelemetry {
+        crate::views::mixer::ChannelGrTelemetry::inactive()
+    }
+
+    fn track_id_to_index(&self, track_id: TrackId) -> Option<usize> {
+        self.active_project()
+            .tracks
+            .keys()
+            .position(|&id| id == track_id)
+    }
+
+    fn execute_piano_roll_compose_action(
+        &mut self,
+        _compose: &mut crate::views::piano_roll_compose::PianoRollComposeState,
+        _track_id: TrackId,
+        _clip_id: ClipId,
+        _selected_notes: &BTreeSet<NoteId>,
+        _action: &crate::views::piano_roll_compose::PianoRollComposeAction,
+    ) -> Result<crate::views::piano_roll_compose::ComposeActionOutcome, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用钢琴卷帘创作辅助".to_string(),
+        ))
+    }
+
+    fn execute_piano_roll_lanes_action(
+        &mut self,
+        _lanes: &mut crate::views::piano_roll_lanes::MultiChannelExprState,
+        _track_id: TrackId,
+        _clip_id: ClipId,
+        _selected_notes: &BTreeSet<NoteId>,
+        _action: &crate::views::piano_roll_lanes::PianoRollLanesAction,
+    ) -> Result<bool, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用多通道表情车道".to_string(),
+        ))
+    }
+
+    fn load_generated_project(&mut self, _project: Project) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用模板工程载入".to_string(),
+        ))
+    }
 }

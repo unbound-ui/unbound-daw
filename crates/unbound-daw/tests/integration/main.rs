@@ -22,6 +22,7 @@ mod m5_studio_transport_views;
 mod m5_theme_host;
 mod m5_timeline_clip_ops;
 mod m5_upstream_sync;
+mod m5_wave3_consolidation;
 mod m5_workspace_shell;
 mod m6_folder_vca_views;
 mod m6_midi_fx_rack_views;

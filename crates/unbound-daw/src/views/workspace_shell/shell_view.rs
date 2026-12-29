@@ -70,6 +70,33 @@ where
     FCenter: FnOnce(&mut ViewBuilder<'_>, Rect),
     FBottom: FnOnce(&mut ViewBuilder<'_>, BottomDrawerGroup, Rect),
 {
+    let compact = viewport.is_compact();
+    build_workspace_shell_with_chrome(
+        state,
+        viewport,
+        view,
+        |top_view, top_rect| build_top_preset_toolbar(state, top_rect, compact, top_view),
+        render_center_slot,
+        render_bottom_slot,
+        |status_view, status_rect| build_status_strip(state, status_rect, status_view),
+    )
+}
+
+pub fn build_workspace_shell_with_chrome<FTop, FCenter, FBottom, FStatus>(
+    state: &WorkspaceShellState,
+    viewport: ViewportSpec,
+    view: &mut ViewBuilder<'_>,
+    render_top_chrome: FTop,
+    render_center_slot: FCenter,
+    render_bottom_slot: FBottom,
+    render_status_chrome: FStatus,
+) -> PaneGeometry
+where
+    FTop: FnOnce(&mut ViewBuilder<'_>, Rect),
+    FCenter: FnOnce(&mut ViewBuilder<'_>, Rect),
+    FBottom: FnOnce(&mut ViewBuilder<'_>, BottomDrawerGroup, Rect),
+    FStatus: FnOnce(&mut ViewBuilder<'_>, Rect),
+{
     let geom = state.compute_pane_geometry(viewport);
     let dark = is_dark_theme(state.theme);
     let compact = viewport.is_compact();
@@ -88,7 +115,7 @@ where
         .gap(4.0);
 
     view.container(KEY_WORKSPACE_SHELL_ROOT, root_desc, |root| {
-        build_top_preset_toolbar(state, geom.top_bar, compact, root);
+        render_top_chrome(root, geom.top_bar);
         root.divider(workspace_shell_key("ws_shell_top_div"), DividerDesc::rule());
 
         let main_row_h = geom.center_main.height()
@@ -196,7 +223,7 @@ where
             workspace_shell_key("ws_shell_bottom_div"),
             DividerDesc::rule(),
         );
-        build_status_strip(state, geom.status_strip, root);
+        render_status_chrome(root, geom.status_strip);
     });
 
     view.declare_semantic(KEY_WORKSPACE_SHELL_ROOT, Role::Group, COPY_ACC_SHELL_ROOT);

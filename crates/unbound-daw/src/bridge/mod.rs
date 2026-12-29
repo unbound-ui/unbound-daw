@@ -97,6 +97,13 @@ pub struct ShellEngineBridge {
     pub(crate) audio_capture: AudioCaptureBridgeState,
     pub(crate) m3: crate::bridge::m3_ops::M3BridgeState,
     pub(crate) m4: crate::bridge::m4_ops::M4BridgeState,
+    pub(crate) metronome_enabled: bool,
+    pub(crate) metronome_volume_percent: u8,
+    pub(crate) metronome_count_in_bars: u8,
+    pub(crate) acoustic_analyzer:
+        crate::views::visualizers::telemetry_feed::AcousticTelemetryAnalyzer,
+    pub(crate) latest_acoustic_frame:
+        crate::views::visualizers::telemetry_feed::RealtimeAcousticFrame,
 }
 
 impl ShellEngineBridge {
@@ -183,6 +190,15 @@ impl ShellEngineBridge {
             audio_capture: AudioCaptureBridgeState::new(),
             m3: crate::bridge::m3_ops::M3BridgeState::default(),
             m4: crate::bridge::m4_ops::M4BridgeState::new(snapshot_dir),
+            metronome_enabled: false,
+            metronome_volume_percent: 70,
+            metronome_count_in_bars: 0,
+            acoustic_analyzer:
+                crate::views::visualizers::telemetry_feed::AcousticTelemetryAnalyzer::new(
+                    initialized.sample_rate.get(),
+                ),
+            latest_acoustic_frame:
+                crate::views::visualizers::telemetry_feed::RealtimeAcousticFrame::default(),
         };
         bridge.sync_after_mutation(true, true)?;
         Ok(bridge)
