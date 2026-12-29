@@ -4,6 +4,7 @@ pub mod drum_kit;
 pub mod fm_synth;
 pub mod granular;
 pub mod parametric_eq;
+pub mod phys_model;
 pub mod reverb;
 pub mod soft_limiter;
 pub mod stereo_chorus;
