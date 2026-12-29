@@ -19,6 +19,7 @@ pub mod stretch;
 pub mod telemetry;
 pub mod tempo;
 pub mod time_stretch;
+pub mod vca_mix;
 pub mod wav_import;
 pub mod waveform;
 

@@ -2,7 +2,6 @@ use assert_no_alloc::AllocDisabler;
 
 #[global_allocator]
 static ALLOC: AllocDisabler = AllocDisabler;
-
 mod dsp_kernel;
 mod e3_automation_mod;
 mod e3_phys_telemetry;
@@ -23,7 +22,9 @@ mod m3_dsp_sampler_matrix;
 mod m4_dsp_delivery_export;
 mod m4_dsp_perf_bench;
 mod m6_dsp_groove_pool;
+mod m6_dsp_vca_mix;
 mod m7_drum_designer;
+mod m7_factory_fx_chains_acoustic;
 mod m7_fm_synth;
 mod m7_granular;
 mod m7_wavetable;
