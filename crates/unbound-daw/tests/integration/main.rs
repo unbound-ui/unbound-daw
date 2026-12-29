@@ -24,6 +24,7 @@ mod m5_timeline_clip_ops;
 mod m5_upstream_sync;
 mod m5_workspace_shell;
 mod m6_folder_vca_views;
+mod m6_midi_fx_rack_views;
 mod m6_step_sequencer_views;
 mod m6_ui_comping;
 mod m6_ui_session_view;

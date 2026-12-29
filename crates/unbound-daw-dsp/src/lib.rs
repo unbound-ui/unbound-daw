@@ -11,6 +11,7 @@ pub mod groove_pool;
 pub mod group_bus_mix;
 pub mod kernel;
 pub mod mastering_chain;
+pub mod midi_fx;
 pub mod nodes;
 pub mod offline;
 pub mod perf_bench;

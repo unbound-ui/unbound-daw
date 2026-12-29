@@ -19,6 +19,7 @@ mod m6_core_arranger_track;
 mod m6_core_comping;
 mod m6_core_folder_vca;
 mod m6_core_groove_pool;
+mod m6_core_midi_fx;
 mod m6_core_session_launcher;
 mod m6_core_step_sequencer;
 mod m7_factory_fx_chains;
