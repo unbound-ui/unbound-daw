@@ -63,6 +63,8 @@ pub fn capability_risk_for(canonical_name: &str) -> CommandRisk {
         | "daw.recovery_audit"
         | "daw.patch_v2_list_engines"
         | "daw.patch_v2_verify_playability"
+        | "daw.timbre_describe_semantic"
+        | "daw.timbre_list_style_macros"
         | "job.status"
         | "job.list" => CommandRisk::ReadOnly,
         "daw.remove_track"
