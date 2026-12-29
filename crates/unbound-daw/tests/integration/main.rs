@@ -22,6 +22,7 @@ mod m5_studio_transport_views;
 mod m5_upstream_sync;
 mod m6_folder_vca_views;
 mod m6_ui_comping;
+mod m6_ui_session_view;
 mod m7_content_browser;
 mod shell_smoke;
 mod views_mixer_ruler_ghost;
