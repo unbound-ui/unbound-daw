@@ -7,7 +7,7 @@ edition.workspace = true
 workspace = true
 
 [features]
-default = []
+default = ["cpal-backend"]
 cpal-backend = ["unbound-daw-audio/cpal-backend"]
 native-file-dialog = ["dep:rfd"]
 

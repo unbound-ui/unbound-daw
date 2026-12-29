@@ -28,12 +28,16 @@ pub struct DawApp {
     pub(crate) workspace: WorkspaceViewState,
     pub(crate) viewport: Vec2,
     pub(crate) diff_ghost_hidden: bool,
+    pub(crate) startup_notice: Option<String>,
 }
 
 impl DawApp {
     pub fn new(config: LaunchConfig) -> Result<Self, BridgeError> {
-        let bridge = ShellEngineBridge::new()?;
-        Ok(Self::with_bridge(Box::new(bridge), config))
+        let bridge = ShellEngineBridge::new_with_mode(config.audio_output)?;
+        let startup_notice = bridge.startup_audio_notice().map(ToOwned::to_owned);
+        let mut app = Self::with_bridge(Box::new(bridge), config);
+        app.startup_notice = startup_notice;
+        Ok(app)
     }
 
     pub fn with_bridge(bridge: Box<dyn UiEngineBridge>, config: LaunchConfig) -> Self {
@@ -68,6 +72,7 @@ impl DawApp {
             workspace,
             viewport: Vec2::new(init_w, init_h),
             diff_ghost_hidden: false,
+            startup_notice: None,
         }
     }
 

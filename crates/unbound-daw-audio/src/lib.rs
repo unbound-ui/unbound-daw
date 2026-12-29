@@ -33,7 +33,10 @@ pub use bridge::{
 };
 pub use command::EngineCommand;
 #[cfg(feature = "cpal-backend")]
-pub use cpal_backend::CpalBackend;
+pub use cpal_backend::{
+    CpalBackend, CpalOutputDeviceConfig, CpalOutputSampleFormat, OutputConfigRangeSpec,
+    select_best_output_range,
+};
 #[cfg(feature = "cpal-backend")]
 pub use cpal_input::{CpalAudioInputBackend, CpalAudioInputStream};
 pub use midi_input::{
@@ -54,7 +57,10 @@ pub use midi_recorder::{
 #[cfg(feature = "midi-hardware")]
 pub use midir_backend::{MidirBackend, MidirInputPort};
 pub use null_clock::{NullClockBackend, NullClockMode};
-pub use ring_adapter::VariableBlockAdapter;
+pub use ring_adapter::{
+    VariableBlockAdapter, f32_to_f64_sample, f32_to_i16_sample, f32_to_i32_sample,
+    f32_to_u16_sample,
+};
 pub use snapshot::{
     AudioEngineSnapshot, ChannelMeterSnapshot, EngineSnapshot, MAX_METER_BUSES, MAX_METER_TRACKS,
     TrackPerfSnapshot,

@@ -31,7 +31,7 @@ impl Application for DawApp {
             snapshot: self.bridge.snapshot(),
             theme: self.config.theme,
             export_dir: self.config.export_dir.clone(),
-            notice_message: None,
+            notice_message: self.startup_notice.clone(),
         }
     }
 

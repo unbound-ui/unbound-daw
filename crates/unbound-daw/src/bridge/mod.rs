@@ -24,8 +24,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use unbound_daw_audio::{
-    AudioEngineController, BridgeConfig, EngineSnapshot as AudioEngineSnapshot, MidiInputConsumer,
-    MidiInputProducer, create_audio_bridge, create_midi_input_queue,
+    AudioEngineController, EngineSnapshot as AudioEngineSnapshot, MidiInputConsumer,
+    MidiInputProducer, create_midi_input_queue,
 };
 use unbound_daw_core::audio_clip::WaveformPeaks;
 use unbound_daw_core::audio_to_patch::ReferenceAudioMeta;
@@ -39,10 +39,11 @@ use unbound_daw_dsp::{
 };
 use unbound_daw_mcp::McpSessionHost;
 
-use crate::bridge::audio_backend::{ActiveAudioBackend, init_backend};
+use crate::bridge::audio_backend::{ActiveAudioBackend, init_audio_engine};
 use crate::bridge::audio_capture::AudioCaptureBridgeState;
 use crate::bridge::midi_record::MidiRecordBridgeState;
 use crate::bridge::smf_autosave::default_autosave_dir;
+use crate::config::AudioOutputMode;
 
 pub use crate::bridge::audio_clips::AudioClipImportResult;
 pub use crate::bridge::automix::DEFAULT_AUTOMIX_ITERATIONS;
@@ -69,6 +70,8 @@ pub struct ShellEngineBridge {
     pub(crate) sample_rate: SampleRate,
     pub(crate) controller: AudioEngineController,
     pub(crate) backend: ActiveAudioBackend,
+    pub(crate) startup_audio_notice: Option<String>,
+    pub(crate) pending_transport_playing: Option<bool>,
     pub(crate) last_audio_snapshot: AudioEngineSnapshot,
     pub(crate) loop_enabled: bool,
     pub(crate) status: EngineStatus,
@@ -98,12 +101,24 @@ pub struct ShellEngineBridge {
 
 impl ShellEngineBridge {
     pub fn new() -> Result<Self, BridgeError> {
-        Self::build_with_backend(false)
+        Self::new_with_mode(AudioOutputMode::NullManual)
+    }
+
+    pub fn new_with_mode(mode: AudioOutputMode) -> Result<Self, BridgeError> {
+        Self::build_with_mode(mode)
     }
 
     #[cfg(feature = "cpal-backend")]
     pub fn new_cpal() -> Result<Self, BridgeError> {
-        Self::build_with_backend(true)
+        Self::new_with_mode(AudioOutputMode::Hardware)
+    }
+
+    pub fn startup_audio_notice(&self) -> Option<&str> {
+        self.startup_audio_notice.as_deref()
+    }
+
+    pub fn is_hardware_audio_output(&self) -> bool {
+        self.backend.is_hardware()
     }
 
     pub fn last_export_report(&self) -> Option<AcousticReport> {
@@ -122,16 +137,15 @@ impl ShellEngineBridge {
         &mut self.host
     }
 
-    fn build_with_backend(use_cpal: bool) -> Result<Self, BridgeError> {
-        let sample_rate = SampleRate::new(DEFAULT_SAMPLE_RATE_HZ)
+    fn build_with_mode(mode: AudioOutputMode) -> Result<Self, BridgeError> {
+        let preferred_sample_rate = SampleRate::new(DEFAULT_SAMPLE_RATE_HZ)
             .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
         let demo_project = (*build_demo_project()?).clone();
         let allocator = demo_project.id_allocator.clone();
         let history = HistoryConfig::new(128)?;
         let host = McpSessionHost::from_project(demo_project, history)?;
 
-        let (controller, processor) = create_audio_bridge(sample_rate, BridgeConfig::standard());
-        let backend = init_backend(use_cpal, sample_rate, processor)?;
+        let initialized = init_audio_engine(mode, preferred_sample_rate)?;
         let (midi_producer, midi_consumer) = create_midi_input_queue(256);
 
         let autosave_dir = default_autosave_dir();
@@ -139,9 +153,11 @@ impl ShellEngineBridge {
         let mut bridge = Self {
             host,
             allocator,
-            sample_rate,
-            controller,
-            backend,
+            sample_rate: initialized.sample_rate,
+            controller: initialized.controller,
+            backend: initialized.backend,
+            startup_audio_notice: initialized.notice,
+            pending_transport_playing: None,
             last_audio_snapshot: AudioEngineSnapshot::initial(),
             loop_enabled: true,
             status: EngineStatus::Ready,
