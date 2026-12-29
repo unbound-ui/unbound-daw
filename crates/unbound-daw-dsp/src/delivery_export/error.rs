@@ -22,6 +22,16 @@ pub enum DeliveryExportError {
     InvalidFlacSpec(String),
     #[error("invalid flac stream: {0}")]
     InvalidFlacStream(String),
+    #[error("invalid vorbis parameters: {0}")]
+    InvalidVorbisSpec(String),
+    #[error("invalid vorbis stream: {0}")]
+    InvalidVorbisStream(String),
+    #[error("invalid mp3 parameters: {0}")]
+    InvalidMp3Spec(String),
+    #[error("invalid mp3 stream: {0}")]
+    InvalidMp3Stream(String),
+    #[error("atomic delivery bundle failed and rolled back: {0}")]
+    AtomicBundleRollback(String),
     #[error("dsp error: {0}")]
     Dsp(String),
     #[error("io error: {0}")]

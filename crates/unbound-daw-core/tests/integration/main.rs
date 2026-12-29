@@ -25,6 +25,7 @@ mod m6_core_session_launcher;
 mod m6_core_step_sequencer;
 mod m7_factory_fx_chains;
 mod m7_factory_instruments;
+mod m8_project_archive;
 mod model;
 mod patch;
 mod persistence;

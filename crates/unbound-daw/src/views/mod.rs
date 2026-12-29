@@ -21,11 +21,13 @@ pub mod piano_roll;
 pub mod piano_roll_compose;
 pub mod piano_roll_expr;
 pub mod piano_roll_lanes;
+pub mod project_archive;
 pub mod project_ux;
 pub mod sampler_matrix;
 pub mod session_view;
 pub mod shortcuts;
 pub mod step_sequencer;
+pub mod streaming_delivery;
 pub mod studio_theme;
 pub mod studio_transport;
 pub mod tempo_track;
@@ -343,6 +345,7 @@ pub struct WorkspaceViewState {
     pub mastering_rack: MasteringRackViewState,
     pub preset_browser: PresetBrowserUiState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
+    pub streaming_delivery: streaming_delivery::StreamingDeliveryWizardState,
 }
 
 impl Default for WorkspaceViewState {
@@ -389,6 +392,7 @@ impl Default for WorkspaceViewState {
             tempo_track: TempoTrackViewState::default(),
             last_export_summary: None,
             freeze_ui: FreezeWorkspaceState::default(),
+            streaming_delivery: Default::default(),
             piano_roll_expr: PianoRollExprState::default(),
             timeline_elastic: TimelineElasticState::default(),
             sampler_matrix: SamplerMatrixViewState::default(),

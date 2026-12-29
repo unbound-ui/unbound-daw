@@ -187,6 +187,22 @@ pub fn dispatch_tool(
         "daw_patch_v2_verify_playability" => {
             crate::patch_synth_v2::patch_v2_verify_playability(host, arguments)
         }
+        "daw_timbre_describe_semantic" => {
+            crate::semantic_timbre::timbre_describe_semantic(host, arguments)
+        }
+        "daw_timbre_list_style_macros" => {
+            crate::semantic_timbre::timbre_list_style_macros(host, arguments)
+        }
+        "daw_timbre_apply_style_macro" => {
+            crate::semantic_timbre::timbre_apply_style_macro(host, arguments)
+        }
+        "daw_ref_extract_acoustic_profile" => {
+            crate::ref_master_mix::ref_extract_acoustic_profile(host, arguments)
+        }
+        "daw_ref_match_master_mix" => crate::ref_master_mix::ref_match_master_mix(host, arguments),
+        "daw_ref_compare_acoustic_report" => {
+            crate::ref_master_mix::ref_compare_acoustic_report(host, arguments)
+        }
         _ => Err(McpError::MethodNotFound(format!("unknown tool '{name}'"))),
     }
 }

@@ -63,6 +63,10 @@ pub fn capability_risk_for(canonical_name: &str) -> CommandRisk {
         | "daw.recovery_audit"
         | "daw.patch_v2_list_engines"
         | "daw.patch_v2_verify_playability"
+        | "daw.timbre_describe_semantic"
+        | "daw.timbre_list_style_macros"
+        | "daw.ref_extract_acoustic_profile"
+        | "daw.ref_compare_acoustic_report"
         | "job.status"
         | "job.list" => CommandRisk::ReadOnly,
         "daw.remove_track"
@@ -80,9 +84,10 @@ pub fn capability_risk_for(canonical_name: &str) -> CommandRisk {
 
 pub fn capability_execution_mode_for(canonical_name: &str) -> CapabilityExecutionMode {
     match canonical_name {
-        "daw.export_stems_delivery" | "daw.export_mixdown" | "daw.patch_v2_match_audio" => {
-            CapabilityExecutionMode::AsyncJob
-        }
+        "daw.export_stems_delivery"
+        | "daw.export_mixdown"
+        | "daw.patch_v2_match_audio"
+        | "daw.ref_match_master_mix" => CapabilityExecutionMode::AsyncJob,
         _ => CapabilityExecutionMode::Sync,
     }
 }
