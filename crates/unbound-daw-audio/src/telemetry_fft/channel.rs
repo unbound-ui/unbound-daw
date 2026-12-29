@@ -84,10 +84,10 @@ impl TelemetryFftConfig {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum TelemetryControlCommand {
-    ResetIntegrated,
-    ResetPeakHold,
-    ResetAll,
+enum TelemetryResetCommand {
+    Integrated,
+    PeakHold,
+    All,
 }
 
 pub struct TelemetryFftProducer {
@@ -104,7 +104,7 @@ pub struct TelemetryFftProducer {
     track_gr_count: u8,
     track_gain_reductions: [TrackGainReductionSnapshot; MAX_METER_TRACKS],
     snapshot_input: Input<TelemetryFftSnapshot>,
-    control_rx: Consumer<TelemetryControlCommand>,
+    control_rx: Consumer<TelemetryResetCommand>,
     raw_tap_tx: Option<Producer<[f32; 2]>>,
 }
 
@@ -173,9 +173,9 @@ impl TelemetryFftProducer {
         self.drain_control_commands();
 
         let mut published = 0_usize;
-        for pair in interleaved.chunks_exact(2) {
-            let clean_l = sanitize_sample_f32(pair[0]);
-            let clean_r = sanitize_sample_f32(pair[1]);
+        for &[l, r] in interleaved.as_chunks::<2>().0 {
+            let clean_l = sanitize_sample_f32(l);
+            let clean_r = sanitize_sample_f32(r);
 
             if let Some(ref mut tap) = self.raw_tap_tx
                 && tap.push([clean_l, clean_r]).is_err()
@@ -279,9 +279,9 @@ impl TelemetryFftProducer {
     fn drain_control_commands(&mut self) {
         while let Ok(cmd) = self.control_rx.pop() {
             match cmd {
-                TelemetryControlCommand::ResetIntegrated => self.reset_integrated(),
-                TelemetryControlCommand::ResetPeakHold => self.reset_peak_hold(),
-                TelemetryControlCommand::ResetAll => self.reset_all(),
+                TelemetryResetCommand::Integrated => self.reset_integrated(),
+                TelemetryResetCommand::PeakHold => self.reset_peak_hold(),
+                TelemetryResetCommand::All => self.reset_all(),
             }
         }
     }
@@ -311,7 +311,7 @@ impl TelemetryFftProducer {
 
 pub struct TelemetryFftConsumer {
     snapshot_output: Output<TelemetryFftSnapshot>,
-    control_tx: Producer<TelemetryControlCommand>,
+    control_tx: Producer<TelemetryResetCommand>,
     raw_tap_rx: Option<Consumer<[f32; 2]>>,
 }
 
@@ -329,21 +329,15 @@ impl TelemetryFftConsumer {
     }
 
     pub fn request_reset_integrated(&mut self) -> bool {
-        self.control_tx
-            .push(TelemetryControlCommand::ResetIntegrated)
-            .is_ok()
+        self.control_tx.push(TelemetryResetCommand::Integrated).is_ok()
     }
 
     pub fn request_reset_peak_hold(&mut self) -> bool {
-        self.control_tx
-            .push(TelemetryControlCommand::ResetPeakHold)
-            .is_ok()
+        self.control_tx.push(TelemetryResetCommand::PeakHold).is_ok()
     }
 
     pub fn request_reset_all(&mut self) -> bool {
-        self.control_tx
-            .push(TelemetryControlCommand::ResetAll)
-            .is_ok()
+        self.control_tx.push(TelemetryResetCommand::All).is_ok()
     }
 
     pub fn try_pop_raw_stereo_frame(&mut self) -> Option<[f32; 2]> {
@@ -381,7 +375,8 @@ pub fn create_telemetry_fft_channel(
 
     let initial = TelemetryFftSnapshot::initial(sample_rate_hz, fft_size);
     let (snapshot_input, snapshot_output) = triple_buffer(&initial);
-    let (control_tx, control_rx) = RingBuffer::<TelemetryControlCommand>::new(CONTROL_RING_CAPACITY);
+    let (control_tx, control_rx) =
+        RingBuffer::<TelemetryResetCommand>::new(CONTROL_RING_CAPACITY);
     let (raw_tap_tx, raw_tap_rx) = if config.raw_tap_capacity_frames > 0 {
         let (tx, rx) = RingBuffer::<[f32; 2]>::new(config.raw_tap_capacity_frames);
         (Some(tx), Some(rx))

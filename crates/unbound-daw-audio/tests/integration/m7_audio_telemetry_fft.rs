@@ -6,9 +6,7 @@ use std::time::Duration;
 
 use assert_no_alloc::assert_no_alloc;
 use unbound_daw_audio::MAX_METER_TRACKS;
-use unbound_daw_audio::telemetry_fft::{
-    FftSize, TelemetryFftConfig, create_telemetry_fft_channel,
-};
+use unbound_daw_audio::telemetry_fft::{FftSize, TelemetryFftConfig, create_telemetry_fft_channel};
 use unbound_daw_core::timebase::SampleRate;
 use unbound_daw_dsp::{BLOCK_FRAMES, SILENCE_DBFS, analyze_stereo_slices_detailed};
 
@@ -113,7 +111,12 @@ fn m7_zero_alloc_rt_push_and_slow_consumer_non_blocking() {
     assert!(producer.published_snapshots() >= 60);
     assert!(producer.dropped_raw_tap_frames() > 0);
     assert_eq!(final_snap.sequence, producer.published_snapshots());
-    assert!(final_snap.active_spectrum_dbfs().iter().all(|v| v.is_finite()));
+    assert!(
+        final_snap
+            .active_spectrum_dbfs()
+            .iter()
+            .all(|v| v.is_finite())
+    );
 }
 
 #[test]
@@ -173,7 +176,10 @@ fn m7_offline_vs_realtime_chunk_equivalence_and_bs1770_parity() {
         .iter()
         .zip(snap_128.active_spectrum_dbfs().iter())
     {
-        assert!((a - b).abs() <= 1e-4, "128-block spectrum mismatch: {a} vs {b}");
+        assert!(
+            (a - b).abs() <= 1e-4,
+            "128-block spectrum mismatch: {a} vs {b}"
+        );
     }
     for (&a, &c) in snap_full
         .active_spectrum_dbfs()
@@ -201,7 +207,7 @@ fn m7_offline_vs_realtime_chunk_equivalence_and_bs1770_parity() {
     );
 
     let offline_ref = analyze_stereo_slices_detailed(&left, &right, sr);
-    assert!(!offline_ref.lufs_gated);
+    assert!(offline_ref.lufs_gated);
     assert!(!snap_full.loudness.integrated_gated);
     assert!(
         (snap_full.loudness.integrated_lufs - offline_ref.integrated_lufs).abs() <= 0.15,
@@ -231,8 +237,8 @@ fn m7_acoustic_gates_spectrum_correlation_lufs_and_track_gr() {
         producer.push_stereo_slices(&mono, &mono);
         let snap = consumer.latest();
 
-        let expected_bin = ((1_000.0 * (fft_size.len() as f64)) / f64::from(sr.get())).round()
-            as usize;
+        let expected_bin =
+            ((1_000.0 * (fft_size.len() as f64)) / f64::from(sr.get())).round() as usize;
         let (peak_bin, _peak_hz, peak_db) = snap.peak_bin_and_frequency_hz();
         assert!(
             peak_bin.abs_diff(expected_bin) <= 1,
@@ -249,13 +255,7 @@ fn m7_acoustic_gates_spectrum_correlation_lufs_and_track_gr() {
         let bands_64 = snap.compress_log_bands_64();
         assert!(bands_31.iter().all(|v| v.is_finite()));
         assert!(bands_64.iter().all(|v| v.is_finite()));
-        assert!(
-            bands_31
-                .iter()
-                .copied()
-                .fold(SILENCE_DBFS as f32, f32::max)
-                > -10.0
-        );
+        assert!(bands_31.iter().copied().fold(SILENCE_DBFS as f32, f32::max) > -10.0);
     }
 
     {

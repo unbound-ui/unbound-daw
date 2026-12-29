@@ -34,8 +34,7 @@ impl TruePeakMeter {
                 let arg = PI * 0.25 * x;
                 arg.sin() / arg
             };
-            let w = 0.42
-                - 0.5 * (2.0 * PI * (k as f64) / denom).cos()
+            let w = 0.42 - 0.5 * (2.0 * PI * (k as f64) / denom).cos()
                 + 0.08 * (4.0 * PI * (k as f64) / denom).cos();
             *slot = sinc * w;
         }
@@ -299,8 +298,7 @@ impl LoudnessAndCorrelationMeter {
         if abs_mean <= 0.0 {
             return (SILENCE_DBFS, true);
         }
-        let rel_threshold_lufs =
-            -0.691 + 10.0 * abs_mean.log10() + BS1770_RELATIVE_GATE_OFFSET_LU;
+        let rel_threshold_lufs = -0.691 + 10.0 * abs_mean.log10() + BS1770_RELATIVE_GATE_OFFSET_LU;
 
         let rel_pos = (rel_threshold_lufs - BS1770_ABSOLUTE_GATE_LUFS) * HIST_BINS_PER_LU;
         let start_bin = if rel_pos <= 0.0 {
