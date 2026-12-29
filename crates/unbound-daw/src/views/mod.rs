@@ -1,3 +1,4 @@
+pub mod arranger_track;
 pub mod audio_to_patch;
 pub mod automix;
 pub mod file_dialog;
