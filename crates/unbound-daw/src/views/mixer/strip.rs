@@ -1,11 +1,9 @@
-use std::collections::BTreeMap;
-
 use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, CardDesc, Dim, RawNodeDesc, Role, TextStyle, ui_key,
 };
 use unbound_app::{Edges, ViewBuilder};
-use unbound_daw_core::id::BusId;
-use unbound_daw_core::model::{BusTarget, MixerBus, Track};
+use unbound_daw_core::id::TrackId;
+use unbound_daw_core::model::{BusTarget, Project, Track};
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
@@ -20,76 +18,51 @@ use crate::views::meters::{
     format_dbfs, linear_to_dbfs,
 };
 use crate::views::mixer::copy::{
-    COPY_MIXER_BTN_MUTE, COPY_MIXER_BTN_REC_ARM, COPY_MIXER_BTN_RESET_COMPACT,
-    COPY_MIXER_BTN_RESET_ZERO_DB, COPY_MIXER_BTN_SOLO, COPY_MIXER_GR_RESET_PEAK,
-    COPY_MIXER_GR_TITLE, format_acc_mute, format_acc_record_arm, format_acc_reset_fader,
-    format_acc_reset_pan, format_acc_solo, format_acc_track_gr, format_acc_track_meter,
-    format_route_target_label,
+    COPY_GR_LABEL, COPY_MUTE_SHORT, COPY_RECORD_ARM_SHORT, COPY_RESET_ZERO_DB, COPY_ROUTING_MASTER,
+    COPY_ROUTING_UNKNOWN_BUS, COPY_SECTION_DYNAMICS, COPY_SOLO_SHORT, format_routing_badge,
+    format_track_gr_accessible_name, format_track_meter_accessible_name,
 };
 use crate::views::mixer::fader_math::{fader_db_to_norm, format_gain_diff_badge};
-use crate::views::mixer::fx_drag::{FxDragState, collect_track_fx_details};
+use crate::views::mixer::fx_drag::{
+    build_expanded_fx_slots_section, collect_expanded_track_fx_slots,
+};
 use crate::views::mixer::fx_sends::{
-    build_fx_slots_section, build_pan_send_row, build_panorama_fx_slots_section,
-    collect_track_fx_slots, format_compact_pan_label,
+    build_fx_slots_section, build_pan_send_row, collect_track_fx_slots, format_compact_pan_label,
 };
 use crate::views::mixer::gr_meter::{
-    ChannelGrTelemetry, build_gr_meter_draw_commands, build_standalone_gr_meter_draw_commands,
-    format_gr_readout,
+    ChannelGrTelemetry, build_gr_meter_draw_commands, push_gr_meter_bar_commands,
 };
-use crate::views::mixer::send_matrix::{
-    available_send_target_buses, build_send_matrix_section, collect_track_send_slots,
-};
-use crate::views::mixer::{MIXER_FADER_DEFAULT_DB, MixerPanoramaAction};
+use crate::views::mixer::send_matrix::build_send_matrix_section;
+use crate::views::mixer::{MIXER_FADER_DEFAULT_DB, MixerViewState, MixerWorkspaceAction};
 use crate::views::viewmodel::{WorkspaceAction, track_color_draw};
 
 pub const MIXER_STRIP_WIDTH_PX: f32 = 138.0;
-pub const MIXER_PANORAMA_STRIP_WIDTH_PX: f32 = 184.0;
 pub const MIXER_STRIP_BOTTOM_PADDING_PX: f32 = 8.0;
-pub const MIXER_PANORAMA_MIN_FADER_HEIGHT_PX: f32 = 140.0;
-pub const MIXER_PANORAMA_MAX_FADER_HEIGHT_PX: f32 = 240.0;
-pub const MIXER_PANORAMA_FADER_SCALE_TICKS_DB: [f64; 6] = [6.0, 0.0, -6.0, -12.0, -24.0, -48.0];
+pub const MIXER_EXPANDED_STRIP_WIDTH_PX: f32 = 176.0;
+pub const MIXER_EXPANDED_FADER_HEIGHT_PX: f32 = 168.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum MixerLayoutMode {
+pub enum MixerViewMode {
     #[default]
     Compact,
-    Panorama,
+    Expanded,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MixerSectionVisibility {
-    pub show_fx_inserts: bool,
-    pub show_send_matrix: bool,
-    pub show_dynamics_routing: bool,
+    pub fx_inserts: bool,
+    pub send_matrix: bool,
+    pub dynamics_routing: bool,
 }
 
 impl Default for MixerSectionVisibility {
     fn default() -> Self {
         Self {
-            show_fx_inserts: true,
-            show_send_matrix: true,
-            show_dynamics_routing: true,
+            fx_inserts: true,
+            send_matrix: true,
+            dynamics_routing: true,
         }
     }
-}
-
-impl MixerSectionVisibility {
-    pub const fn compact_default() -> Self {
-        Self {
-            show_fx_inserts: true,
-            show_send_matrix: false,
-            show_dynamics_routing: false,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct MixerStripGeometry {
-    pub strip_width_px: f32,
-    pub canvas_width_px: f32,
-    pub fader_height_px: f32,
-    pub gr_bar_width_px: f32,
-    pub show_gr_bar_in_canvas: bool,
 }
 
 pub const fn compute_mixer_fader_canvas_height(fx_slot_count: usize) -> f32 {
@@ -100,66 +73,24 @@ pub const fn compute_mixer_fader_canvas_height(fx_slot_count: usize) -> f32 {
     }
 }
 
-pub fn compute_mixer_strip_geometry(
-    mode: MixerLayoutMode,
-    sections: MixerSectionVisibility,
-    fx_slot_count: usize,
-    send_slot_count: usize,
-    viewport_height_px: f32,
-) -> MixerStripGeometry {
-    match mode {
-        MixerLayoutMode::Compact => MixerStripGeometry {
-            strip_width_px: MIXER_STRIP_WIDTH_PX,
-            canvas_width_px: 108.0,
-            fader_height_px: compute_mixer_fader_canvas_height(fx_slot_count),
-            gr_bar_width_px: 8.0,
-            show_gr_bar_in_canvas: sections.show_dynamics_routing,
-        },
-        MixerLayoutMode::Panorama => {
-            let vh = if viewport_height_px.is_finite() {
-                viewport_height_px.max(360.0)
-            } else {
-                680.0
-            };
-            let fx_budget = if sections.show_fx_inserts {
-                26.0 + (fx_slot_count.min(4) as f32) * 32.0
-            } else {
-                0.0
-            };
-            let send_budget = if sections.show_send_matrix {
-                24.0 + (send_slot_count.min(3) as f32) * 44.0
-            } else {
-                0.0
-            };
-            let dyn_budget = if sections.show_dynamics_routing {
-                54.0
-            } else {
-                0.0
-            };
-            let chrome_budget = 148.0 + fx_budget + send_budget + dyn_budget;
-            let fader_h = (vh - chrome_budget).clamp(
-                MIXER_PANORAMA_MIN_FADER_HEIGHT_PX,
-                MIXER_PANORAMA_MAX_FADER_HEIGHT_PX,
-            );
-            MixerStripGeometry {
-                strip_width_px: MIXER_PANORAMA_STRIP_WIDTH_PX,
-                canvas_width_px: 152.0,
-                fader_height_px: fader_h,
-                gr_bar_width_px: 12.0,
-                show_gr_bar_in_canvas: true,
-            }
-        }
+pub fn resolve_output_target_label(project: &Project, target: BusTarget) -> String {
+    match target {
+        BusTarget::Master => COPY_ROUTING_MASTER.to_string(),
+        BusTarget::Bus(bus_id) => project
+            .buses
+            .get(&bus_id)
+            .map(|bus| bus.name.as_str().to_string())
+            .unwrap_or_else(|| COPY_ROUTING_UNKNOWN_BUS.to_string()),
     }
 }
 
-pub fn resolve_track_route_label(track: &Track, buses: &BTreeMap<BusId, MixerBus>) -> String {
-    match track.output_target {
-        BusTarget::Master => format_route_target_label(None),
-        BusTarget::Bus(bus_id) => {
-            let name = buses.get(&bus_id).map(|b| b.name.as_str());
-            format_route_target_label(name)
-        }
+pub fn track_strip_key(tag: &str, track_id: TrackId) -> u64 {
+    let mut h = 0xCBF2_9CE4_8422_2325_u64;
+    for byte in tag.as_bytes() {
+        h ^= u64::from(*byte);
+        h = h.wrapping_mul(0x0100_0000_01B3);
     }
+    h ^ track_id.get().wrapping_mul(0x9E37_79B9_7F4A_7C15)
 }
 
 pub(crate) fn build_track_mixer_strip(
@@ -207,7 +138,7 @@ pub(crate) fn build_track_mixer_strip(
                 card.declare_semantic(
                     canvas_key,
                     Role::Meter,
-                    format_acc_track_meter(track.name.as_str()),
+                    format!("{} 推子与电平", track.name.as_str()),
                 );
 
                 let ms_desc = RawNodeDesc::container()
@@ -215,28 +146,28 @@ pub(crate) fn build_track_mixer_strip(
                     .width(Dim::percent(100.0))
                     .gap(3.0);
                 card.container(ui_key!("daw_mix_ms") ^ seed, ms_desc, |ms| {
-                    let mute_btn = ButtonDesc::toggle_button(COPY_MIXER_BTN_MUTE, track.mute)
+                    let mute_btn = ButtonDesc::toggle_button("M", track.mute)
                         .compact()
-                        .with_accessible_name(format_acc_mute(track.name.as_str()));
+                        .with_accessible_name(format!("静音 {}", track.name.as_str()));
                     ms.button_action(
                         ui_key!("daw_mix_m") ^ seed,
                         mute_btn,
                         WorkspaceAction::ToggleTrackMute { track_id: track.id },
                     );
 
-                    let solo_btn = ButtonDesc::toggle_button(COPY_MIXER_BTN_SOLO, track.solo)
+                    let solo_btn = ButtonDesc::toggle_button("S", track.solo)
                         .compact()
-                        .with_accessible_name(format_acc_solo(track.name.as_str()));
+                        .with_accessible_name(format!("独奏 {}", track.name.as_str()));
                     ms.button_action(
                         ui_key!("daw_mix_s") ^ seed,
                         solo_btn,
                         WorkspaceAction::ToggleTrackSolo { track_id: track.id },
                     );
 
-                    let reset_btn = ButtonDesc::new(Rect::ZERO, COPY_MIXER_BTN_RESET_COMPACT)
+                    let reset_btn = ButtonDesc::new(Rect::ZERO, "0dB")
                         .with_variant(ButtonVariant::Subtle)
                         .compact()
-                        .with_accessible_name(format_acc_reset_fader(track.name.as_str()));
+                        .with_accessible_name(format!("复位 {} 推子至 0 dB", track.name.as_str()));
                     ms.button_action(
                         ui_key!("daw_mix_reset") ^ seed,
                         reset_btn,
@@ -290,325 +221,332 @@ pub(crate) fn build_track_mixer_strip(
     });
 }
 
-#[expect(clippy::too_many_arguments)]
-pub fn build_panorama_track_strip(
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_expanded_track_mixer_strip(
+    project: &Project,
     track: &Track,
-    buses: &BTreeMap<BusId, MixerBus>,
     idx: usize,
     meter: TrackMeterReading,
-    gr_telemetry: ChannelGrTelemetry,
     gain_diff: Option<(f64, f64)>,
-    mode: MixerLayoutMode,
-    sections: MixerSectionVisibility,
-    active_drag: Option<&FxDragState>,
-    viewport_height_px: f32,
+    state: &MixerViewState,
+    fader_height_px: f32,
     is_dark: bool,
     view: &mut ViewBuilder<'_>,
 ) {
-    let seed = (idx as u64 + 1).wrapping_mul(0x9E37_79B9);
-    let fx_details = collect_track_fx_details(track);
-    let send_slots = collect_track_send_slots(track, buses);
-    let available_buses = available_send_target_buses(track, buses);
-    let geom = compute_mixer_strip_geometry(
-        mode,
-        sections,
-        fx_details.len(),
-        send_slots.len(),
-        viewport_height_px,
-    );
-
+    let seed = (idx as u64 + 1).wrapping_mul(0x9E37_79B9) ^ track.id.get().wrapping_mul(0x517C);
     let col_desc = RawNodeDesc::container()
-        .width(Dim::px(geom.strip_width_px))
+        .column()
+        .width(Dim::px(MIXER_EXPANDED_STRIP_WIDTH_PX))
         .height(Dim::percent(100.0))
         .padding(Edges::ltrb(0.0, 0.0, 0.0, MIXER_STRIP_BOTTOM_PADDING_PX))
         .gap(4.0);
-    view.container(ui_key!("daw_mix_pano_col") ^ seed, col_desc, |col| {
-        col.card(
-            ui_key!("daw_mix_pano_card") ^ seed,
-            CardDesc::default(),
-            |card| {
-                let accent = track_color_draw(track.color_index, is_dark);
-                let header_bar = vec![Draw2dCommand::RoundedRect {
-                    rect: Rect::new(0.0, 0.0, geom.canvas_width_px, 5.0),
-                    radii: [2.5; 4],
-                    fill: accent,
-                    stroke: Draw2dColor::Token(Token::NONE),
-                    stroke_width: 0.0,
-                    opacity: 1.0,
-                }];
-                card.canvas_draw_list(
-                    ui_key!("daw_mix_pano_accent") ^ seed,
-                    Some(Vec2::new(geom.canvas_width_px, 5.0)),
-                    header_bar,
-                );
 
-                card.text(
-                    ui_key!("daw_mix_pano_name") ^ seed,
-                    track.name.as_str().to_string(),
-                    TextStyle::sized(12.5),
-                );
-                card.badge(
-                    ui_key!("daw_mix_pano_route") ^ seed,
-                    BadgeDesc::label(resolve_track_route_label(track, buses)),
-                );
-
-                if sections.show_fx_inserts {
-                    build_panorama_fx_slots_section(
-                        track,
-                        &fx_details,
-                        active_drag,
-                        seed,
-                        geom.canvas_width_px,
-                        is_dark,
-                        MixerPanoramaAction::FxSlot,
-                        card,
+    view.container(
+        track_strip_key("daw_mix_exp_col", track.id),
+        col_desc,
+        |col| {
+            col.card(
+                track_strip_key("daw_mix_exp_card", track.id),
+                CardDesc::default(),
+                |card| {
+                    let accent = track_color_draw(track.color_index, is_dark);
+                    let color_bar_cmds = vec![Draw2dCommand::RoundedRect {
+                        rect: Rect::new(0.0, 0.0, 148.0, 6.0),
+                        radii: [3.0; 4],
+                        fill: accent,
+                        stroke: Draw2dColor::Token(Token::NONE),
+                        stroke_width: 0.0,
+                        opacity: 1.0,
+                    }];
+                    card.canvas_draw_list(
+                        track_strip_key("daw_mix_exp_cbar", track.id),
+                        Some(Vec2::new(148.0, 6.0)),
+                        color_bar_cmds,
                     );
-                }
 
-                if sections.show_send_matrix {
-                    build_send_matrix_section(
-                        track,
-                        &send_slots,
-                        &available_buses,
-                        seed,
-                        geom.canvas_width_px,
-                        is_dark,
-                        MixerPanoramaAction::SendMatrix,
-                        card,
+                    card.text(
+                        track_strip_key("daw_mix_exp_name", track.id),
+                        track.name.as_str().to_string(),
+                        TextStyle::sized(12.5),
                     );
-                }
 
-                if sections.show_dynamics_routing {
-                    let dyn_desc = RawNodeDesc::container().width(Dim::percent(100.0)).gap(3.0);
-                    card.container(ui_key!("daw_mix_pano_dyn") ^ seed, dyn_desc, |dyn_col| {
-                        let pan_btn =
-                            ButtonDesc::new(Rect::ZERO, format_compact_pan_label(track.pan.get()))
-                                .with_variant(ButtonVariant::Subtle)
-                                .compact()
-                                .with_accessible_name(format_acc_reset_pan(track.name.as_str()));
-                        dyn_col.button_action(
-                            ui_key!("daw_mix_pano_pan") ^ seed,
-                            pan_btn,
-                            MixerPanoramaAction::SetTrackPan {
-                                track_id: track.id,
-                                pan: 0.0,
+                    let target_name = resolve_output_target_label(project, track.output_target);
+                    card.badge(
+                        track_strip_key("daw_mix_exp_route", track.id),
+                        BadgeDesc::label(format_routing_badge(&target_name)),
+                    );
+
+                    if state.sections.fx_inserts {
+                        let custom_order = state.fx_slot_orders.get(&track.id).map(Vec::as_slice);
+                        let fx_slots = collect_expanded_track_fx_slots(
+                            track,
+                            custom_order,
+                            &state.fx_wet_dry_overrides,
+                        );
+                        build_expanded_fx_slots_section(
+                            track,
+                            &fx_slots,
+                            state.fx_drag.as_ref(),
+                            seed,
+                            is_dark,
+                            card,
+                        );
+                    }
+
+                    if state.sections.send_matrix {
+                        build_send_matrix_section(project, track, seed, is_dark, card);
+                    }
+
+                    let gr_telemetry = state.gr_telemetry.resolve_for_track(track);
+                    if state.sections.dynamics_routing {
+                        let dyn_desc = RawNodeDesc::container()
+                            .row()
+                            .width(Dim::percent(100.0))
+                            .gap(4.0);
+                        card.container(
+                            track_strip_key("daw_mix_exp_dyn", track.id),
+                            dyn_desc,
+                            |dyn_row| {
+                                dyn_row.text(
+                                    track_strip_key("daw_mix_exp_dyn_lbl", track.id),
+                                    format!("{COPY_SECTION_DYNAMICS} · {COPY_GR_LABEL}"),
+                                    TextStyle::sized(10.0),
+                                );
+                                let gr_key = track_strip_key("daw_mix_exp_gr_canvas", track.id);
+                                let gr_cmds = build_gr_meter_draw_commands(
+                                    &gr_telemetry,
+                                    44.0,
+                                    42.0,
+                                    is_dark,
+                                );
+                                dyn_row.canvas_draw_list(
+                                    gr_key,
+                                    Some(Vec2::new(44.0, 42.0)),
+                                    gr_cmds,
+                                );
+                                dyn_row.declare_semantic(
+                                    gr_key,
+                                    Role::Meter,
+                                    format_track_gr_accessible_name(track.name.as_str()),
+                                );
                             },
                         );
+                    }
 
-                        if mode == MixerLayoutMode::Panorama {
-                            let gr_w = geom.canvas_width_px;
-                            let gr_h = 46.0;
-                            let gr_cmds = build_standalone_gr_meter_draw_commands(
-                                gr_telemetry,
-                                gr_w,
-                                gr_h,
-                                is_dark,
+                    let pan_row_desc = RawNodeDesc::container()
+                        .row()
+                        .width(Dim::percent(100.0))
+                        .gap(4.0);
+                    card.container(
+                        track_strip_key("daw_mix_exp_pan_row", track.id),
+                        pan_row_desc,
+                        |pan_row| {
+                            pan_row.button_action(
+                                track_strip_key("daw_mix_exp_pan_reset", track.id),
+                                ButtonDesc::new(
+                                    Rect::ZERO,
+                                    format_compact_pan_label(track.pan.get()),
+                                )
+                                .with_variant(ButtonVariant::Subtle)
+                                .compact()
+                                .with_accessible_name(format!("复位 {} 声像", track.name.as_str())),
+                                MixerWorkspaceAction::SetTrackPan {
+                                    track_id: track.id,
+                                    pan: 0.0,
+                                },
                             );
-                            let gr_key = ui_key!("daw_mix_pano_gr_card") ^ seed;
-                            dyn_col.canvas_draw_list(gr_key, Some(Vec2::new(gr_w, gr_h)), gr_cmds);
-                            dyn_col.declare_semantic(
-                                gr_key,
-                                Role::Meter,
-                                format_acc_track_gr(track.name.as_str()),
+                            let peak_db = linear_to_dbfs(meter.peak_l.max(meter.peak_r));
+                            pan_row.badge(
+                                track_strip_key("daw_mix_exp_peak", track.id),
+                                BadgeDesc::label(format_dbfs(peak_db)),
                             );
-                            if gr_telemetry.is_active() {
-                                let reset_gr_btn =
-                                    ButtonDesc::new(Rect::ZERO, COPY_MIXER_GR_RESET_PEAK)
-                                        .with_variant(ButtonVariant::Subtle)
-                                        .compact()
-                                        .with_accessible_name(format!(
-                                            "清零 {} 压缩增益衰减峰值",
-                                            track.name.as_str()
-                                        ));
-                                dyn_col.button_action(
-                                    ui_key!("daw_mix_pano_gr_reset") ^ seed,
-                                    reset_gr_btn,
-                                    MixerPanoramaAction::ResetChannelGrPeak { track_id: track.id },
-                                );
-                            }
-                        } else {
-                            dyn_col.badge(
-                                ui_key!("daw_mix_pano_gr_badge") ^ seed,
-                                BadgeDesc::label(format!(
-                                    "{COPY_MIXER_GR_TITLE} {}",
-                                    format_gr_readout(gr_telemetry)
-                                )),
-                            );
-                        }
-                    });
-                }
-
-                let cmds = build_panorama_strip_canvas_draw_commands(
-                    meter.peak_l,
-                    meter.peak_r,
-                    track.gain_db.get(),
-                    gain_diff,
-                    gr_telemetry,
-                    accent,
-                    geom,
-                    is_dark,
-                );
-                let canvas_key = ui_key!("daw_mix_pano_canvas") ^ seed;
-                card.canvas_draw_list(
-                    canvas_key,
-                    Some(Vec2::new(geom.canvas_width_px, geom.fader_height_px)),
-                    cmds,
-                );
-                card.declare_semantic(
-                    canvas_key,
-                    Role::Meter,
-                    format_acc_track_meter(track.name.as_str()),
-                );
-
-                let peak_db = linear_to_dbfs(meter.peak_l.max(meter.peak_r));
-                let readout_row = RawNodeDesc::container()
-                    .row()
-                    .width(Dim::percent(100.0))
-                    .gap(3.0);
-                card.container(
-                    ui_key!("daw_mix_pano_readouts") ^ seed,
-                    readout_row,
-                    |rrow| {
-                        if let Some((before_db, after_db)) = gain_diff {
-                            rrow.badge(
-                                ui_key!("daw_mix_pano_gain_diff") ^ seed,
-                                BadgeDesc::label(format_gain_diff_badge(before_db, after_db)),
-                            );
-                        } else {
-                            rrow.badge(
-                                ui_key!("daw_mix_pano_gain") ^ seed,
-                                BadgeDesc::label(format!("{:+.1} dB", track.gain_db.get())),
-                            );
-                        }
-                        rrow.badge(
-                            ui_key!("daw_mix_pano_peak") ^ seed,
-                            BadgeDesc::label(format_dbfs(peak_db)),
-                        );
-                    },
-                );
-
-                let ms_desc = RawNodeDesc::container()
-                    .row()
-                    .width(Dim::percent(100.0))
-                    .gap(3.0);
-                card.container(ui_key!("daw_mix_pano_ms") ^ seed, ms_desc, |ms| {
-                    let mute_btn = ButtonDesc::toggle_button(COPY_MIXER_BTN_MUTE, track.mute)
-                        .compact()
-                        .with_accessible_name(format_acc_mute(track.name.as_str()));
-                    ms.button_action(
-                        ui_key!("daw_mix_pano_m") ^ seed,
-                        mute_btn,
-                        MixerPanoramaAction::ToggleTrackMute { track_id: track.id },
-                    );
-
-                    let solo_btn = ButtonDesc::toggle_button(COPY_MIXER_BTN_SOLO, track.solo)
-                        .compact()
-                        .with_accessible_name(format_acc_solo(track.name.as_str()));
-                    ms.button_action(
-                        ui_key!("daw_mix_pano_s") ^ seed,
-                        solo_btn,
-                        MixerPanoramaAction::ToggleTrackSolo { track_id: track.id },
-                    );
-
-                    let arm_btn =
-                        ButtonDesc::toggle_button(COPY_MIXER_BTN_REC_ARM, track.record_arm.armed)
-                            .compact()
-                            .with_accessible_name(format_acc_record_arm(track.name.as_str()));
-                    ms.button_action(
-                        ui_key!("daw_mix_pano_arm") ^ seed,
-                        arm_btn,
-                        MixerPanoramaAction::ToggleTrackRecordArm { track_id: track.id },
-                    );
-
-                    let reset_label = if mode == MixerLayoutMode::Panorama {
-                        COPY_MIXER_BTN_RESET_ZERO_DB
-                    } else {
-                        COPY_MIXER_BTN_RESET_COMPACT
-                    };
-                    let reset_btn = ButtonDesc::new(Rect::ZERO, reset_label)
-                        .with_variant(ButtonVariant::Subtle)
-                        .compact()
-                        .with_accessible_name(format_acc_reset_fader(track.name.as_str()));
-                    ms.button_action(
-                        ui_key!("daw_mix_pano_reset") ^ seed,
-                        reset_btn,
-                        MixerPanoramaAction::SetTrackGainDb {
-                            track_id: track.id,
-                            gain_db: MIXER_FADER_DEFAULT_DB,
                         },
                     );
-                });
 
-                let theme = if is_dark {
-                    ThemeKind::Dark
-                } else {
-                    ThemeKind::Light
-                };
-                let freeze_snap = FreezeWorkspaceState::default()
-                    .freeze_snapshot_for_track(track, DEFAULT_SAMPLE_RATE_HZ);
-                let badge_props = FreezeBadgeProps {
-                    track_id: track.id,
-                    track_name: track.name.as_str().to_string(),
-                    snapshot: freeze_snap,
-                    compact: true,
-                    theme,
-                };
-                build_freeze_status_badge(&badge_props, card);
-            },
-        );
-    });
+                    let fader_h = fader_height_px.max(96.0);
+                    let strip_cmds = build_expanded_fader_meter_gr_commands(
+                        meter.peak_l,
+                        meter.peak_r,
+                        track.gain_db.get(),
+                        gain_diff,
+                        &gr_telemetry,
+                        accent,
+                        148.0,
+                        fader_h,
+                        is_dark,
+                    );
+                    let fader_key = track_strip_key("daw_mix_exp_fader", track.id);
+                    card.canvas_draw_list(fader_key, Some(Vec2::new(148.0, fader_h)), strip_cmds);
+                    card.declare_semantic(
+                        fader_key,
+                        Role::Meter,
+                        format_track_meter_accessible_name(track.name.as_str()),
+                    );
+
+                    let readout_desc = RawNodeDesc::container()
+                        .row()
+                        .width(Dim::percent(100.0))
+                        .gap(4.0);
+                    card.container(
+                        track_strip_key("daw_mix_exp_readout", track.id),
+                        readout_desc,
+                        |readout| {
+                            if let Some((before_db, after_db)) = gain_diff {
+                                readout.badge(
+                                    track_strip_key("daw_mix_exp_gdiff", track.id),
+                                    BadgeDesc::label(format_gain_diff_badge(before_db, after_db)),
+                                );
+                            } else {
+                                readout.badge(
+                                    track_strip_key("daw_mix_exp_gain", track.id),
+                                    BadgeDesc::label(format!("{:+.1} dB", track.gain_db.get())),
+                                );
+                            }
+                            readout.badge(
+                                track_strip_key("daw_mix_exp_gr_val", track.id),
+                                BadgeDesc::label(gr_telemetry.readout_text()),
+                            );
+                        },
+                    );
+
+                    let ctrl_desc = RawNodeDesc::container()
+                        .row()
+                        .width(Dim::percent(100.0))
+                        .gap(3.0);
+                    card.container(
+                        track_strip_key("daw_mix_exp_ctrl", track.id),
+                        ctrl_desc,
+                        |ctrl| {
+                            ctrl.button_action(
+                                track_strip_key("daw_mix_exp_mute", track.id),
+                                ButtonDesc::toggle_button(COPY_MUTE_SHORT, track.mute)
+                                    .compact()
+                                    .with_accessible_name(format!("静音 {}", track.name.as_str())),
+                                MixerWorkspaceAction::ToggleTrackMute { track_id: track.id },
+                            );
+                            ctrl.button_action(
+                                track_strip_key("daw_mix_exp_solo", track.id),
+                                ButtonDesc::toggle_button(COPY_SOLO_SHORT, track.solo)
+                                    .compact()
+                                    .with_accessible_name(format!("独奏 {}", track.name.as_str())),
+                                MixerWorkspaceAction::ToggleTrackSolo { track_id: track.id },
+                            );
+                        },
+                    );
+
+                    let ctrl2_desc = RawNodeDesc::container()
+                        .row()
+                        .width(Dim::percent(100.0))
+                        .gap(3.0);
+                    card.container(
+                        track_strip_key("daw_mix_exp_ctrl2", track.id),
+                        ctrl2_desc,
+                        |ctrl2| {
+                            ctrl2.button_action(
+                                track_strip_key("daw_mix_exp_rec", track.id),
+                                ButtonDesc::toggle_button(
+                                    COPY_RECORD_ARM_SHORT,
+                                    track.record_arm.armed,
+                                )
+                                .compact()
+                                .with_accessible_name(format!(
+                                    "切换 {} 录音待命",
+                                    track.name.as_str()
+                                )),
+                                MixerWorkspaceAction::ToggleTrackRecordArm { track_id: track.id },
+                            );
+                            ctrl2.button_action(
+                                track_strip_key("daw_mix_exp_reset", track.id),
+                                ButtonDesc::new(Rect::ZERO, COPY_RESET_ZERO_DB)
+                                    .with_variant(ButtonVariant::Subtle)
+                                    .compact()
+                                    .with_accessible_name(format!(
+                                        "复位 {} 推子至 0 dB",
+                                        track.name.as_str()
+                                    )),
+                                MixerWorkspaceAction::ResetTrackGainDb { track_id: track.id },
+                            );
+                        },
+                    );
+
+                    let theme = if is_dark {
+                        ThemeKind::Dark
+                    } else {
+                        ThemeKind::Light
+                    };
+                    let freeze_snap = FreezeWorkspaceState::default()
+                        .freeze_snapshot_for_track(track, DEFAULT_SAMPLE_RATE_HZ);
+                    let badge_props = FreezeBadgeProps {
+                        track_id: track.id,
+                        track_name: track.name.as_str().to_string(),
+                        snapshot: freeze_snap.clone(),
+                        compact: true,
+                        theme,
+                    };
+                    build_freeze_status_badge(&badge_props, card);
+                    let peak_db = linear_to_dbfs(meter.peak_l.max(meter.peak_r));
+                    let stem_item = StemTelemetryItemProps {
+                        track_id: track.id,
+                        track_name: track.name.as_str().to_string(),
+                        summary: StemTelemetryUiSummary {
+                            track_id: track.id,
+                            lufs_integrated: peak_db,
+                            true_peak_dbtp: peak_db,
+                            active_dsp_nodes: unbound_daw_dsp::telemetry::count_active_dsp_nodes(
+                                track,
+                            ),
+                        },
+                        freeze_snapshot: Some(freeze_snap),
+                    };
+                    build_stem_telemetry_badge(&stem_item, true, is_dark, card);
+                },
+            );
+        },
+    );
 }
 
-#[expect(clippy::too_many_arguments)]
-pub fn build_panorama_strip_canvas_draw_commands(
+#[allow(clippy::too_many_arguments)]
+pub fn build_expanded_fader_meter_gr_commands(
     peak_l: f32,
     peak_r: f32,
     gain_db: f64,
     gain_diff: Option<(f64, f64)>,
-    gr_telemetry: ChannelGrTelemetry,
+    gr_telemetry: &ChannelGrTelemetry,
     accent: Draw2dColor,
-    geom: MixerStripGeometry,
+    width: f32,
+    height: f32,
     is_dark: bool,
 ) -> Vec<Draw2dCommand> {
-    let width = geom.canvas_width_px.max(96.0);
-    let height = geom.fader_height_px.max(60.0);
+    let w = width.max(116.0);
+    let h = height.max(72.0);
     let mut cmds = Vec::with_capacity(48);
 
     cmds.push(Draw2dCommand::RoundedRect {
-        rect: Rect::new(0.0, 0.0, width, height),
+        rect: Rect::new(0.0, 0.0, w, h),
         radii: [4.0; 4],
         fill: Draw2dColor::Token(Token::SURFACE_SUNKEN),
         stroke: Draw2dColor::Token(Token::OUTLINE),
         stroke_width: 1.0,
         opacity: 1.0,
     });
-    cmds.push(Draw2dCommand::Rect {
-        rect: Rect::new(2.0, 2.0, (width - 4.0).max(4.0), 4.0),
-        fill: accent,
-        stroke: Draw2dColor::Token(Token::NONE),
-        stroke_width: 0.0,
-        opacity: 1.0,
-    });
 
-    let track_y = 10.0;
-    let track_h = (height - 16.0).max(24.0);
-    let fader_cx = 28.0;
+    let track_y = 8.0;
+    let track_h = (h - 16.0).max(32.0);
+    let fader_cx = 26.0;
 
-    for tick_db in MIXER_PANORAMA_FADER_SCALE_TICKS_DB {
-        let norm = fader_db_to_norm(tick_db);
-        let y = track_y + track_h * (1.0 - norm);
+    for tick_db in [6.0_f64, 0.0, -6.0, -12.0, -24.0, -48.0] {
+        let ty = track_y + track_h * (1.0 - fader_db_to_norm(tick_db));
         let is_zero = tick_db.abs() < 0.01;
-        let half_w = if is_zero { 13.0 } else { 8.0 };
         cmds.push(Draw2dCommand::Line {
-            start: Vec2::new(fader_cx - half_w, y),
-            end: Vec2::new(fader_cx + half_w, y),
+            start: Vec2::new(fader_cx - if is_zero { 14.0 } else { 9.0 }, ty),
+            end: Vec2::new(fader_cx + if is_zero { 14.0 } else { 9.0 }, ty),
             color: Draw2dColor::Token(if is_zero {
                 Token::OUTLINE_STRONG
             } else {
                 Token::OUTLINE
             }),
-            width: if is_zero { 1.4 } else { 0.75 },
-            opacity: if is_zero { 0.92 } else { 0.5 },
+            width: if is_zero { 1.4 } else { 0.8 },
+            opacity: if is_zero { 0.95 } else { 0.55 },
         });
     }
 
@@ -627,7 +565,7 @@ pub fn build_panorama_strip_canvas_draw_commands(
         let lo_y = y_a.min(y_b);
         let hi_y = y_a.max(y_b);
         cmds.push(Draw2dCommand::Rect {
-            rect: Rect::new(fader_cx - 4.0, lo_y, 8.0, (hi_y - lo_y).max(2.0)),
+            rect: Rect::new(fader_cx - 4.5, lo_y, 9.0, (hi_y - lo_y).max(2.0)),
             fill: Draw2dColor::Token(Token::WARNING),
             stroke: Draw2dColor::Token(Token::NONE),
             stroke_width: 0.0,
@@ -636,32 +574,22 @@ pub fn build_panorama_strip_canvas_draw_commands(
     }
 
     let thumb_norm = fader_db_to_norm(gain_db);
-    let thumb_h = 10.0;
-    let thumb_y = (track_y + track_h * (1.0 - thumb_norm) - thumb_h * 0.5)
-        .clamp(track_y, track_y + track_h - thumb_h);
+    let thumb_y =
+        (track_y + track_h * (1.0 - thumb_norm) - 5.0).clamp(track_y, track_y + track_h - 10.0);
     cmds.push(Draw2dCommand::RoundedRect {
-        rect: Rect::new(fader_cx - 12.0, thumb_y, 24.0, thumb_h),
+        rect: Rect::new(fader_cx - 12.0, thumb_y, 24.0, 10.0),
         radii: [2.5; 4],
         fill: accent,
         stroke: Draw2dColor::Token(Token::ON_PRIMARY),
         stroke_width: 1.0,
         opacity: 0.98,
     });
-    cmds.push(Draw2dCommand::Line {
-        start: Vec2::new(fader_cx - 9.0, thumb_y + thumb_h * 0.5),
-        end: Vec2::new(fader_cx + 9.0, thumb_y + thumb_h * 0.5),
-        color: Draw2dColor::Token(Token::ON_PRIMARY),
-        width: 1.2,
-        opacity: 0.9,
-    });
 
-    let meter_left_x = 56.0;
-    let gr_reserved = if geom.show_gr_bar_in_canvas {
-        geom.gr_bar_width_px + 8.0
-    } else {
-        0.0
-    };
-    let bar_w = ((width - meter_left_x - gr_reserved - 12.0) * 0.5).clamp(8.0, 22.0);
+    let meter_left_x = 54.0;
+    let gr_w = 14.0;
+    let gr_x = w - gr_w - 8.0;
+    let meter_avail = (gr_x - meter_left_x - 8.0).max(20.0);
+    let bar_w = ((meter_avail - 4.0) * 0.5).clamp(8.0, 22.0);
     let meter_right_x = meter_left_x + bar_w + 4.0;
     push_stereo_meter_bars(
         &mut cmds,
@@ -671,16 +599,15 @@ pub fn build_panorama_strip_canvas_draw_commands(
         track_h,
     );
 
-    if geom.show_gr_bar_in_canvas {
-        let gr_x = meter_right_x + bar_w + 6.0;
-        let gr_w = (width - gr_x - 6.0).clamp(6.0, geom.gr_bar_width_px);
-        build_gr_meter_draw_commands(
-            gr_telemetry,
-            Rect::new(gr_x, track_y, gr_w, track_h),
-            is_dark,
-            &mut cmds,
-        );
-    }
+    push_gr_meter_bar_commands(
+        &mut cmds,
+        gr_telemetry,
+        gr_x,
+        track_y,
+        gr_w,
+        track_h,
+        is_dark,
+    );
 
     cmds
 }

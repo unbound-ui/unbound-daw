@@ -1,29 +1,25 @@
-use std::collections::{BTreeMap, BTreeSet};
-
 use unbound_app::ViewBuilder;
 use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, TextStyle, ui_key,
 };
 use unbound_daw_core::id::{BusId, SendId, TrackId};
-use unbound_daw_core::model::{MixerBus, SendTap, Track};
+use unbound_daw_core::model::{Project, SendTap, Track};
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::Token;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
+use crate::views::mixer::MixerWorkspaceAction;
 use crate::views::mixer::copy::{
-    COPY_MIXER_BTN_ADD_SEND, COPY_MIXER_BTN_REMOVE_SEND, COPY_MIXER_BTN_SEND_OFF,
-    COPY_MIXER_BTN_SEND_ON, COPY_MIXER_SENDS_EMPTY, format_acc_send_add, format_acc_send_level,
-    format_acc_send_remove, format_acc_send_step, format_acc_send_tap, format_acc_send_toggle,
-    format_send_db_readout, format_send_slot_count, send_tap_label,
+    COPY_ROUTING_UNKNOWN_BUS, COPY_SECTION_SENDS, COPY_SEND_ADD, COPY_SEND_DISABLED,
+    COPY_SEND_EMPTY, COPY_SEND_ENABLED, COPY_SEND_REMOVE, format_send_db_readout,
+    format_send_tap_accessible_name, format_send_tap_label,
 };
-use crate::views::mixer::fader_math::{send_level_to_norm, step_send_db};
+use crate::views::mixer::fader_math::{fader_db_to_norm, step_send_db};
 
-pub const MAX_MIXER_SEND_SLOTS: usize = 8;
-pub const SEND_BAR_WIDTH_PX: f32 = 128.0;
-pub const SEND_BAR_HEIGHT_PX: f32 = 14.0;
+pub const MAX_MIXER_SEND_SLOTS: usize = 6;
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct MixerSendSlotView {
+pub struct SendMatrixSlotModel {
     pub send_id: SendId,
     pub target_bus_id: BusId,
     pub target_bus_name: String,
@@ -34,24 +30,23 @@ pub struct MixerSendSlotView {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum SendMatrixAction {
-    SetGainDb {
+    SetSendGainDb {
         track_id: TrackId,
         send_id: SendId,
         gain_db: f64,
     },
-    ToggleEnabled {
+    ToggleSendEnabled {
         track_id: TrackId,
         send_id: SendId,
     },
-    SetTap {
+    ToggleSendTap {
         track_id: TrackId,
         send_id: SendId,
-        tap: SendTap,
+        next_tap: SendTap,
     },
     AddSend {
         track_id: TrackId,
-        target_bus: BusId,
-        tap: SendTap,
+        target_bus_id: BusId,
     },
     RemoveSend {
         track_id: TrackId,
@@ -59,63 +54,63 @@ pub enum SendMatrixAction {
     },
 }
 
-pub const fn next_send_tap(tap: SendTap) -> SendTap {
+pub const fn toggle_send_tap(tap: SendTap) -> SendTap {
     match tap {
         SendTap::PreFader => SendTap::PostFader,
         SendTap::PostFader => SendTap::PreFader,
     }
 }
 
-pub fn collect_track_send_slots(
-    track: &Track,
-    buses: &BTreeMap<BusId, MixerBus>,
-) -> Vec<MixerSendSlotView> {
+pub fn resolve_bus_name(project: &Project, bus_id: BusId) -> String {
+    project
+        .buses
+        .get(&bus_id)
+        .map(|bus| bus.name.as_str().to_string())
+        .unwrap_or_else(|| COPY_ROUTING_UNKNOWN_BUS.to_string())
+}
+
+pub fn collect_track_send_slots(project: &Project, track: &Track) -> Vec<SendMatrixSlotModel> {
     track
         .sends
         .values()
         .take(MAX_MIXER_SEND_SLOTS)
-        .map(|send| {
-            let target_bus_name = buses
-                .get(&send.target_bus)
-                .map(|b| b.name.as_str().to_string())
-                .unwrap_or_else(|| format!("总线 {}", send.target_bus.get()));
-            MixerSendSlotView {
-                send_id: send.id,
-                target_bus_id: send.target_bus,
-                target_bus_name,
-                gain_db: send.gain_db.get(),
-                tap: send.tap,
-                enabled: send.enabled,
-            }
+        .map(|send| SendMatrixSlotModel {
+            send_id: send.id,
+            target_bus_id: send.target_bus,
+            target_bus_name: resolve_bus_name(project, send.target_bus),
+            gain_db: send.gain_db.get(),
+            tap: send.tap,
+            enabled: send.enabled,
         })
         .collect()
 }
 
-pub fn available_send_target_buses(
-    track: &Track,
-    buses: &BTreeMap<BusId, MixerBus>,
-) -> Vec<(BusId, String)> {
-    let used: BTreeSet<BusId> = track.sends.values().map(|s| s.target_bus).collect();
-    buses
-        .values()
-        .filter(|bus| !used.contains(&bus.id))
-        .map(|bus| (bus.id, bus.name.as_str().to_string()))
-        .collect()
+pub fn next_available_send_bus(project: &Project, track: &Track) -> Option<BusId> {
+    if track.sends.len() >= MAX_MIXER_SEND_SLOTS {
+        return None;
+    }
+    for &bus_id in project.buses.keys() {
+        let already_used = track.sends.values().any(|s| s.target_bus == bus_id);
+        if !already_used {
+            return Some(bus_id);
+        }
+    }
+    project.buses.keys().next().copied()
 }
 
-pub fn send_tap_fill_color(tap: SendTap, enabled: bool, is_dark: bool) -> Draw2dColor {
+pub fn send_tap_accent_color(tap: SendTap, enabled: bool, is_dark: bool) -> Draw2dColor {
     if !enabled {
         return Draw2dColor::Token(Token::OUTLINE_STRONG);
     }
     match (tap, is_dark) {
-        (SendTap::PreFader, true) => Draw2dColor::Rgba([61, 184, 245, 255]),
-        (SendTap::PreFader, false) => Draw2dColor::Rgba([26, 117, 204, 255]),
-        (SendTap::PostFader, true) => Draw2dColor::Rgba([61, 209, 143, 255]),
-        (SendTap::PostFader, false) => Draw2dColor::Rgba([31, 148, 92, 255]),
+        (SendTap::PreFader, true) => Draw2dColor::Rgba([56, 189, 248, 235]),
+        (SendTap::PreFader, false) => Draw2dColor::Rgba([2, 132, 199, 235]),
+        (SendTap::PostFader, true) => Draw2dColor::Rgba([52, 211, 153, 235]),
+        (SendTap::PostFader, false) => Draw2dColor::Rgba([5, 150, 105, 235]),
     }
 }
 
-pub fn build_send_level_bar_draw_commands(
+pub fn build_send_level_bar_commands(
     gain_db: f64,
     enabled: bool,
     tap: SendTap,
@@ -125,7 +120,6 @@ pub fn build_send_level_bar_draw_commands(
 ) -> Vec<Draw2dCommand> {
     let w = width.max(36.0);
     let h = height.max(10.0);
-    let norm = send_level_to_norm(gain_db);
     let mut cmds = Vec::with_capacity(6);
 
     cmds.push(Draw2dCommand::RoundedRect {
@@ -137,204 +131,217 @@ pub fn build_send_level_bar_draw_commands(
         opacity: if enabled { 1.0 } else { 0.55 },
     });
 
-    let inner_w = (w - 2.0).max(4.0);
-    let fill_w = inner_w * norm;
-    if fill_w > 0.5 {
+    let zero_x = 2.0 + (w - 4.0) * fader_db_to_norm(0.0);
+    cmds.push(Draw2dCommand::Line {
+        start: Vec2::new(zero_x, 1.0),
+        end: Vec2::new(zero_x, h - 1.0),
+        color: Draw2dColor::Token(Token::OUTLINE_STRONG),
+        width: 1.0,
+        opacity: 0.65,
+    });
+
+    let norm = fader_db_to_norm(gain_db);
+    if norm > 0.005 {
+        let fill_w = ((w - 4.0) * norm).clamp(2.0, w - 4.0);
         cmds.push(Draw2dCommand::RoundedRect {
-            rect: Rect::new(1.0, 1.0, fill_w.max(2.0), (h - 2.0).max(4.0)),
+            rect: Rect::new(2.0, 2.0, fill_w, (h - 4.0).max(2.0)),
             radii: [2.0; 4],
-            fill: send_tap_fill_color(tap, enabled, is_dark),
+            fill: send_tap_accent_color(tap, enabled, is_dark),
             stroke: Draw2dColor::Token(Token::NONE),
             stroke_width: 0.0,
             opacity: if enabled { 0.9 } else { 0.35 },
         });
     }
 
-    let zero_x = 1.0 + inner_w * send_level_to_norm(0.0);
-    cmds.push(Draw2dCommand::Line {
-        start: Vec2::new(zero_x, 1.0),
-        end: Vec2::new(zero_x, h - 1.0),
-        color: Draw2dColor::Token(Token::OUTLINE_STRONG),
-        width: 1.0,
-        opacity: 0.75,
-    });
-
-    cmds.push(
-        Draw2dCommand::text(
-            Rect::new(4.0, (h - 10.0).max(0.0) * 0.5, (w - 8.0).max(16.0), 10.0),
-            format_send_db_readout(gain_db, enabled),
-            9.0,
-            Draw2dColor::Token(Token::ON_SURFACE),
-        )
-        .with_opacity(if enabled { 0.95 } else { 0.6 }),
-    );
-
     cmds
 }
 
-#[expect(clippy::too_many_arguments)]
-pub fn build_send_matrix_section<A>(
+pub fn send_slot_key(tag: &str, track_id: TrackId, send_id: SendId) -> u64 {
+    let mut h = 0xCBF2_9CE4_8422_2325_u64;
+    for byte in tag.as_bytes() {
+        h ^= u64::from(*byte);
+        h = h.wrapping_mul(0x0100_0000_01B3);
+    }
+    h ^ track_id.get().wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ send_id.get().wrapping_mul(0x517C_C1B7_2722_0A95)
+}
+
+pub(crate) fn build_send_matrix_section(
+    project: &Project,
     track: &Track,
-    slots: &[MixerSendSlotView],
-    available_buses: &[(BusId, String)],
     seed: u64,
-    bar_width: f32,
     is_dark: bool,
-    map_action: impl Fn(SendMatrixAction) -> A,
-    view: &mut ViewBuilder<'_>,
-) where
-    A: Clone + Send + Sync + 'static,
-{
-    let box_desc = RawNodeDesc::container().width(Dim::percent(100.0)).gap(3.0);
-    view.container(ui_key!("daw_mix_send_matrix") ^ seed, box_desc, |col| {
-        col.badge(
-            ui_key!("daw_mix_send_matrix_hdr") ^ seed,
-            BadgeDesc::label(format_send_slot_count(slots.len())),
-        );
+    card: &mut ViewBuilder<'_>,
+) {
+    let slots = collect_track_send_slots(project, track);
+    let sec_desc = RawNodeDesc::container()
+        .column()
+        .width(Dim::percent(100.0))
+        .gap(3.0);
+    card.container(ui_key!("daw_mix_send_mat") ^ seed, sec_desc, |sec| {
+        let header_desc = RawNodeDesc::container()
+            .row()
+            .width(Dim::percent(100.0))
+            .gap(4.0);
+        sec.container(ui_key!("daw_mix_send_hdr") ^ seed, header_desc, |hdr| {
+            hdr.text(
+                ui_key!("daw_mix_send_title") ^ seed,
+                COPY_SECTION_SENDS,
+                TextStyle::sized(10.5),
+            );
+            if let Some(target_bus_id) = next_available_send_bus(project, track) {
+                let add_btn = ButtonDesc::new(Rect::ZERO, COPY_SEND_ADD)
+                    .with_variant(ButtonVariant::Subtle)
+                    .compact()
+                    .with_accessible_name(format!("为 {} 添加辅助发送", track.name.as_str()));
+                hdr.button_action(
+                    ui_key!("daw_mix_send_add") ^ seed,
+                    add_btn,
+                    MixerWorkspaceAction::Send(SendMatrixAction::AddSend {
+                        track_id: track.id,
+                        target_bus_id,
+                    }),
+                );
+            }
+        });
 
         if slots.is_empty() {
-            col.text(
-                ui_key!("daw_mix_send_matrix_empty") ^ seed,
-                COPY_MIXER_SENDS_EMPTY,
+            sec.text(
+                ui_key!("daw_mix_send_empty") ^ seed,
+                COPY_SEND_EMPTY,
                 TextStyle::sized(10.0),
             );
+            return;
         }
 
-        for (slot_idx, slot) in slots.iter().enumerate() {
-            let slot_seed = seed ^ ((slot_idx as u64 + 1) * 0x2043);
-            let slot_desc = RawNodeDesc::container().width(Dim::percent(100.0)).gap(2.0);
-            col.container(
-                ui_key!("daw_mix_send_slot") ^ slot_seed,
-                slot_desc,
-                |box_c| {
+        for slot in &slots {
+            let row_desc = RawNodeDesc::container()
+                .column()
+                .width(Dim::percent(100.0))
+                .gap(2.0);
+            sec.container(
+                send_slot_key("daw_mix_send_slot", track.id, slot.send_id),
+                row_desc,
+                |slot_col| {
                     let top_desc = RawNodeDesc::container()
                         .row()
                         .width(Dim::percent(100.0))
                         .gap(3.0);
-                    box_c.container(ui_key!("daw_mix_send_top") ^ slot_seed, top_desc, |top| {
-                        top.text(
-                            ui_key!("daw_mix_send_bus") ^ slot_seed,
-                            slot.target_bus_name.clone(),
-                            TextStyle::sized(10.5),
-                        );
+                    slot_col.container(
+                        send_slot_key("daw_mix_send_top", track.id, slot.send_id),
+                        top_desc,
+                        |top| {
+                            top.text(
+                                send_slot_key("daw_mix_send_bus", track.id, slot.send_id),
+                                slot.target_bus_name.clone(),
+                                TextStyle::sized(10.5),
+                            );
+                            let tap_btn = ButtonDesc::toggle_button(
+                                format_send_tap_label(slot.tap),
+                                slot.tap == SendTap::PreFader,
+                            )
+                            .compact()
+                            .with_accessible_name(
+                                format_send_tap_accessible_name(
+                                    track.name.as_str(),
+                                    &slot.target_bus_name,
+                                    slot.tap,
+                                ),
+                            );
+                            top.button_action(
+                                send_slot_key("daw_mix_send_tap", track.id, slot.send_id),
+                                tap_btn,
+                                MixerWorkspaceAction::Send(SendMatrixAction::ToggleSendTap {
+                                    track_id: track.id,
+                                    send_id: slot.send_id,
+                                    next_tap: toggle_send_tap(slot.tap),
+                                }),
+                            );
+                        },
+                    );
 
-                        let tap_btn = ButtonDesc::toggle_button(
-                            send_tap_label(slot.tap),
-                            slot.tap == SendTap::PreFader,
-                        )
-                        .compact()
-                        .with_accessible_name(format_acc_send_tap(
-                            track.name.as_str(),
-                            &slot.target_bus_name,
-                            slot.tap,
-                        ));
-                        top.button_action(
-                            ui_key!("daw_mix_send_tap") ^ slot_seed,
-                            tap_btn,
-                            map_action(SendMatrixAction::SetTap {
-                                track_id: track.id,
-                                send_id: slot.send_id,
-                                tap: next_send_tap(slot.tap),
-                            }),
-                        );
-                    });
-
-                    let bar_cmds = build_send_level_bar_draw_commands(
+                    let bar_key = send_slot_key("daw_mix_send_bar", track.id, slot.send_id);
+                    let cmds = build_send_level_bar_commands(
                         slot.gain_db,
                         slot.enabled,
                         slot.tap,
-                        bar_width,
-                        SEND_BAR_HEIGHT_PX,
+                        144.0,
+                        10.0,
                         is_dark,
                     );
-                    let bar_key = ui_key!("daw_mix_send_bar") ^ slot_seed;
-                    box_c.canvas_draw_list(
-                        bar_key,
-                        Some(Vec2::new(bar_width, SEND_BAR_HEIGHT_PX)),
-                        bar_cmds,
-                    );
-                    box_c.declare_semantic(
+                    slot_col.canvas_draw_list(bar_key, Some(Vec2::new(144.0, 10.0)), cmds);
+                    slot_col.declare_semantic(
                         bar_key,
                         Role::Slider,
-                        format_acc_send_level(track.name.as_str(), &slot.target_bus_name, slot.tap),
+                        format!(
+                            "{} 到 {} 辅助发送电平",
+                            track.name.as_str(),
+                            slot.target_bus_name
+                        ),
                     );
 
                     let ctrl_desc = RawNodeDesc::container()
                         .row()
                         .width(Dim::percent(100.0))
                         .gap(2.0);
-                    box_c.container(
-                        ui_key!("daw_mix_send_ctrl") ^ slot_seed,
+                    slot_col.container(
+                        send_slot_key("daw_mix_send_ctrl", track.id, slot.send_id),
                         ctrl_desc,
                         |ctrl| {
-                            let toggle_label = if slot.enabled {
-                                COPY_MIXER_BTN_SEND_ON
+                            let enable_label = if slot.enabled {
+                                COPY_SEND_ENABLED
                             } else {
-                                COPY_MIXER_BTN_SEND_OFF
+                                COPY_SEND_DISABLED
                             };
-                            let toggle_btn = ButtonDesc::toggle_button(toggle_label, slot.enabled)
-                                .compact()
-                                .with_accessible_name(format_acc_send_toggle(
-                                    track.name.as_str(),
-                                    &slot.target_bus_name,
-                                ));
                             ctrl.button_action(
-                                ui_key!("daw_mix_send_en") ^ slot_seed,
-                                toggle_btn,
-                                map_action(SendMatrixAction::ToggleEnabled {
-                                    track_id: track.id,
-                                    send_id: slot.send_id,
-                                }),
-                            );
-
-                            let dec_btn = ButtonDesc::new(Rect::ZERO, "-")
-                                .with_variant(ButtonVariant::Subtle)
-                                .compact()
-                                .with_accessible_name(format_acc_send_step(
-                                    track.name.as_str(),
-                                    &slot.target_bus_name,
-                                    false,
-                                ));
-                            ctrl.button_action(
-                                ui_key!("daw_mix_send_dec") ^ slot_seed,
-                                dec_btn,
-                                map_action(SendMatrixAction::SetGainDb {
-                                    track_id: track.id,
-                                    send_id: slot.send_id,
-                                    gain_db: step_send_db(slot.gain_db, -2.0, false),
-                                }),
-                            );
-
-                            let inc_btn = ButtonDesc::new(Rect::ZERO, "+")
-                                .with_variant(ButtonVariant::Subtle)
-                                .compact()
-                                .with_accessible_name(format_acc_send_step(
-                                    track.name.as_str(),
-                                    &slot.target_bus_name,
-                                    true,
-                                ));
-                            ctrl.button_action(
-                                ui_key!("daw_mix_send_inc") ^ slot_seed,
-                                inc_btn,
-                                map_action(SendMatrixAction::SetGainDb {
-                                    track_id: track.id,
-                                    send_id: slot.send_id,
-                                    gain_db: step_send_db(slot.gain_db, 2.0, false),
-                                }),
-                            );
-
-                            let remove_btn =
-                                ButtonDesc::new(Rect::ZERO, COPY_MIXER_BTN_REMOVE_SEND)
-                                    .with_variant(ButtonVariant::Subtle)
+                                send_slot_key("daw_mix_send_en", track.id, slot.send_id),
+                                ButtonDesc::toggle_button(enable_label, slot.enabled)
                                     .compact()
-                                    .with_accessible_name(format_acc_send_remove(
+                                    .with_accessible_name(format!(
+                                        "切换 {} 到 {} 发送开关",
                                         track.name.as_str(),
-                                        &slot.target_bus_name,
-                                    ));
+                                        slot.target_bus_name
+                                    )),
+                                MixerWorkspaceAction::Send(SendMatrixAction::ToggleSendEnabled {
+                                    track_id: track.id,
+                                    send_id: slot.send_id,
+                                }),
+                            );
                             ctrl.button_action(
-                                ui_key!("daw_mix_send_rm") ^ slot_seed,
-                                remove_btn,
-                                map_action(SendMatrixAction::RemoveSend {
+                                send_slot_key("daw_mix_send_dec", track.id, slot.send_id),
+                                ButtonDesc::new(Rect::ZERO, "−")
+                                    .with_variant(ButtonVariant::Subtle)
+                                    .compact(),
+                                MixerWorkspaceAction::Send(SendMatrixAction::SetSendGainDb {
+                                    track_id: track.id,
+                                    send_id: slot.send_id,
+                                    gain_db: step_send_db(slot.gain_db, -1.0, false),
+                                }),
+                            );
+                            ctrl.button_action(
+                                send_slot_key("daw_mix_send_inc", track.id, slot.send_id),
+                                ButtonDesc::new(Rect::ZERO, "+")
+                                    .with_variant(ButtonVariant::Subtle)
+                                    .compact(),
+                                MixerWorkspaceAction::Send(SendMatrixAction::SetSendGainDb {
+                                    track_id: track.id,
+                                    send_id: slot.send_id,
+                                    gain_db: step_send_db(slot.gain_db, 1.0, false),
+                                }),
+                            );
+                            ctrl.badge(
+                                send_slot_key("daw_mix_send_val", track.id, slot.send_id),
+                                BadgeDesc::label(format_send_db_readout(
+                                    slot.gain_db,
+                                    slot.enabled,
+                                )),
+                            );
+                            ctrl.button_action(
+                                send_slot_key("daw_mix_send_rm", track.id, slot.send_id),
+                                ButtonDesc::new(Rect::ZERO, COPY_SEND_REMOVE)
+                                    .with_variant(ButtonVariant::Subtle)
+                                    .compact(),
+                                MixerWorkspaceAction::Send(SendMatrixAction::RemoveSend {
                                     track_id: track.id,
                                     send_id: slot.send_id,
                                 }),
@@ -342,24 +349,6 @@ pub fn build_send_matrix_section<A>(
                         },
                     );
                 },
-            );
-        }
-
-        if slots.len() < MAX_MIXER_SEND_SLOTS
-            && let Some((bus_id, bus_name)) = available_buses.first()
-        {
-            let add_btn = ButtonDesc::new(Rect::ZERO, COPY_MIXER_BTN_ADD_SEND)
-                .with_variant(ButtonVariant::Subtle)
-                .compact()
-                .with_accessible_name(format_acc_send_add(track.name.as_str(), bus_name));
-            col.button_action(
-                ui_key!("daw_mix_send_add") ^ seed,
-                add_btn,
-                map_action(SendMatrixAction::AddSend {
-                    track_id: track.id,
-                    target_bus: *bus_id,
-                    tap: SendTap::PostFader,
-                }),
             );
         }
     });

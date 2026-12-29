@@ -1,22 +1,31 @@
-use std::f32::consts::PI;
+use std::collections::BTreeMap;
 
+use unbound_app::ViewBuilder;
+use unbound_app::prelude::{
+    BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, TextStyle, ui_key,
+};
 use unbound_daw_core::id::{PatchNodeId, TrackId};
 use unbound_daw_core::model::Track;
-use unbound_daw_core::patch::{ParamValue, PatchNode};
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::Token;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
-use crate::views::mixer::MAX_MIXER_FX_SLOTS;
-use crate::views::mixer::fader_math::wet_dry_ratio_to_percent;
-use crate::views::mixer::fx_sends::{fx_node_short_label, is_fx_node_kind};
+use crate::views::mixer::MixerWorkspaceAction;
+use crate::views::mixer::copy::{
+    COPY_FX_BYPASS, COPY_FX_DRAG_HINT, COPY_FX_EMPTY, COPY_FX_MOVE_DOWN, COPY_FX_MOVE_UP,
+    COPY_FX_WET_DRY_LABEL, COPY_SECTION_FX, format_fx_bypass_accessible_name,
+    format_fx_move_accessible_name, format_fx_slot_accessible_name, format_wet_dry_percent,
+};
+use crate::views::mixer::fader_math::{clamp_wet_dry, step_wet_dry, wet_dry_to_percent};
+use crate::views::mixer::fx_sends::{
+    extract_fx_node_wet_dry, fx_node_short_label, is_fx_node_kind,
+};
 
+pub const MAX_EXPANDED_MIXER_FX_SLOTS: usize = 8;
 pub const FX_SLOT_ROW_HEIGHT_PX: f32 = 28.0;
-pub const FX_SLOT_ROW_GAP_PX: f32 = 3.0;
-pub const FX_KNOB_SIZE_PX: f32 = 22.0;
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct FxSlotDetail {
+pub struct FxInsertSlotModel {
     pub slot_index: usize,
     pub node_id: PatchNodeId,
     pub kind_id: String,
@@ -29,22 +38,13 @@ pub struct FxSlotDetail {
 pub struct FxDragState {
     pub track_id: TrackId,
     pub source_index: usize,
-    pub source_node_id: PatchNodeId,
-    pub source_label: &'static str,
-    pub pointer_y: f32,
-    pub drop_index: usize,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FxReorderEvent {
-    pub track_id: TrackId,
     pub node_id: PatchNodeId,
-    pub from_index: usize,
-    pub to_index: usize,
+    pub hover_index: usize,
+    pub pointer_y: f32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum FxSlotAction {
+pub enum FxInsertAction {
     OpenEditor {
         track_id: TrackId,
         node_id: PatchNodeId,
@@ -58,50 +58,81 @@ pub enum FxSlotAction {
         node_id: PatchNodeId,
         wet_dry: f32,
     },
-    Reorder(FxReorderEvent),
+    BeginDrag {
+        track_id: TrackId,
+        source_index: usize,
+        node_id: PatchNodeId,
+    },
+    UpdateDragHover {
+        track_id: TrackId,
+        hover_index: usize,
+        pointer_y: f32,
+    },
+    CommitDrag {
+        track_id: TrackId,
+        from_index: usize,
+        to_index: usize,
+    },
+    CancelDrag,
+    Reorder {
+        track_id: TrackId,
+        node_id: PatchNodeId,
+        from_index: usize,
+        to_index: usize,
+    },
+    MoveUp {
+        track_id: TrackId,
+        node_id: PatchNodeId,
+        from_index: usize,
+    },
+    MoveDown {
+        track_id: TrackId,
+        node_id: PatchNodeId,
+        from_index: usize,
+    },
 }
 
-pub fn extract_fx_wet_dry(node: &PatchNode) -> f32 {
-    for (key, value) in &node.params {
-        let key_str = key.as_str();
-        if matches!(key_str, "dry_wet" | "mix" | "wet" | "wet_dry") {
-            match value {
-                ParamValue::Float(v) => {
-                    let raw = v.get() as f32;
-                    if raw.is_finite() {
-                        if raw > 1.0 && raw <= 100.0 {
-                            return (raw / 100.0).clamp(0.0, 1.0);
-                        }
-                        return raw.clamp(0.0, 1.0);
-                    }
-                }
-                ParamValue::Int(v) => {
-                    if *v >= 0 && *v <= 100 {
-                        return (*v as f32 / 100.0).clamp(0.0, 1.0);
-                    }
-                }
-                ParamValue::Bool(_) | ParamValue::Enum(_) => {}
-            }
-        }
-    }
-    1.0
-}
-
-pub fn collect_track_fx_details(track: &Track) -> Vec<FxSlotDetail> {
-    track
+pub fn collect_expanded_track_fx_slots(
+    track: &Track,
+    custom_order: Option<&[PatchNodeId]>,
+    wet_dry_overrides: &BTreeMap<PatchNodeId, f32>,
+) -> Vec<FxInsertSlotModel> {
+    let mut raw_nodes: Vec<_> = track
         .patch
         .nodes
         .values()
         .filter(|node| is_fx_node_kind(node.kind.as_str()))
-        .take(MAX_MIXER_FX_SLOTS)
+        .collect();
+
+    if let Some(order) = custom_order {
+        let mut ordered = Vec::with_capacity(raw_nodes.len());
+        for &node_id in order {
+            if let Some(pos) = raw_nodes.iter().position(|n| n.id == node_id) {
+                ordered.push(raw_nodes.remove(pos));
+            }
+        }
+        ordered.extend(raw_nodes);
+        raw_nodes = ordered;
+    }
+
+    raw_nodes
+        .into_iter()
+        .take(MAX_EXPANDED_MIXER_FX_SLOTS)
         .enumerate()
-        .map(|(slot_index, node)| FxSlotDetail {
-            slot_index,
-            node_id: node.id,
-            kind_id: node.kind.as_str().to_string(),
-            short_label: fx_node_short_label(node.kind.as_str()),
-            bypass: node.bypass,
-            wet_dry: extract_fx_wet_dry(node),
+        .map(|(slot_index, node)| {
+            let wet_dry = wet_dry_overrides
+                .get(&node.id)
+                .copied()
+                .map(clamp_wet_dry)
+                .unwrap_or_else(|| extract_fx_node_wet_dry(node));
+            FxInsertSlotModel {
+                slot_index,
+                node_id: node.id,
+                kind_id: node.kind.as_str().to_string(),
+                short_label: fx_node_short_label(node.kind.as_str()),
+                bypass: node.bypass,
+                wet_dry,
+            }
         })
         .collect()
 }
@@ -109,301 +140,369 @@ pub fn collect_track_fx_details(track: &Track) -> Vec<FxSlotDetail> {
 pub fn compute_fx_drop_index(
     pointer_y: f32,
     list_top_y: f32,
-    row_height: f32,
-    row_gap: f32,
+    row_height_px: f32,
     slot_count: usize,
 ) -> usize {
-    if slot_count == 0 || !pointer_y.is_finite() || !list_top_y.is_finite() {
+    if slot_count <= 1 || !pointer_y.is_finite() || !list_top_y.is_finite() || row_height_px <= 1.0
+    {
         return 0;
     }
-    let pitch = (row_height.max(8.0) + row_gap.max(0.0)).max(8.0);
-    let rel_y = pointer_y - list_top_y;
-    if rel_y <= 0.0 {
-        return 0;
-    }
-    let raw = ((rel_y + pitch * 0.5) / pitch).floor() as usize;
-    raw.min(slot_count)
+    let rel = (pointer_y - list_top_y).max(0.0);
+    let idx = (rel / row_height_px).floor() as usize;
+    idx.min(slot_count - 1)
 }
 
-pub fn compute_fx_drop_line_y(
-    drop_index: usize,
-    list_top_y: f32,
-    row_height: f32,
-    row_gap: f32,
-) -> f32 {
-    let pitch = (row_height.max(8.0) + row_gap.max(0.0)).max(8.0);
-    if drop_index == 0 {
-        list_top_y
-    } else {
-        list_top_y + (drop_index as f32) * pitch - row_gap.max(0.0) * 0.5
-    }
-}
-
-pub fn resolve_fx_reorder_target(
-    from_index: usize,
-    drop_index: usize,
-    slot_count: usize,
-) -> Option<usize> {
-    if slot_count < 2 || from_index >= slot_count {
-        return None;
-    }
-    let clamped_drop = drop_index.min(slot_count);
-    if clamped_drop == from_index || clamped_drop == from_index + 1 {
-        return None;
-    }
-    let target = if clamped_drop > from_index {
-        clamped_drop - 1
-    } else {
-        clamped_drop
-    };
-    if target < slot_count && target != from_index {
-        Some(target)
-    } else {
-        None
-    }
-}
-
-pub fn begin_fx_drag(
-    track_id: TrackId,
-    slots: &[FxSlotDetail],
-    source_index: usize,
-    pointer_y: f32,
-) -> Option<FxDragState> {
-    let slot = slots.get(source_index)?;
-    Some(FxDragState {
-        track_id,
-        source_index,
-        source_node_id: slot.node_id,
-        source_label: slot.short_label,
-        pointer_y,
-        drop_index: source_index,
-    })
-}
-
-pub fn update_fx_drag(
-    drag: &mut FxDragState,
-    pointer_y: f32,
-    list_top_y: f32,
-    row_height: f32,
-    row_gap: f32,
-    slot_count: usize,
-) {
-    drag.pointer_y = pointer_y;
-    drag.drop_index = compute_fx_drop_index(pointer_y, list_top_y, row_height, row_gap, slot_count);
-}
-
-pub fn finish_fx_drag(drag: FxDragState, slot_count: usize) -> Option<FxReorderEvent> {
-    let to_index = resolve_fx_reorder_target(drag.source_index, drag.drop_index, slot_count)?;
-    Some(FxReorderEvent {
-        track_id: drag.track_id,
-        node_id: drag.source_node_id,
-        from_index: drag.source_index,
-        to_index,
-    })
-}
-
-pub fn apply_fx_reorder<T>(items: &mut Vec<T>, from_index: usize, to_index: usize) -> bool {
-    if from_index >= items.len() || to_index >= items.len() || from_index == to_index {
+pub fn apply_fx_slot_reorder<T>(slots: &mut [T], from_index: usize, to_index: usize) -> bool {
+    if from_index >= slots.len() || to_index >= slots.len() || from_index == to_index {
         return false;
     }
-    let item = items.remove(from_index);
-    items.insert(to_index, item);
+    if from_index < to_index {
+        slots[from_index..=to_index].rotate_left(1);
+    } else {
+        slots[to_index..=from_index].rotate_right(1);
+    }
     true
 }
 
-pub fn keyboard_move_fx_slot(
-    track_id: TrackId,
-    slots: &[FxSlotDetail],
-    from_index: usize,
-    delta: isize,
-) -> Option<FxReorderEvent> {
-    if delta == 0 || from_index >= slots.len() {
-        return None;
-    }
-    let target = from_index.checked_add_signed(delta)?;
-    if target >= slots.len() || target == from_index {
-        return None;
-    }
-    Some(FxReorderEvent {
-        track_id,
-        node_id: slots[from_index].node_id,
-        from_index,
-        to_index: target,
-    })
-}
-
-pub fn build_wet_dry_knob_draw_commands(
+pub fn build_wet_dry_knob_commands(
     wet_dry: f32,
     bypassed: bool,
-    size_px: f32,
+    size: f32,
     is_dark: bool,
 ) -> Vec<Draw2dCommand> {
-    let size = size_px.max(16.0);
-    let radius = (size * 0.5 - 2.0).max(5.0);
-    let center = Vec2::new(size * 0.5, size * 0.5);
-    let ratio = if wet_dry.is_finite() {
-        wet_dry.clamp(0.0, 1.0)
-    } else {
-        1.0
-    };
+    let s = size.max(16.0);
+    let val = clamp_wet_dry(wet_dry);
+    let mut cmds = Vec::with_capacity(5);
 
-    let mut cmds = Vec::with_capacity(8);
-    cmds.push(Draw2dCommand::Circle {
-        center,
-        radius,
+    cmds.push(Draw2dCommand::RoundedRect {
+        rect: Rect::new(0.0, 0.0, s, s),
+        radii: [s * 0.5; 4],
         fill: Draw2dColor::Token(Token::SURFACE_SUNKEN),
         stroke: Draw2dColor::Token(Token::OUTLINE),
         stroke_width: 1.0,
-        opacity: if bypassed { 0.48 } else { 1.0 },
+        opacity: if bypassed { 0.45 } else { 1.0 },
     });
 
-    let start_deg: f32 = 135.0;
-    let sweep_deg: f32 = 270.0;
-    let segments: usize = 16;
-    let arc_r = (radius - 1.5).max(3.0);
-
-    let bg_pts: Vec<Vec2> = (0..=segments)
-        .map(|i| {
-            let t = i as f32 / segments as f32;
-            let rad = (start_deg + sweep_deg * t) * PI / 180.0;
-            Vec2::new(center.x + arc_r * rad.cos(), center.y + arc_r * rad.sin())
-        })
-        .collect();
-    cmds.push(Draw2dCommand::Polyline {
-        points: bg_pts,
-        color: Draw2dColor::Token(Token::OUTLINE),
-        width: 1.8,
-        closed: false,
-        opacity: if bypassed { 0.25 } else { 0.55 },
-    });
-
-    let active_steps = ((ratio * segments as f32).round() as usize).max(1);
-    if ratio > 0.005 {
-        let active_pts: Vec<Vec2> = (0..=active_steps)
-            .map(|i| {
-                let t = (i as f32 / active_steps as f32) * ratio;
-                let rad = (start_deg + sweep_deg * t) * PI / 180.0;
-                Vec2::new(center.x + arc_r * rad.cos(), center.y + arc_r * rad.sin())
-            })
-            .collect();
-        let active_color = if bypassed {
-            Draw2dColor::Token(Token::OUTLINE_STRONG)
-        } else if is_dark {
-            Draw2dColor::Rgba([71, 199, 245, 255])
-        } else {
-            Draw2dColor::Rgba([20, 122, 199, 255])
-        };
-        cmds.push(Draw2dCommand::Polyline {
-            points: active_pts,
-            color: active_color,
-            width: 2.2,
-            closed: false,
-            opacity: if bypassed { 0.45 } else { 0.96 },
+    let arc_w = (s - 6.0).max(4.0) * val;
+    let accent = if bypassed {
+        Draw2dColor::Token(Token::OUTLINE_STRONG)
+    } else if is_dark {
+        Draw2dColor::Rgba([56, 189, 248, 240])
+    } else {
+        Draw2dColor::Rgba([2, 132, 199, 240])
+    };
+    if arc_w > 0.5 {
+        cmds.push(Draw2dCommand::RoundedRect {
+            rect: Rect::new(3.0, s - 5.0, arc_w, 2.5),
+            radii: [1.25; 4],
+            fill: accent,
+            stroke: Draw2dColor::Token(Token::NONE),
+            stroke_width: 0.0,
+            opacity: if bypassed { 0.45 } else { 0.95 },
         });
     }
 
-    let pointer_rad = (start_deg + sweep_deg * ratio) * PI / 180.0;
-    let tip = Vec2::new(
-        center.x + (arc_r - 0.5) * pointer_rad.cos(),
-        center.y + (arc_r - 0.5) * pointer_rad.sin(),
-    );
+    let angle = (-2.356_f32) + val * 4.712_f32;
+    let cx = s * 0.5;
+    let cy = s * 0.5;
+    let r = (s * 0.36).max(3.0);
+    let tip = Vec2::new(cx + angle.sin() * r, cy - angle.cos() * r);
     cmds.push(Draw2dCommand::Line {
-        start: center,
+        start: Vec2::new(cx, cy),
         end: tip,
-        color: Draw2dColor::Token(Token::ON_SURFACE),
-        width: 1.4,
-        opacity: if bypassed { 0.45 } else { 0.95 },
+        color: accent,
+        width: 1.5,
+        opacity: if bypassed { 0.5 } else { 1.0 },
     });
-
-    if size >= 30.0 {
-        let pct = wet_dry_ratio_to_percent(ratio);
-        cmds.push(
-            Draw2dCommand::text(
-                Rect::new(0.0, size - 11.0, size, 11.0),
-                format!("{pct}%"),
-                8.5,
-                Draw2dColor::Token(Token::ON_SURFACE),
-            )
-            .with_opacity(if bypassed { 0.45 } else { 0.85 }),
-        );
-    }
 
     cmds
 }
 
-pub fn build_fx_drag_overlay_draw_commands(
+pub fn build_fx_drag_overlay_commands(
+    slot_count: usize,
     drag: &FxDragState,
-    list_rect: Rect,
-    row_height: f32,
-    row_gap: f32,
+    dragged_label: &str,
+    width: f32,
+    row_height_px: f32,
     is_dark: bool,
 ) -> Vec<Draw2dCommand> {
-    let mut cmds = Vec::with_capacity(8);
-    let line_y = compute_fx_drop_line_y(drag.drop_index, list_rect.origin.y, row_height, row_gap)
-        .clamp(list_rect.origin.y, list_rect.origin.y + list_rect.size.y);
+    let w = width.max(96.0);
+    let row_h = row_height_px.max(18.0);
+    let total_h = (slot_count.max(1) as f32) * row_h;
+    let mut cmds = Vec::with_capacity(6);
+
     let highlight = if is_dark {
-        Draw2dColor::Rgba([82, 209, 255, 255])
+        Draw2dColor::Rgba([56, 189, 248, 255])
     } else {
-        Draw2dColor::Rgba([20, 117, 219, 255])
+        Draw2dColor::Rgba([2, 132, 199, 255])
+    };
+    let ghost_fill = if is_dark {
+        Draw2dColor::Rgba([30, 41, 59, 210])
+    } else {
+        Draw2dColor::Rgba([226, 232, 240, 215])
     };
 
+    let target_idx = drag.hover_index.min(slot_count.saturating_sub(1));
+    let drop_y = (target_idx as f32 * row_h).clamp(1.0, total_h - 1.0);
     cmds.push(Draw2dCommand::Line {
-        start: Vec2::new(list_rect.origin.x + 2.0, line_y),
-        end: Vec2::new(list_rect.origin.x + list_rect.size.x - 2.0, line_y),
+        start: Vec2::new(2.0, drop_y),
+        end: Vec2::new(w - 2.0, drop_y),
         color: highlight,
         width: 2.5,
         opacity: 1.0,
     });
-    cmds.push(Draw2dCommand::Circle {
-        center: Vec2::new(list_rect.origin.x + 3.0, line_y),
-        radius: 3.0,
-        fill: highlight,
-        stroke: Draw2dColor::Token(Token::NONE),
-        stroke_width: 0.0,
-        opacity: 1.0,
-    });
-    cmds.push(Draw2dCommand::Circle {
-        center: Vec2::new(list_rect.origin.x + list_rect.size.x - 3.0, line_y),
-        radius: 3.0,
-        fill: highlight,
-        stroke: Draw2dColor::Token(Token::NONE),
-        stroke_width: 0.0,
-        opacity: 1.0,
-    });
 
-    let ghost_h = row_height.max(18.0);
-    let ghost_y = (drag.pointer_y - ghost_h * 0.5).clamp(
-        list_rect.origin.y - ghost_h * 0.25,
-        list_rect.origin.y + list_rect.size.y - ghost_h * 0.5,
-    );
-    let ghost_rect = Rect::new(
-        list_rect.origin.x + 4.0,
-        ghost_y,
-        (list_rect.size.x - 8.0).max(24.0),
-        ghost_h,
-    );
+    let ghost_y = drag.pointer_y.clamp(0.0, (total_h - row_h).max(0.0));
     cmds.push(Draw2dCommand::RoundedRect {
-        rect: ghost_rect,
+        rect: Rect::new(4.0, ghost_y, (w - 8.0).max(24.0), (row_h - 2.0).max(14.0)),
         radii: [4.0; 4],
-        fill: Draw2dColor::Token(Token::SURFACE),
+        fill: ghost_fill,
         stroke: highlight,
-        stroke_width: 1.5,
-        opacity: 0.72,
+        stroke_width: 1.25,
+        opacity: 0.78,
     });
     cmds.push(
         Draw2dCommand::text(
-            Rect::new(
-                ghost_rect.origin.x + 6.0,
-                ghost_rect.origin.y + (ghost_rect.size.y - 12.0) * 0.5,
-                (ghost_rect.size.x - 12.0).max(16.0),
-                12.0,
-            ),
-            drag.source_label.to_string(),
-            10.5,
+            Rect::new(10.0, ghost_y + 4.0, (w - 20.0).max(16.0), 14.0),
+            format!("{COPY_FX_DRAG_HINT}：{dragged_label}"),
+            10.0,
             Draw2dColor::Token(Token::ON_SURFACE),
         )
         .with_opacity(0.92),
     );
 
     cmds
+}
+
+pub fn fx_slot_key(tag: &str, track_id: TrackId, node_id: PatchNodeId) -> u64 {
+    let mut h = 0xCBF2_9CE4_8422_2325_u64;
+    for byte in tag.as_bytes() {
+        h ^= u64::from(*byte);
+        h = h.wrapping_mul(0x0100_0000_01B3);
+    }
+    h ^ track_id.get().wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ node_id.get().wrapping_mul(0xBF58_476D_1CE4_E5B9)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_expanded_fx_slots_section(
+    track: &Track,
+    slots: &[FxInsertSlotModel],
+    active_drag: Option<&FxDragState>,
+    seed: u64,
+    is_dark: bool,
+    card: &mut ViewBuilder<'_>,
+) {
+    let sec_desc = RawNodeDesc::container()
+        .column()
+        .width(Dim::percent(100.0))
+        .gap(3.0);
+    card.container(ui_key!("daw_mix_exp_fx") ^ seed, sec_desc, |sec| {
+        let head_desc = RawNodeDesc::container()
+            .row()
+            .width(Dim::percent(100.0))
+            .gap(4.0);
+        sec.container(ui_key!("daw_mix_exp_fx_hdr") ^ seed, head_desc, |hdr| {
+            hdr.text(
+                ui_key!("daw_mix_exp_fx_title") ^ seed,
+                COPY_SECTION_FX,
+                TextStyle::sized(10.5),
+            );
+            hdr.badge(
+                ui_key!("daw_mix_exp_fx_cnt") ^ seed,
+                BadgeDesc::label(format!("{}/{MAX_EXPANDED_MIXER_FX_SLOTS}", slots.len())),
+            );
+        });
+
+        if slots.is_empty() {
+            sec.text(
+                ui_key!("daw_mix_exp_fx_empty") ^ seed,
+                COPY_FX_EMPTY,
+                TextStyle::sized(10.0),
+            );
+            return;
+        }
+
+        let track_drag = active_drag.filter(|d| d.track_id == track.id);
+        let slot_count = slots.len();
+
+        for slot in slots {
+            let is_drop_target = track_drag.is_some_and(|d| d.hover_index == slot.slot_index);
+            let row_desc = RawNodeDesc::container()
+                .column()
+                .width(Dim::percent(100.0))
+                .gap(2.0);
+            sec.container(
+                fx_slot_key("daw_mix_exp_fx_slot", track.id, slot.node_id),
+                row_desc,
+                |slot_box| {
+                    let top_desc = RawNodeDesc::container()
+                        .row()
+                        .width(Dim::percent(100.0))
+                        .gap(2.0);
+                    slot_box.container(
+                        fx_slot_key("daw_mix_exp_fx_top", track.id, slot.node_id),
+                        top_desc,
+                        |top| {
+                            let title = if is_drop_target {
+                                format!("▶ {}. {}", slot.slot_index + 1, slot.short_label)
+                            } else {
+                                format!("{}. {}", slot.slot_index + 1, slot.short_label)
+                            };
+                            top.button_action(
+                                fx_slot_key("daw_mix_exp_fx_open", track.id, slot.node_id),
+                                ButtonDesc::new(Rect::ZERO, title)
+                                    .with_variant(if is_drop_target {
+                                        ButtonVariant::Primary
+                                    } else {
+                                        ButtonVariant::Subtle
+                                    })
+                                    .compact()
+                                    .with_accessible_name(format_fx_slot_accessible_name(
+                                        track.name.as_str(),
+                                        slot.slot_index,
+                                        slot.short_label,
+                                    )),
+                                MixerWorkspaceAction::Fx(FxInsertAction::OpenEditor {
+                                    track_id: track.id,
+                                    node_id: slot.node_id,
+                                }),
+                            );
+
+                            top.button_action(
+                                fx_slot_key("daw_mix_exp_fx_byp", track.id, slot.node_id),
+                                ButtonDesc::toggle_button(COPY_FX_BYPASS, slot.bypass)
+                                    .compact()
+                                    .with_accessible_name(format_fx_bypass_accessible_name(
+                                        track.name.as_str(),
+                                        slot.short_label,
+                                    )),
+                                MixerWorkspaceAction::Fx(FxInsertAction::ToggleBypass {
+                                    track_id: track.id,
+                                    node_id: slot.node_id,
+                                }),
+                            );
+                        },
+                    );
+
+                    let sub_desc = RawNodeDesc::container()
+                        .row()
+                        .width(Dim::percent(100.0))
+                        .gap(2.0);
+                    slot_box.container(
+                        fx_slot_key("daw_mix_exp_fx_sub", track.id, slot.node_id),
+                        sub_desc,
+                        |sub| {
+                            let knob_key =
+                                fx_slot_key("daw_mix_exp_fx_knob", track.id, slot.node_id);
+                            let knob_cmds = build_wet_dry_knob_commands(
+                                slot.wet_dry,
+                                slot.bypass,
+                                18.0,
+                                is_dark,
+                            );
+                            sub.canvas_draw_list(knob_key, Some(Vec2::new(18.0, 18.0)), knob_cmds);
+                            sub.declare_semantic(
+                                knob_key,
+                                Role::Slider,
+                                format!(
+                                    "{} {} {COPY_FX_WET_DRY_LABEL}",
+                                    track.name.as_str(),
+                                    slot.short_label
+                                ),
+                            );
+
+                            sub.button_action(
+                                fx_slot_key("daw_mix_exp_fx_wet_dec", track.id, slot.node_id),
+                                ButtonDesc::new(Rect::ZERO, "−")
+                                    .with_variant(ButtonVariant::Subtle)
+                                    .compact(),
+                                MixerWorkspaceAction::Fx(FxInsertAction::SetWetDry {
+                                    track_id: track.id,
+                                    node_id: slot.node_id,
+                                    wet_dry: step_wet_dry(slot.wet_dry, -1.0, false),
+                                }),
+                            );
+                            sub.badge(
+                                fx_slot_key("daw_mix_exp_fx_wet_val", track.id, slot.node_id),
+                                BadgeDesc::label(format_wet_dry_percent(wet_dry_to_percent(
+                                    slot.wet_dry,
+                                ))),
+                            );
+                            sub.button_action(
+                                fx_slot_key("daw_mix_exp_fx_wet_inc", track.id, slot.node_id),
+                                ButtonDesc::new(Rect::ZERO, "+")
+                                    .with_variant(ButtonVariant::Subtle)
+                                    .compact(),
+                                MixerWorkspaceAction::Fx(FxInsertAction::SetWetDry {
+                                    track_id: track.id,
+                                    node_id: slot.node_id,
+                                    wet_dry: step_wet_dry(slot.wet_dry, 1.0, false),
+                                }),
+                            );
+
+                            if slot.slot_index > 0 {
+                                sub.button_action(
+                                    fx_slot_key("daw_mix_exp_fx_up", track.id, slot.node_id),
+                                    ButtonDesc::new(Rect::ZERO, COPY_FX_MOVE_UP)
+                                        .with_variant(ButtonVariant::Subtle)
+                                        .compact()
+                                        .with_accessible_name(format_fx_move_accessible_name(
+                                            track.name.as_str(),
+                                            slot.short_label,
+                                            true,
+                                        )),
+                                    MixerWorkspaceAction::Fx(FxInsertAction::MoveUp {
+                                        track_id: track.id,
+                                        node_id: slot.node_id,
+                                        from_index: slot.slot_index,
+                                    }),
+                                );
+                            }
+                            if slot.slot_index + 1 < slot_count {
+                                sub.button_action(
+                                    fx_slot_key("daw_mix_exp_fx_dn", track.id, slot.node_id),
+                                    ButtonDesc::new(Rect::ZERO, COPY_FX_MOVE_DOWN)
+                                        .with_variant(ButtonVariant::Subtle)
+                                        .compact()
+                                        .with_accessible_name(format_fx_move_accessible_name(
+                                            track.name.as_str(),
+                                            slot.short_label,
+                                            false,
+                                        )),
+                                    MixerWorkspaceAction::Fx(FxInsertAction::MoveDown {
+                                        track_id: track.id,
+                                        node_id: slot.node_id,
+                                        from_index: slot.slot_index,
+                                    }),
+                                );
+                            }
+                        },
+                    );
+                },
+            );
+        }
+
+        if let Some(drag) = track_drag {
+            let dragged_label = slots
+                .iter()
+                .find(|s| s.node_id == drag.node_id)
+                .map(|s| s.short_label)
+                .unwrap_or(COPY_SECTION_FX);
+            let overlay_h = (slot_count.max(1) as f32) * FX_SLOT_ROW_HEIGHT_PX;
+            let overlay_cmds = build_fx_drag_overlay_commands(
+                slot_count,
+                drag,
+                dragged_label,
+                148.0,
+                FX_SLOT_ROW_HEIGHT_PX,
+                is_dark,
+            );
+            sec.canvas_draw_list(
+                ui_key!("daw_mix_exp_fx_drag_ov") ^ seed,
+                Some(Vec2::new(148.0, overlay_h.min(96.0))),
+                overlay_cmds,
+            );
+        }
+    });
 }
