@@ -800,3 +800,4 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
         );
     });
 }
+pub mod workspace_shell;
