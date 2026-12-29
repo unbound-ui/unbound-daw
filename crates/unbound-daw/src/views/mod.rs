@@ -27,6 +27,7 @@ pub mod tracks;
 pub mod transport;
 pub mod viewmodel;
 pub mod visualizers;
+pub mod welcome_hub;
 pub mod whitebox;
 
 use std::collections::BTreeMap;
