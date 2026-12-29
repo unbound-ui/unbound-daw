@@ -25,6 +25,7 @@ pub mod studio_transport;
 pub mod tempo_track;
 pub mod timeline;
 pub mod timeline_elastic;
+pub mod timeline_nav;
 pub mod track_header_pro;
 pub mod tracks;
 pub mod transport;
