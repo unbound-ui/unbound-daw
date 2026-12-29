@@ -21,6 +21,7 @@ pub mod piano_roll;
 pub mod piano_roll_compose;
 pub mod piano_roll_expr;
 pub mod piano_roll_lanes;
+pub mod project_archive;
 pub mod project_ux;
 pub mod sampler_matrix;
 pub mod session_view;

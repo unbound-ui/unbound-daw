@@ -31,6 +31,7 @@ mod m6_ui_session_view;
 mod m7_content_browser;
 mod m8_collab_proposal_review;
 mod m8_hardware_prefs_views;
+mod m8_project_archive;
 mod shell_smoke;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;
