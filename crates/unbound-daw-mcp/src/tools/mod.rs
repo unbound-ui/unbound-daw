@@ -145,6 +145,18 @@ pub fn dispatch_tool(
         "daw_midi_expr_verify_acoustics" => {
             crate::midi_expr::midi_expr_verify_acoustics(host, arguments)
         }
+        "daw_theory_generate_sections" => {
+            crate::music_theory::theory_generate_sections(host, arguments)
+        }
+        "daw_theory_generate_harmony" => {
+            crate::music_theory::theory_generate_harmony(host, arguments)
+        }
+        "daw_theory_generate_counterpoint" => {
+            crate::music_theory::theory_generate_counterpoint(host, arguments)
+        }
+        "daw_theory_generate_drum_groove" => {
+            crate::music_theory::theory_generate_drum_groove(host, arguments)
+        }
         "daw_sampler_mastering_read" => {
             crate::sampler_mastering::sampler_mastering_read(host, arguments)
         }
