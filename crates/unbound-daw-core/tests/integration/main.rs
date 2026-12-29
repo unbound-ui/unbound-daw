@@ -15,6 +15,8 @@ mod m2_core_group_bus;
 mod m3_core_preset_library;
 mod m3_core_sampler_mastering;
 mod m4_core_snapshot_recovery;
+mod m6_core_groove_pool;
+mod m6_core_step_sequencer;
 mod model;
 mod patch;
 mod persistence;

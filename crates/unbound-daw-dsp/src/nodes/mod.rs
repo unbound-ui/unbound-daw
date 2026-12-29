@@ -1,5 +1,8 @@
 pub mod compressor;
+pub mod drum_designer;
 pub mod drum_kit;
+pub mod fm_synth;
+pub mod granular;
 pub mod parametric_eq;
 pub mod reverb;
 pub mod soft_limiter;
@@ -13,6 +16,7 @@ pub mod synth_pad;
 pub mod synth_pluck;
 pub mod synth_poly;
 pub mod synth_wind;
+pub mod wavetable;
 
 use crate::BLOCK_FRAMES;
 use crate::smoother::{ParamSmoother, param_key_hash};
