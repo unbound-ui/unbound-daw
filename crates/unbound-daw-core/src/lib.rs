@@ -23,6 +23,7 @@ pub mod preview;
 pub mod sampler_mastering;
 pub mod smf;
 pub mod snapshot_recovery;
+pub mod step_sequencer;
 pub mod tempo_map;
 pub mod tempo_ops;
 pub mod timebase;
