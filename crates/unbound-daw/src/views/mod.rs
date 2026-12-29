@@ -42,6 +42,7 @@ pub mod viewmodel;
 pub mod visualizers;
 pub mod welcome_hub;
 pub mod whitebox;
+pub mod workspace_shell;
 
 use std::collections::BTreeMap;
 
@@ -61,14 +62,24 @@ use unbound_daw_core::id::AudioAssetId;
 use unbound_daw_core::midi_record::MidiRecordingSnapshot;
 use unbound_daw_core::model::Project;
 use unbound_daw_core::preset_library::{PresetCatalog, PresetKind, PresetQuery, PresetSummary};
-use unbound_ui::theme::Token;
+use unbound_ui::math::Vec2;
+use unbound_ui::theme::{ThemeKind, Token};
 
 use crate::app::DawAppState;
 use crate::bridge::SynthParamKey;
+use crate::views::audio_widgets::{
+    AudioWidgetShowcaseState, AudioWidgetViewportMetrics, build_audio_widgets_showcase,
+};
+use crate::views::command_palette::{
+    CommandPaletteMode, CommandPaletteState, CommandPaletteViewportMetrics,
+    build_command_palette_layer, resolve_palette_text_input_field_kind,
+};
+use crate::views::dsp_curves::{
+    DspCurvesViewportMetrics, DspCurvesWorkspaceState, build_dsp_curves_workspace,
+};
 use crate::views::freeze_panel::FreezeWorkspaceState;
 use crate::views::layout::{
-    BottomDrawerTab, KEY_BOTTOM_DRAWER_ROOT, WorkspaceLayoutState, build_bottom_drawer_header,
-    build_bottom_drawer_resize_handle, build_collab_strip_for_budget,
+    BottomDrawerTab, WorkspaceLayoutState, build_collab_strip_for_budget,
     build_recovery_banner_for_viewport, build_toast_capsule_for_width,
     compute_collab_and_toast_budgets,
 };
@@ -76,23 +87,53 @@ use crate::views::mastering_rack::{
     MasteringRackViewState, MasteringRackViewportMetrics, build_mastering_rack_view,
 };
 use crate::views::meters::{StereoMeterHoldState, WorkspaceTelemetry};
+use crate::views::mixer::{MixerPanoramaProps, MixerViewState, build_mixer_panorama_panel};
+use crate::views::piano_roll_compose::{
+    ComposeCanvasProps, PianoRollComposeState, build_piano_roll_compose_panel,
+};
 use crate::views::piano_roll_expr::{
     PianoRollExprState, PianoRollExprViewProps, build_piano_roll_expr_panel,
     collect_expression_nodes,
+};
+use crate::views::piano_roll_lanes::{
+    MultiChannelExprState, PianoRollLanesViewProps, build_piano_roll_lanes_panel,
 };
 use crate::views::project_ux::{MidiHotplugNotice, ProjectBundleUiSummary};
 use crate::views::sampler_matrix::{
     SamplerMatrixViewProps, SamplerMatrixViewState, build_sampler_matrix_panel,
 };
 use crate::views::shortcuts::{TextInputFieldKind, TextInputFocusTracker};
+use crate::views::studio_theme::StudioThemeManager;
+use crate::views::studio_theme::preset::StudioThemeId;
+use crate::views::studio_theme::switcher_view::build_compact_theme_switcher;
+use crate::views::studio_transport::{
+    DEFAULT_STUDIO_BUFFER_FRAMES, StudioStatusBarProps, StudioTransportProps, StudioTransportState,
+    build_studio_status_bar, build_studio_transport_bar,
+};
 use crate::views::tempo_track::TempoTrackViewState;
+use crate::views::timeline_clip_ops::{TimelineClipOpsState, build_timeline_clip_ops_overlay_view};
 use crate::views::timeline_elastic::{
     ElasticClipOverlayModel, TimelineElasticState, TimelineElasticViewProps,
     build_timeline_elastic_panel,
 };
+use crate::views::timeline_nav::{
+    TimelineNavState, TimelineNavViewportMetrics, build_timeline_nav_bar,
+};
+use crate::views::track_header_pro::{
+    TrackHeaderProState, TrackHeaderViewportMetrics, build_track_header_pro_panel,
+};
 use crate::views::tracks::is_dark_theme;
-use crate::views::transport::TransportViewportOptions;
 use crate::views::viewmodel::{FrameInvalidationTracker, PianoRollViewState, TimelineViewState};
+use crate::views::visualizers::{
+    VisualizerSuiteState, VisualizerViewportMetrics, build_visualizer_suite_view,
+};
+use crate::views::welcome_hub::{
+    WelcomeHubState, WelcomeHubViewportMetrics, build_welcome_hub_view,
+};
+use crate::views::workspace_shell::{
+    BottomDrawerGroup, KEY_BROWSER_FILTER_INPUT, ViewportSpec, WorkspaceShellState,
+    build_workspace_shell_with_chrome,
+};
 
 const fn daw_key(name: &str) -> u64 {
     let bytes = name.as_bytes();
@@ -146,8 +187,11 @@ pub const KEY_SYNTH_RELEASE: u64 = daw_key("daw_synth_release");
 pub const KEY_PROJECT_TITLE_INPUT: u64 = daw_key("daw_project_title_input");
 pub const KEY_PARAM_NUMERIC_INPUT: u64 = daw_key("daw_param_numeric_input");
 pub const KEY_TEMPO_BPM_INPUT: u64 = daw_key("daw_tempo_bpm_input");
+pub const KEY_CLIP_RENAME_INPUT: u64 = daw_key("daw_clip_rename_input");
+pub const KEY_WELCOME_SEARCH_INPUT: u64 = daw_key("daw_welcome_search_input");
 
 const TRACK_RENAME_INPUT_KEY_MASK: u64 = 0x5452_4E4D_0000_0000;
+const INLINE_NUMERIC_INPUT_KEY_MASK: u64 = 0x494E_4C4E_0000_0000;
 
 pub const fn track_rename_input_key(track_id: u64) -> u64 {
     TRACK_RENAME_INPUT_KEY_MASK | (track_id & 0x0000_0000_FFFF_FFFF)
@@ -157,16 +201,42 @@ pub const fn is_track_rename_input_key(widget_key: u64) -> bool {
     (widget_key & 0xFFFF_FFFF_0000_0000) == TRACK_RENAME_INPUT_KEY_MASK
 }
 
+pub const fn inline_numeric_input_key(widget_id: u64) -> u64 {
+    INLINE_NUMERIC_INPUT_KEY_MASK | (widget_id & 0x0000_0000_FFFF_FFFF)
+}
+
+pub const fn is_inline_numeric_input_key(widget_key: u64) -> bool {
+    (widget_key & 0xFFFF_FFFF_0000_0000) == INLINE_NUMERIC_INPUT_KEY_MASK
+}
+
 pub const fn resolve_text_input_field_kind(widget_key: u64) -> Option<TextInputFieldKind> {
+    if let Some(kind) = resolve_palette_text_input_field_kind(widget_key) {
+        return Some(kind);
+    }
     if widget_key == KEY_PROJECT_TITLE_INPUT {
         Some(TextInputFieldKind::ProjectTitle)
-    } else if widget_key == KEY_PARAM_NUMERIC_INPUT || widget_key == KEY_TEMPO_BPM_INPUT {
+    } else if widget_key == KEY_PARAM_NUMERIC_INPUT
+        || widget_key == KEY_TEMPO_BPM_INPUT
+        || is_inline_numeric_input_key(widget_key)
+    {
         Some(TextInputFieldKind::ParamNumericInput)
-    } else if is_track_rename_input_key(widget_key) {
+    } else if widget_key == KEY_BROWSER_FILTER_INPUT || widget_key == KEY_WELCOME_SEARCH_INPUT {
+        Some(TextInputFieldKind::SearchFilter)
+    } else if widget_key == KEY_CLIP_RENAME_INPUT || is_track_rename_input_key(widget_key) {
         Some(TextInputFieldKind::TrackRename)
     } else {
         None
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ActiveWorkspacePane {
+    #[default]
+    Timeline,
+    PianoRoll,
+    Mixer,
+    DspCurves,
+    WelcomeHub,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -228,9 +298,25 @@ impl PresetBrowserUiState {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct WorkspaceViewState {
+    pub active_pane: ActiveWorkspacePane,
     pub layout: WorkspaceLayoutState,
+    pub shell: WorkspaceShellState,
+    pub studio_theme: StudioThemeManager,
+    pub studio_transport: StudioTransportState,
+    pub command_palette: CommandPaletteState,
+    pub welcome_hub: WelcomeHubState,
+    pub welcome_hub_visible: bool,
+    pub timeline_nav: TimelineNavState,
+    pub timeline_clip_ops: TimelineClipOpsState,
+    pub track_header_pro: TrackHeaderProState,
+    pub piano_roll_compose: PianoRollComposeState,
+    pub piano_roll_lanes: MultiChannelExprState,
+    pub mixer_panorama: MixerViewState,
+    pub visualizer_suite: VisualizerSuiteState,
+    pub dsp_curves: DspCurvesWorkspaceState,
+    pub audio_widgets: AudioWidgetShowcaseState,
     pub timeline: TimelineViewState,
     pub piano_roll: PianoRollViewState,
     pub meter_hold: StereoMeterHoldState,
@@ -260,6 +346,61 @@ pub struct WorkspaceViewState {
     pub preset_browser: PresetBrowserUiState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
     pub streaming_delivery: streaming_delivery::StreamingDeliveryWizardState,
+}
+
+impl Default for WorkspaceViewState {
+    fn default() -> Self {
+        let audio_widgets = AudioWidgetShowcaseState::new(ThemeKind::Dark)
+            .expect("default audio widgets showcase must initialize");
+        Self {
+            active_pane: ActiveWorkspacePane::Timeline,
+            layout: WorkspaceLayoutState::default(),
+            shell: WorkspaceShellState::default(),
+            studio_theme: StudioThemeManager::new(StudioThemeId::default()),
+            studio_transport: StudioTransportState::default(),
+            command_palette: CommandPaletteState::default(),
+            welcome_hub: WelcomeHubState::default(),
+            welcome_hub_visible: false,
+            timeline_nav: TimelineNavState::default(),
+            timeline_clip_ops: TimelineClipOpsState::default(),
+            track_header_pro: TrackHeaderProState::default(),
+            piano_roll_compose: PianoRollComposeState::default(),
+            piano_roll_lanes: MultiChannelExprState::default(),
+            mixer_panorama: MixerViewState::panorama(),
+            visualizer_suite: VisualizerSuiteState::default(),
+            dsp_curves: DspCurvesWorkspaceState::default(),
+            audio_widgets,
+            timeline: TimelineViewState::default(),
+            piano_roll: PianoRollViewState::default(),
+            meter_hold: StereoMeterHoldState::default(),
+            telemetry: WorkspaceTelemetry::default(),
+            invalidation: FrameInvalidationTracker::default(),
+            pending_collab_changes: 0,
+            collab_ab_preview_active: false,
+            diff_overlay: None,
+            audio_to_patch: None,
+            recovery_candidate: None,
+            waveform_peaks: BTreeMap::new(),
+            midi_recording: None,
+            automix: None,
+            text_input_focus: TextInputFocusTracker::default(),
+            project_bundle: ProjectBundleUiSummary::default(),
+            audio_record_state: AudioRecordState::default(),
+            audio_input_devices: Vec::new(),
+            selected_audio_input_id: None,
+            last_midi_hotplug: None,
+            tempo_track: TempoTrackViewState::default(),
+            last_export_summary: None,
+            freeze_ui: FreezeWorkspaceState::default(),
+            streaming_delivery: Default::default(),
+            piano_roll_expr: PianoRollExprState::default(),
+            timeline_elastic: TimelineElasticState::default(),
+            sampler_matrix: SamplerMatrixViewState::default(),
+            mastering_rack: MasteringRackViewState::default(),
+            preset_browser: PresetBrowserUiState::default(),
+            perf_export_hud: perf_export_hud::PerfExportHudState::default(),
+        }
+    }
 }
 
 fn preset_kind_label(kind: PresetKind) -> &'static str {
@@ -400,412 +541,557 @@ pub fn build_daw_shell(state: &DawAppState, view: &mut ViewBuilder<'_>) {
 }
 
 pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBuilder<'_>) {
-    let geom = ctx
-        .workspace
-        .layout
-        .compute_panel_rects(ctx.viewport_width, ctx.viewport_height);
+    let viewport = ViewportSpec::new(
+        ctx.viewport_width.max(640.0),
+        ctx.viewport_height.max(480.0),
+        1.0,
+    );
     let sig = ctx.project.timebase.time_signature();
     let diff_overlay = ctx.workspace.diff_overlay.as_ref();
     let dark = is_dark_theme(ctx.app_state.theme);
 
     let root_desc = RawNodeDesc::container()
-        .fill(Token::SURFACE.raw())
-        .width(Dim::percent(100.0))
-        .height(Dim::percent(100.0))
-        .gap(6.0)
-        .padding(Edges::ltrb(8.0, 4.0, 8.0, 4.0));
+        .column()
+        .width(Dim::px(viewport.width_px))
+        .height(Dim::px(viewport.height_px))
+        .fill(Token::SURFACE.raw());
+
     view.container(KEY_SHELL_ROOT, root_desc, |root| {
-        let transport_opts = TransportViewportOptions {
-            viewport_width: ctx.viewport_width,
-            project_bundle: Some(&ctx.workspace.project_bundle),
-            audio_record_state: Some(&ctx.workspace.audio_record_state),
-            audio_input_devices: &ctx.workspace.audio_input_devices,
-            selected_audio_input_id: ctx.workspace.selected_audio_input_id.as_deref(),
-            midi_hotplug: ctx.workspace.last_midi_hotplug.as_ref(),
-        };
-        transport::build_title_and_transport_for_viewport(
-            ctx.app_state,
-            sig.numerator(),
-            sig.beat_unit().denominator(),
-            Some(&ctx.workspace.telemetry),
-            diff_overlay,
-            ctx.workspace.midi_recording.as_ref(),
-            &transport_opts,
-            root,
-        );
-
-        let has_toast = ctx.workspace.layout.toast_notice.is_some();
-        let has_automix_badge = ctx
-            .workspace
-            .automix
-            .as_ref()
-            .is_some_and(|m| m.stage != unbound_daw_core::automix::AutoMixStage::Idle);
-        let collab_toast_budget = compute_collab_and_toast_budgets(
-            ctx.viewport_width,
-            has_toast,
-            diff_overlay.is_some(),
-            has_automix_badge,
-        );
-        let collab_row_desc = RawNodeDesc::container()
-            .row()
-            .width(Dim::percent(100.0))
-            .gap(4.0);
-        root.container(ui_key!("daw_ws_collab_row"), collab_row_desc, |row| {
-            build_collab_strip_for_budget(
-                ctx.workspace.pending_collab_changes,
-                ctx.workspace.collab_ab_preview_active,
-                diff_overlay,
-                ctx.workspace.automix.as_ref(),
-                Some(collab_toast_budget),
-                row,
+        if ctx.workspace.welcome_hub_visible {
+            let hub_metrics = WelcomeHubViewportMetrics::from_viewport(
+                viewport.width_px,
+                viewport.height_px,
+                viewport.scale_factor,
             );
-            if let Some(toast) = &ctx.workspace.layout.toast_notice {
-                build_toast_capsule_for_width(toast, collab_toast_budget.toast_max_px, row);
-            }
-        });
+            build_welcome_hub_view(&ctx.workspace.welcome_hub, hub_metrics, root);
+        } else {
+            let mut shell_state = ctx.workspace.shell.clone();
+            shell_state.theme = ctx.app_state.theme;
+            shell_state.auto_collapse_for_compact_viewport(viewport);
 
-        if let Some(candidate) = &ctx.workspace.recovery_candidate {
-            build_recovery_banner_for_viewport(candidate, ctx.viewport_width, dark, root);
-        }
+            let _geom = build_workspace_shell_with_chrome(
+                &shell_state,
+                viewport,
+                root,
+                |top_chrome, top_rect| {
+                    let top_row_desc = RawNodeDesc::container()
+                        .row()
+                        .width(Dim::percent(100.0))
+                        .gap(6.0);
+                    top_chrome.container(ui_key!("daw_m5_top_chrome_row"), top_row_desc, |row| {
+                        let transport_props = StudioTransportProps {
+                            transport: ctx.app_state.snapshot.transport,
+                            loop_enabled: ctx.app_state.snapshot.loop_enabled,
+                            is_recording: ctx
+                                .workspace
+                                .midi_recording
+                                .as_ref()
+                                .is_some_and(|s| s.is_recording()),
+                            playhead_tick: ctx.app_state.snapshot.playhead_tick,
+                            loop_start_tick: ctx.project.loop_region.map_or(0, |r| r.start().get()),
+                            loop_end_tick: ctx.project.loop_region.map_or(0, |r| r.end().get()),
+                            bpm_milli: ctx.app_state.snapshot.bpm_milli,
+                            sample_rate_hz: ctx.app_state.snapshot.sample_rate_hz,
+                            time_sig_numerator: sig.numerator(),
+                            time_sig_denominator: sig.beat_unit().denominator(),
+                            theme: ctx.app_state.theme,
+                            viewport_width: (top_rect.size.x - 160.0).max(480.0),
+                            project_title: ctx.project.name.as_str(),
+                        };
+                        build_studio_transport_bar(
+                            &ctx.workspace.studio_transport,
+                            &transport_props,
+                            row,
+                        );
+                        let undo_btn = ButtonDesc::new(unbound_ui::math::Rect::ZERO, "撤销")
+                            .with_variant(ButtonVariant::Subtle)
+                            .compact()
+                            .with_accessible_name("撤销上一步操作");
+                        row.button_action(KEY_UNDO_BTN, undo_btn, DawAction::Undo);
+                        let export_btn = ButtonDesc::new(unbound_ui::math::Rect::ZERO, "导出")
+                            .with_variant(ButtonVariant::Subtle)
+                            .compact()
+                            .with_accessible_name("导出母带音频");
+                        row.button_action(KEY_EXPORT_BTN, export_btn, DawAction::ExportWav);
+                        build_compact_theme_switcher(&ctx.workspace.studio_theme, row);
+                    });
 
-        root.divider(ui_key!("daw_div_top"), DividerDesc::rule());
-
-        let workspace_desc = RawNodeDesc::container()
-            .row()
-            .width(Dim::percent(100.0))
-            .flex_grow(1.0)
-            .gap(8.0);
-        root.container(KEY_WORKSPACE_ROW, workspace_desc, |row| {
-            let main_col_desc = RawNodeDesc::container()
-                .flex_grow(1.0)
-                .height(Dim::percent(100.0))
-                .gap(4.0);
-            row.container(ui_key!("daw_ws_main_col"), main_col_desc, |main_col| {
-                if ctx.workspace.tempo_track.expanded {
-                    let tempo_map = ctx.project.effective_tempo_map();
-                    tempo_track::build_tempo_track_panel(
-                        &tempo_map,
-                        &ctx.workspace.tempo_track,
-                        ctx.workspace.timeline.scroll_x_ticks,
-                        ctx.workspace.timeline.pixels_per_tick,
-                        ctx.app_state.snapshot.playhead_tick,
-                        geom.timeline_width,
-                        dark,
-                        main_col,
-                    );
-                }
-
-                ctx.workspace.freeze_ui.build_active_freeze_overlays(
-                    ctx.project,
-                    ctx.workspace.timeline.selected_track_id,
-                    ctx.app_state.snapshot.sample_rate_hz,
-                    ctx.app_state.theme,
-                    main_col,
-                );
-
-                let tl_wrap = RawNodeDesc::container()
-                    .width(Dim::percent(100.0))
-                    .flex_grow(1.0);
-                main_col.container(ui_key!("daw_ws_tl_wrap"), tl_wrap, |tl| {
-                    let canvas_w =
-                        (geom.timeline_width - ctx.workspace.layout.track_header_width_px - 16.0)
-                            .max(240.0);
-                    let canvas_h = (geom.timeline_height - 34.0).max(120.0);
-                    let peaks_opt = if ctx.workspace.waveform_peaks.is_empty() {
-                        None
-                    } else {
-                        Some(&ctx.workspace.waveform_peaks)
-                    };
-                    timeline::build_arrangement_timeline_view_with_audio_record(
-                        ctx.project,
-                        &ctx.workspace.timeline,
-                        ctx.app_state.snapshot.playhead_tick,
-                        ctx.workspace.layout.track_header_width_px,
-                        canvas_w,
-                        canvas_h,
-                        diff_overlay,
-                        peaks_opt,
-                        ctx.workspace.midi_recording.as_ref(),
-                        Some(&ctx.workspace.audio_record_state),
-                        ctx.workspace.automix.as_ref(),
-                        dark,
-                        tl,
-                    );
-                });
-
-                if ctx.workspace.layout.bottom_drawer_open {
-                    build_bottom_drawer_resize_handle(geom.timeline_width, main_col);
-                }
-
-                let drawer_desc = RawNodeDesc::container()
-                    .width(Dim::percent(100.0))
-                    .height(Dim::px(geom.bottom_drawer_height))
-                    .fill(Token::SURFACE_RAISED.raw())
-                    .gap(6.0);
-                main_col.container(KEY_BOTTOM_DRAWER_ROOT, drawer_desc, |drawer| {
-                    build_bottom_drawer_header(&ctx.workspace.layout, drawer);
-                    if ctx.workspace.layout.bottom_drawer_open {
-                        let selected_track = ctx
-                            .workspace
-                            .timeline
-                            .selected_track_id
-                            .or_else(|| ctx.project.tracks.keys().next().copied());
-                        let track_name = selected_track
-                            .and_then(|tid| ctx.project.tracks.get(&tid))
-                            .map(|t| t.name.as_str())
-                            .unwrap_or("主合成器");
-
-                        if ctx.workspace.layout.sound_match_drawer_active {
-                            audio_to_patch::build_audio_to_patch_panel_with_theme(
-                                selected_track,
-                                track_name,
-                                ctx.workspace.audio_to_patch.as_ref(),
-                                geom.timeline_width,
-                                dark,
-                                drawer,
-                            );
-                        } else if ctx.workspace.layout.automix_drawer_active {
-                            automix::build_automix_panel_with_theme(
-                                ctx.project,
+                    let has_toast = ctx.workspace.layout.toast_notice.is_some();
+                    let has_automix_badge =
+                        ctx.workspace.automix.as_ref().is_some_and(|m| {
+                            m.stage != unbound_daw_core::automix::AutoMixStage::Idle
+                        });
+                    if has_toast
+                        || diff_overlay.is_some()
+                        || ctx.workspace.pending_collab_changes > 0
+                        || has_automix_badge
+                    {
+                        let budget = compute_collab_and_toast_budgets(
+                            viewport.width_px,
+                            has_toast,
+                            diff_overlay.is_some(),
+                            has_automix_badge,
+                        );
+                        let collab_desc = RawNodeDesc::container()
+                            .row()
+                            .width(Dim::percent(100.0))
+                            .gap(4.0);
+                        top_chrome.container(ui_key!("daw_ws_collab_row"), collab_desc, |row| {
+                            build_collab_strip_for_budget(
+                                ctx.workspace.pending_collab_changes,
+                                ctx.workspace.collab_ab_preview_active,
+                                diff_overlay,
                                 ctx.workspace.automix.as_ref(),
-                                geom.timeline_width,
-                                dark,
-                                drawer,
+                                Some(budget),
+                                row,
                             );
-                        } else if ctx.workspace.layout.stem_telemetry_drawer_active {
-                            ctx.workspace.freeze_ui.build_stem_drawer(
+                            if let Some(toast) = &ctx.workspace.layout.toast_notice {
+                                build_toast_capsule_for_width(toast, budget.toast_max_px, row);
+                            }
+                        });
+                    }
+                    if let Some(candidate) = &ctx.workspace.recovery_candidate {
+                        build_recovery_banner_for_viewport(
+                            candidate,
+                            viewport.width_px,
+                            dark,
+                            top_chrome,
+                        );
+                    }
+                },
+                |center_slot, center_rect| {
+                    let nav_metrics = TimelineNavViewportMetrics::from_viewport(
+                        center_rect.size.x.max(320.0),
+                        center_rect.size.y.max(160.0),
+                        viewport.scale_factor,
+                    );
+                    build_timeline_nav_bar(
+                        ctx.project,
+                        &ctx.workspace.timeline_nav,
+                        ctx.app_state.snapshot.playhead_tick,
+                        nav_metrics,
+                        center_slot,
+                    );
+
+                    if ctx.workspace.tempo_track.expanded {
+                        let tempo_map = ctx.project.effective_tempo_map();
+                        tempo_track::build_tempo_track_panel(
+                            &tempo_map,
+                            &ctx.workspace.tempo_track,
+                            ctx.workspace.timeline.scroll_x_ticks,
+                            ctx.workspace.timeline.pixels_per_tick,
+                            ctx.app_state.snapshot.playhead_tick,
+                            center_rect.size.x.max(320.0),
+                            dark,
+                            center_slot,
+                        );
+                    }
+
+                    ctx.workspace.freeze_ui.build_active_freeze_overlays(
+                        ctx.project,
+                        ctx.workspace.timeline.selected_track_id,
+                        ctx.app_state.snapshot.sample_rate_hz,
+                        ctx.app_state.theme,
+                        center_slot,
+                    );
+
+                    let arrangement_row_desc = RawNodeDesc::container()
+                        .row()
+                        .width(Dim::percent(100.0))
+                        .flex_grow(1.0)
+                        .gap(4.0);
+                    center_slot.container(
+                        ui_key!("daw_m5_arrangement_row"),
+                        arrangement_row_desc,
+                        |arr_row| {
+                            let show_pro_header =
+                                !viewport.is_compact() && center_rect.size.x >= 560.0;
+                            let pro_header_w = if show_pro_header { 200.0 } else { 0.0 };
+                            if show_pro_header {
+                                let header_metrics = TrackHeaderViewportMetrics::from_viewport(
+                                    pro_header_w,
+                                    (center_rect.size.y - 68.0).max(120.0),
+                                    viewport.scale_factor,
+                                );
+                                build_track_header_pro_panel(
+                                    &ctx.workspace.track_header_pro,
+                                    header_metrics,
+                                    arr_row,
+                                );
+                            }
+                            let canvas_w = (center_rect.size.x
+                                - pro_header_w
+                                - ctx.workspace.layout.track_header_width_px
+                                - 18.0)
+                                .max(220.0);
+                            let canvas_h = (center_rect.size.y - 72.0).max(110.0);
+                            let peaks_opt = if ctx.workspace.waveform_peaks.is_empty() {
+                                None
+                            } else {
+                                Some(&ctx.workspace.waveform_peaks)
+                            };
+                            timeline::build_arrangement_timeline_view_with_audio_record(
                                 ctx.project,
-                                selected_track,
-                                ctx.app_state.snapshot.sample_rate_hz,
-                                ctx.viewport_width,
-                                ctx.app_state.theme,
-                                drawer,
+                                &ctx.workspace.timeline,
+                                ctx.app_state.snapshot.playhead_tick,
+                                ctx.workspace.layout.track_header_width_px,
+                                canvas_w,
+                                canvas_h,
+                                diff_overlay,
+                                peaks_opt,
+                                ctx.workspace.midi_recording.as_ref(),
+                                Some(&ctx.workspace.audio_record_state),
+                                ctx.workspace.automix.as_ref(),
+                                dark,
+                                arr_row,
                             );
-                        } else if ctx.workspace.layout.expr_drawer_active {
-                            let active_clip = selected_track.and_then(|tid| {
-                                let track = ctx.project.tracks.get(&tid)?;
-                                ctx.workspace
-                                    .timeline
-                                    .selected_clip_id
-                                    .and_then(|cid| track.clips.get(&cid))
-                                    .or_else(|| track.clips.values().next())
-                            });
-                            let nodes = selected_track
-                                .map(|tid| {
-                                    collect_expression_nodes(
-                                        ctx.project,
-                                        tid,
-                                        active_clip,
-                                        ctx.workspace.piano_roll_expr.active_lane,
-                                        &ctx.workspace.piano_roll.selected_notes,
-                                        &ctx.workspace.piano_roll_expr.selected_points,
-                                    )
-                                })
-                                .unwrap_or_default();
-                            let selected_count = nodes.iter().filter(|n| n.selected).count();
-                            let mut expr_state = ctx.workspace.piano_roll_expr.clone();
-                            expr_state.theme = ctx.app_state.theme;
-                            expr_state.viewport_width = ctx.viewport_width;
-                            let pr_w = (geom.timeline_width - 16.0).max(240.0);
-                            let pr_h = (geom.bottom_drawer_height - 96.0).max(96.0);
-                            let props = PianoRollExprViewProps {
-                                clip: active_clip,
-                                nodes: &nodes,
-                                selected_count,
-                                can_undo: ctx.app_state.snapshot.can_undo,
-                                can_redo: ctx.app_state.snapshot.can_redo,
-                                view_state: &ctx.workspace.piano_roll,
-                                playhead_tick: ctx.app_state.snapshot.playhead_tick,
-                                time_sig_numerator: sig.numerator(),
-                                canvas_size: unbound_ui::math::Vec2::new(pr_w, pr_h),
-                            };
-                            build_piano_roll_expr_panel(&expr_state, &props, drawer);
-                        } else if ctx.workspace.layout.elastic_drawer_active {
-                            let active_audio = selected_track
-                                .and_then(|tid| {
-                                    ctx.project.tracks.get(&tid).and_then(|t| {
-                                        t.audio_clips.values().next().map(|c| (tid, c))
+                        },
+                    );
+
+                    build_timeline_clip_ops_overlay_view(
+                        &ctx.workspace.timeline_clip_ops,
+                        center_slot,
+                    );
+                },
+                |bottom_slot, active_group, bottom_rect| {
+                    layout::build_bottom_drawer_header(&ctx.workspace.layout, bottom_slot);
+                    if !ctx.workspace.layout.bottom_drawer_open {
+                        return;
+                    }
+                    let selected_track = ctx
+                        .workspace
+                        .timeline
+                        .selected_track_id
+                        .or_else(|| ctx.project.tracks.keys().next().copied());
+                    let track_name = selected_track
+                        .and_then(|tid| ctx.project.tracks.get(&tid))
+                        .map(|t| t.name.as_str())
+                        .unwrap_or("主合成器");
+                    let active_clip = selected_track.and_then(|tid| {
+                        let track = ctx.project.tracks.get(&tid)?;
+                        ctx.workspace
+                            .timeline
+                            .selected_clip_id
+                            .and_then(|cid| track.clips.get(&cid))
+                            .or_else(|| track.clips.values().next())
+                    });
+
+                    if ctx.workspace.layout.preset_browser_active {
+                        build_preset_browser_panel(
+                            &ctx.workspace.preset_browser,
+                            (bottom_rect.size.x - 16.0).max(320.0),
+                            (bottom_rect.size.y - 36.0).max(120.0),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
+                    match active_group {
+                        BottomDrawerGroup::Arrangement => {
+                            if ctx.workspace.layout.expr_drawer_active {
+                                let nodes = selected_track
+                                    .map(|tid| {
+                                        collect_expression_nodes(
+                                            ctx.project,
+                                            tid,
+                                            active_clip,
+                                            ctx.workspace.piano_roll_expr.active_lane,
+                                            &ctx.workspace.piano_roll.selected_notes,
+                                            &ctx.workspace.piano_roll_expr.selected_points,
+                                        )
                                     })
-                                })
-                                .or_else(|| {
-                                    ctx.project.tracks.iter().find_map(|(&tid, t)| {
-                                        t.audio_clips.values().next().map(|c| (tid, c))
+                                    .unwrap_or_default();
+                                let selected_count = nodes.iter().filter(|n| n.selected).count();
+                                let mut expr_state = ctx.workspace.piano_roll_expr.clone();
+                                expr_state.theme = ctx.app_state.theme;
+                                expr_state.viewport_width = viewport.width_px;
+                                let props = PianoRollExprViewProps {
+                                    clip: active_clip,
+                                    nodes: &nodes,
+                                    selected_count,
+                                    can_undo: ctx.app_state.snapshot.can_undo,
+                                    can_redo: ctx.app_state.snapshot.can_redo,
+                                    view_state: &ctx.workspace.piano_roll,
+                                    playhead_tick: ctx.app_state.snapshot.playhead_tick,
+                                    time_sig_numerator: sig.numerator(),
+                                    canvas_size: Vec2::new(
+                                        (bottom_rect.size.x - 16.0).max(240.0),
+                                        (bottom_rect.size.y - 84.0).max(96.0),
+                                    ),
+                                };
+                                build_piano_roll_expr_panel(&expr_state, &props, bottom_slot);
+                            } else if ctx.workspace.layout.elastic_drawer_active {
+                                let active_audio = selected_track
+                                    .and_then(|tid| {
+                                        ctx.project.tracks.get(&tid).and_then(|t| {
+                                            t.audio_clips.values().next().map(|c| (tid, c))
+                                        })
                                     })
-                                });
-                            let model = active_audio.and_then(|(tid, clip)| {
-                                ElasticClipOverlayModel::from_audio_clip_persisted(
-                                    tid,
-                                    clip,
-                                    Vec::new(),
-                                )
-                                .ok()
-                            });
-                            let waveform = active_audio.and_then(|(_, clip)| {
-                                ctx.workspace.waveform_peaks.get(&clip.asset_id)
-                            });
-                            let mut elastic_state = ctx.workspace.timeline_elastic.clone();
-                            elastic_state.theme = ctx.app_state.theme;
-                            elastic_state.viewport_width = ctx.viewport_width;
-                            let el_w = (geom.timeline_width - 16.0).max(240.0);
-                            let el_h = (geom.bottom_drawer_height - 104.0).max(96.0);
-                            let props = TimelineElasticViewProps {
-                                model: model.as_ref(),
-                                waveform,
-                                view_state: &ctx.workspace.timeline,
-                                bpm_milli: ctx.app_state.snapshot.bpm_milli,
-                                can_undo: ctx.app_state.snapshot.can_undo,
-                                can_redo: ctx.app_state.snapshot.can_redo,
-                                canvas_size: unbound_ui::math::Vec2::new(el_w, el_h),
-                            };
-                            build_timeline_elastic_panel(&elastic_state, &props, drawer);
-                        } else if ctx.workspace.layout.sampler_drawer_active {
-                            let mut sampler_state = ctx.workspace.sampler_matrix.clone();
-                            sampler_state.theme = ctx.app_state.theme;
-                            sampler_state.viewport_width = ctx.viewport_width;
-                            let sp_w = (geom.timeline_width - 24.0).max(240.0);
-                            let sp_h = (geom.bottom_drawer_height - 96.0).max(110.0);
-                            let props = SamplerMatrixViewProps {
-                                canvas_size: unbound_ui::math::Vec2::new(sp_w, sp_h),
-                            };
-                            let scroll_cfg = ScrollViewConfig {
-                                desc: Some(
-                                    RawNodeDesc::container()
-                                        .width(Dim::percent(100.0))
-                                        .flex_grow(1.0)
-                                        .padding(Edges::ltrb(0.0, 0.0, 0.0, 4.0)),
-                                ),
-                                ..ScrollViewConfig::vertical()
-                            };
-                            drawer.scroll_view(
-                                ui_key!("daw_sampler_drawer_scroll"),
-                                scroll_cfg,
-                                |sv| {
-                                    build_sampler_matrix_panel(&sampler_state, &props, sv);
-                                },
-                            );
-                        } else if ctx.workspace.layout.mastering_drawer_active {
-                            let mut master_state = ctx.workspace.mastering_rack.clone();
-                            master_state.theme = ctx.app_state.theme;
-                            let metrics = MasteringRackViewportMetrics::from_viewport(
-                                (geom.timeline_width - 24.0).max(640.0),
-                                (geom.bottom_drawer_height - 40.0).max(180.0),
-                                1.0,
-                            );
-                            let scroll_cfg = ScrollViewConfig {
-                                desc: Some(
-                                    RawNodeDesc::container()
-                                        .width(Dim::percent(100.0))
-                                        .flex_grow(1.0)
-                                        .padding(Edges::ltrb(0.0, 0.0, 0.0, 4.0)),
-                                ),
-                                ..ScrollViewConfig::vertical()
-                            };
-                            drawer.scroll_view(
-                                ui_key!("daw_mastering_drawer_scroll"),
-                                scroll_cfg,
-                                |sv| {
-                                    build_mastering_rack_view(&master_state, metrics, sv);
-                                },
-                            );
-                        } else if ctx.workspace.layout.perf_export_drawer_active {
-                            let metrics = perf_export_hud::PerfExportViewportMetrics::from_viewport(
-                                (geom.timeline_width - 24.0).max(640.0),
-                                (geom.bottom_drawer_height - 40.0).max(480.0),
-                                1.0,
-                            );
-                            perf_export_hud::build_perf_export_hud_workspace(
-                                &ctx.workspace.perf_export_hud,
-                                metrics,
-                                drawer,
-                            );
-                        } else if ctx.workspace.layout.preset_browser_active {
-                            let scroll_cfg = ScrollViewConfig {
-                                desc: Some(
-                                    RawNodeDesc::container()
-                                        .width(Dim::percent(100.0))
-                                        .flex_grow(1.0)
-                                        .padding(Edges::ltrb(0.0, 0.0, 0.0, 4.0)),
-                                ),
-                                ..ScrollViewConfig::vertical()
-                            };
-                            drawer.scroll_view(
-                                ui_key!("daw_preset_browser_scroll"),
-                                scroll_cfg,
-                                |sv| {
-                                    build_preset_browser_panel(
-                                        &ctx.workspace.preset_browser,
-                                        (geom.timeline_width - 24.0).max(320.0),
-                                        (geom.bottom_drawer_height - 40.0).max(120.0),
-                                        sv,
-                                    );
-                                },
-                            );
-                        } else {
-                            match ctx.workspace.layout.bottom_drawer_tab {
-                                BottomDrawerTab::PianoRoll => {
-                                    let active_clip = selected_track.and_then(|tid| {
-                                        let track = ctx.project.tracks.get(&tid)?;
-                                        ctx.workspace
-                                            .timeline
-                                            .selected_clip_id
-                                            .and_then(|cid| track.clips.get(&cid))
-                                            .or_else(|| track.clips.values().next())
+                                    .or_else(|| {
+                                        ctx.project.tracks.iter().find_map(|(&tid, t)| {
+                                            t.audio_clips.values().next().map(|c| (tid, c))
+                                        })
                                     });
-                                    let pr_w = (geom.timeline_width - 12.0).max(240.0);
-                                    let pr_h = (geom.bottom_drawer_height - 70.0).max(120.0);
-                                    piano_roll::build_piano_roll_view_with_diff(
-                                        selected_track,
-                                        active_clip,
-                                        &ctx.workspace.piano_roll,
-                                        ctx.app_state.snapshot.playhead_tick,
-                                        sig.numerator(),
-                                        unbound_ui::math::Vec2::new(pr_w, pr_h),
-                                        diff_overlay,
-                                        drawer,
-                                    );
-                                }
-                                BottomDrawerTab::Mixer => {
-                                    mixer::build_mixer_panel_with_theme(
-                                        ctx.project,
-                                        &ctx.workspace.telemetry,
-                                        ctx.app_state.snapshot.meters.left_peak,
-                                        ctx.app_state.snapshot.meters.right_peak,
-                                        diff_overlay,
-                                        dark,
-                                        drawer,
-                                    );
-                                }
-                                BottomDrawerTab::Whitebox => {
-                                    whitebox::build_whitebox_drawer_panel_with_diff(
-                                        track_name,
-                                        selected_track,
-                                        ctx.app_state.snapshot.synth_params,
-                                        diff_overlay,
-                                        drawer,
+                                let model = active_audio.and_then(|(tid, clip)| {
+                                    ElasticClipOverlayModel::from_audio_clip_persisted(
+                                        tid,
+                                        clip,
+                                        Vec::new(),
+                                    )
+                                    .ok()
+                                });
+                                let waveform = active_audio.and_then(|(_, clip)| {
+                                    ctx.workspace.waveform_peaks.get(&clip.asset_id)
+                                });
+                                let mut elastic_state = ctx.workspace.timeline_elastic.clone();
+                                elastic_state.theme = ctx.app_state.theme;
+                                elastic_state.viewport_width = viewport.width_px;
+                                let props = TimelineElasticViewProps {
+                                    model: model.as_ref(),
+                                    waveform,
+                                    view_state: &ctx.workspace.timeline,
+                                    bpm_milli: ctx.app_state.snapshot.bpm_milli,
+                                    can_undo: ctx.app_state.snapshot.can_undo,
+                                    can_redo: ctx.app_state.snapshot.can_redo,
+                                    canvas_size: Vec2::new(
+                                        (bottom_rect.size.x - 16.0).max(240.0),
+                                        (bottom_rect.size.y - 84.0).max(96.0),
+                                    ),
+                                };
+                                build_timeline_elastic_panel(&elastic_state, &props, bottom_slot);
+                            } else {
+                                let compose_w = (bottom_rect.size.x - 16.0).max(240.0);
+                                let compose_h = ((bottom_rect.size.y - 60.0) * 0.62).max(96.0);
+                                let compose_props = ComposeCanvasProps {
+                                    project: ctx.project,
+                                    active_track_id: selected_track,
+                                    active_clip,
+                                    view_state: &ctx.workspace.piano_roll,
+                                    playhead_tick: ctx.app_state.snapshot.playhead_tick,
+                                    time_sig_numerator: sig.numerator(),
+                                    canvas_size: Vec2::new(compose_w, compose_h),
+                                    theme: ctx.app_state.theme,
+                                };
+                                build_piano_roll_compose_panel(
+                                    &ctx.workspace.piano_roll_compose,
+                                    &compose_props,
+                                    ctx.app_state.snapshot.can_undo,
+                                    ctx.app_state.snapshot.can_redo,
+                                    compose_w,
+                                    bottom_slot,
+                                );
+                                if let Some(tid) = selected_track {
+                                    let mut lanes_state = ctx.workspace.piano_roll_lanes.clone();
+                                    lanes_state.theme = ctx.app_state.theme;
+                                    lanes_state.viewport_width = compose_w;
+                                    let lanes_props = PianoRollLanesViewProps {
+                                        project: ctx.project,
+                                        track_id: tid,
+                                        clip: active_clip,
+                                        selected_notes: &ctx.workspace.piano_roll.selected_notes,
+                                        can_undo: ctx.app_state.snapshot.can_undo,
+                                        can_redo: ctx.app_state.snapshot.can_redo,
+                                        view_state: &ctx.workspace.piano_roll,
+                                        playhead_tick: ctx.app_state.snapshot.playhead_tick,
+                                        time_sig_numerator: sig.numerator(),
+                                        canvas_size: Vec2::new(
+                                            compose_w,
+                                            ((bottom_rect.size.y - 60.0) * 0.34).max(72.0),
+                                        ),
+                                    };
+                                    build_piano_roll_lanes_panel(
+                                        &lanes_state,
+                                        &lanes_props,
+                                        bottom_slot,
                                     );
                                 }
                             }
                         }
+                        BottomDrawerGroup::Mixing => {
+                            if ctx.workspace.layout.automix_drawer_active {
+                                automix::build_automix_panel_with_theme(
+                                    ctx.project,
+                                    ctx.workspace.automix.as_ref(),
+                                    bottom_rect.size.x.max(320.0),
+                                    dark,
+                                    bottom_slot,
+                                );
+                            } else {
+                                let props = MixerPanoramaProps {
+                                    project: ctx.project,
+                                    telemetry: &ctx.workspace.telemetry,
+                                    master_peak_l: ctx.app_state.snapshot.meters.left_peak,
+                                    master_peak_r: ctx.app_state.snapshot.meters.right_peak,
+                                    diff_overlay,
+                                    state: &ctx.workspace.mixer_panorama,
+                                    viewport_height_px: bottom_rect.size.y.max(160.0),
+                                    is_dark: dark,
+                                };
+                                build_mixer_panorama_panel(&props, bottom_slot);
+                            }
+                        }
+                        BottomDrawerGroup::SoundDesign => {
+                            if ctx.workspace.layout.sound_match_drawer_active {
+                                audio_to_patch::build_audio_to_patch_panel_with_theme(
+                                    selected_track,
+                                    track_name,
+                                    ctx.workspace.audio_to_patch.as_ref(),
+                                    bottom_rect.size.x.max(320.0),
+                                    dark,
+                                    bottom_slot,
+                                );
+                            } else if ctx.workspace.layout.sampler_drawer_active {
+                                let mut sampler_state = ctx.workspace.sampler_matrix.clone();
+                                sampler_state.theme = ctx.app_state.theme;
+                                sampler_state.viewport_width = viewport.width_px;
+                                let props = SamplerMatrixViewProps {
+                                    canvas_size: Vec2::new(
+                                        (bottom_rect.size.x - 24.0).max(240.0),
+                                        (bottom_rect.size.y - 72.0).max(110.0),
+                                    ),
+                                };
+                                build_sampler_matrix_panel(&sampler_state, &props, bottom_slot);
+                            } else if ctx.workspace.layout.bottom_drawer_tab
+                                == BottomDrawerTab::Whitebox
+                            {
+                                whitebox::build_whitebox_drawer_panel_with_diff(
+                                    track_name,
+                                    selected_track,
+                                    ctx.app_state.snapshot.synth_params,
+                                    diff_overlay,
+                                    bottom_slot,
+                                );
+                            } else {
+                                let mut dsp_state = ctx.workspace.dsp_curves.clone();
+                                dsp_state.theme = ctx.app_state.theme;
+                                let dsp_metrics = DspCurvesViewportMetrics::from_viewport(
+                                    (bottom_rect.size.x - 16.0).max(480.0),
+                                    (bottom_rect.size.y - 36.0).max(180.0),
+                                    viewport.scale_factor,
+                                );
+                                let spectrum_bins = ctx
+                                    .workspace
+                                    .visualizer_suite
+                                    .spectrum
+                                    .smoothed_db
+                                    .as_slice();
+                                let bins_opt = if spectrum_bins.is_empty() {
+                                    None
+                                } else {
+                                    Some(spectrum_bins)
+                                };
+                                build_dsp_curves_workspace(
+                                    &dsp_state,
+                                    bins_opt,
+                                    dsp_metrics,
+                                    bottom_slot,
+                                );
+
+                                let mut widgets_state = ctx.workspace.audio_widgets.clone();
+                                widgets_state.theme = ctx.app_state.theme;
+                                let widget_metrics = AudioWidgetViewportMetrics::from_viewport(
+                                    (bottom_rect.size.x - 16.0).max(480.0),
+                                    (bottom_rect.size.y - 36.0).max(160.0),
+                                    viewport.scale_factor,
+                                );
+                                build_audio_widgets_showcase(
+                                    &widgets_state,
+                                    widget_metrics,
+                                    bottom_slot,
+                                );
+                            }
+                        }
+                        BottomDrawerGroup::Mastering => {
+                            let mut viz_state = ctx.workspace.visualizer_suite.clone();
+                            viz_state.theme = ctx.app_state.theme;
+                            let viz_metrics = VisualizerViewportMetrics::from_viewport(
+                                (bottom_rect.size.x - 16.0).max(480.0),
+                                (bottom_rect.size.y - 36.0).max(180.0),
+                                viewport.scale_factor,
+                            );
+                            build_visualizer_suite_view(&viz_state, viz_metrics, bottom_slot);
+
+                            if ctx.workspace.layout.mastering_drawer_active {
+                                let mut master_state = ctx.workspace.mastering_rack.clone();
+                                master_state.theme = ctx.app_state.theme;
+                                let metrics = MasteringRackViewportMetrics::from_viewport(
+                                    (bottom_rect.size.x - 24.0).max(640.0),
+                                    (bottom_rect.size.y - 40.0).max(180.0),
+                                    viewport.scale_factor,
+                                );
+                                let scroll_cfg = ScrollViewConfig {
+                                    desc: Some(
+                                        RawNodeDesc::container()
+                                            .width(Dim::percent(100.0))
+                                            .flex_grow(1.0)
+                                            .padding(Edges::ltrb(0.0, 0.0, 0.0, 4.0)),
+                                    ),
+                                    ..ScrollViewConfig::vertical()
+                                };
+                                bottom_slot.scroll_view(
+                                    ui_key!("daw_mastering_drawer_scroll"),
+                                    scroll_cfg,
+                                    |sv| {
+                                        build_mastering_rack_view(&master_state, metrics, sv);
+                                    },
+                                );
+                            }
+                        }
+                        BottomDrawerGroup::Performance => {
+                            if ctx.workspace.layout.stem_telemetry_drawer_active {
+                                ctx.workspace.freeze_ui.build_stem_drawer(
+                                    ctx.project,
+                                    selected_track,
+                                    ctx.app_state.snapshot.sample_rate_hz,
+                                    viewport.width_px,
+                                    ctx.app_state.theme,
+                                    bottom_slot,
+                                );
+                            } else {
+                                let metrics =
+                                    perf_export_hud::PerfExportViewportMetrics::from_viewport(
+                                        (bottom_rect.size.x - 24.0).max(640.0),
+                                        (bottom_rect.size.y - 40.0).max(240.0),
+                                        viewport.scale_factor,
+                                    );
+                                perf_export_hud::build_perf_export_hud_workspace(
+                                    &ctx.workspace.perf_export_hud,
+                                    metrics,
+                                    bottom_slot,
+                                );
+                            }
+                        }
                     }
-                });
-            });
+                },
+                |status_chrome, status_rect| {
+                    let status_props = StudioStatusBarProps {
+                        engine_status: ctx.app_state.snapshot.status,
+                        audio_device_name: "默认音频输出",
+                        sample_rate_hz: ctx.app_state.snapshot.sample_rate_hz,
+                        buffer_frames: DEFAULT_STUDIO_BUFFER_FRAMES,
+                        cpu_load_percent: ctx.workspace.telemetry.dsp_load_percent,
+                        xrun_count: ctx.workspace.telemetry.xrun_count,
+                        active_voices: ctx.project.tracks.len() as u32,
+                        undo_depth: ctx.app_state.snapshot.undo_depth,
+                        redo_depth: ctx.app_state.snapshot.redo_depth,
+                        status_notice: ctx.app_state.notice_message.as_deref(),
+                        theme: ctx.app_state.theme,
+                        viewport_width: status_rect.size.x.max(480.0),
+                    };
+                    build_studio_status_bar(&status_props, status_chrome);
+                },
+            );
+        }
 
-            if ctx.workspace.layout.right_inspector_open {
-                meters::build_meters_panel_with_hold(
-                    ctx.app_state,
-                    Some(&ctx.workspace.meter_hold),
-                    row,
-                );
-            }
-        });
-
-        root.divider(ui_key!("daw_div_bottom"), DividerDesc::rule());
-        meters::build_status_bar_with_export_summary(
-            ctx.app_state,
-            Some(&ctx.workspace.telemetry),
-            ctx.workspace.last_export_summary.as_ref(),
-            root,
-        );
+        if ctx.workspace.command_palette.mode != CommandPaletteMode::Closed {
+            let mut palette_state = ctx.workspace.command_palette.clone();
+            palette_state.theme = ctx.app_state.theme;
+            let palette_metrics = CommandPaletteViewportMetrics::from_viewport(
+                viewport.width_px,
+                viewport.height_px,
+                viewport.scale_factor,
+            );
+            build_command_palette_layer(&palette_state, palette_metrics, root);
+        }
     });
 }
-pub mod workspace_shell;

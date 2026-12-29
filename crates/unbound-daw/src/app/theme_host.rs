@@ -598,6 +598,50 @@ impl DawThemeHost {
         Ok(outcome)
     }
 
+    pub fn apply_studio_theme_id(
+        &mut self,
+        id: crate::views::studio_theme::preset::StudioThemeId,
+    ) -> Result<(ThemeUpdateOutcome, DirtyFlags), ThemeStoreError> {
+        use crate::views::studio_theme::preset::StudioThemeId;
+        let current_kind = self
+            .store
+            .resolved()
+            .map(|r| r.theme_kind)
+            .unwrap_or(ThemeKind::Dark);
+        let outcome = match id {
+            StudioThemeId::MidnightStudio => {
+                if current_kind == ThemeKind::Dark {
+                    self.apply_color_only_patch(Some([0.19, 0.56, 0.96, 1.0]), BTreeMap::new())?
+                } else {
+                    self.apply_preset(DawThemePreset::MidnightStudio)?
+                }
+            }
+            StudioThemeId::WarmAnalog => {
+                let mut overrides = BTreeMap::new();
+                overrides.insert("surface".to_string(), [0.11, 0.095, 0.085, 1.0]);
+                overrides.insert("surface_raised".to_string(), [0.15, 0.13, 0.115, 1.0]);
+                if current_kind == ThemeKind::Dark {
+                    self.apply_color_only_patch(Some([0.90, 0.56, 0.24, 1.0]), overrides)?
+                } else {
+                    let _ = self.apply_preset(DawThemePreset::MidnightStudio)?;
+                    self.apply_color_only_patch(Some([0.90, 0.56, 0.24, 1.0]), overrides)?
+                }
+            }
+            StudioThemeId::DaylightHighContrast => {
+                self.apply_preset(DawThemePreset::DaylightStudio)?
+            }
+        };
+        let dirty = if outcome
+            .dirty_flags
+            .contains(ThemeDirtyFlags::LAYOUT_METRICS)
+        {
+            Self::sync_dirty_flags_for_patch(outcome.dirty_flags)
+        } else {
+            DirtyFlags::THEME_LUT | DirtyFlags::PAINT
+        };
+        Ok((outcome, dirty))
+    }
+
     pub fn invoke_theme_capability(
         &mut self,
         capability: &str,

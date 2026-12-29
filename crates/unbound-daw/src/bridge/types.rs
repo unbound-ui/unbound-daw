@@ -5,7 +5,8 @@ use thiserror::Error;
 use unbound_daw_audio::AudioError;
 use unbound_daw_core::bus::{Actor, BusError};
 use unbound_daw_core::diff::DetailedProjectDiff;
-use unbound_daw_core::id::{PatchNodeId, TrackId};
+use unbound_daw_core::id::{BusId, PatchNodeId, SendId, TrackId};
+use unbound_daw_core::model::SendTap;
 use unbound_daw_core::preview::PreviewSlot;
 use unbound_daw_core::timebase::PPQ;
 use unbound_daw_dsp::{DspError, RenderSeed};
@@ -268,6 +269,67 @@ pub enum UiEngineCommand {
         file_name: String,
     },
     SetOffline(bool),
+    ReorderTrackFxSlot {
+        track_id: TrackId,
+        node_id: PatchNodeId,
+        from_index: usize,
+        to_index: usize,
+        actor: Actor,
+    },
+    SetFxWetDry {
+        track_id: TrackId,
+        node_id: PatchNodeId,
+        wet_dry: f32,
+        actor: Actor,
+    },
+    AddTrackSend {
+        track_id: TrackId,
+        target_bus: BusId,
+        tap: SendTap,
+        actor: Actor,
+    },
+    RemoveTrackSend {
+        track_id: TrackId,
+        send_id: SendId,
+        actor: Actor,
+    },
+    SetTrackSendGainDb {
+        track_id: TrackId,
+        send_id: SendId,
+        gain_db: f64,
+        actor: Actor,
+    },
+    SetTrackSendTap {
+        track_id: TrackId,
+        send_id: SendId,
+        tap: SendTap,
+        actor: Actor,
+    },
+    ToggleTrackSendEnabled {
+        track_id: TrackId,
+        send_id: SendId,
+        actor: Actor,
+    },
+    SetMetronomeConfig {
+        enabled: bool,
+        volume_percent: u8,
+        count_in_bars: u8,
+    },
+    SetTrackColorIndex {
+        track_id: TrackId,
+        color_index: u8,
+        actor: Actor,
+    },
+    SetTrackRecordArm {
+        track_id: TrackId,
+        armed: bool,
+        actor: Actor,
+    },
+    SetTrackMonitor {
+        track_id: TrackId,
+        monitoring: bool,
+        actor: Actor,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

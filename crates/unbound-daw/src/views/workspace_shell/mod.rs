@@ -24,7 +24,9 @@ pub use persistence::{
     load_layout_with_fallback, save_layout_atomic,
 };
 pub use presets::{WorkspacePresetSpec, preset_spec};
-pub use shell_view::{build_workspace_shell_view, build_workspace_shell_with_slots};
+pub use shell_view::{
+    build_workspace_shell_view, build_workspace_shell_with_chrome, build_workspace_shell_with_slots,
+};
 pub use splitter::{build_splitter_draw_commands, build_splitter_handle};
 pub use state::{
     ActiveSplitterDrag, WorkspaceShellState, apply_workspace_shell_action, clamp_bottom_height,

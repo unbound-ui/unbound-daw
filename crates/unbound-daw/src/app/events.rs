@@ -5,18 +5,36 @@ use unbound_app::{
     CapabilityError, CapabilityProvider, CapabilityRegistrar, CapabilityResult, InvocationContext,
 };
 use unbound_daw_core::audio_to_patch::AudioToPatchStage;
+use unbound_ui::theme::ThemeKind;
 
-use crate::app::{DawApp, DawAppState};
+use crate::app::{ActivePointerCapture, DawApp, DawAppState};
 use crate::bridge::TransportState;
 use crate::control::{DawControlCapabilityProvider, resolve_capability_expected_revision};
+use crate::views::audio_widgets::AudioWidgetAction;
+use crate::views::command_palette::CommandPaletteAction;
+use crate::views::dsp_curves::DspCurvesAction;
 use crate::views::freeze_panel::FreezePanelAction;
 use crate::views::mastering_rack::MasteringRackAction;
+use crate::views::mixer::MixerPanoramaAction;
 use crate::views::perf_export_hud::PerfExportHudAction;
+use crate::views::piano_roll_compose::PianoRollComposeAction;
 use crate::views::piano_roll_expr::PianoRollExprAction;
+use crate::views::piano_roll_lanes::PianoRollLanesAction;
 use crate::views::sampler_matrix::SamplerMatrixAction;
 use crate::views::shortcuts::NativeFocusEvent;
+use crate::views::studio_theme::StudioThemeAction;
+use crate::views::studio_theme::preset::StudioThemeId;
+use crate::views::studio_transport::StudioTransportAction;
 use crate::views::timeline_elastic::TimelineElasticAction;
+use crate::views::timeline_nav::TimelineNavAction;
+use crate::views::track_header_pro::TrackHeaderProAction;
 use crate::views::viewmodel::WorkspaceAction;
+use crate::views::visualizers::VisualizerSuiteAction;
+use crate::views::welcome_hub::WelcomeHubAction;
+use crate::views::workspace_shell::{
+    KEY_SPLITTER_BOTTOM, KEY_SPLITTER_LEFT, KEY_SPLITTER_RIGHT, SplitterId, ViewportSpec,
+    WorkspaceShellAction,
+};
 use crate::views::{
     DawAction, KEY_SHELL_ROOT, WorkspaceShellContext, build_workspace_shell,
     resolve_text_input_field_kind,
@@ -25,14 +43,18 @@ use crate::views::{
 impl Application for DawApp {
     type State = DawAppState;
 
-    fn init(&mut self, _ctx: &mut AppContext) -> Self::State {
+    fn init(&mut self, ctx: &mut AppContext) -> Self::State {
+        let _ = self.theme_host.sync_to_context(ctx);
+        let synced_theme = ctx.theme();
         self.sync_workspace_from_bridge();
-        DawAppState {
+        let state = DawAppState {
             snapshot: self.bridge.snapshot(),
-            theme: self.config.theme,
+            theme: synced_theme,
             export_dir: self.config.export_dir.clone(),
             notice_message: self.startup_notice.clone(),
-        }
+        };
+        self.sync_m5_projections(&state);
+        state
     }
 
     fn reduce(
@@ -58,6 +80,58 @@ impl Application for DawApp {
             }
             if let Some(action) = event.action::<WorkspaceAction>(ctx) {
                 let dirty = self.apply_workspace_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<WorkspaceShellAction>(ctx) {
+                let dirty = self.apply_workspace_shell_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<CommandPaletteAction>(ctx) {
+                let dirty = self.apply_command_palette_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<StudioTransportAction>(ctx) {
+                let dirty = self.apply_studio_transport_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<StudioThemeAction>(ctx) {
+                let dirty = self.apply_studio_theme_action(state, action, Some(ctx));
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<WelcomeHubAction>(ctx) {
+                let dirty = self.apply_welcome_hub_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<TimelineNavAction>(ctx) {
+                let dirty = self.apply_timeline_nav_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<TrackHeaderProAction>(ctx) {
+                let dirty = self.apply_track_header_pro_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<PianoRollComposeAction>(ctx) {
+                let dirty = self.apply_piano_roll_compose_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<PianoRollLanesAction>(ctx) {
+                let dirty = self.apply_piano_roll_lanes_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<MixerPanoramaAction>(ctx) {
+                let dirty = self.apply_mixer_panorama_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<VisualizerSuiteAction>(ctx) {
+                let dirty = self.apply_visualizer_suite_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<DspCurvesAction>(ctx) {
+                let dirty = self.apply_dsp_curves_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<AudioWidgetAction>(ctx) {
+                let dirty = self.apply_audio_widget_action(state, action);
                 return EventOutcome::new(dirty);
             }
             if let Some(action) = event.action::<FreezePanelAction>(ctx) {
@@ -103,6 +177,14 @@ impl Application for DawApp {
                         None => self.apply_native_focus_event(NativeFocusEvent::PointerDownOutside),
                     },
                 };
+                if self.workspace.command_palette.mode
+                    != crate::views::command_palette::CommandPaletteMode::Closed
+                {
+                    let _ = self
+                        .workspace
+                        .command_palette
+                        .sync_focus_tracker(&mut self.workspace.text_input_focus);
+                }
                 let dirty = if outcome.changed {
                     DirtyFlags::PAINT
                 } else {
@@ -110,18 +192,76 @@ impl Application for DawApp {
                 };
                 EventOutcome::new(dirty)
             }
-            AppEvent::PointerDown { target, .. } => {
+            AppEvent::PointerDown { target, pos, .. } => {
                 let clicked_text_input = target.and_then(resolve_text_input_field_kind).is_some();
+                let mut dirty = DirtyFlags::NONE;
                 if self.workspace.text_input_focus.is_text_input_focused() && !clicked_text_input {
                     let outcome =
                         self.apply_native_focus_event(NativeFocusEvent::PointerDownOutside);
                     if outcome.changed {
-                        return EventOutcome::new(DirtyFlags::PAINT);
+                        dirty |= DirtyFlags::PAINT;
                     }
+                }
+                if let Some(node) = target {
+                    let splitter = if node == KEY_SPLITTER_LEFT {
+                        Some((SplitterId::LeftBrowser, pos.x))
+                    } else if node == KEY_SPLITTER_RIGHT {
+                        Some((SplitterId::RightInspector, pos.x))
+                    } else if node == KEY_SPLITTER_BOTTOM {
+                        Some((SplitterId::BottomDrawer, pos.y))
+                    } else {
+                        None
+                    };
+                    if let Some((sid, ptr_px)) = splitter {
+                        self.pointer_capture = ActivePointerCapture::WorkspaceSplitter(sid);
+                        dirty |= self.apply_workspace_shell_action(
+                            state,
+                            WorkspaceShellAction::BeginSplitterDrag {
+                                splitter: sid,
+                                pointer_px: ptr_px,
+                            },
+                        );
+                    }
+                }
+                EventOutcome::new(dirty)
+            }
+            AppEvent::PointerMove { pos, .. } => {
+                if let ActivePointerCapture::WorkspaceSplitter(sid) = self.pointer_capture {
+                    let ptr_px = match sid {
+                        SplitterId::BottomDrawer => pos.y,
+                        SplitterId::LeftBrowser | SplitterId::RightInspector => pos.x,
+                    };
+                    let vp = ViewportSpec::new(
+                        self.viewport.x.max(640.0),
+                        self.viewport.y.max(480.0),
+                        ctx.effective_scale(),
+                    );
+                    let dirty = self.apply_workspace_shell_action(
+                        state,
+                        WorkspaceShellAction::UpdateSplitterDrag {
+                            pointer_px: ptr_px,
+                            viewport: vp,
+                        },
+                    );
+                    return EventOutcome::new(dirty);
                 }
                 EventOutcome::new(DirtyFlags::NONE)
             }
+            AppEvent::PointerUp { .. } => {
+                if matches!(
+                    self.pointer_capture,
+                    ActivePointerCapture::WorkspaceSplitter(_)
+                ) {
+                    self.pointer_capture = ActivePointerCapture::None;
+                    let dirty = self
+                        .apply_workspace_shell_action(state, WorkspaceShellAction::EndSplitterDrag);
+                    return EventOutcome::new(dirty);
+                }
+                self.pointer_capture = ActivePointerCapture::None;
+                EventOutcome::new(DirtyFlags::NONE)
+            }
             AppEvent::WindowFocused(false) => {
+                self.pointer_capture = ActivePointerCapture::None;
                 if self.workspace.text_input_focus.is_text_input_focused() {
                     let outcome =
                         self.apply_native_focus_event(NativeFocusEvent::PointerDownOutside);
@@ -161,29 +301,49 @@ impl Application for DawApp {
                     state.snapshot.meters.right_peak,
                     dt,
                 );
+                let m5_dirty = self.pump_m5_animations(state, dt);
                 let is_active = state.snapshot.transport == TransportState::Playing
                     || state.snapshot.meters.left_peak > 0.0
                     || state.snapshot.meters.right_peak > 0.0
                     || self.workspace.meter_hold.is_active()
                     || optimizer_stepped
                     || device_changed;
+                let mut dirty = m5_dirty;
                 if device_changed {
-                    EventOutcome::new(DirtyFlags::PAINT | DirtyFlags::LAYOUT)
+                    dirty |= DirtyFlags::PAINT | DirtyFlags::LAYOUT;
                 } else if was_active || is_active {
-                    EventOutcome::new(DirtyFlags::PAINT)
-                } else {
-                    EventOutcome::new(DirtyFlags::NONE)
+                    dirty |= DirtyFlags::PAINT;
                 }
+                EventOutcome::new(dirty)
             }
             AppEvent::Theme { kind } => {
-                state.theme = kind;
-                EventOutcome::new(DirtyFlags::PAINT)
+                if kind == ThemeKind::HighContrast {
+                    let _ = self
+                        .theme_host
+                        .set_theme_kind(ThemeKind::HighContrast, true);
+                    let dirty = self.theme_host.sync_to_context(ctx);
+                    state.theme = ctx.theme();
+                    return EventOutcome::new(dirty | DirtyFlags::PAINT);
+                }
+                let target_id = match kind {
+                    ThemeKind::Light => StudioThemeId::DaylightHighContrast,
+                    ThemeKind::Dark | ThemeKind::HighContrast => StudioThemeId::MidnightStudio,
+                };
+                let dirty = self.apply_studio_theme_action(
+                    state,
+                    StudioThemeAction::SelectTheme(target_id),
+                    Some(ctx),
+                );
+                EventOutcome::new(dirty)
             }
             AppEvent::Key {
                 key: AppKey::Enter,
                 pressed: true,
                 ..
-            } if self.workspace.text_input_focus.is_text_input_focused() => {
+            } if self.workspace.text_input_focus.is_text_input_focused()
+                && self.workspace.command_palette.mode
+                    == crate::views::command_palette::CommandPaletteMode::Closed =>
+            {
                 if let Some(widget_key) = self.workspace.text_input_focus.active_input_key() {
                     let _ = self.apply_native_focus_event(NativeFocusEvent::Commit { widget_key });
                     return EventOutcome::new(DirtyFlags::PAINT);
@@ -194,7 +354,10 @@ impl Application for DawApp {
                 key: AppKey::Escape,
                 pressed: true,
                 ..
-            } if self.workspace.text_input_focus.is_text_input_focused() => {
+            } if self.workspace.text_input_focus.is_text_input_focused()
+                && self.workspace.command_palette.mode
+                    == crate::views::command_palette::CommandPaletteMode::Closed =>
+            {
                 if let Some(widget_key) = self.workspace.text_input_focus.active_input_key() {
                     let _ = self.apply_native_focus_event(NativeFocusEvent::Cancel { widget_key });
                     return EventOutcome::new(DirtyFlags::PAINT);
@@ -217,7 +380,7 @@ impl Application for DawApp {
         &mut self,
         _state: &mut Self::State,
         layout: &LayoutQuery<'_>,
-        _ctx: &mut AppContext,
+        ctx: &mut AppContext,
     ) -> DirtyFlags {
         if let Some(rect) = layout.widget_rect(KEY_SHELL_ROOT)
             && rect.size.x >= 320.0
@@ -226,6 +389,8 @@ impl Application for DawApp {
                 || (rect.size.y - self.viewport.y).abs() > 1.0)
         {
             self.viewport = rect.size;
+            let vp = ViewportSpec::new(rect.size.x, rect.size.y, ctx.effective_scale());
+            let _ = self.workspace.shell.auto_collapse_for_compact_viewport(vp);
             return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
         }
         DirtyFlags::NONE
@@ -255,7 +420,7 @@ impl Application for DawApp {
         method: &str,
         params: serde_json::Value,
         ctx: &InvocationContext,
-        _app_ctx: &mut AppContext,
+        app_ctx: &mut AppContext,
     ) -> CapabilityResult {
         if let Some(expected) = resolve_capability_expected_revision(&params, ctx)? {
             let actual = state.snapshot.project_revision;
@@ -275,6 +440,7 @@ impl Application for DawApp {
         let summary = self
             .execute_control(state, method, &params)
             .map_err(|err| CapabilityError::invalid_input(err.to_string()))?;
+        let _ = self.theme_host.sync_to_context(app_ctx);
         serde_json::to_value(summary).map_err(|err| CapabilityError::internal(err.to_string()))
     }
 }

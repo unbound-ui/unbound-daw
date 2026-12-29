@@ -13,6 +13,8 @@ use serde_json::Value;
 use unbound_ui::math::Vec2;
 use unbound_ui::theme::ThemeKind;
 
+pub use crate::app::actions::m5::ProjectViewAdapter;
+use crate::app::theme_host::DawThemeHost;
 use crate::bridge::{
     BridgeError, EngineSnapshot, ShellEngineBridge, UiEngineBridge, UiEngineCommand,
     default_file_dialog_port,
@@ -21,12 +23,29 @@ use crate::config::LaunchConfig;
 use crate::control::{ControlInspectSummary, execute_workspace_control_action};
 use crate::views::WorkspaceViewState;
 use crate::views::file_dialog::FileDialogPort;
+use crate::views::studio_theme::StudioThemeManager;
+use crate::views::studio_theme::preset::StudioThemeId;
+use crate::views::workspace_shell::SplitterId;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ActivePointerCapture {
+    #[default]
+    None,
+    WorkspaceSplitter(SplitterId),
+    TimelineMinimap,
+    AudioWidgetKnob(u64),
+    AudioWidgetFader(u64),
+    DspEqBand(usize),
+    MixerFxSlot,
+}
 
 pub struct DawApp {
     pub(crate) bridge: Box<dyn UiEngineBridge>,
     pub(crate) file_dialog: Box<dyn FileDialogPort>,
     pub(crate) config: LaunchConfig,
     pub(crate) workspace: WorkspaceViewState,
+    pub(crate) theme_host: DawThemeHost,
+    pub(crate) pointer_capture: ActivePointerCapture,
     pub(crate) viewport: Vec2,
     pub(crate) diff_ghost_hidden: bool,
     pub(crate) startup_notice: Option<String>,
@@ -43,6 +62,11 @@ impl DawApp {
 
     pub fn with_bridge(bridge: Box<dyn UiEngineBridge>, config: LaunchConfig) -> Self {
         let mut workspace = WorkspaceViewState::default();
+        let initial_studio_id = match config.theme {
+            ThemeKind::Light | ThemeKind::HighContrast => StudioThemeId::DaylightHighContrast,
+            ThemeKind::Dark => StudioThemeId::MidnightStudio,
+        };
+        workspace.studio_theme = StudioThemeManager::new(initial_studio_id);
         let project = bridge.active_project();
         if let Some((track_id, track)) = project.tracks.iter().next() {
             workspace.timeline.selected_track_id = Some(*track_id);
@@ -64,13 +88,25 @@ impl DawApp {
         workspace.selected_audio_input_id = bridge.selected_audio_input_id();
         workspace.audio_record_state = bridge.audio_record_state();
         workspace.last_export_summary = bridge.last_export_summary();
+        let browser_items =
+            ProjectViewAdapter::build_browser_items_from_presets(&workspace.preset_browser);
+        if !browser_items.is_empty() {
+            workspace.shell.browser_items = browser_items;
+        }
+        let presets_for_palette = workspace.preset_browser.catalog.list_all();
+        workspace
+            .command_palette
+            .refresh_workspace_data(Some(&project), &presets_for_palette);
         let init_w = config.window_width as f32;
         let init_h = config.window_height as f32;
+        let theme_host = DawThemeHost::with_default_path(config.theme);
         Self {
             bridge,
             file_dialog: default_file_dialog_port(),
             config,
             workspace,
+            theme_host,
+            pointer_capture: ActivePointerCapture::None,
             viewport: Vec2::new(init_w, init_h),
             diff_ghost_hidden: false,
             startup_notice: None,
@@ -84,6 +120,18 @@ impl DawApp {
 
     pub fn initial_theme(&self) -> ThemeKind {
         self.config.theme
+    }
+
+    pub fn theme_host(&self) -> &DawThemeHost {
+        &self.theme_host
+    }
+
+    pub fn theme_host_mut(&mut self) -> &mut DawThemeHost {
+        &mut self.theme_host
+    }
+
+    pub fn pointer_capture(&self) -> ActivePointerCapture {
+        self.pointer_capture
     }
 
     pub fn bridge_snapshot(&self) -> EngineSnapshot {
@@ -177,6 +225,23 @@ impl DawApp {
             self.workspace.timeline.automation.selected_lane_id =
                 project.automation_lanes.keys().next().copied();
         }
+        let snapshot = self.bridge.snapshot();
+        if let Some(tid) = self.workspace.timeline.selected_track_id
+            && let Some(track_data) = ProjectViewAdapter::build_track_inspector_data(&project, tid)
+        {
+            self.workspace.shell.track_snapshot = track_data;
+        }
+        self.workspace.track_header_pro.tracks = ProjectViewAdapter::build_track_header_items(
+            &project,
+            &snapshot,
+            &self.workspace.telemetry,
+        );
+        self.workspace.track_header_pro.selected_track_id =
+            self.workspace.timeline.selected_track_id;
+        let presets_for_palette = self.workspace.preset_browser.catalog.list_all();
+        self.workspace
+            .command_palette
+            .refresh_workspace_data(Some(&project), &presets_for_palette);
     }
 
     pub fn dispatch_bridge(
@@ -205,7 +270,14 @@ impl DawApp {
             params,
         )?;
         state.snapshot = outcome.snapshot;
-        state.theme = outcome.theme;
+        if outcome.theme != state.theme {
+            let target_id = match outcome.theme {
+                ThemeKind::Light | ThemeKind::HighContrast => StudioThemeId::DaylightHighContrast,
+                ThemeKind::Dark => StudioThemeId::MidnightStudio,
+            };
+            let _ = self.theme_host.apply_studio_theme_id(target_id);
+            state.theme = outcome.theme;
+        }
         if name == "daw.collab.diff_ghost" {
             self.diff_ghost_hidden = self.workspace.diff_overlay.is_none();
         } else if matches!(name, "daw.collab.preview_begin" | "daw.collab.preview_slot") {

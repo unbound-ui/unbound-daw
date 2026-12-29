@@ -95,6 +95,28 @@ impl WorkspaceShellState {
         std::mem::take(&mut self.pending_events)
     }
 
+    pub fn auto_collapse_for_compact_viewport(&mut self, viewport: ViewportSpec) -> bool {
+        if !viewport.is_compact() {
+            return false;
+        }
+        let mut changed = false;
+        if self.left_browser_open && self.right_inspector_open {
+            self.left_browser_open = false;
+            self.right_inspector_open = false;
+            changed = true;
+        } else if self.left_browser_open && viewport.width_px < 1080.0 {
+            self.left_browser_open = false;
+            changed = true;
+        } else if self.right_inspector_open && viewport.width_px < 1080.0 {
+            self.right_inspector_open = false;
+            changed = true;
+        }
+        if changed {
+            self.revision = self.revision.saturating_add(1);
+        }
+        changed
+    }
+
     pub fn splitter_visual_state(&self, splitter: SplitterId) -> SplitterVisualState {
         if self.active_drag.is_some_and(|d| d.splitter == splitter) {
             SplitterVisualState::Dragging

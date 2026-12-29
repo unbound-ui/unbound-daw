@@ -2,12 +2,12 @@ mod freeze;
 mod m2;
 mod m3;
 mod m4;
+pub mod m5;
 mod sound_match;
 mod workspace;
 
 use unbound_app::prelude::DirtyFlags;
 use unbound_daw_core::bus::Actor;
-use unbound_ui::theme::ThemeKind;
 
 use crate::app::{DawApp, DawAppState};
 use crate::bridge::{ExportState, UiEngineCommand, format_export_toast_detail};
@@ -38,12 +38,16 @@ impl DawApp {
                 file_name: DEFAULT_EXPORT_FILE_NAME.to_string(),
             }),
             DawAction::SetThemeIndex(index) => {
-                state.theme = if index == 1 {
-                    ThemeKind::Light
+                let target_id = if index == 1 {
+                    crate::views::studio_theme::preset::StudioThemeId::DaylightHighContrast
                 } else {
-                    ThemeKind::Dark
+                    crate::views::studio_theme::preset::StudioThemeId::MidnightStudio
                 };
-                return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
+                return self.apply_studio_theme_action(
+                    state,
+                    crate::views::studio_theme::StudioThemeAction::SelectTheme(target_id),
+                    None,
+                );
             }
             DawAction::SelectTrack(idx) => {
                 let res = self.bridge.dispatch(UiEngineCommand::SelectTrack(idx));
