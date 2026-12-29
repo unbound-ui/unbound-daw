@@ -14,6 +14,7 @@ pub mod synth_pad;
 pub mod synth_pluck;
 pub mod synth_poly;
 pub mod synth_wind;
+pub mod wavetable;
 
 use crate::BLOCK_FRAMES;
 use crate::smoother::{ParamSmoother, param_key_hash};
