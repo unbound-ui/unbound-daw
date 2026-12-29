@@ -4,6 +4,7 @@ pub mod automation;
 pub mod comping_render;
 pub mod delivery_export;
 pub mod demo;
+pub mod demo_songs;
 pub mod freeze;
 pub mod fx_delay_mod;
 pub mod fx_mastering_dynamics;
