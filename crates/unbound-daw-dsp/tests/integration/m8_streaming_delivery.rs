@@ -29,7 +29,13 @@ fn unique_temp_dir(label: &str) -> PathBuf {
     dir
 }
 
-fn generate_stereo_sine(freq_l: f64, freq_r: f64, amp: f64, sr: u32, frames: usize) -> (Vec<f32>, Vec<f32>) {
+fn generate_stereo_sine(
+    freq_l: f64,
+    freq_r: f64,
+    amp: f64,
+    sr: u32,
+    frames: usize,
+) -> (Vec<f32>, Vec<f32>) {
     let mut left = Vec::with_capacity(frames);
     let mut right = Vec::with_capacity(frames);
     for i in 0..frames {
@@ -169,7 +175,7 @@ fn tpdf_dithering_and_noise_shaping_reduce_correlation_and_shift_error_high() {
 #[test]
 fn streaming_delivery_presets_export_full_stem_bundle_and_certificates() {
     let project = build_demo_project().expect("build demo project");
-    let registry = DspNodeRegistry::with_default_whitebox_nodes();
+    let registry = DspNodeRegistry::new();
     let assets = AudioAssetStore::new();
     let sr = SampleRate::new(48_000).expect("valid sr");
 
@@ -208,14 +214,14 @@ fn streaming_delivery_presets_export_full_stem_bundle_and_certificates() {
             sample_rate: sr,
             start: SampleFrame::new(0),
             end: SampleFrame::new(48_000),
-            seed: RenderSeed(2026),
+            seed: RenderSeed::new(2026),
             output_dir: dir.clone(),
             file_prefix: label.to_string(),
             write_certificates: true,
         };
 
-        let result =
-            render_streaming_delivery_bundle(&project, &spec, &registry, &assets).expect("export bundle");
+        let result = render_streaming_delivery_bundle(&project, &spec, &registry, &assets)
+            .expect("export bundle");
         assert!(result.certificate.all_passed);
         assert!((result.certificate.target_lufs - expected_lufs).abs() < 1e-6);
         assert_eq!(result.certificate.platform_badges.len(), 3);
@@ -248,7 +254,7 @@ fn streaming_delivery_presets_export_full_stem_bundle_and_certificates() {
                     let info = verify_flac_bytes(&bytes).expect("verify flac");
                     assert_eq!(info.bits_per_sample, 24);
                     let decoded = decode_flac_stereo(&bytes).expect("decode flac");
-                    assert_eq!(decoded.left.len(), 48_000);
+                    assert_eq!(decoded.left_f32.len(), 48_000);
                 }
                 StreamingDeliveryFormat::OggVorbis => {
                     let info = verify_ogg_vorbis_bytes(&bytes).expect("verify ogg");
@@ -283,7 +289,7 @@ fn streaming_bundle_validation_and_format_matrix_cover_all_formats() {
     assert!(metrics.loudness_range_lu >= 0.0);
 
     let project = build_demo_project().expect("build demo project");
-    let registry = DspNodeRegistry::with_default_whitebox_nodes();
+    let registry = DspNodeRegistry::new();
     let assets = AudioAssetStore::new();
     let dir = unique_temp_dir("rollback_invalid");
     let invalid_spec = StreamingDeliverySpec {
@@ -295,7 +301,7 @@ fn streaming_bundle_validation_and_format_matrix_cover_all_formats() {
         sample_rate: sr,
         start: SampleFrame::new(0),
         end: SampleFrame::new(4_096),
-        seed: RenderSeed(1),
+        seed: RenderSeed::new(1),
         output_dir: dir.clone(),
         file_prefix: "invalid_test".to_string(),
         write_certificates: true,
