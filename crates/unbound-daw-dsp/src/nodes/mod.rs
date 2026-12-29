@@ -1,4 +1,5 @@
 pub mod compressor;
+pub mod drum_designer;
 pub mod drum_kit;
 pub mod fm_synth;
 pub mod granular;
