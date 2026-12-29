@@ -39,7 +39,7 @@ pub struct ProjectArchiveMetadata {
 
 impl ProjectArchiveMetadata {
     pub fn from_project_defaults(project: &Project) -> Self {
-        let bpm_milli = project.timebase.bpm().milli();
+        let bpm_milli = project.timebase.bpm_milli().get();
         let bpm_whole = bpm_milli / 1_000;
         let bpm_frac = (bpm_milli % 1_000) / 10;
         let bpm_summary = if bpm_frac == 0 {
