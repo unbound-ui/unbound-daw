@@ -23,6 +23,7 @@ mod m4_dsp_delivery_export;
 mod m4_dsp_perf_bench;
 mod m6_dsp_comping_render;
 mod m6_dsp_groove_pool;
+mod m6_dsp_midi_fx;
 mod m6_dsp_vca_mix;
 mod m7_drum_designer;
 mod m7_factory_fx_chains_acoustic;
