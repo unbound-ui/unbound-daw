@@ -10,6 +10,7 @@ pub mod automix;
 pub mod autosave;
 pub mod bundle;
 pub mod bus;
+pub mod comping;
 pub mod diff;
 pub mod folder_vca;
 pub mod freeze;

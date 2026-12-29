@@ -1,5 +1,6 @@
 pub mod audio_clip;
 pub mod automation;
+pub mod comping_render;
 pub mod delivery_export;
 pub mod demo;
 pub mod freeze;
