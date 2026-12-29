@@ -128,7 +128,9 @@ pub fn verify_and_converge_style_plan(
                 max_true_peak_dbtp: round4(max_true_peak_dbtp),
                 dimensions_before: baseline_desc.dimensions,
                 dimensions_after: baseline_desc.dimensions,
-                dimension_deltas: baseline_desc.dimensions.deltas_from(&baseline_desc.dimensions),
+                dimension_deltas: baseline_desc
+                    .dimensions
+                    .deltas_from(&baseline_desc.dimensions),
                 target_checks: checks,
                 notes,
             },
@@ -148,7 +150,8 @@ pub fn verify_and_converge_style_plan(
         )?;
 
         let peak_ok = candidate_desc.audition.true_peak_dbtp <= max_true_peak_dbtp
-            || candidate_desc.audition.true_peak_dbtp <= baseline_desc.audition.true_peak_dbtp + 0.05;
+            || candidate_desc.audition.true_peak_dbtp
+                <= baseline_desc.audition.true_peak_dbtp + 0.05;
         let finite_ok = candidate_desc.audition.nan_inf_count == 0;
 
         chosen_plan = candidate_plan;
@@ -171,8 +174,8 @@ pub fn verify_and_converge_style_plan(
         &baseline_desc.dimensions,
         &chosen_after.dimensions,
     );
-    let all_targets_moved = !checks.is_empty()
-        && checks.iter().all(|c| c.moved_in_expected_direction);
+    let all_targets_moved =
+        !checks.is_empty() && checks.iter().all(|c| c.moved_in_expected_direction);
 
     let status = if !safety_passed {
         notes.push(format!(

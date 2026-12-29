@@ -335,7 +335,8 @@ fn compute_whitebox_dimensions(track: &Track, registry: &DspNodeRegistry) -> Sem
                 let mix = read_node_float_param(node, "mix", registry).unwrap_or(1.0);
                 let cutoff = read_node_float_param(node, "cutoff_hz", registry).unwrap_or(4000.0);
                 let q = read_node_float_param(node, "q", registry).unwrap_or(0.707);
-                let log_norm = norm_range(cutoff.max(20.0).log2(), 20.0_f64.log2(), 20000.0_f64.log2());
+                let log_norm =
+                    norm_range(cutoff.max(20.0).log2(), 20.0_f64.log2(), 20000.0_f64.log2());
                 brightness += mix * (log_norm - 0.65) * 0.55;
                 warmth += mix * (0.65 - log_norm) * 0.35;
                 air += mix * (log_norm - 0.7) * 0.4;
@@ -348,13 +349,11 @@ fn compute_whitebox_dimensions(track: &Track, registry: &DspNodeRegistry) -> Sem
                 let ratio = read_node_float_param(node, "ratio", registry).unwrap_or(4.0);
                 let attack = read_node_float_param(node, "attack_ms", registry).unwrap_or(10.0);
                 let release = read_node_float_param(node, "release_ms", registry).unwrap_or(120.0);
-                let makeup =
-                    read_node_float_param(node, "makeup_gain_db", registry).unwrap_or(0.0);
+                let makeup = read_node_float_param(node, "makeup_gain_db", registry).unwrap_or(0.0);
                 let comp_depth = norm_range(-threshold, 6.0, 36.0) * norm_range(ratio, 1.0, 12.0);
                 density += mix * (comp_depth * 0.32 + makeup / 36.0);
                 punch += mix
-                    * (comp_depth * 0.18
-                        + norm_range(attack, 4.0, 35.0) * 0.14
+                    * (comp_depth * 0.18 + norm_range(attack, 4.0, 35.0) * 0.14
                         - norm_range(release, 120.0, 600.0) * 0.1);
             }
             NODE_KIND_FX_SOFT_LIMITER => {
@@ -399,8 +398,11 @@ fn compute_whitebox_dimensions(track: &Track, registry: &DspNodeRegistry) -> Sem
                 let drive = read_node_float_param(node, "drive", registry).unwrap_or(2.2);
                 let env_amt =
                     read_node_float_param(node, "env_amount_hz", registry).unwrap_or(1400.0);
-                let log_c = norm_range(cutoff.max(20.0).log2(), 20.0_f64.log2(), 12000.0_f64.log2());
-                warmth += (sub_mix - 0.5) * 0.28 + norm_range(drive, 1.0, 8.0) * 0.18 + (0.5 - log_c) * 0.22;
+                let log_c =
+                    norm_range(cutoff.max(20.0).log2(), 20.0_f64.log2(), 12000.0_f64.log2());
+                warmth += (sub_mix - 0.5) * 0.28
+                    + norm_range(drive, 1.0, 8.0) * 0.18
+                    + (0.5 - log_c) * 0.22;
                 brightness += (log_c - 0.45) * 0.48;
                 punch += norm_range(env_amt, 0.0, 6000.0) * 0.25;
                 density += sub_mix * 0.18 + norm_range(drive, 1.0, 8.0) * 0.22;
@@ -414,7 +416,8 @@ fn compute_whitebox_dimensions(track: &Track, registry: &DspNodeRegistry) -> Sem
                 let attack = read_node_float_param(node, "attack_ms", registry).unwrap_or(6.0);
                 let env_amt =
                     read_node_float_param(node, "filter_env_hz", registry).unwrap_or(2400.0);
-                let log_c = norm_range(cutoff.max(20.0).log2(), 20.0_f64.log2(), 18000.0_f64.log2());
+                let log_c =
+                    norm_range(cutoff.max(20.0).log2(), 20.0_f64.log2(), 18000.0_f64.log2());
                 brightness += (log_c - 0.6) * 0.45;
                 warmth += (0.6 - log_c) * 0.22 + norm_range(drive, 1.0, 8.0) * 0.16;
                 punch += (1.0 - norm_range(attack, 0.5, 120.0)) * 0.18
@@ -428,7 +431,8 @@ fn compute_whitebox_dimensions(track: &Track, registry: &DspNodeRegistry) -> Sem
                 let spread =
                     read_node_float_param(node, "unison_spread_cents", registry).unwrap_or(16.0);
                 let attack = read_node_float_param(node, "attack_ms", registry).unwrap_or(320.0);
-                let log_c = norm_range(cutoff.max(80.0).log2(), 80.0_f64.log2(), 16000.0_f64.log2());
+                let log_c =
+                    norm_range(cutoff.max(80.0).log2(), 80.0_f64.log2(), 16000.0_f64.log2());
                 brightness += (log_c - 0.55) * 0.42;
                 warmth += (0.55 - log_c) * 0.25;
                 width += (sw - 0.5) * 0.45 + norm_range(spread, 0.0, 50.0) * 0.18;
@@ -467,7 +471,8 @@ fn compute_whitebox_dimensions(track: &Track, registry: &DspNodeRegistry) -> Sem
                 density += (pressure - 0.5) * 0.25;
             }
             NODE_KIND_DRUM_KIT => {
-                let snare_tone = read_node_float_param(node, "snare_tone", registry).unwrap_or(0.65);
+                let snare_tone =
+                    read_node_float_param(node, "snare_tone", registry).unwrap_or(0.65);
                 let kick_decay =
                     read_node_float_param(node, "kick_decay_ms", registry).unwrap_or(240.0);
                 let hat_decay =
@@ -510,7 +515,8 @@ fn compute_acoustic_dimensions(metrics: &AuditionMetrics) -> SemanticDimensions 
     let punch = clamp01(0.65 * crest_score + 0.35 * attack_score);
 
     let corr_width = clamp01((1.0 - metrics.stereo_correlation) * 0.5);
-    let width = clamp01(0.65 * norm_range(metrics.stereo_width_ratio, 0.0, 0.55) + 0.35 * corr_width);
+    let width =
+        clamp01(0.65 * norm_range(metrics.stereo_width_ratio, 0.0, 0.55) + 0.35 * corr_width);
 
     let lufs_score = norm_range(metrics.integrated_lufs, -36.0, -6.0);
     let sustain_score = 1.0 - norm_range(metrics.crest_factor_db, 4.0, 22.0);
@@ -610,7 +616,10 @@ fn build_bottleneck_hints(
             suggested_macro: Some("punchier".to_string()),
         });
     }
-    if !nodes.iter().any(|n| !n.bypass && n.supported_for_semantic_macros) {
+    if !nodes
+        .iter()
+        .any(|n| !n.bypass && n.supported_for_semantic_macros)
+    {
         hints.push(BottleneckHint {
             code: "no_supported_active_nodes".to_string(),
             severity: "warning".to_string(),
@@ -744,23 +753,29 @@ pub fn extract_track_semantic_description(
         registry,
     )?;
     let report = analyze_stereo_detailed_report(&buffer.left, &buffer.right, options.sample_rate);
-    let (stereo_width_ratio, stereo_correlation) = compute_stereo_stats(&buffer.left, &buffer.right);
+    let (stereo_width_ratio, stereo_correlation) =
+        compute_stereo_stats(&buffer.left, &buffer.right);
 
-    let (spectral_centroid_hz, spectral_rolloff_85_hz, spectral_rolloff_95_hz, crest_factor_db, attack_time_ms) =
-        if let Some(ext) = &report.acoustic_features {
-            (
-                ext.spectral_centroid_hz,
-                ext.spectral_rolloff_85_hz,
-                ext.spectral_rolloff_95_hz,
-                ext.envelope_profile.crest_factor_db,
-                ext.envelope_profile.attack_time_ms,
-            )
-        } else {
-            (0.0, 0.0, 0.0, 0.0, 0.0)
-        };
+    let (
+        spectral_centroid_hz,
+        spectral_rolloff_85_hz,
+        spectral_rolloff_95_hz,
+        crest_factor_db,
+        attack_time_ms,
+    ) = if let Some(ext) = &report.acoustic_features {
+        (
+            ext.spectral_centroid_hz,
+            ext.spectral_rolloff_85_hz,
+            ext.spectral_rolloff_95_hz,
+            ext.envelope_profile.crest_factor_db,
+            ext.envelope_profile.attack_time_ms,
+        )
+    } else {
+        (0.0, 0.0, 0.0, 0.0, 0.0)
+    };
 
-    let audible = report.core.rms_dbfs > AUDIBLE_RMS_THRESHOLD_DBFS
-        && report.core.nan_inf_count == 0;
+    let audible =
+        report.core.rms_dbfs > AUDIBLE_RMS_THRESHOLD_DBFS && report.core.nan_inf_count == 0;
 
     let audition = AuditionMetrics {
         sample_rate_hz: options.sample_rate.get(),

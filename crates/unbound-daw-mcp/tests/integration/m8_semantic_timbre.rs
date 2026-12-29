@@ -12,9 +12,7 @@ use unbound_daw_core::patch::{
     FiniteF64, NodeKindId, NonEmptyString, ParamKey, ParamValue, PatchEdge, PatchGraph, PatchNode,
     PortName, PortRef,
 };
-use unbound_daw_core::timebase::{
-    BeatUnit, BpmMilli, Tick, TickDuration, TimeSignature, Timebase,
-};
+use unbound_daw_core::timebase::{BeatUnit, BpmMilli, Tick, TickDuration, TimeSignature, Timebase};
 use unbound_daw_dsp::registry::{
     NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_REVERB,
     NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_LEAD, PORT_AUDIO_IN,
@@ -254,7 +252,11 @@ fn timbre_list_style_macros_returns_bilingual_lexicon_and_filters() {
         .unwrap();
     let bright_macros = filtered["macros"].as_array().unwrap();
     assert_eq!(bright_macros.len(), 2);
-    assert!(bright_macros.iter().all(|m| m["target_dimension"] == "brightness"));
+    assert!(
+        bright_macros
+            .iter()
+            .all(|m| m["target_dimension"] == "brightness")
+    );
     assert!(bright_macros.iter().all(|m| m.get("aliases").is_none()));
 }
 
@@ -472,7 +474,12 @@ fn style_macro_conflict_detection_resolution_and_rejection() {
         canceled["conflicts"][0]["resolution"],
         json!("canceled_to_zero")
     );
-    assert!(canceled["effective_instructions"].as_array().unwrap().is_empty());
+    assert!(
+        canceled["effective_instructions"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
     assert!(canceled["changes"].as_array().unwrap().is_empty());
 }
 
@@ -523,8 +530,16 @@ fn style_macro_commits_atomically_with_single_undo_and_acoustic_verification() {
     let _ = host.call_tool("daw_history_undo", json!({})).unwrap();
     let snapshot_after_undo = host.bus().snapshot();
     assert_eq!(
-        snapshot_after_undo.tracks.get(&TrackId::new(track_id).unwrap()).unwrap().patch,
-        snapshot_before.tracks.get(&TrackId::new(track_id).unwrap()).unwrap().patch
+        snapshot_after_undo
+            .tracks
+            .get(&TrackId::new(track_id).unwrap())
+            .unwrap()
+            .patch,
+        snapshot_before
+            .tracks
+            .get(&TrackId::new(track_id).unwrap())
+            .unwrap()
+            .patch
     );
 }
 
@@ -550,9 +565,13 @@ fn style_macro_respects_freeze_write_protection_and_bypassed_node_diagnostics() 
             }),
         )
         .unwrap();
-    assert!(preview["node_diagnostics"].as_array().unwrap().iter().any(|d| {
-        d["node_id"] == 5 && d["status"] == "bypassed"
-    }));
+    assert!(
+        preview["node_diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| { d["node_id"] == 5 && d["status"] == "bypassed" })
+    );
 
     let _ = host
         .call_tool(

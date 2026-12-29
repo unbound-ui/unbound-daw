@@ -134,9 +134,33 @@ impl StyleMacroId {
     pub const fn aliases(self) -> &'static [&'static str] {
         match self {
             Self::Warmer => &["更温暖", "更暖", "温暖", "暖一点", "warmer", "warm"],
-            Self::Cooler => &["更冷峻", "更冷", "冷一点", "冷峻", "cooler", "cool", "colder"],
-            Self::Brighter => &["更明亮", "更亮", "明亮", "亮一点", "brighter", "bright", "crisper"],
-            Self::Darker => &["更暗沉", "更暗", "暗一点", "暗沉", "darker", "dark", "duller"],
+            Self::Cooler => &[
+                "更冷峻",
+                "更冷",
+                "冷一点",
+                "冷峻",
+                "cooler",
+                "cool",
+                "colder",
+            ],
+            Self::Brighter => &[
+                "更明亮",
+                "更亮",
+                "明亮",
+                "亮一点",
+                "brighter",
+                "bright",
+                "crisper",
+            ],
+            Self::Darker => &[
+                "更暗沉",
+                "更暗",
+                "暗一点",
+                "暗沉",
+                "darker",
+                "dark",
+                "duller",
+            ],
             Self::Punchier => &[
                 "更有冲击力",
                 "更冲",
@@ -146,13 +170,64 @@ impl StyleMacroId {
                 "punchy",
                 "snappier",
             ],
-            Self::Softer => &["更柔和", "更柔", "柔和", "温和", "softer", "soft", "gentler", "smoother"],
-            Self::Wider => &["更宽广", "更宽", "宽广", "立体声更宽", "wider", "wide", "spacious"],
+            Self::Softer => &[
+                "更柔和",
+                "更柔",
+                "柔和",
+                "温和",
+                "softer",
+                "soft",
+                "gentler",
+                "smoother",
+            ],
+            Self::Wider => &[
+                "更宽广",
+                "更宽",
+                "宽广",
+                "立体声更宽",
+                "wider",
+                "wide",
+                "spacious",
+            ],
             Self::Narrower => &["更集中", "更窄", "居中", "narrower", "narrow", "focused"],
-            Self::Tighter => &["更紧实", "更干脆", "更紧凑", "紧实", "tighter", "tight", "drier", "dry"],
-            Self::Denser => &["更厚实", "更饱满", "更厚重", "厚实", "denser", "dense", "thicker", "fuller"],
-            Self::Airier => &["更空灵", "更有空气感", "空气感", "通透", "airier", "airy", "ethereal"],
-            Self::Cleaner => &["更干净", "更清澈", "干净", "cleaner", "clean", "clearer", "transparent"],
+            Self::Tighter => &[
+                "更紧实",
+                "更干脆",
+                "更紧凑",
+                "紧实",
+                "tighter",
+                "tight",
+                "drier",
+                "dry",
+            ],
+            Self::Denser => &[
+                "更厚实",
+                "更饱满",
+                "更厚重",
+                "厚实",
+                "denser",
+                "dense",
+                "thicker",
+                "fuller",
+            ],
+            Self::Airier => &[
+                "更空灵",
+                "更有空气感",
+                "空气感",
+                "通透",
+                "airier",
+                "airy",
+                "ethereal",
+            ],
+            Self::Cleaner => &[
+                "更干净",
+                "更清澈",
+                "干净",
+                "cleaner",
+                "clean",
+                "clearer",
+                "transparent",
+            ],
         }
     }
 
@@ -329,7 +404,11 @@ pub fn all_style_macro_specs(
             canonical_zh: macro_id.canonical_zh().to_string(),
             canonical_en: macro_id.canonical_en().to_string(),
             aliases: if include_aliases {
-                macro_id.aliases().iter().map(|s| (*s).to_string()).collect()
+                macro_id
+                    .aliases()
+                    .iter()
+                    .map(|s| (*s).to_string())
+                    .collect()
             } else {
                 Vec::new()
             },
@@ -384,9 +463,7 @@ pub fn all_conflict_pairs() -> Vec<ConflictPairSpec> {
 }
 
 fn normalize_token(raw: &str) -> String {
-    raw.trim()
-        .to_lowercase()
-        .replace(['-', '_', ' '], "")
+    raw.trim().to_lowercase().replace(['-', '_', ' '], "")
 }
 
 pub fn resolve_style_macro(raw: &str) -> Option<StyleMacroId> {
@@ -522,13 +599,15 @@ pub fn parse_and_resolve_instructions(
     let effective = active
         .into_iter()
         .filter(|(_, (intensity, _))| *intensity > 0.0)
-        .map(|(macro_id, (intensity, source_tokens))| ResolvedStyleInstruction {
-            macro_id,
-            canonical_zh: macro_id.canonical_zh().to_string(),
-            canonical_en: macro_id.canonical_en().to_string(),
-            intensity,
-            source_tokens,
-        })
+        .map(
+            |(macro_id, (intensity, source_tokens))| ResolvedStyleInstruction {
+                macro_id,
+                canonical_zh: macro_id.canonical_zh().to_string(),
+                canonical_en: macro_id.canonical_en().to_string(),
+                intensity,
+                source_tokens,
+            },
+        )
         .collect();
 
     Ok(ResolvedInstructionSet {

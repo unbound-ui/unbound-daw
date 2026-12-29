@@ -19,9 +19,7 @@ use crate::semantic_timbre::lexicon::{
 use crate::semantic_timbre::macro_transform::{
     build_commands_from_plan, plan_style_macro_transform,
 };
-use crate::semantic_timbre::verify::{
-    DEFAULT_MAX_TRUE_PEAK_DBTP, verify_and_converge_style_plan,
-};
+use crate::semantic_timbre::verify::{DEFAULT_MAX_TRUE_PEAK_DBTP, verify_and_converge_style_plan};
 use crate::service::McpSessionHost;
 use crate::tools::telemetry::DEFAULT_SAMPLE_RATE_HZ;
 use crate::tools::{ExecutionMode, parse_args};
@@ -251,10 +249,9 @@ pub fn timbre_apply_style_macro(
     }
 
     let snapshot = host.working_snapshot(args.mode);
-    let track = snapshot
-        .tracks
-        .get(&args.track_id)
-        .ok_or_else(|| McpError::EntityNotFound(format!("track {} not found", args.track_id.get())))?;
+    let track = snapshot.tracks.get(&args.track_id).ok_or_else(|| {
+        McpError::EntityNotFound(format!("track {} not found", args.track_id.get()))
+    })?;
 
     if !args.dry_run && track.freeze_state.is_frozen() {
         return Err(McpError::Bus(BusError::TrackFrozenWriteProtected {

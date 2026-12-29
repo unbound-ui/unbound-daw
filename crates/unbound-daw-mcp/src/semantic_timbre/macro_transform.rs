@@ -409,7 +409,10 @@ fn rules_for_node(kind: &str, macro_id: StyleMacroId) -> &'static [ParamRule] {
                 rationale: "wider:chorus_depth_increase",
             },
         ],
-        (NODE_KIND_FX_STEREO_CHORUS, StyleMacroId::Narrower | StyleMacroId::Tighter | StyleMacroId::Cleaner) => &[
+        (
+            NODE_KIND_FX_STEREO_CHORUS,
+            StyleMacroId::Narrower | StyleMacroId::Tighter | StyleMacroId::Cleaner,
+        ) => &[
             ParamRule {
                 param_id: "stereo_width",
                 op: DeltaOp::Add(-0.45),
@@ -482,7 +485,10 @@ fn rules_for_node(kind: &str, macro_id: StyleMacroId) -> &'static [ParamRule] {
         ],
         (
             NODE_KIND_FX_REVERB,
-            StyleMacroId::Tighter | StyleMacroId::Punchier | StyleMacroId::Cleaner | StyleMacroId::Narrower,
+            StyleMacroId::Tighter
+            | StyleMacroId::Punchier
+            | StyleMacroId::Cleaner
+            | StyleMacroId::Narrower,
         ) => &[
             ParamRule {
                 param_id: "mix",
@@ -860,7 +866,10 @@ fn rules_for_node(kind: &str, macro_id: StyleMacroId) -> &'static [ParamRule] {
                 rationale: "brighter:pluck_damping_open",
             },
         ],
-        (NODE_KIND_SYNTH_PLUCK, StyleMacroId::Warmer | StyleMacroId::Darker | StyleMacroId::Softer) => &[
+        (
+            NODE_KIND_SYNTH_PLUCK,
+            StyleMacroId::Warmer | StyleMacroId::Darker | StyleMacroId::Softer,
+        ) => &[
             ParamRule {
                 param_id: "brightness",
                 op: DeltaOp::Add(-0.25),
@@ -895,7 +904,10 @@ fn rules_for_node(kind: &str, macro_id: StyleMacroId) -> &'static [ParamRule] {
             },
         ],
 
-        (NODE_KIND_SYNTH_WIND, StyleMacroId::Warmer | StyleMacroId::Darker | StyleMacroId::Softer) => &[
+        (
+            NODE_KIND_SYNTH_WIND,
+            StyleMacroId::Warmer | StyleMacroId::Darker | StyleMacroId::Softer,
+        ) => &[
             ParamRule {
                 param_id: "bore_damping",
                 op: DeltaOp::Add(0.22),
@@ -1032,7 +1044,10 @@ pub fn plan_style_macro_transform(
                 node_id: node_id.get(),
                 node_kind: kind_str.to_string(),
                 status: "bypassed".to_string(),
-                message: format!("node {} ({kind_str}) is bypassed and skipped", node_id.get()),
+                message: format!(
+                    "node {} ({kind_str}) is bypassed and skipped",
+                    node_id.get()
+                ),
             });
             continue;
         }

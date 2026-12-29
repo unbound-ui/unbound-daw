@@ -12,9 +12,8 @@ pub use descriptors::{
 pub use lexicon::{
     ConflictPairSpec, ConflictPolicy, DEFAULT_MACRO_INTENSITY, MAX_MACRO_INTENSITY,
     MIN_MACRO_INTENSITY, ResolvedInstructionSet, ResolvedStyleInstruction, StyleConflictRecord,
-    StyleInstructionInput, StyleMacroId, StyleMacroSpec, all_conflict_pairs,
-    all_style_macro_specs, parse_and_resolve_instructions, resolve_style_macro,
-    supported_semantic_node_kinds,
+    StyleInstructionInput, StyleMacroId, StyleMacroSpec, all_conflict_pairs, all_style_macro_specs,
+    parse_and_resolve_instructions, resolve_style_macro, supported_semantic_node_kinds,
 };
 pub use macro_transform::{
     MacroTransformPlan, NodeDiagnostic, ParamChangeDetail, apply_plan_to_project_clone,
