@@ -28,6 +28,7 @@ pub mod harmony_assistant;
 pub mod id;
 pub mod interchange;
 pub mod keymap;
+pub mod memory_budget;
 pub mod midi_compose_pro;
 pub mod midi_fx;
 pub mod midi_record;
