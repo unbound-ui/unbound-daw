@@ -279,6 +279,17 @@ fn invalid_param(node: &PatchNode, param: &str) -> DspError {
     }
 }
 
+#[inline(never)]
+fn build_dj_stem_studio_node(
+    node: &PatchNode,
+    sample_rate_hz: f64,
+) -> Result<NodeProcessor, DspError> {
+    let mut processor =
+        NodeProcessor::DjStemStudio(Box::new(DjStemStudioProcessor::new(sample_rate_hz)));
+    apply_float_and_bool_params(node, &mut processor);
+    Ok(processor)
+}
+
 pub(super) fn build_node_processor(
     node: &PatchNode,
     sample_rate_hz: f64,
@@ -552,12 +563,7 @@ pub(super) fn build_node_processor(
         NODE_KIND_FX_ADAPTIVE_MUSIC_STUDIO => {
             build_adaptive_music_studio_node(node, sample_rate_hz)
         }
-        NODE_KIND_FX_DJ_STEM_STUDIO => {
-            let mut processor =
-                NodeProcessor::DjStemStudio(Box::new(DjStemStudioProcessor::new(sample_rate_hz)));
-            apply_float_and_bool_params(node, &mut processor);
-            Ok(processor)
-        }
+        NODE_KIND_FX_DJ_STEM_STUDIO => build_dj_stem_studio_node(node, sample_rate_hz),
         NODE_KIND_FX_ANALOG_FILTERBANK_STUDIO => {
             let mut processor = NodeProcessor::AnalogFilterbankStudio(Box::new(
                 AnalogFilterbankStudioProcessor::new(sample_rate_hz),

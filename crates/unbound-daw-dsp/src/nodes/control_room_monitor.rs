@@ -223,6 +223,12 @@ impl ControlRoomMonitorProcessor {
     }
 
     #[must_use]
+    #[inline(never)]
+    pub fn new_boxed(sample_rate_hz: f64) -> Box<Self> {
+        Box::new(Self::new(sample_rate_hz))
+    }
+
+    #[must_use]
     pub fn from_core_state(sample_rate_hz: f64, state: &MonitorControllerState) -> Self {
         let mut proc = Self::new(sample_rate_hz);
         proc.apply_core_state(state);
