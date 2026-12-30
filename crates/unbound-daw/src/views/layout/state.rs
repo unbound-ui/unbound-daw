@@ -68,6 +68,7 @@ pub struct WorkspaceLayoutState {
     pub modfx_studio_drawer_active: bool,
     pub fm_additive_drawer_active: bool,
     pub vocal_pitch_harmony_drawer_active: bool,
+    pub drum_trigger_studio_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub modular_studio_drawer_active: bool,
@@ -104,6 +105,7 @@ impl Default for WorkspaceLayoutState {
             modfx_studio_drawer_active: false,
             fm_additive_drawer_active: false,
             vocal_pitch_harmony_drawer_active: false,
+            drum_trigger_studio_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             modular_studio_drawer_active: false,
@@ -143,6 +145,7 @@ impl WorkspaceLayoutState {
         self.modfx_studio_drawer_active = false;
         self.fm_additive_drawer_active = false;
         self.vocal_pitch_harmony_drawer_active = false;
+        self.drum_trigger_studio_drawer_active = false;
         self.preset_browser_active = false;
         self.perf_export_drawer_active = false;
         self.modular_studio_drawer_active = false;
@@ -238,6 +241,12 @@ impl WorkspaceLayoutState {
     pub fn select_vocal_pitch_harmony_tab(&mut self) {
         self.clear_special_drawers();
         self.vocal_pitch_harmony_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_drum_trigger_studio_tab(&mut self) {
+        self.clear_special_drawers();
+        self.drum_trigger_studio_drawer_active = true;
         self.bottom_drawer_open = true;
     }
 

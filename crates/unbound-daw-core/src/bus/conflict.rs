@@ -572,6 +572,13 @@ pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef>
                     path: Some("extra_fields.multitap_bbd_mod_fx_v1".to_string()),
                 });
             }
+            Command::DrumTriggerStudio { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "drum_trigger_studio".to_string(),
+                    entity_id: crate::drum_trigger_model::EXTRA_FIELD_KEY.to_string(),
+                    path: Some("extra_fields.drum_trigger_studio_v1".to_string()),
+                });
+            }
         }
     }
     set.into_iter().collect()

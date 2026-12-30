@@ -1,6 +1,7 @@
 pub mod compressor;
 pub mod drum_designer;
 pub mod drum_kit;
+pub mod drum_trigger_studio_adapter;
 pub mod fm_additive_studio;
 pub mod fm_synth;
 pub mod granular;
@@ -28,6 +29,7 @@ pub mod vocal_pitch_harmony_adapter;
 pub mod wavetable;
 
 use crate::BLOCK_FRAMES;
+use crate::drum_trigger_engine_dsp::DrumTriggerTelemetryFrame;
 use crate::fx_delay_mod::{
     MultiStagePhaser, PingPongTapeDelay, StereoChorusEnsemble, StereoFlanger,
 };
@@ -46,6 +48,7 @@ use crate::vocal_formant_psola_dsp::VocalFormantTelemetry;
 pub use compressor::{Compressor, CompressorParams};
 pub use drum_designer::DrumDesigner;
 pub use drum_kit::{DrumKit, DrumKitParams};
+pub use drum_trigger_studio_adapter::DrumTriggerStudioNode;
 pub use fm_additive_studio::FmAdditiveStudioProcessor;
 pub use fm_synth::SynthFm4;
 pub use granular::GranularSynth;
@@ -123,6 +126,7 @@ pub enum NodeProcessor {
     SpectralDynamicsStudio(Box<spectral_dynamics_adapter::SpectralDynamicsNodeState>),
     MultiTapBbdMod(Box<MultiTapBbdModNode>),
     VocalPitchHarmonyStudio(Box<vocal_pitch_harmony_adapter::VocalPitchHarmonyNodeState>),
+    DrumTriggerStudio(Box<DrumTriggerStudioNode>),
 }
 
 impl NodeProcessor {
@@ -194,6 +198,7 @@ impl NodeProcessor {
                 | Self::SpectralDynamicsStudio(_)
                 | Self::MultiTapBbdMod(_)
                 | Self::VocalPitchHarmonyStudio(_)
+                | Self::DrumTriggerStudio(_)
         )
     }
 
@@ -279,6 +284,13 @@ impl NodeProcessor {
     pub fn vocal_pitch_harmony_telemetry(&self) -> Option<VocalFormantTelemetry> {
         match self {
             Self::VocalPitchHarmonyStudio(node) => Some(node.telemetry()),
+            _ => None,
+        }
+    }
+
+    pub fn drum_trigger_studio_telemetry(&self) -> Option<DrumTriggerTelemetryFrame> {
+        match self {
+            Self::DrumTriggerStudio(node) => Some(node.telemetry()),
             _ => None,
         }
     }
@@ -372,6 +384,7 @@ impl NodeProcessor {
             Self::VocalPitchHarmonyStudio(node) => {
                 vocal_pitch_harmony_adapter::vocal_pitch_harmony_set_float(node, param_hash, value)
             }
+            Self::DrumTriggerStudio(node) => node.set_float_param_by_hash(param_hash, value),
         }
     }
 
@@ -411,6 +424,7 @@ impl NodeProcessor {
                 spectral_dynamics_adapter::spectral_dynamics_set_enum(node, param_hash, index)
             }
             Self::MultiTapBbdMod(node) => node.set_enum_index_by_hash(param_hash, index),
+            Self::DrumTriggerStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             _ => false,
         }
     }
@@ -733,6 +747,9 @@ impl NodeProcessor {
                     }
                     offset += chunk;
                 }
+            }
+            Self::DrumTriggerStudio(node) => {
+                node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
         }
     }

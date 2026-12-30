@@ -515,7 +515,7 @@ impl DependencyTracker {
                     .entry(*target_track_id)
                     .or_insert_with(|| hunk_id.clone());
             }
-            Command::ModFxStudio { .. } => {}
+            Command::ModFxStudio { .. } | Command::DrumTriggerStudio { .. } => {}
         }
         deps.into_iter().collect()
     }
@@ -807,7 +807,8 @@ pub(crate) fn command_primary_track_id(command: &Command) -> Option<TrackId> {
         | Command::CommitSessionToArrangement { .. }
         | Command::FlattenCompToTrack { .. }
         | Command::BakeStepPatternToMidiClip { .. }
-        | Command::ModFxStudio { .. } => None,
+        | Command::ModFxStudio { .. }
+        | Command::DrumTriggerStudio { .. } => None,
         Command::ApplyMidiFxCommand { command } => Some(command.track_id()),
         Command::PrintMidiFxToClip { track_id, .. } => Some(*track_id),
         Command::SliceAudioToDrumPad {
@@ -1152,5 +1153,6 @@ fn command_summary(command: &Command) -> String {
             target_track_id.get()
         ),
         Command::ModFxStudio { .. } => "mod_fx_studio".to_string(),
+        Command::DrumTriggerStudio { .. } => "drum_trigger_studio".to_string(),
     }
 }

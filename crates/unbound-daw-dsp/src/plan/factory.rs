@@ -16,6 +16,7 @@ use crate::fx_reverb_suite::{
 };
 use crate::granular_morph_dsp::{GrainWindowKind, GranularMorphDspConfig, GranularMorphParamBlock};
 use crate::nodes::drum_designer::{DrumDesigner, DrumDesignerParams, DrumRoundRobinMode};
+use crate::nodes::drum_trigger_studio_adapter::DrumTriggerStudioNode;
 use crate::nodes::fm_additive_studio::FmAdditiveStudioProcessor;
 use crate::nodes::fm_synth::{FmAlgorithm, SynthFm4, SynthFm4Params};
 use crate::nodes::granular::{GranularParams, GranularSynth, GranularWindowKind};
@@ -48,18 +49,19 @@ use crate::tape_console_dsp::{
 use crate::vocal_formant_psola_dsp::VocalFormantPsolaParams;
 use crate::{
     DspError, NODE_KIND_DRUM_DESIGNER, NODE_KIND_DRUM_KIT, NODE_KIND_FX_ANALOG_SATURATOR,
-    NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_LOFI_BITCRUSHER,
-    NODE_KIND_FX_MID_SIDE_EQ, NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
-    NODE_KIND_FX_MULTITAP_BBD_MOD, NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT,
-    NODE_KIND_FX_REVERB, NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SOFT_LIMITER,
-    NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO, NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY,
-    NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER,
-    NODE_KIND_FX_TAPE_CONSOLE_STUDIO, NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER,
-    NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS,
-    NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4, NODE_KIND_SYNTH_GRANULAR,
-    NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD,
-    NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PHYS_MODEL_STUDIO, NODE_KIND_SYNTH_PLUCK,
-    NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
+    NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_DRUM_TRIGGER_STUDIO,
+    NODE_KIND_FX_LOFI_BITCRUSHER, NODE_KIND_FX_MID_SIDE_EQ, NODE_KIND_FX_MULTI_PHASER,
+    NODE_KIND_FX_MULTIBAND_COMP, NODE_KIND_FX_MULTITAP_BBD_MOD, NODE_KIND_FX_PARAMETRIC_EQ,
+    NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB, NODE_KIND_FX_REVERB_SUITE,
+    NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO, NODE_KIND_FX_STEREO_CHORUS,
+    NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER,
+    NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_CONSOLE_STUDIO, NODE_KIND_FX_TAPE_DELAY,
+    NODE_KIND_FX_TRANSIENT_SHAPER, NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT,
+    NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4,
+    NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD,
+    NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PHYS_MODEL_STUDIO,
+    NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND,
+    RenderSeed,
 };
 use unbound_daw_core::patch::{ParamKey, ParamValue, PatchNode};
 
@@ -965,6 +967,9 @@ pub(super) fn build_node_processor(
         NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO => {
             build_vocal_pitch_harmony_node(node, sample_rate_hz, seed)
         }
+        NODE_KIND_FX_DRUM_TRIGGER_STUDIO => {
+            build_drum_trigger_studio_node(node, sample_rate_hz, seed)
+        }
         NODE_KIND_FX_LOFI_BITCRUSHER => {
             let cfg = LoFiBitcrusherConfig {
                 bit_depth: param_float(node, "bit_depth", 12.0)?,
@@ -1153,4 +1158,24 @@ fn build_vocal_pitch_harmony_node(
     let bypass = param_bool(node, "bypass", false)?;
     let state = VocalPitchHarmonyNodeState::new(sample_rate_hz, seed, params, bypass);
     Ok(NodeProcessor::VocalPitchHarmonyStudio(Box::new(state)))
+}
+
+#[inline(never)]
+fn build_drum_trigger_studio_node(
+    node: &PatchNode,
+    sample_rate_hz: f64,
+    seed: RenderSeed,
+) -> Result<NodeProcessor, DspError> {
+    let mut inner = DrumTriggerStudioNode::new(sample_rate_hz, seed)
+        .map_err(|_| invalid_param(node, NODE_KIND_FX_DRUM_TRIGGER_STUDIO))?;
+    let phase_idx = match param_enum(node, "phase_align_mode", "auto_cross_corr")? {
+        "auto_cross_corr" => 0,
+        "manual_samples" => 1,
+        "disabled" => 2,
+        _ => return Err(invalid_param(node, "phase_align_mode")),
+    };
+    let _ = inner.set_enum_index_by_hash(param_key_hash("phase_align_mode"), phase_idx);
+    let mut processor = NodeProcessor::DrumTriggerStudio(Box::new(inner));
+    apply_float_and_bool_params(node, &mut processor);
+    Ok(processor)
 }

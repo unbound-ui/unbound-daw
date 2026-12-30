@@ -81,6 +81,10 @@ impl DawApp {
                 self.workspace.layout.select_vocal_pitch_harmony_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectDrumTriggerStudioTab => {
+                self.workspace.layout.select_drum_trigger_studio_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::SelectPresetLibraryTab => {
                 self.workspace.layout.select_presets_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
