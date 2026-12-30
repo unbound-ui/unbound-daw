@@ -1007,6 +1007,37 @@ impl UiEngineBridge for ShellEngineBridge {
     fn expression_map_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
         self.expression_map_studio_redo_impl()
     }
+
+    fn film_scoring_studio_load(
+        &self,
+    ) -> Result<
+        Option<unbound_daw_core::film_scoring_studio_bridge::FilmScoringStudioState>,
+        BridgeError,
+    > {
+        self.film_scoring_studio_load_impl()
+    }
+
+    fn film_scoring_studio_commit(
+        &mut self,
+        label: &str,
+        state: Option<unbound_daw_core::film_scoring_studio_bridge::FilmScoringStudioState>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.film_scoring_studio_commit_impl(label, state)
+    }
+
+    fn film_scoring_studio_health_check(
+        &self,
+    ) -> unbound_daw_core::film_scoring_studio_bridge::FilmScoringExtensionHealth {
+        self.film_scoring_studio_health_check_impl()
+    }
+
+    fn film_scoring_studio_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.film_scoring_studio_undo_impl()
+    }
+
+    fn film_scoring_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.film_scoring_studio_redo_impl()
+    }
 }
 
 impl ShellEngineBridge {

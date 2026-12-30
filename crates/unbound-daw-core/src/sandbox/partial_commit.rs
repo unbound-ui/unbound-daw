@@ -71,6 +71,7 @@ impl DependencyTracker {
             | Command::SetControlRoomState { .. }
             | Command::SetSoundLibraryState { .. }
             | Command::SetExpressionMapStudioState { .. }
+            | Command::SetFilmScoringStudioState { .. }
             | Command::SetTimebase { .. }
             | Command::SetLoopRegion { .. }
             | Command::ApplyTempoWriteOp { .. }
@@ -792,6 +793,7 @@ pub(crate) fn command_primary_track_id(command: &Command) -> Option<TrackId> {
         | Command::SetControlRoomState { .. }
         | Command::SetSoundLibraryState { .. }
         | Command::SetExpressionMapStudioState { .. }
+        | Command::SetFilmScoringStudioState { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddBus { .. }
@@ -968,6 +970,7 @@ fn command_summary(command: &Command) -> String {
         Command::SetExpressionMapStudioState { .. } => {
             "set_expression_map_studio_state".to_string()
         }
+        Command::SetFilmScoringStudioState { .. } => "set_film_scoring_studio_state".to_string(),
         Command::SetTimebase { .. } => "set_timebase".to_string(),
         Command::SetLoopRegion { .. } => "set_loop_region".to_string(),
         Command::AddTrack { track_id, .. } => format!("add_track({})", track_id.get()),

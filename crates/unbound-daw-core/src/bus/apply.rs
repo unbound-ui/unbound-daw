@@ -13,6 +13,9 @@ use crate::electric_piano_studio_bridge::store_project_electric_piano_optional;
 use crate::expression_map_studio_bridge::{
     store_project_expression_maps_optional, validate_expression_map_studio_state,
 };
+use crate::film_scoring_studio_bridge::{
+    store_project_film_scoring_optional, validate_film_scoring_studio_state,
+};
 use crate::fm_additive_studio_bridge::store_project_fm_additive_optional;
 use crate::freeze::TrackFreezeState;
 use crate::guitar_tab_studio_bridge::{
@@ -244,6 +247,14 @@ fn apply_command(
             }
             store_project_expression_maps_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidExpressionMapStudioState(err.to_string()))?;
+        }
+        Command::SetFilmScoringStudioState { state } => {
+            if let Some(film_state) = state {
+                validate_film_scoring_studio_state(film_state)
+                    .map_err(|err| BusError::InvalidFilmScoringStudioState(err.to_string()))?;
+            }
+            store_project_film_scoring_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidFilmScoringStudioState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

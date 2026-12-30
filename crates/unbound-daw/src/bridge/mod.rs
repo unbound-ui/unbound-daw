@@ -20,6 +20,8 @@ pub mod export;
 pub mod expression_map_studio_bridge;
 pub mod expression_map_studio_ops;
 pub mod file_dialog;
+pub mod film_scoring_bridge;
+pub mod film_scoring_ops;
 pub mod fm_additive_bridge;
 pub mod freeze_ops;
 pub mod granular_morph_bridge;

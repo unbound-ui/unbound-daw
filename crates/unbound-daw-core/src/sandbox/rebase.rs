@@ -475,6 +475,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetExpressionMapStudioState { .. } => {
                 fp.project_metadata.insert("expression_maps_studio_v1");
             }
+            Command::SetFilmScoringStudioState { .. } => {
+                fp.project_metadata.insert("film_scoring_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }
