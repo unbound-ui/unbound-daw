@@ -36,6 +36,7 @@ use crate::project_archive::ProjectArchiveMetadata;
 use crate::sampler_mastering::SamplerMatrixSpec;
 use crate::session_launcher::{ArrangementWritePlan, SessionCommand};
 use crate::session_launcher_model::SessionMatrixModel;
+use crate::sound_library_index::SoundLibraryState;
 use crate::spatial_reverb_model::SpatialReverbProjectState;
 use crate::step_sequencer::{StepPatternId, StepSequencerCommand};
 use crate::tempo_map::{AudioStretchMode, StretchRatioMilli};
@@ -126,6 +127,9 @@ pub enum Command {
     },
     SetControlRoomState {
         state: Option<Box<crate::control_room::MonitorControllerState>>,
+    },
+    SetSoundLibraryState {
+        state: Option<Box<SoundLibraryState>>,
     },
     SetTimebase {
         timebase: Timebase,

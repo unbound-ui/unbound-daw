@@ -24,4 +24,5 @@ mod w2_control_surface_rt;
 mod w2_drum_trigger_rt;
 mod w2_guitar_tab_rt;
 mod w2_session_launch_rt;
+mod w2_sound_library_rt;
 mod w2_tonewheel_organ_rt;

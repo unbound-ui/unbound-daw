@@ -29,6 +29,7 @@ pub mod stereo_chorus;
 pub mod stereo_delay;
 pub mod stereo_imager;
 pub mod svf_filter;
+pub mod sync_audition;
 pub mod synth_bass;
 pub mod synth_lead;
 pub mod synth_pad;
@@ -90,6 +91,7 @@ pub use stereo_chorus::{StereoChorus, StereoChorusParams};
 pub use stereo_delay::{StereoDelay, StereoDelayParams};
 pub use stereo_imager::{StereoImager, StereoImagerParams};
 pub use svf_filter::{SvfFilter, SvfMode, SvfParams};
+pub use sync_audition::SyncAuditionProcessor;
 pub use synth_bass::{SynthBass, SynthBassParams};
 pub use synth_lead::{LEAD_MAX_VOICES, SynthLead, SynthLeadParams};
 pub use synth_pad::{PAD_MAX_VOICES, SynthPad, SynthPadParams};
@@ -165,6 +167,7 @@ pub enum NodeProcessor {
     SessionLaunchStudio(Box<SessionLaunchStudioProcessor>),
     GuitarTabStudio(Box<GuitarTabStudioNode>),
     ControlRoomMonitor(Box<ControlRoomMonitorProcessor>),
+    SyncAudition(Box<SyncAuditionProcessor>),
 }
 
 impl NodeProcessor {
@@ -252,6 +255,7 @@ impl NodeProcessor {
                 | Self::SessionLaunchStudio(_)
                 | Self::GuitarTabStudio(_)
                 | Self::ControlRoomMonitor(_)
+                | Self::SyncAudition(_)
         )
     }
 
@@ -448,6 +452,13 @@ impl NodeProcessor {
         }
     }
 
+    pub fn sync_audition_telemetry(&self) -> Option<crate::sync_audition_dsp::AuditionTelemetry> {
+        match self {
+            Self::SyncAudition(node) => Some(node.telemetry_snapshot()),
+            _ => None,
+        }
+    }
+
     pub fn set_tempo_bpm(&mut self, bpm: f64) {
         if !bpm.is_finite() {
             return;
@@ -463,6 +474,7 @@ impl NodeProcessor {
             Self::DjStemStudio(node) => node.set_tempo_bpm(bpm),
             Self::AnalogFilterbankStudio(node) => node.set_tempo_bpm(bpm),
             Self::SessionLaunchStudio(node) => node.set_tempo_bpm(bpm),
+            Self::SyncAudition(node) => node.set_tempo_bpm(bpm),
             _ => {}
         }
     }
@@ -559,6 +571,7 @@ impl NodeProcessor {
             Self::SessionLaunchStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::GuitarTabStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::ControlRoomMonitor(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::SyncAudition(node) => node.set_float_param_by_hash(param_hash, value),
         }
     }
 
@@ -614,6 +627,7 @@ impl NodeProcessor {
             Self::SessionLaunchStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::GuitarTabStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::ControlRoomMonitor(node) => node.set_enum_index_by_hash(param_hash, index),
+            Self::SyncAudition(node) => node.set_enum_index_by_hash(param_hash, index),
             _ => false,
         }
     }
@@ -1007,6 +1021,9 @@ impl NodeProcessor {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
             Self::ControlRoomMonitor(node) => {
+                node.process_range(in_l, in_r, out_l, out_r, start, end);
+            }
+            Self::SyncAudition(node) => {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
         }

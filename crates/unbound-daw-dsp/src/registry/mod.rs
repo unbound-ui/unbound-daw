@@ -13,6 +13,7 @@ mod fx_multitap_bbd_mod;
 mod fx_session_launch_studio;
 mod fx_spatial;
 mod fx_spectral_dynamics;
+mod fx_sync_audition;
 mod fx_tape_console;
 mod fx_vocal_pitch_harmony;
 mod instruments;
@@ -91,12 +92,13 @@ pub const NODE_KIND_FX_BROADCAST_LOUDNESS_QC: &str = "fx.broadcast_loudness_qc_v
 pub const NODE_KIND_FX_SESSION_LAUNCH_STUDIO: &str = "fx.session_launch_studio_v1";
 pub const NODE_KIND_FX_GUITAR_TAB_STUDIO: &str = "fx.guitar_tab_studio";
 pub const NODE_KIND_FX_CONTROL_ROOM_MONITOR: &str = "fx.control_room_monitor_v1";
+pub const NODE_KIND_FX_SYNC_AUDITION: &str = "fx.sync_audition_v1";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 52] = [
+const ALL_NODE_KINDS: [&str; 53] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -149,6 +151,7 @@ const ALL_NODE_KINDS: [&str; 52] = [
     NODE_KIND_FX_SESSION_LAUNCH_STUDIO,
     NODE_KIND_FX_GUITAR_TAB_STUDIO,
     NODE_KIND_FX_CONTROL_ROOM_MONITOR,
+    NODE_KIND_FX_SYNC_AUDITION,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -280,6 +283,7 @@ impl DspNodeRegistry {
             fx_session_launch_studio::build_session_launch_studio_descriptor(),
             fx_guitar_tab_studio::build_guitar_tab_studio_descriptor(),
             fx_control_room_monitor::build_control_room_monitor_descriptor(),
+            fx_sync_audition::build_sync_audition_descriptor(),
         ]
         .into_iter()
         .flatten()

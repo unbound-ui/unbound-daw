@@ -153,6 +153,8 @@ pub enum BusError {
     InvalidGuitarTabStudioState(String),
     #[error("invalid control room state: {0}")]
     InvalidControlRoomState(String),
+    #[error("invalid sound library state: {0}")]
+    InvalidSoundLibraryState(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]

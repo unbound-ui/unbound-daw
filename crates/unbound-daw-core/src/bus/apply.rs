@@ -22,6 +22,7 @@ use crate::multiband_saturator_bridge::store_project_saturator_optional;
 use crate::patch::{NodeRegistry, PatchGraph};
 use crate::project_archive::store_project_archive_metadata;
 use crate::session_studio_bridge::store_project_live_session_optional;
+use crate::sound_library_studio_bridge::store_project_sound_library_optional;
 use crate::spatial_reverb_model::store_project_spatial_reverb_optional;
 use crate::tonewheel_organ_studio_bridge::store_project_organ_studio_optional;
 
@@ -223,6 +224,15 @@ fn apply_command(
             }
             store_project_control_room_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidControlRoomState(err.to_string()))?;
+        }
+        Command::SetSoundLibraryState { state } => {
+            if let Some(lib_state) = state.as_deref() {
+                lib_state
+                    .validate()
+                    .map_err(|err| BusError::InvalidSoundLibraryState(err.to_string()))?;
+            }
+            store_project_sound_library_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidSoundLibraryState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;
