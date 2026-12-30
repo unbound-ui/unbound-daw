@@ -1,3 +1,4 @@
+pub mod analog_filterbank_studio;
 pub mod channel_vocoder_studio_adapter;
 pub mod compressor;
 pub mod dj_stem_studio;
@@ -52,6 +53,7 @@ use crate::spectral_dynamics_dsp::SpectralDynamicsTelemetrySnapshot;
 use crate::tape_console_dsp::{TapeConsoleStudioProcessor, TapeConsoleTelemetryFrame};
 use crate::vocal_formant_psola_dsp::VocalFormantTelemetry;
 
+pub use analog_filterbank_studio::AnalogFilterbankStudioProcessor;
 pub use compressor::{Compressor, CompressorParams};
 pub use dj_stem_studio::DjStemStudioProcessor;
 pub use drum_designer::DrumDesigner;
@@ -142,6 +144,7 @@ pub enum NodeProcessor {
     DjStemStudio(Box<DjStemStudioProcessor>),
     MultibandSaturatorStudio(Box<multiband_saturator_adapter::MultibandSaturatorNodeState>),
     ChannelVocoderStudio(Box<channel_vocoder_studio_adapter::ChannelVocoderStudioNodeState>),
+    AnalogFilterbankStudio(Box<AnalogFilterbankStudioProcessor>),
 }
 
 impl NodeProcessor {
@@ -221,6 +224,7 @@ impl NodeProcessor {
                 | Self::DjStemStudio(_)
                 | Self::MultibandSaturatorStudio(_)
                 | Self::ChannelVocoderStudio(_)
+                | Self::AnalogFilterbankStudio(_)
         )
     }
 
@@ -357,6 +361,15 @@ impl NodeProcessor {
         }
     }
 
+    pub fn analog_filterbank_studio_telemetry(
+        &self,
+    ) -> Option<crate::analog_filterbank_dsp::AnalogFilterMeterSnapshot> {
+        match self {
+            Self::AnalogFilterbankStudio(node) => Some(node.meter_snapshot()),
+            _ => None,
+        }
+    }
+
     pub fn set_tempo_bpm(&mut self, bpm: f64) {
         if !bpm.is_finite() {
             return;
@@ -370,6 +383,7 @@ impl NodeProcessor {
             }
             Self::FmAdditiveStudio(node) => node.set_tempo_bpm(bpm),
             Self::DjStemStudio(node) => node.set_tempo_bpm(bpm),
+            Self::AnalogFilterbankStudio(node) => node.set_tempo_bpm(bpm),
             _ => {}
         }
     }
@@ -459,6 +473,7 @@ impl NodeProcessor {
                     node, param_hash, value,
                 )
             }
+            Self::AnalogFilterbankStudio(node) => node.set_float_param_by_hash(param_hash, value),
         }
     }
 
@@ -505,6 +520,7 @@ impl NodeProcessor {
             Self::MultibandSaturatorStudio(node) => {
                 multiband_saturator_adapter::multiband_saturator_set_enum(node, param_hash, index)
             }
+            Self::AnalogFilterbankStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             _ => false,
         }
     }
@@ -877,6 +893,9 @@ impl NodeProcessor {
                     }
                     offset += chunk;
                 }
+            }
+            Self::AnalogFilterbankStudio(node) => {
+                node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
         }
     }

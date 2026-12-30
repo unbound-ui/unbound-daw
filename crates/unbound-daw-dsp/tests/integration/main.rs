@@ -47,6 +47,7 @@ mod m9_perf_bench_matrix;
 mod mixer_bus_routing;
 mod offline_wav_gate;
 mod registry_and_telemetry;
+mod w2_analog_filterbank_dsp;
 mod w2_channel_vocoder_dsp;
 mod w2_dj_stem_dsp;
 mod w2_drum_trigger_studio_dsp;

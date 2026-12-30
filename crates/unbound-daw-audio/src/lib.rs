@@ -1,3 +1,4 @@
+pub mod analog_filterbank_rt;
 pub mod audio_capture_virtual;
 pub mod audio_input;
 pub mod backend;
@@ -24,6 +25,10 @@ pub mod snapshot;
 pub mod telemetry_fft;
 pub mod tonewheel_organ_rt;
 
+pub use analog_filterbank_rt::{
+    AnalogFilterbankRtProcessor, AnalogFilterbankUiTelemetryConsumer,
+    create_analog_filterbank_rt_channel,
+};
 pub use audio_capture_virtual::{
     AudioCaptureStateMachine, DEFAULT_VIRTUAL_AUDIO_INPUT_ID, DEFAULT_VIRTUAL_AUDIO_INPUT_NAME,
     VirtualAudioInjectHandle, VirtualAudioInputStream, VirtualLoopbackAudioInputBackend,

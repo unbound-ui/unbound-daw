@@ -1,3 +1,4 @@
+pub mod analog_filterbank_studio_bridge;
 pub mod audio_backend;
 pub mod audio_capture;
 pub mod audio_clips;
