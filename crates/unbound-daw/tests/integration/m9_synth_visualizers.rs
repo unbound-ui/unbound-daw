@@ -176,6 +176,12 @@ fn m9_synth_visualizers_end_to_end_interactions_and_primitive_budget() {
 
 #[test]
 fn m9_synth_visualizers_offscreen_render_dual_theme_hidpi() {
+    let capture_dir =
+        std::env::var_os("SYNTH_VISUALIZERS_CAPTURE_DIR").map(std::path::PathBuf::from);
+    if let Some(dir) = &capture_dir {
+        std::fs::create_dir_all(dir).expect("create capture dir");
+    }
+
     let cases = [
         ("standard_1280x800_dark", 1280_u32, 800_u32, ThemeKind::Dark),
         (
@@ -216,6 +222,11 @@ fn m9_synth_visualizers_offscreen_render_dual_theme_hidpi() {
 
         let full_rect = Rect::new(0.0, 0.0, w as f32, h as f32);
         assert!(!img.region_is_uniform(full_rect));
+
+        if let Some(dir) = &capture_dir {
+            let png_path = dir.join(format!("{name}.png"));
+            img.save_png(&png_path).expect("save screenshot png");
+        }
 
         if name == "standard_1280x800_dark" {
             standard_dark_img = Some(img);
