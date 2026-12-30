@@ -86,12 +86,88 @@ pub struct DrumTriggerChannelSnapshot {
     pub redo_len: usize,
 }
 
+pub const DEFAULT_MIDI_EXPORT_BUFFER_CAPACITY: usize = 4096;
+pub const DEFAULT_MIDI_EXPORT_CHANNEL: u8 = 9;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DrumTriggerMidiExportEvent {
+    pub channel_id: u32,
+    pub piece_kind: DrumPieceKind,
+    pub midi_channel: u8,
+    pub note: u8,
+    pub velocity: u8,
+    pub sample_frame: u64,
+    pub duration_samples: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DryWetAbSlot {
+    A,
+    B,
+}
+
+impl DryWetAbSlot {
+    #[must_use]
+    pub const fn toggled(self) -> Self {
+        match self {
+            Self::A => Self::B,
+            Self::B => Self::A,
+        }
+    }
+
+    #[must_use]
+    pub const fn label_zh(self) -> &'static str {
+        match self {
+            Self::A => "对比槽位 A",
+            Self::B => "对比槽位 B",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DryWetAbState {
+    pub active_slot: DryWetAbSlot,
+    pub slot_a_mix: f32,
+    pub slot_b_mix: f32,
+}
+
+impl Default for DryWetAbState {
+    fn default() -> Self {
+        Self::new_dry_wet()
+    }
+}
+
+impl DryWetAbState {
+    #[must_use]
+    pub const fn new_dry_wet() -> Self {
+        Self {
+            active_slot: DryWetAbSlot::B,
+            slot_a_mix: MIN_DRY_WET_MIX,
+            slot_b_mix: MAX_DRY_WET_MIX,
+        }
+    }
+
+    #[must_use]
+    pub const fn active_mix(self) -> f32 {
+        match self.active_slot {
+            DryWetAbSlot::A => self.slot_a_mix,
+            DryWetAbSlot::B => self.slot_b_mix,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct DrumTriggerBridge {
     state: DrumTriggerStudioState,
     history: DrumTriggerHistory,
     active_channel_id: Option<u32>,
     telemetry: DrumTriggerTelemetrySnapshot,
+    midi_export_buffer: Vec<DrumTriggerMidiExportEvent>,
+    midi_export_capacity: usize,
+    midi_export_channel: u8,
+    midi_export_dropped_count: u64,
+    piece_midi_note_overrides: BTreeMap<DrumPieceKind, u8>,
+    ab_states: BTreeMap<u32, DryWetAbState>,
     status_message_zh: String,
 }
 
@@ -110,11 +186,33 @@ impl DrumTriggerBridge {
         } else {
             "当前工程尚无鼓件触发通道".to_owned()
         };
+        let mut ab_states = BTreeMap::new();
+        for (&channel_id, channel) in &state.channels {
+            let slot_b_mix = clamp_finite(
+                channel.phase_config.dry_wet_mix,
+                MIN_DRY_WET_MIX,
+                MAX_DRY_WET_MIX,
+            );
+            ab_states.insert(
+                channel_id,
+                DryWetAbState {
+                    active_slot: DryWetAbSlot::B,
+                    slot_a_mix: MIN_DRY_WET_MIX,
+                    slot_b_mix,
+                },
+            );
+        }
         Self {
             state,
             history: DrumTriggerHistory::new(),
             active_channel_id,
             telemetry: DrumTriggerTelemetrySnapshot::default(),
+            midi_export_buffer: Vec::new(),
+            midi_export_capacity: DEFAULT_MIDI_EXPORT_BUFFER_CAPACITY,
+            midi_export_channel: DEFAULT_MIDI_EXPORT_CHANNEL,
+            midi_export_dropped_count: 0,
+            piece_midi_note_overrides: BTreeMap::new(),
+            ab_states,
             status_message_zh,
         }
     }
@@ -635,6 +733,211 @@ impl DrumTriggerBridge {
             })
     }
 
+    #[must_use]
+    pub fn midi_export_buffer(&self) -> &[DrumTriggerMidiExportEvent] {
+        &self.midi_export_buffer
+    }
+
+    #[must_use]
+    pub fn midi_export_len(&self) -> usize {
+        self.midi_export_buffer.len()
+    }
+
+    #[must_use]
+    pub fn midi_export_capacity(&self) -> usize {
+        self.midi_export_capacity
+    }
+
+    #[must_use]
+    pub fn midi_export_channel(&self) -> u8 {
+        self.midi_export_channel
+    }
+
+    #[must_use]
+    pub fn midi_export_dropped_count(&self) -> u64 {
+        self.midi_export_dropped_count
+    }
+
+    pub fn set_midi_export_capacity(&mut self, capacity: usize) {
+        let clamped = capacity.max(1);
+        self.midi_export_capacity = clamped;
+        if self.midi_export_buffer.len() > clamped {
+            let overflow = self.midi_export_buffer.len() - clamped;
+            self.midi_export_buffer.drain(0..overflow);
+            self.midi_export_dropped_count = self
+                .midi_export_dropped_count
+                .saturating_add(overflow as u64);
+        }
+        self.status_message_zh = format!("已将导出事件缓冲容量设为 {clamped}");
+    }
+
+    pub fn set_midi_export_channel(&mut self, midi_channel: u8) {
+        let clamped = midi_channel.min(15);
+        self.midi_export_channel = clamped;
+        self.status_message_zh = format!("已将导出音符通道设为 {}", clamped + 1);
+    }
+
+    pub fn set_piece_midi_note(&mut self, piece_kind: DrumPieceKind, note: u8) {
+        let clamped = note.min(MAX_VELOCITY);
+        self.piece_midi_note_overrides.insert(piece_kind, clamped);
+        self.status_message_zh =
+            format!("已将{}映射至音高 {clamped}", piece_kind.display_name_zh());
+    }
+
+    #[must_use]
+    pub fn resolve_piece_midi_note(&self, piece_kind: DrumPieceKind) -> u8 {
+        self.piece_midi_note_overrides
+            .get(&piece_kind)
+            .copied()
+            .unwrap_or_else(|| piece_kind.default_midi_note())
+            .min(MAX_VELOCITY)
+    }
+
+    pub fn record_midi_export_event(
+        &mut self,
+        channel_id: u32,
+        sample_frame: u64,
+        velocity: u8,
+        duration_samples: u32,
+    ) -> Result<DrumTriggerMidiExportEvent, DrumTriggerError> {
+        let piece_kind = self
+            .state
+            .channels
+            .get(&channel_id)
+            .ok_or(DrumTriggerError::ChannelNotFound { channel_id })?
+            .piece_kind;
+        let event = DrumTriggerMidiExportEvent {
+            channel_id,
+            piece_kind,
+            midi_channel: self.midi_export_channel,
+            note: self.resolve_piece_midi_note(piece_kind),
+            velocity: velocity.clamp(MIN_VELOCITY, MAX_VELOCITY),
+            sample_frame,
+            duration_samples: duration_samples.max(1),
+        };
+        if self.midi_export_buffer.len() >= self.midi_export_capacity {
+            let overflow = self.midi_export_buffer.len() + 1 - self.midi_export_capacity;
+            self.midi_export_buffer.drain(0..overflow);
+            self.midi_export_dropped_count = self
+                .midi_export_dropped_count
+                .saturating_add(overflow as u64);
+        }
+        self.midi_export_buffer.push(event.clone());
+        self.status_message_zh = format!(
+            "已缓冲{}触发事件（共 {} 条）",
+            piece_kind.display_name_zh(),
+            self.midi_export_buffer.len()
+        );
+        Ok(event)
+    }
+
+    pub fn drain_midi_export_buffer(&mut self) -> Vec<DrumTriggerMidiExportEvent> {
+        let mut drained = std::mem::take(&mut self.midi_export_buffer);
+        drained.sort_by_key(|event| (event.sample_frame, event.channel_id, event.note));
+        self.status_message_zh = format!("已导出并清空 {} 条鼓组触发事件", drained.len());
+        drained
+    }
+
+    pub fn clear_midi_export_buffer(&mut self) {
+        self.midi_export_buffer.clear();
+        self.midi_export_dropped_count = 0;
+        self.status_message_zh = "已清空鼓组触发导出事件缓冲".to_owned();
+    }
+
+    pub fn dry_wet_ab_state(&self, channel_id: u32) -> Result<DryWetAbState, DrumTriggerError> {
+        let channel = self
+            .state
+            .channels
+            .get(&channel_id)
+            .ok_or(DrumTriggerError::ChannelNotFound { channel_id })?;
+        if let Some(ab) = self.ab_states.get(&channel_id) {
+            return Ok(*ab);
+        }
+        Ok(DryWetAbState {
+            active_slot: DryWetAbSlot::B,
+            slot_a_mix: MIN_DRY_WET_MIX,
+            slot_b_mix: clamp_finite(
+                channel.phase_config.dry_wet_mix,
+                MIN_DRY_WET_MIX,
+                MAX_DRY_WET_MIX,
+            ),
+        })
+    }
+
+    pub fn set_dry_wet_ab_mix(
+        &mut self,
+        channel_id: u32,
+        slot: DryWetAbSlot,
+        mix: f32,
+    ) -> Result<f32, DrumTriggerError> {
+        let mut ab = self.dry_wet_ab_state(channel_id)?;
+        let clamped = clamp_finite(mix, MIN_DRY_WET_MIX, MAX_DRY_WET_MIX);
+        match slot {
+            DryWetAbSlot::A => ab.slot_a_mix = clamped,
+            DryWetAbSlot::B => ab.slot_b_mix = clamped,
+        }
+        self.ab_states.insert(channel_id, ab);
+        if ab.active_slot == slot {
+            self.apply_dry_wet_mix_value(channel_id, clamped)?;
+        }
+        self.status_message_zh = format!("已更新{}的干湿混合比例", slot.label_zh());
+        Ok(clamped)
+    }
+
+    pub fn select_dry_wet_ab_slot(
+        &mut self,
+        channel_id: u32,
+        slot: DryWetAbSlot,
+    ) -> Result<f32, DrumTriggerError> {
+        let mut ab = self.dry_wet_ab_state(channel_id)?;
+        let current_mix = self
+            .state
+            .channels
+            .get(&channel_id)
+            .ok_or(DrumTriggerError::ChannelNotFound { channel_id })?
+            .phase_config
+            .dry_wet_mix;
+        match ab.active_slot {
+            DryWetAbSlot::A => {
+                ab.slot_a_mix = clamp_finite(current_mix, MIN_DRY_WET_MIX, MAX_DRY_WET_MIX);
+            }
+            DryWetAbSlot::B => {
+                ab.slot_b_mix = clamp_finite(current_mix, MIN_DRY_WET_MIX, MAX_DRY_WET_MIX);
+            }
+        }
+        ab.active_slot = slot;
+        let target_mix = ab.active_mix();
+        self.ab_states.insert(channel_id, ab);
+        self.apply_dry_wet_mix_value(channel_id, target_mix)?;
+        self.status_message_zh = format!("已切换至{}", slot.label_zh());
+        Ok(target_mix)
+    }
+
+    pub fn toggle_dry_wet_ab(&mut self, channel_id: u32) -> Result<DryWetAbSlot, DrumTriggerError> {
+        let next_slot = self.dry_wet_ab_state(channel_id)?.active_slot.toggled();
+        self.select_dry_wet_ab_slot(channel_id, next_slot)?;
+        Ok(next_slot)
+    }
+
+    fn apply_dry_wet_mix_value(
+        &mut self,
+        channel_id: u32,
+        dry_wet_mix: f32,
+    ) -> Result<(), DrumTriggerError> {
+        let mut phase = self
+            .state
+            .channels
+            .get(&channel_id)
+            .ok_or(DrumTriggerError::ChannelNotFound { channel_id })?
+            .phase_config
+            .clone();
+        phase.dry_wet_mix = clamp_finite(dry_wet_mix, MIN_DRY_WET_MIX, MAX_DRY_WET_MIX);
+        self.apply_command(DrumTriggerCommand::UpdatePhaseConfig {
+            channel_id,
+            phase_config: phase,
+        })
+    }
+
     fn sync_active_channel_fallback(&mut self) {
         if let Some(id) = self.active_channel_id {
             if !self.state.channels.contains_key(&id) {
@@ -991,6 +1294,85 @@ mod tests {
         let index = bridge.channel_index_by_piece();
         assert!(index.contains_key(&DrumPieceKind::Kick));
         assert!(index.contains_key(&DrumPieceKind::SnareTop));
+        Ok(())
+    }
+
+    #[test]
+    fn test_midi_export_buffer_record_override_and_drain_sorted() -> Result<(), DrumTriggerError> {
+        let mut bridge = DrumTriggerBridge::new_standard_kit();
+        bridge.set_midi_export_channel(9);
+        bridge.set_piece_midi_note(DrumPieceKind::Kick, 35);
+
+        let ev_late = bridge.record_midi_export_event(1, 2400, 200, 512)?;
+        let ev_early = bridge.record_midi_export_event(2, 480, 0, 0)?;
+
+        assert_eq!(ev_late.note, 35);
+        assert_eq!(ev_late.velocity, MAX_VELOCITY);
+        assert_eq!(ev_late.midi_channel, 9);
+        assert_eq!(ev_early.velocity, MIN_VELOCITY);
+        assert_eq!(ev_early.duration_samples, 1);
+        assert_eq!(bridge.midi_export_len(), 2);
+
+        let drained = bridge.drain_midi_export_buffer();
+        assert_eq!(drained.len(), 2);
+        assert_eq!(drained[0].sample_frame, 480);
+        assert_eq!(drained[1].sample_frame, 2400);
+        assert_eq!(bridge.midi_export_len(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn test_midi_export_buffer_capacity_ring_drop_and_clear() -> Result<(), DrumTriggerError> {
+        let mut bridge = DrumTriggerBridge::new_standard_kit();
+        bridge.set_midi_export_capacity(2);
+        bridge.record_midi_export_event(1, 100, 90, 64)?;
+        bridge.record_midi_export_event(1, 200, 100, 64)?;
+        bridge.record_midi_export_event(1, 300, 110, 64)?;
+
+        assert_eq!(bridge.midi_export_len(), 2);
+        assert_eq!(bridge.midi_export_dropped_count(), 1);
+        assert_eq!(bridge.midi_export_buffer()[0].sample_frame, 200);
+        assert_eq!(bridge.midi_export_buffer()[1].sample_frame, 300);
+
+        bridge.clear_midi_export_buffer();
+        assert_eq!(bridge.midi_export_len(), 0);
+        assert_eq!(bridge.midi_export_dropped_count(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn test_dry_wet_ab_toggle_preserves_slot_mixes() -> Result<(), DrumTriggerError> {
+        let mut bridge = DrumTriggerBridge::new_standard_kit();
+        bridge.set_dry_wet_ab_mix(1, DryWetAbSlot::A, 0.15)?;
+        bridge.set_dry_wet_ab_mix(1, DryWetAbSlot::B, 0.85)?;
+
+        let slot_a = bridge.toggle_dry_wet_ab(1)?;
+        assert_eq!(slot_a, DryWetAbSlot::A);
+        assert!((bridge.channel_snapshot(1)?.dry_wet_mix - 0.15).abs() < 1e-4);
+
+        let slot_b = bridge.toggle_dry_wet_ab(1)?;
+        assert_eq!(slot_b, DryWetAbSlot::B);
+        assert!((bridge.channel_snapshot(1)?.dry_wet_mix - 0.85).abs() < 1e-4);
+
+        let state = bridge.dry_wet_ab_state(1)?;
+        assert_eq!(state.active_slot.label_zh(), "对比槽位 B");
+        assert!((state.slot_a_mix - 0.15).abs() < 1e-4);
+        assert!((state.slot_b_mix - 0.85).abs() < 1e-4);
+        Ok(())
+    }
+
+    #[test]
+    fn test_dry_wet_ab_sanitizes_non_finite_and_rejects_missing_channel()
+    -> Result<(), DrumTriggerError> {
+        let mut bridge = DrumTriggerBridge::new_standard_kit();
+        let sanitized = bridge.set_dry_wet_ab_mix(1, DryWetAbSlot::A, f32::NAN)?;
+        assert!((sanitized - 0.0).abs() < 1e-6);
+
+        let missing = bridge.toggle_dry_wet_ab(999);
+        assert!(matches!(
+            missing,
+            Err(DrumTriggerError::ChannelNotFound { channel_id: 999 })
+        ));
         Ok(())
     }
 }
