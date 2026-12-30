@@ -321,6 +321,7 @@ pub mod deterministic_replay_cert;
 pub mod drum_slicer_dsp;
 pub mod mastering_compliance_dsp;
 pub mod mastering_match_dsp;
+pub mod orchestral_stage_dsp;
 pub mod realtime_load_shedder;
 pub mod spectral_inpaint_dsp;
 pub mod studio_chain_router_dsp;
