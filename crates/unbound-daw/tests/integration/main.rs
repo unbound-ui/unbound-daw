@@ -35,6 +35,7 @@ mod m8_hardware_prefs_views;
 mod m8_project_archive;
 mod m8_streaming_delivery_views;
 mod m9_macro_mod_ui;
+mod m9_synth_visualizers;
 mod shell_smoke;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;

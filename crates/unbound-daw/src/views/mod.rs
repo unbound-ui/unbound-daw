@@ -31,6 +31,7 @@ pub mod step_sequencer;
 pub mod streaming_delivery;
 pub mod studio_theme;
 pub mod studio_transport;
+pub mod synth_visualizers;
 pub mod tempo_track;
 pub mod timeline;
 pub mod timeline_clip_ops;
