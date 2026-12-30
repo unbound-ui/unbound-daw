@@ -254,3 +254,4 @@ pub enum DspError {
     #[error("wav error: {0}")]
     Wav(String),
 }
+pub mod microtonal_synth_dsp;
