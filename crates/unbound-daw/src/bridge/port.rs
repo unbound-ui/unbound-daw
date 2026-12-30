@@ -1033,4 +1033,41 @@ pub trait UiEngineBridge: Send {
             "当前桥接未启用影视配乐与时间码工作室重做".to_string(),
         ))
     }
+
+    fn adaptive_music_studio_load(
+        &self,
+    ) -> Result<Option<unbound_daw_core::adaptive_music_model::AdaptiveMusicDocument>, BridgeError>
+    {
+        Ok(None)
+    }
+
+    fn adaptive_music_studio_commit(
+        &mut self,
+        _label: &str,
+        _state: Option<unbound_daw_core::adaptive_music_model::AdaptiveMusicDocument>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用游戏交互动态音乐工作台状态提交".to_string(),
+        ))
+    }
+
+    fn adaptive_music_studio_health_check(
+        &self,
+    ) -> unbound_daw_core::adaptive_music_studio_bridge::AdaptiveMusicExtensionHealth {
+        unbound_daw_core::adaptive_music_studio_bridge::adaptive_music_health_check(
+            &self.active_project(),
+        )
+    }
+
+    fn adaptive_music_studio_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用游戏交互动态音乐工作台撤销".to_string(),
+        ))
+    }
+
+    fn adaptive_music_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用游戏交互动态音乐工作台重做".to_string(),
+        ))
+    }
 }

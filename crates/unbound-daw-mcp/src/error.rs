@@ -318,6 +318,7 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         BusError::InvalidTuningSystemState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
         BusError::InvalidSpatialStudioState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
         BusError::InvalidInstrumentBuilderDocument(_) => ERR_MODEL_OR_PATCH_INVARIANT,
+        BusError::InvalidAdaptiveMusicStudioState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
     }
 }
 
@@ -396,6 +397,7 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         BusError::InvalidTuningSystemState(_) => "invalid_tuning_system_state",
         BusError::InvalidSpatialStudioState(_) => "invalid_spatial_studio_state",
         BusError::InvalidInstrumentBuilderDocument(_) => "invalid_instrument_builder_document",
+        BusError::InvalidAdaptiveMusicStudioState(_) => "invalid_adaptive_music_studio_state",
     }
 }
 

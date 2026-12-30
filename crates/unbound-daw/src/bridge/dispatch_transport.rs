@@ -1038,6 +1038,35 @@ impl UiEngineBridge for ShellEngineBridge {
     fn film_scoring_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
         self.film_scoring_studio_redo_impl()
     }
+
+    fn adaptive_music_studio_load(
+        &self,
+    ) -> Result<Option<unbound_daw_core::adaptive_music_model::AdaptiveMusicDocument>, BridgeError>
+    {
+        self.adaptive_music_studio_load_impl()
+    }
+
+    fn adaptive_music_studio_commit(
+        &mut self,
+        label: &str,
+        state: Option<unbound_daw_core::adaptive_music_model::AdaptiveMusicDocument>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.adaptive_music_studio_commit_impl(label, state)
+    }
+
+    fn adaptive_music_studio_health_check(
+        &self,
+    ) -> unbound_daw_core::adaptive_music_studio_bridge::AdaptiveMusicExtensionHealth {
+        self.adaptive_music_studio_health_check_impl()
+    }
+
+    fn adaptive_music_studio_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.adaptive_music_studio_undo_impl()
+    }
+
+    fn adaptive_music_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.adaptive_music_studio_redo_impl()
+    }
 }
 
 impl ShellEngineBridge {

@@ -1,4 +1,5 @@
 mod fx;
+mod fx_adaptive_music_studio;
 mod fx_analog_filterbank_studio;
 mod fx_broadcast_loudness_qc;
 mod fx_channel_vocoder_studio;
@@ -103,12 +104,13 @@ pub const NODE_KIND_FX_FILM_SCORING_CUE: &str = "fx.film_scoring_cue";
 pub const NODE_KIND_SYNTH_MICROTONAL_TUNING_STUDIO: &str = "synth.microtonal_tuning_studio_v1";
 pub const NODE_KIND_FX_SPATIAL_STUDIO: &str = "fx.spatial_studio_v1";
 pub const NODE_KIND_INST_MULTISAMPLE_BUILDER: &str = "inst.multisample_builder";
+pub const NODE_KIND_FX_ADAPTIVE_MUSIC_STUDIO: &str = "fx.adaptive_music_studio";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 58] = [
+const ALL_NODE_KINDS: [&str; 59] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -167,6 +169,7 @@ const ALL_NODE_KINDS: [&str; 58] = [
     NODE_KIND_SYNTH_MICROTONAL_TUNING_STUDIO,
     NODE_KIND_FX_SPATIAL_STUDIO,
     NODE_KIND_INST_MULTISAMPLE_BUILDER,
+    NODE_KIND_FX_ADAPTIVE_MUSIC_STUDIO,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -304,6 +307,7 @@ impl DspNodeRegistry {
             synth_microtonal_tuning_studio::build_microtonal_tuning_studio_descriptor(),
             fx_spatial_studio::build_spatial_studio_descriptor(),
             inst_multisample_builder::build_multisample_builder_descriptor(),
+            fx_adaptive_music_studio::build_adaptive_music_studio_descriptor(),
         ]
         .into_iter()
         .flatten()

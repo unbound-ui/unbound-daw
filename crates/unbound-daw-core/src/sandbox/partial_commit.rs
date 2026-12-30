@@ -75,6 +75,7 @@ impl DependencyTracker {
             | Command::SetTuningSystemState { .. }
             | Command::SetSpatialStudioState { .. }
             | Command::SetInstrumentBuilderDocument { .. }
+            | Command::SetAdaptiveMusicStudioState { .. }
             | Command::SetTimebase { .. }
             | Command::SetLoopRegion { .. }
             | Command::ApplyTempoWriteOp { .. }
@@ -800,6 +801,7 @@ pub(crate) fn command_primary_track_id(command: &Command) -> Option<TrackId> {
         | Command::SetTuningSystemState { .. }
         | Command::SetSpatialStudioState { .. }
         | Command::SetInstrumentBuilderDocument { .. }
+        | Command::SetAdaptiveMusicStudioState { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddBus { .. }
@@ -981,6 +983,9 @@ fn command_summary(command: &Command) -> String {
         Command::SetSpatialStudioState { .. } => "set_spatial_studio_state".to_string(),
         Command::SetInstrumentBuilderDocument { .. } => {
             "set_instrument_builder_document".to_string()
+        }
+        Command::SetAdaptiveMusicStudioState { .. } => {
+            "set_adaptive_music_studio_state".to_string()
         }
         Command::SetTimebase { .. } => "set_timebase".to_string(),
         Command::SetLoopRegion { .. } => "set_loop_region".to_string(),

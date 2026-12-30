@@ -48,6 +48,7 @@ mod mixer_bus_routing;
 mod offline_wav_gate;
 mod registry_and_telemetry;
 mod w2_acoustic_drum_studio_dsp;
+mod w2_adaptive_music_studio_dsp;
 mod w2_analog_filterbank_dsp;
 mod w2_broadcast_loudness_dsp;
 mod w2_channel_vocoder_dsp;

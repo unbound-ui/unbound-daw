@@ -39,6 +39,7 @@ mod patch;
 mod persistence;
 mod timebase;
 mod w2_acoustic_drum_studio_bridge;
+mod w2_adaptive_music_studio_bridge;
 mod w2_analog_filterbank_bridge;
 mod w2_broadcast_loudness_bridge;
 mod w2_control_room_bridge;

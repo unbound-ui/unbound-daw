@@ -256,6 +256,7 @@ pub mod tuning_system;
 
 pub mod acoustic_ir_synthesizer;
 pub mod adaptive_music_model;
+pub mod adaptive_music_studio_bridge;
 pub mod adaptive_transition_planner;
 pub mod algorithmic_polyrhythm_model;
 pub mod algorithmic_variation_solver;

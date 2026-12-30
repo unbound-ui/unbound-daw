@@ -51,6 +51,7 @@ mod shell_smoke;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;
 mod w2_acoustic_drum_studio_e2e;
+mod w2_adaptive_music_studio_e2e;
 mod w2_analog_filterbank_studio_e2e;
 mod w2_broadcast_loudness_studio_e2e;
 mod w2_control_room_studio_e2e;

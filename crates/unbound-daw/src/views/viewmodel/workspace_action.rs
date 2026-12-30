@@ -215,6 +215,7 @@ pub enum WorkspaceAction {
     SelectTuningStudioTab,
     SelectSpatialStudioTab,
     SelectInstrumentBuilderStudioTab,
+    SelectAdaptiveMusicStudioTab,
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
     SelectModularStudioTab,

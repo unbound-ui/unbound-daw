@@ -165,6 +165,8 @@ pub enum BusError {
     InvalidSpatialStudioState(String),
     #[error("invalid instrument builder document: {0}")]
     InvalidInstrumentBuilderDocument(String),
+    #[error("invalid adaptive music studio state: {0}")]
+    InvalidAdaptiveMusicStudioState(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]
