@@ -44,6 +44,7 @@ pub mod timeline;
 pub mod timeline_clip_ops;
 pub mod timeline_elastic;
 pub mod timeline_nav;
+pub mod track_batch;
 pub mod track_header_pro;
 pub mod tracks;
 pub mod transport;

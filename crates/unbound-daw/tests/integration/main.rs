@@ -42,6 +42,7 @@ mod m9_macro_mod_ui;
 mod m9_sidechain_routing;
 mod m9_synth_visualizers;
 mod m9_template_studio;
+mod m9_track_batch;
 mod shell_smoke;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;
