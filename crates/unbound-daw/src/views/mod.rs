@@ -1437,4 +1437,5 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
 }
 
 pub mod a11y_focus_orchestrator;
+pub mod a11y_keymap_panel;
 pub mod a11y_visual_guard;
