@@ -448,6 +448,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetTonewheelOrganState { .. } => {
                 fp.project_metadata.insert("tonewheel_organ_rotary_v1");
             }
+            Command::SetAnalogFilterbankState { .. } => {
+                fp.project_metadata.insert("analog_filterbank_studio_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }

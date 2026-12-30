@@ -1,4 +1,5 @@
 mod fx;
+mod fx_analog_filterbank_studio;
 mod fx_channel_vocoder_studio;
 mod fx_dj_stem_studio;
 mod fx_drum_trigger_studio;
@@ -77,12 +78,13 @@ pub const NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO: &str = "fx.multiband_saturato
 pub const NODE_KIND_FX_CHANNEL_VOCODER_STUDIO: &str = "fx.channel_vocoder_studio";
 pub const NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO: &str = "synth.electric_piano_studio";
 pub const NODE_KIND_SYNTH_TONEWHEEL_ORGAN_STUDIO: &str = "synth.tonewheel_organ_studio";
+pub const NODE_KIND_FX_ANALOG_FILTERBANK_STUDIO: &str = "fx.analog_filterbank_studio_v1";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 45] = [
+const ALL_NODE_KINDS: [&str; 46] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -128,6 +130,7 @@ const ALL_NODE_KINDS: [&str; 45] = [
     NODE_KIND_FX_CHANNEL_VOCODER_STUDIO,
     NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO,
     NODE_KIND_SYNTH_TONEWHEEL_ORGAN_STUDIO,
+    NODE_KIND_FX_ANALOG_FILTERBANK_STUDIO,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -252,6 +255,7 @@ impl DspNodeRegistry {
             fx_channel_vocoder_studio::build_channel_vocoder_studio_descriptor(),
             synth_electric_piano_studio::build_electric_piano_studio_descriptor(),
             synth_tonewheel_organ_studio::build_tonewheel_organ_studio_descriptor(),
+            fx_analog_filterbank_studio::build_analog_filterbank_studio_descriptor(),
         ]
         .into_iter()
         .flatten()

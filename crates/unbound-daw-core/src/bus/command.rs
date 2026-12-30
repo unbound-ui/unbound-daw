@@ -3,6 +3,7 @@ use std::num::NonZeroUsize;
 
 use serde::{Deserialize, Serialize};
 
+use crate::analog_filterbank_model::AnalogFilterbankStudioState;
 use crate::arranger_track::ArrangerCommand;
 use crate::audio_clip::{AudioAssetRef, AudioClip};
 use crate::audio_slicing::{AudioSlicePlan, AudioSlicingCommand};
@@ -99,6 +100,9 @@ pub enum Command {
     },
     SetTonewheelOrganState {
         state: Option<Box<OrganStudioState>>,
+    },
+    SetAnalogFilterbankState {
+        state: Option<Box<AnalogFilterbankStudioState>>,
     },
     SetTimebase {
         timebase: Timebase,

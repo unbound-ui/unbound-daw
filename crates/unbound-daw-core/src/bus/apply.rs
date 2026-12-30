@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::analog_filterbank_studio_bridge::store_project_analog_filterbank_optional;
 use crate::diff::{ProjectDiff, compute_project_diff};
 use crate::dj_stem_studio_bridge::store_project_dj_stem_optional;
 use crate::electric_piano_studio_bridge::store_project_electric_piano_optional;
@@ -151,6 +152,15 @@ fn apply_command(
             }
             store_project_organ_studio_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidTonewheelOrganState(err.to_string()))?;
+        }
+        Command::SetAnalogFilterbankState { state } => {
+            if let Some(anafilt_state) = state.as_deref() {
+                anafilt_state
+                    .validate()
+                    .map_err(|err| BusError::InvalidAnalogFilterbankState(err.to_string()))?;
+            }
+            store_project_analog_filterbank_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidAnalogFilterbankState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

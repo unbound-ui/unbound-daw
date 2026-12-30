@@ -123,6 +123,7 @@ pub(super) fn guard_frozen_track_write(
         | Command::SetMultibandSaturatorState { .. }
         | Command::SetElectricPianoState { .. }
         | Command::SetTonewheelOrganState { .. }
+        | Command::SetAnalogFilterbankState { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddTrack { .. }

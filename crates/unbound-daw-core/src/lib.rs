@@ -294,6 +294,7 @@ pub mod acoustic_drum_model;
 pub mod acoustic_drum_planner;
 pub mod analog_filterbank_model;
 pub mod analog_filterbank_planner;
+pub mod analog_filterbank_studio_bridge;
 pub mod channel_vocoder_model;
 pub mod electric_piano_model;
 pub mod electric_piano_planner;

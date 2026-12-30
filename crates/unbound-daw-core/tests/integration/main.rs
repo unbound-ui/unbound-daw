@@ -38,6 +38,7 @@ mod model;
 mod patch;
 mod persistence;
 mod timebase;
+mod w2_analog_filterbank_bridge;
 mod w2_dj_stem_bridge;
 mod w2_drum_trigger_studio_bridge;
 mod w2_electric_piano_bridge;
