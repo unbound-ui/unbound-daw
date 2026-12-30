@@ -1561,3 +1561,5 @@ pub mod fm_matrix_harmonic_canvas_ui;
 pub mod vocal_harmony_console_ui;
 
 pub mod vocal_pitch_blob_canvas_ui;
+
+pub mod fm_mseg_operator_console_ui;
