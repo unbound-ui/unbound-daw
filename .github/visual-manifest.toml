@@ -41,7 +41,7 @@ ui_paths = [
 [capture]
 artifact_source = "workflow-artifact"
 artifact_pattern = "unbound-daw-*"
-driver = "node .github/visual-scenarios/run-m5-visual-capture.mjs"
+driver = "node .github/visual-scenarios/run-m8-visual-capture.mjs"
 coverage_check_cmd = "node .github/visual-scenarios/check-visual-coverage.mjs"
 settle_timeout_ms = 8000
 
@@ -62,6 +62,33 @@ label = "visual-board"
 regression_issue_title = "[Visual Regression]"
 regression_issue_number = 0
 regression_label = "visual-regression"
+
+[[visual_boards]]
+id = "m8-commercial-release"
+name = "M8 商业级全场景双平台多模态终验矩阵（M5–M8 工作区、Session View、混音台/FFT+LUFS、白盒合成器、硬件偏好/归档/流媒体交付）"
+watch_paths = ["crates/unbound-daw/src/**", "crates/unbound-daw-dsp/src/**", "crates/unbound-daw-core/src/**", "crates/unbound-daw-audio/src/**", "crates/unbound-daw-mcp/src/**", ".github/visual-scenarios/**"]
+issue_number = 0
+
+[[surfaces]]
+id = "daw-m8-commercial-release"
+board = "m8-commercial-release"
+name = "DAW M8 商业级全场景终验：M5–M8 核心工作区、演奏视图、全景混音台与 FFT/LUFS、旗舰白盒合成器、硬件偏好/归档重定位与流媒体交付"
+description = "M8 Milestone #32 (#276) 商业级双平台多模态终验矩阵：覆盖 Windows + Linux × 深/浅双主题 × 标准 1600×900 / HiDPI 1280×800 @ 1.5× / 窄视口 1024×720 @ 1.5×，完整实拍 M5 四栏主壳工作区、M6 Session View 演奏网格、M5/M7 全景调音台与实时 FFT/LUFS 可视化、M7 旗舰白盒合成器、M8 硬件音频偏好设置、M8 工程归档与丢失素材重定位器、M8 商业流媒体交付向导（Spotify -14 LUFS 母带 + 全分轨 Stem + JSON/Markdown 合规证书与 SHA-256 校验），以及由真实 UI 动作（daw.transport.play）触发、携带非静音 AAC 音轨（峰值 >= -50 dBFS）的 H.264 +faststart MP4 端到端录屏"
+viewport = "1600x900"
+overlay = false
+states = [
+  { id = "m8_core_workspace_arrangement", description = "M5–M8 核心四栏工作区主壳、专业走带与双时基 LCD、时间轴与钢琴卷帘实拍（1600×900 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-m8-visual-capture.mjs --scenario .github/visual-scenarios/m8-commercial-matrix.json --only m8_core_workspace_arrangement" },
+  { id = "m8_session_view_clip_launcher", description = "M6 Session View 演奏视图与 Clip/场景触发矩阵实拍（1600×900 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-m8-visual-capture.mjs --scenario .github/visual-scenarios/m8-commercial-matrix.json --only m8_session_view_clip_launcher" },
+  { id = "m8_mixer_fft_lufs_hidpi", description = "M5/M7 全景调音台与实时 FFT 频谱 / LUFS 响度计 HiDPI 1.5× 实拍（1280×800 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-m8-visual-capture.mjs --scenario .github/visual-scenarios/m8-commercial-matrix.json --only m8_mixer_fft_lufs_hidpi" },
+  { id = "m8_flagship_whitebox_synth_hidpi", description = "M7 旗舰白盒合成器音色设计与实时调制抽屉 HiDPI 1.5× 实拍（1280×800 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-m8-visual-capture.mjs --scenario .github/visual-scenarios/m8-commercial-matrix.json --only m8_flagship_whitebox_synth_hidpi" },
+  { id = "m8_hardware_prefs_dialog", description = "M8 硬件与音频驱动偏好设置弹窗（48kHz / 缓冲帧 / 测试音）实拍（1600×900 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-m8-visual-capture.mjs --scenario .github/visual-scenarios/m8-commercial-matrix.json --only m8_hardware_prefs_dialog" },
+  { id = "m8_archive_relocator_dialog", description = "M8 工程收集归档与丢失素材重定位器弹窗实拍（1600×900 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-m8-visual-capture.mjs --scenario .github/visual-scenarios/m8-commercial-matrix.json --only m8_archive_relocator_dialog" },
+  { id = "m8_streaming_delivery_wizard", description = "M8 商业流媒体成品交付向导（Spotify -14 LUFS 母带、全分轨 Stem 与响度合规证书）实拍（1600×900 @ 1.5×，深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-m8-visual-capture.mjs --scenario .github/visual-scenarios/m8-commercial-matrix.json --only m8_streaming_delivery_wizard" },
+  { id = "m8_narrow_viewport_compact_hidpi", description = "M5–M8 窄视口 1024×720 @ 1.5× 自动折叠零重叠与实时母带可视化实拍（深/浅双主题）", media = "webp", script = "node .github/visual-scenarios/run-m8-visual-capture.mjs --scenario .github/visual-scenarios/m8-commercial-matrix.json --only m8_narrow_viewport_compact_hidpi" },
+]
+flows = [
+  { id = "m8_commercial_release_workflow", description = "M5–M8 全场景商业交付端到端带声录屏：编曲工作区、Session View、白盒合成器、全景混音台、UI 播放触发带声采集、硬件偏好、归档重定位、Spotify -14 LUFS 母带与全分轨导出及双主题热切（H.264 +faststart + 真实 AAC 非静音音轨）", media = "mp4", audio = true, audio_min_peak_db = -50, ui_trigger = "daw.transport.play", script = "node .github/visual-scenarios/run-m8-visual-capture.mjs --scenario .github/visual-scenarios/m8-commercial-matrix.json --only m8_commercial_release_workflow" },
+]
 
 [[visual_boards]]
 id = "m5-workspace"

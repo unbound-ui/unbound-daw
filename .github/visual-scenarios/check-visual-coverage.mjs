@@ -23,7 +23,7 @@ const FORBIDDEN_SKIP_VISUAL_RE = new RegExp("\\[" + "skip-" + "visual(?::\\s*[^\
 
 const REPO_ROOT = process.cwd();
 const MANIFEST_PATH = path.join(REPO_ROOT, ".github", "visual-manifest.toml");
-const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "m5-workspace.json");
+const SCENARIO_PATH = path.join(REPO_ROOT, ".github", "visual-scenarios", "m8-commercial-matrix.json");
 
 function resolveDefaultBoardId(manifestPath = MANIFEST_PATH) {
   if (fs.existsSync(manifestPath)) {
@@ -36,22 +36,46 @@ function resolveDefaultBoardId(manifestPath = MANIFEST_PATH) {
   return "epoch8-workspace";
 }
 
+function parseInlineBlock(blockBody) {
+  const entries = [];
+  const itemRe = /\{([^}]+)\}/g;
+  let m;
+  while ((m = itemRe.exec(blockBody)) !== null) {
+    const body = m[1];
+    const id = body.match(/id\s*=\s*"([^"]+)"/)?.[1] ?? "";
+    const media = body.match(/media\s*=\s*"([^"]+)"/)?.[1] ?? "";
+    const script = body.match(/script\s*=\s*"([^"]*)"/)?.[1] ?? "";
+    const audioMatch = body.match(/audio\s*=\s*(true|false)/);
+    const peakMatch = body.match(/audio_min_peak_db\s*=\s*(-?[0-9]+(?:\.[0-9]+)?)/);
+    const triggerMatch = body.match(/ui_trigger\s*=\s*"([^"]+)"/);
+    entries.push({
+      id,
+      media,
+      script,
+      audio: audioMatch ? audioMatch[1] === "true" : false,
+      audioMinPeakDb: peakMatch ? Number(peakMatch[1]) : null,
+      uiTrigger: triggerMatch?.[1] ?? "",
+    });
+  }
+  return entries;
+}
+
 function extractInlineEntries(tomlText, key) {
   const blockMatch = tomlText.match(new RegExp(`${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`, "m"));
   if (!blockMatch) {
     return [];
   }
-  const entries = [];
-  const itemRe = /\{([^}]+)\}/g;
+  return parseInlineBlock(blockMatch[1]);
+}
+
+function extractAllInlineEntries(tomlText, key) {
+  const re = new RegExp(`${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`, "gm");
+  const all = [];
   let m;
-  while ((m = itemRe.exec(blockMatch[1])) !== null) {
-    const body = m[1];
-    const id = body.match(/id\s*=\s*"([^"]+)"/)?.[1] ?? "";
-    const media = body.match(/media\s*=\s*"([^"]+)"/)?.[1] ?? "";
-    const script = body.match(/script\s*=\s*"([^"]*)"/)?.[1] ?? "";
-    entries.push({ id, media, script });
+  while ((m = re.exec(tomlText)) !== null) {
+    all.push(...parseInlineBlock(m[1]));
   }
-  return entries;
+  return all;
 }
 
 export function readWebpDimensions(buf) {
@@ -183,7 +207,12 @@ export function inspectIsoBmffMp4(buf) {
     errors.push(`mp4 is not +faststart: moov@${moovBox.offset} appears after mdat@${mdatBox.offset}`);
   }
   let mvhd = null;
+  let hasAudioTrack = false;
   if (moovBox) {
+    const moovSlice = buf.subarray(moovBox.payloadStart, moovBox.end);
+    hasAudioTrack =
+      moovSlice.includes(Buffer.from("mp4a", "ascii")) ||
+      moovSlice.includes(Buffer.from("soun", "ascii"));
     mvhd = parseMvhdDuration(buf, moovBox.payloadStart, moovBox.end);
     if (!mvhd) {
       errors.push("missing or invalid 'mvhd' box inside 'moov'");
@@ -197,6 +226,7 @@ export function inspectIsoBmffMp4(buf) {
     ok: errors.length === 0,
     errors,
     faststart,
+    hasAudioTrack,
     durationSecs: mvhd?.durationSecs ?? null,
     boxes: boxes.map((b) => b.type),
   };
@@ -232,6 +262,8 @@ export function verifyManifestAndScenario(manifestPath = MANIFEST_PATH, scenario
 
   const states = extractInlineEntries(toml, "states");
   const flows = extractInlineEntries(toml, "flows");
+  const allManifestStates = extractAllInlineEntries(toml, "states");
+  const allManifestFlows = extractAllInlineEntries(toml, "flows");
 
   if (states.length === 0) {
     errors.push("manifest must declare at least one state");
@@ -240,12 +272,22 @@ export function verifyManifestAndScenario(manifestPath = MANIFEST_PATH, scenario
     errors.push("manifest must declare at least one flow");
   }
 
-  for (const entry of [...states, ...flows]) {
+  for (const entry of [...allManifestStates, ...allManifestFlows]) {
     if (!entry.id) {
       errors.push("manifest entry missing id");
     }
     if (!entry.script || entry.script.trim().length === 0) {
       errors.push(`manifest entry '${entry.id}' has empty script`);
+    }
+  }
+  for (const entry of allManifestStates) {
+    if (entry.media !== "webp") {
+      errors.push(`manifest state '${entry.id}' must use webp media (got '${entry.media}')`);
+    }
+  }
+  for (const entry of allManifestFlows) {
+    if (entry.media !== "mp4") {
+      errors.push(`manifest flow '${entry.id}' must use mp4 media (got '${entry.media}')`);
     }
   }
 
@@ -282,6 +324,7 @@ export function verifyManifestAndScenario(manifestPath = MANIFEST_PATH, scenario
     errors.push("scenario must include at least one 1280x800 @ 1.5x HiDPI spot-check state");
   }
 
+  let hasAudioFlow = false;
   for (const f of flows) {
     if (f.media !== "mp4") {
       errors.push(`flow '${f.id}' must use mp4 media`);
@@ -305,6 +348,33 @@ export function verifyManifestAndScenario(manifestPath = MANIFEST_PATH, scenario
     if (milestones < 3) {
       errors.push(`flow '${f.id}' must declare at least 3 milestone dwell steps (found ${milestones})`);
     }
+    if (f.audio || fc.audio) {
+      hasAudioFlow = true;
+      const minDb = f.audioMinPeakDb ?? fc.audioMinPeakDb;
+      if (!Number.isFinite(minDb) || minDb < -50) {
+        errors.push(`audio flow '${f.id}' must declare audio_min_peak_db >= -50 (got ${minDb})`);
+      }
+      if (!f.uiTrigger && !fc.uiTrigger) {
+        errors.push(`audio flow '${f.id}' must declare ui_trigger`);
+      }
+    }
+  }
+
+  if (scenario.name === "m8-commercial-matrix") {
+    if (!hasAudioFlow) {
+      errors.push("m8-commercial-matrix must declare at least one audio-enabled MP4 flow");
+    }
+    const milestoneTags = new Set(
+      (scenario.states ?? [])
+        .map((s) => String(s.milestone || ""))
+        .flatMap((tag) => tag.split(/[^A-Za-z0-9]+/))
+        .filter(Boolean),
+    );
+    for (const requiredMilestone of ["M5", "M6", "M7", "M8"]) {
+      if (!milestoneTags.has(requiredMilestone)) {
+        errors.push(`m8-commercial-matrix missing coverage for milestone ${requiredMilestone}`);
+      }
+    }
   }
 
   return errors;
@@ -316,10 +386,11 @@ export function verifyArtifactBundle(artifactsDir, scenarioPath = SCENARIO_PATH)
   const defaultViewport = scenario.viewport ?? { width: 1280, height: 800 };
   const healthPath = path.join(artifactsDir, "driver-health.json");
 
+  let health = null;
   if (!fs.existsSync(healthPath)) {
     errors.push("missing driver-health.json");
   } else {
-    const health = JSON.parse(fs.readFileSync(healthPath, "utf8"));
+    health = JSON.parse(fs.readFileSync(healthPath, "utf8"));
     if (health.ok !== true) {
       errors.push("driver-health.json ok is not true");
     }
@@ -392,6 +463,25 @@ export function verifyArtifactBundle(artifactsDir, scenarioPath = SCENARIO_PATH)
     for (const err of mp4Check.errors) {
       errors.push(`${flow.id}.mp4: ${err}`);
     }
+    if (flow.audio) {
+      if (!mp4Check.hasAudioTrack) {
+        errors.push(`${flow.id}.mp4: missing AAC/soun audio track in ISO BMFF moov`);
+      }
+      const minDb = Number.isFinite(Number(flow.audioMinPeakDb)) ? Number(flow.audioMinPeakDb) : -50;
+      const audioCheck = health?.audioChecks?.[flow.id];
+      if (!audioCheck || typeof audioCheck !== "object") {
+        errors.push(`${flow.id}.mp4: missing audioChecks entry in driver-health.json`);
+      } else if (
+        audioCheck.pass !== true ||
+        typeof audioCheck.measuredPeakDb !== "number" ||
+        !Number.isFinite(audioCheck.measuredPeakDb) ||
+        audioCheck.measuredPeakDb < minDb
+      ) {
+        errors.push(
+          `${flow.id}.mp4: silent or below-threshold audio track (peak=${audioCheck.measuredPeakDb} dBFS < ${minDb} dBFS)`,
+        );
+      }
+    }
   }
 
   const exportDir = path.join(artifactsDir, "exports");
@@ -430,6 +520,34 @@ export function verifyArtifactBundle(artifactsDir, scenarioPath = SCENARIO_PATH)
       }
       if (report.nan_inf_count !== 0) {
         errors.push(`acoustic-report.json nan_inf_count=${report.nan_inf_count}`);
+      }
+    }
+    if (scenario.requireDeliveryCertificate) {
+      const deliverySummaryPath = path.join(exportDir, "delivery-compliance-summary.json");
+      if (!fs.existsSync(deliverySummaryPath)) {
+        errors.push("missing exports/delivery-compliance-summary.json (loudness compliance certificate summary)");
+      } else {
+        const summary = JSON.parse(fs.readFileSync(deliverySummaryPath, "utf8"));
+        if (summary.ok !== true) {
+          errors.push("delivery-compliance-summary.json ok is not true");
+        }
+        if (summary.sha256_verified !== true) {
+          errors.push("delivery-compliance-summary.json sha256_verified is not true");
+        }
+        if (typeof summary.stem_count !== "number" || summary.stem_count < 1) {
+          errors.push(`delivery-compliance-summary.json invalid stem_count=${summary.stem_count}`);
+        }
+        if (typeof summary.target_lufs !== "number" || Math.abs(summary.target_lufs - -14.0) > 0.5) {
+          errors.push(`delivery-compliance-summary.json target_lufs=${summary.target_lufs} does not match Spotify -14 LUFS`);
+        }
+        const jsonCertFile = summary.json_certificate ? path.join(exportDir, summary.json_certificate) : "";
+        const mdCertFile = summary.markdown_certificate ? path.join(exportDir, summary.markdown_certificate) : "";
+        if (!jsonCertFile || !fs.existsSync(jsonCertFile) || fs.statSync(jsonCertFile).size === 0) {
+          errors.push("missing or empty JSON loudness compliance certificate in exports/");
+        }
+        if (!mdCertFile || !fs.existsSync(mdCertFile) || fs.statSync(mdCertFile).size === 0) {
+          errors.push("missing or empty Markdown loudness compliance certificate in exports/");
+        }
       }
     }
   }
@@ -815,14 +933,20 @@ function makeIsoBox(type, payload) {
   return buf;
 }
 
-export function createSyntheticMp4({ durationSecs = 4.0, faststart = true, includeFtyp = true } = {}) {
+export function createSyntheticMp4({ durationSecs = 4.0, faststart = true, includeFtyp = true, withAudio = true } = {}) {
   const ftyp = makeIsoBox("ftyp", Buffer.from("isom\x00\x00\x02\x00isomiso2avc1mp41", "binary"));
   const mvhdPayload = Buffer.alloc(100, 0);
   mvhdPayload[0] = 0;
   mvhdPayload.writeUInt32BE(1000, 12);
   mvhdPayload.writeUInt32BE(Math.round(durationSecs * 1000), 16);
   const mvhd = makeIsoBox("mvhd", mvhdPayload);
-  const moov = makeIsoBox("moov", mvhd);
+  const moovChildren = [mvhd];
+  if (withAudio) {
+    const hdlr = makeIsoBox("hdlr", Buffer.from("\x00\x00\x00\x00\x00\x00\x00\x00soun\x00\x00\x00\x00", "binary"));
+    const mp4a = makeIsoBox("mp4a", Buffer.alloc(16, 0));
+    moovChildren.push(makeIsoBox("trak", Buffer.concat([hdlr, mp4a])));
+  }
+  const moov = makeIsoBox("moov", Buffer.concat(moovChildren));
   const mdat = makeIsoBox("mdat", Buffer.alloc(256, 0x4d));
   const parts = [];
   if (includeFtyp) parts.push(ftyp);
@@ -856,25 +980,46 @@ function createValidFixture(baseDir) {
   fs.mkdirSync(path.join(baseDir, "exports"), { recursive: true });
   fs.writeFileSync(
     path.join(baseDir, "driver-health.json"),
-    JSON.stringify({ ok: true, errors: [], skippedActions: 0 }),
+    JSON.stringify({
+      ok: true,
+      errors: [],
+      skippedActions: 0,
+      audioChecks: {
+        m8_commercial_release_workflow: {
+          audio: true,
+          uiTrigger: "daw.transport.play",
+          audioMinPeakDb: -50,
+          measuredPeakDb: -6.4,
+          pass: true,
+        },
+      },
+    }),
   );
   const stateFiles = [
-    { name: "m5_arrangement_shell_workspace-dark.webp", w: 1600, h: 900 },
-    { name: "m5_arrangement_shell_workspace-light.webp", w: 1600, h: 900 },
-    { name: "m5_mixer_dsp_visualizer_hidpi-dark.webp", w: 1280, h: 800 },
-    { name: "m5_mixer_dsp_visualizer_hidpi-light.webp", w: 1280, h: 800 },
-    { name: "m5_command_palette_overlay_hidpi-dark.webp", w: 1280, h: 800 },
-    { name: "m5_command_palette_overlay_hidpi-light.webp", w: 1280, h: 800 },
-    { name: "m5_narrow_compact_hidpi-dark.webp", w: 1024, h: 720 },
-    { name: "m5_narrow_compact_hidpi-light.webp", w: 1024, h: 720 },
+    { name: "m8_core_workspace_arrangement-dark.webp", w: 1600, h: 900 },
+    { name: "m8_core_workspace_arrangement-light.webp", w: 1600, h: 900 },
+    { name: "m8_session_view_clip_launcher-dark.webp", w: 1600, h: 900 },
+    { name: "m8_session_view_clip_launcher-light.webp", w: 1600, h: 900 },
+    { name: "m8_mixer_fft_lufs_hidpi-dark.webp", w: 1280, h: 800 },
+    { name: "m8_mixer_fft_lufs_hidpi-light.webp", w: 1280, h: 800 },
+    { name: "m8_flagship_whitebox_synth_hidpi-dark.webp", w: 1280, h: 800 },
+    { name: "m8_flagship_whitebox_synth_hidpi-light.webp", w: 1280, h: 800 },
+    { name: "m8_hardware_prefs_dialog-dark.webp", w: 1600, h: 900 },
+    { name: "m8_hardware_prefs_dialog-light.webp", w: 1600, h: 900 },
+    { name: "m8_archive_relocator_dialog-dark.webp", w: 1600, h: 900 },
+    { name: "m8_archive_relocator_dialog-light.webp", w: 1600, h: 900 },
+    { name: "m8_streaming_delivery_wizard-dark.webp", w: 1600, h: 900 },
+    { name: "m8_streaming_delivery_wizard-light.webp", w: 1600, h: 900 },
+    { name: "m8_narrow_viewport_compact_hidpi-dark.webp", w: 1024, h: 720 },
+    { name: "m8_narrow_viewport_compact_hidpi-light.webp", w: 1024, h: 720 },
   ];
   for (let idx = 0; idx < stateFiles.length; idx += 1) {
     const f = stateFiles[idx];
     fs.writeFileSync(path.join(baseDir, f.name), createSyntheticWebp(f.w, f.h, 0x30 + idx));
   }
   fs.writeFileSync(
-    path.join(baseDir, "m5_full_studio_workflow.mp4"),
-    createSyntheticMp4({ durationSecs: 4.5, faststart: true }),
+    path.join(baseDir, "m8_commercial_release_workflow.mp4"),
+    createSyntheticMp4({ durationSecs: 6.5, faststart: true, withAudio: true }),
   );
   const wav = Buffer.alloc(128, 0);
   wav.write("RIFF", 0, "ascii");
@@ -892,6 +1037,28 @@ function createValidFixture(baseDir) {
       true_peak_dbtp: -1.6,
       clip_sample_count: 0,
       nan_inf_count: 0,
+    }),
+  );
+  fs.writeFileSync(
+    path.join(baseDir, "exports", "m8_spotify_master_compliance_certificate.json"),
+    JSON.stringify({ preset: "spotify", target_lufs: -14.0, files: [] }),
+  );
+  fs.writeFileSync(
+    path.join(baseDir, "exports", "m8_spotify_master_compliance_certificate.md"),
+    "# Loudness Compliance Certificate\n\nTarget: -14.0 LUFS\n",
+  );
+  fs.writeFileSync(
+    path.join(baseDir, "exports", "delivery-compliance-summary.json"),
+    JSON.stringify({
+      ok: true,
+      preset: "spotify",
+      target_lufs: -14.0,
+      ceiling_dbtp: -1.0,
+      json_certificate: "m8_spotify_master_compliance_certificate.json",
+      markdown_certificate: "m8_spotify_master_compliance_certificate.md",
+      file_count: 5,
+      stem_count: 4,
+      sha256_verified: true,
     }),
   );
 }
@@ -1041,8 +1208,8 @@ async function runSelfTest() {
     const nonFaststartDir = path.join(tmpRoot, "non-faststart");
     createValidFixture(nonFaststartDir);
     fs.writeFileSync(
-      path.join(nonFaststartDir, "m5_full_studio_workflow.mp4"),
-      createSyntheticMp4({ durationSecs: 4.5, faststart: false }),
+      path.join(nonFaststartDir, "m8_commercial_release_workflow.mp4"),
+      createSyntheticMp4({ durationSecs: 6.5, faststart: false, withAudio: true }),
     );
     const nonFaststartErrs = verifyArtifactBundle(nonFaststartDir);
     if (!nonFaststartErrs.some((e) => e.includes("+faststart"))) {
@@ -1052,8 +1219,8 @@ async function runSelfTest() {
     const shortMp4Dir = path.join(tmpRoot, "short-mp4");
     createValidFixture(shortMp4Dir);
     fs.writeFileSync(
-      path.join(shortMp4Dir, "m5_full_studio_workflow.mp4"),
-      createSyntheticMp4({ durationSecs: 0.8, faststart: true }),
+      path.join(shortMp4Dir, "m8_commercial_release_workflow.mp4"),
+      createSyntheticMp4({ durationSecs: 0.8, faststart: true, withAudio: true }),
     );
     const shortMp4Errs = verifyArtifactBundle(shortMp4Dir);
     if (!shortMp4Errs.some((e) => e.includes("duration too short"))) {
@@ -1063,19 +1230,62 @@ async function runSelfTest() {
     const missingFtypDir = path.join(tmpRoot, "no-ftyp");
     createValidFixture(missingFtypDir);
     fs.writeFileSync(
-      path.join(missingFtypDir, "m5_full_studio_workflow.mp4"),
-      createSyntheticMp4({ durationSecs: 4.5, faststart: true, includeFtyp: false }),
+      path.join(missingFtypDir, "m8_commercial_release_workflow.mp4"),
+      createSyntheticMp4({ durationSecs: 6.5, faststart: true, includeFtyp: false, withAudio: true }),
     );
     const noFtypErrs = verifyArtifactBundle(missingFtypDir);
     if (!noFtypErrs.some((e) => e.includes("ftyp"))) {
       throw new Error("expected MP4 missing ftyp to fail ISO BMFF check");
     }
 
+    const noAudioTrackDir = path.join(tmpRoot, "no-audio-track");
+    createValidFixture(noAudioTrackDir);
+    fs.writeFileSync(
+      path.join(noAudioTrackDir, "m8_commercial_release_workflow.mp4"),
+      createSyntheticMp4({ durationSecs: 6.5, faststart: true, withAudio: false }),
+    );
+    const noAudioTrackErrs = verifyArtifactBundle(noAudioTrackDir);
+    if (!noAudioTrackErrs.some((e) => e.includes("missing AAC/soun audio track"))) {
+      throw new Error("expected MP4 missing audio track to fail");
+    }
+
+    const silentAudioDir = path.join(tmpRoot, "silent-audio");
+    createValidFixture(silentAudioDir);
+    fs.writeFileSync(
+      path.join(silentAudioDir, "driver-health.json"),
+      JSON.stringify({
+        ok: true,
+        errors: [],
+        skippedActions: 0,
+        audioChecks: {
+          m8_commercial_release_workflow: {
+            audio: true,
+            uiTrigger: "daw.transport.play",
+            audioMinPeakDb: -50,
+            measuredPeakDb: -74.5,
+            pass: false,
+          },
+        },
+      }),
+    );
+    const silentAudioErrs = verifyArtifactBundle(silentAudioDir);
+    if (!silentAudioErrs.some((e) => e.includes("silent or below-threshold audio track"))) {
+      throw new Error("expected silent audio track to fail");
+    }
+
+    const missingCertDir = path.join(tmpRoot, "missing-cert");
+    createValidFixture(missingCertDir);
+    fs.rmSync(path.join(missingCertDir, "exports", "delivery-compliance-summary.json"));
+    const missingCertErrs = verifyArtifactBundle(missingCertDir);
+    if (!missingCertErrs.some((e) => e.includes("delivery-compliance-summary.json"))) {
+      throw new Error("expected missing delivery compliance summary to fail");
+    }
+
     const dupStateDir = path.join(tmpRoot, "dup-state");
     createValidFixture(dupStateDir);
     fs.copyFileSync(
-      path.join(dupStateDir, "m5_arrangement_shell_workspace-dark.webp"),
-      path.join(dupStateDir, "m5_mixer_dsp_visualizer_hidpi-dark.webp"),
+      path.join(dupStateDir, "m8_core_workspace_arrangement-dark.webp"),
+      path.join(dupStateDir, "m8_session_view_clip_launcher-dark.webp"),
     );
     const dupErrors = verifyArtifactBundle(dupStateDir);
     if (!dupErrors.some((e) => e.includes("duplicate state artifact"))) {
@@ -1085,7 +1295,7 @@ async function runSelfTest() {
     const badDimDir = path.join(tmpRoot, "bad-dim");
     createValidFixture(badDimDir);
     fs.writeFileSync(
-      path.join(badDimDir, "m5_narrow_compact_hidpi-dark.webp"),
+      path.join(badDimDir, "m8_narrow_viewport_compact_hidpi-dark.webp"),
       createSyntheticWebp(1280, 800, 0x77),
     );
     const dimErrors = verifyArtifactBundle(badDimDir);
@@ -1216,9 +1426,10 @@ async function main() {
     return;
   }
 
-  const manifestErrors = verifyManifestAndScenario();
+  const scenarioPath = readArgValue(args, "--scenario") || SCENARIO_PATH;
+  const manifestErrors = verifyManifestAndScenario(MANIFEST_PATH, scenarioPath);
   const artifactsDir = readArgValue(args, "--artifacts-dir");
-  const bundleErrors = artifactsDir ? verifyArtifactBundle(artifactsDir) : [];
+  const bundleErrors = artifactsDir ? verifyArtifactBundle(artifactsDir, scenarioPath) : [];
 
   const liveGithub = args.includes("--live-github");
   const verifyUploads = args.includes("--verify-uploads");
