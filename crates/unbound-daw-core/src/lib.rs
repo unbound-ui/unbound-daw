@@ -253,4 +253,5 @@ pub mod scala_exchange;
 pub mod sound_library_index;
 pub mod tuning_system;
 
+pub mod convolution_reverb_studio;
 pub mod film_hitpoint_solver;
