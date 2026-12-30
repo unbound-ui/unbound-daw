@@ -287,6 +287,7 @@ pub mod tape_console_dsp;
 pub mod truepeak_limiter_dsp;
 pub mod vocal_harmony_engine_dsp;
 
+pub mod ab_mix_compare_dsp;
 pub mod acoustic_drum_kit_dsp;
 pub mod analog_filterbank_dsp;
 pub mod channel_vocoder_talkbox_dsp;
