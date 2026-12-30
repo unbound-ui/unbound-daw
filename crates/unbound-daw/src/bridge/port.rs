@@ -881,4 +881,41 @@ pub trait UiEngineBridge: Send {
             "当前桥接未启用多段谐波激励与饱和重做".to_string(),
         ))
     }
+
+    fn acoustic_drum_studio_load(
+        &self,
+    ) -> Result<Option<unbound_daw_core::acoustic_drum_model::AcousticDrumStudioState>, BridgeError>
+    {
+        Ok(None)
+    }
+
+    fn acoustic_drum_studio_commit(
+        &mut self,
+        _label: &str,
+        _state: Option<unbound_daw_core::acoustic_drum_model::AcousticDrumStudioState>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用原声鼓腔与串音工作室状态提交".to_string(),
+        ))
+    }
+
+    fn acoustic_drum_studio_health_check(
+        &self,
+    ) -> unbound_daw_core::acoustic_drum_studio_bridge::AcousticDrumExtensionHealth {
+        unbound_daw_core::acoustic_drum_studio_bridge::acoustic_drum_health_check(
+            &self.active_project(),
+        )
+    }
+
+    fn acoustic_drum_studio_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用原声鼓腔与串音工作室撤销".to_string(),
+        ))
+    }
+
+    fn acoustic_drum_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用原声鼓腔与串音工作室重做".to_string(),
+        ))
+    }
 }

@@ -451,6 +451,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetAnalogFilterbankState { .. } => {
                 fp.project_metadata.insert("analog_filterbank_studio_v1");
             }
+            Command::SetAcousticDrumStudioState { .. } => {
+                fp.project_metadata.insert("acoustic_drum_studio_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }

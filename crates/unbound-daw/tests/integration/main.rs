@@ -50,6 +50,7 @@ mod m9_track_batch;
 mod shell_smoke;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;
+mod w2_acoustic_drum_studio_e2e;
 mod w2_analog_filterbank_studio_e2e;
 mod w2_dj_stem_studio_e2e;
 mod w2_drum_trigger_studio_e2e;

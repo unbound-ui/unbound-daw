@@ -292,6 +292,7 @@ pub mod vocal_voice_leading;
 
 pub mod acoustic_drum_model;
 pub mod acoustic_drum_planner;
+pub mod acoustic_drum_studio_bridge;
 pub mod analog_filterbank_model;
 pub mod analog_filterbank_planner;
 pub mod analog_filterbank_studio_bridge;

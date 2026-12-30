@@ -161,6 +161,7 @@ pub struct ControlInspectSummary {
     pub electric_piano_studio_drawer_active: bool,
     pub tonewheel_organ_studio_drawer_active: bool,
     pub analog_filterbank_studio_drawer_active: bool,
+    pub acoustic_drum_studio_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub perf_cpu_load_pct: f32,
@@ -301,6 +302,7 @@ impl ControlInspectSummary {
             electric_piano_studio_drawer_active: false,
             tonewheel_organ_studio_drawer_active: false,
             analog_filterbank_studio_drawer_active: false,
+            acoustic_drum_studio_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             perf_cpu_load_pct: 0.0,
@@ -374,6 +376,8 @@ impl ControlInspectSummary {
             workspace.layout.tonewheel_organ_studio_drawer_active;
         summary.analog_filterbank_studio_drawer_active =
             workspace.layout.analog_filterbank_studio_drawer_active;
+        summary.acoustic_drum_studio_drawer_active =
+            workspace.layout.acoustic_drum_studio_drawer_active;
         summary.preset_browser_active = workspace.layout.preset_browser_active;
         summary.perf_export_drawer_active = workspace.layout.perf_export_drawer_active;
         summary.perf_cpu_load_pct = workspace.perf_export_hud.telemetry.cpu_load_percent;
@@ -428,6 +432,8 @@ impl ControlInspectSummary {
             "tonewheel_organ_studio".to_string()
         } else if workspace.layout.analog_filterbank_studio_drawer_active {
             "analog_filterbank_studio".to_string()
+        } else if workspace.layout.acoustic_drum_studio_drawer_active {
+            "acoustic_drum_studio".to_string()
         } else if workspace.layout.preset_browser_active {
             "preset_library".to_string()
         } else if workspace.layout.perf_export_drawer_active {
