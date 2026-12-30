@@ -8,6 +8,7 @@ use crate::mastering_chain::sidechain_compressor::{
     MAX_SMOOTHING_TAU_MS, MIN_SMOOTHING_TAU_MS, sanitize, validate_finite, validate_range,
     validate_sample_rate,
 };
+use crate::simd_kernels::MonotonicMaxWindow;
 use crate::smoother::{ParamSmoother, flush_denormal};
 use crate::telemetry::linear_to_dbfs;
 
@@ -161,8 +162,9 @@ pub struct MasteringLimiter {
     post_tp: PolyphaseTruePeakMeter,
     delay_l: [f64; LIMITER_LOOKAHEAD_FRAMES],
     delay_r: [f64; LIMITER_LOOKAHEAD_FRAMES],
-    tp_window: [f64; LIMITER_LOOKAHEAD_FRAMES],
+    tp_window: MonotonicMaxWindow<LIMITER_LOOKAHEAD_FRAMES>,
     write_pos: usize,
+    attack_alpha: f64,
     gain_env: f64,
     peak_gain_reduction_db: f64,
     max_output_true_peak_abs: f64,
@@ -194,8 +196,9 @@ impl MasteringLimiter {
             post_tp: PolyphaseTruePeakMeter::new(),
             delay_l: [0.0; LIMITER_LOOKAHEAD_FRAMES],
             delay_r: [0.0; LIMITER_LOOKAHEAD_FRAMES],
-            tp_window: [0.0; LIMITER_LOOKAHEAD_FRAMES],
+            tp_window: MonotonicMaxWindow::new(),
             write_pos: 0,
+            attack_alpha: 1.0 - (-6.0 / (LIMITER_LOOKAHEAD_FRAMES as f64)).exp(),
             gain_env: 1.0,
             peak_gain_reduction_db: 0.0,
             max_output_true_peak_abs: 0.0,
@@ -317,15 +320,9 @@ impl MasteringLimiter {
         let delayed_r = self.delay_r[read_pos];
         self.delay_l[self.write_pos] = dl;
         self.delay_r[self.write_pos] = dr;
-        self.tp_window[self.write_pos] = tp_now;
         self.write_pos = (self.write_pos + 1) % LIMITER_LOOKAHEAD_FRAMES;
 
-        let mut window_tp = 0.0_f64;
-        for &tp in &self.tp_window {
-            if tp > window_tp {
-                window_tp = tp;
-            }
-        }
+        let window_tp = self.tp_window.push(tp_now);
 
         let effective_ceiling_dbtp = ceiling_dbtp - TRUE_PEAK_SAFETY_HEADROOM_DB;
         let ceiling_linear = 10.0_f64.powf(effective_ceiling_dbtp / 20.0);
@@ -336,8 +333,7 @@ impl MasteringLimiter {
         };
 
         if desired_gain < self.gain_env {
-            let attack_alpha = 1.0 - (-6.0 / (LIMITER_LOOKAHEAD_FRAMES as f64)).exp();
-            self.gain_env = (self.gain_env + (desired_gain - self.gain_env) * attack_alpha)
+            self.gain_env = (self.gain_env + (desired_gain - self.gain_env) * self.attack_alpha)
                 .min(desired_gain.max(1e-6));
         } else {
             let release_coef = (-1.0 / (release_ms * 0.001 * self.sample_rate_hz).max(1.0)).exp();

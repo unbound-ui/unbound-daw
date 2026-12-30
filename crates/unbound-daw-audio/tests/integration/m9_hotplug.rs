@@ -45,8 +45,8 @@ fn build_demo_bridge(
 fn reclaimable_processor_is_zero_alloc_on_rt_and_lossless_on_drop() {
     let sr = SampleRate::new(48_000).unwrap();
     let (mut controller, processor) = build_demo_bridge(sr);
-    let return_slot = ProcessorReturnSlot::new();
-    let mut reclaimable = ReclaimableProcessor::new(processor, Arc::clone(&return_slot));
+    let (mut return_slot, return_handle) = ProcessorReturnSlot::pair();
+    let mut reclaimable = ReclaimableProcessor::new(processor, return_handle);
     let mut adapter = VariableBlockAdapter::new();
     let callback_sizes: [usize; 7] = [64, 128, 192, 256, 441, 512, 1024];
     let mut scratch = vec![0.0_f32; 1024 * 2];

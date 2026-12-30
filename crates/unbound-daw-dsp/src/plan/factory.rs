@@ -58,13 +58,14 @@ use crate::nodes::wavetable::{
     WavetableFilterMode,
 };
 use crate::nodes::{
-    Compressor, CompressorParams, DrumKit, DrumKitParams, NodeProcessor, ParametricEq,
-    ParametricEqParams, Reverb, ReverbParams, SoftLimiter, SoftLimiterParams, StereoChorus,
-    StereoChorusParams, StereoDelay, StereoDelayParams, StereoImager, StereoImagerParams,
-    SvfFilter, SvfMode, SvfParams, SynthBass, SynthBassParams, SynthLead, SynthLeadParams,
-    SynthPad, SynthPadParams, SynthPluck, SynthPluckParams, SynthPoly, SynthPolyParams, SynthWind,
-    SynthWindParams, Waveform, db_to_linear,
+    Compressor, CompressorParams, DrumKit, DrumKitParams, NodeProcessor, ParametricEqParams,
+    Reverb, ReverbParams, SoftLimiter, SoftLimiterParams, StereoChorus, StereoChorusParams,
+    StereoDelay, StereoDelayParams, StereoImager, StereoImagerParams, SvfFilter, SvfMode,
+    SvfParams, SynthBass, SynthBassParams, SynthLead, SynthLeadParams, SynthPad, SynthPadParams,
+    SynthPluck, SynthPluckParams, SynthPolyParams, SynthWind, SynthWindParams, Waveform,
+    db_to_linear,
 };
+use crate::simd_kernels::{SoaVoiceBank, StereoThreeBandEq};
 use crate::smoother::{ParamSmoother, param_key_hash};
 use crate::spectral_dynamics_dsp::{
     AuditionListenMode, ResonanceCharacterMode, SpectralDynamicsDspParams,
@@ -296,7 +297,7 @@ pub(super) fn build_node_processor(
                 detune_cents: param_float(node, "detune_cents", 8.0)?,
                 gain: param_float(node, "gain", 1.0)?,
             };
-            Ok(NodeProcessor::SynthPoly(Box::new(SynthPoly::new(
+            Ok(NodeProcessor::SynthPoly(Box::new(SoaVoiceBank::new(
                 params,
                 sample_rate_hz,
             ))))
@@ -621,10 +622,9 @@ pub(super) fn build_node_processor(
                 output_gain_db: param_float(node, "output_gain_db", 0.0)?,
                 mix: param_mix(node, 1.0)?,
             };
-            Ok(NodeProcessor::ParametricEq(Box::new(ParametricEq::new(
-                params,
-                sample_rate_hz,
-            ))))
+            Ok(NodeProcessor::ParametricEq(Box::new(
+                StereoThreeBandEq::new(params, sample_rate_hz),
+            )))
         }
         NODE_KIND_FX_SVF_FILTER => {
             let mode = match param_enum(node, "mode", "lowpass")? {

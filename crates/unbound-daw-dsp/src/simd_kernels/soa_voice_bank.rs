@@ -107,6 +107,21 @@ impl SoaVoiceBank {
         }
     }
 
+    pub fn release_sequence_notes(&mut self) {
+        for slot in 0..SOA_MAX_VOICES {
+            if self.source[slot] == NoteSource::Sequence
+                && matches!(
+                    self.stage[slot],
+                    VoiceEnvStage::Attack | VoiceEnvStage::Decay | VoiceEnvStage::Sustain
+                )
+            {
+                self.release_counter = self.release_counter.wrapping_add(1);
+                self.stage[slot] = VoiceEnvStage::Release;
+                self.release_order[slot] = self.release_counter;
+            }
+        }
+    }
+
     pub fn all_notes_off(&mut self) {
         for slot in 0..SOA_MAX_VOICES {
             if matches!(

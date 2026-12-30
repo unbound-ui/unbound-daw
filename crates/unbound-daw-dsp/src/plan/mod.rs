@@ -24,6 +24,10 @@ use crate::automation::{
 };
 use crate::group_bus_mix::GroupBusMixAdapter;
 use crate::nodes::{SoftLimiter, SoftLimiterParams};
+use crate::pdc_graph::{
+    DEFAULT_MAX_PDC_DELAY_SAMPLES, PdcEdgeId, PdcEdgeKind, PdcEdgeSpec, PdcGraphSpec, PdcNodeId,
+    PdcNodeKind, PdcNodeSpec, SolvedPdcPlan, StereoDelayLineF64,
+};
 use crate::tempo::TempoIntegrator;
 use crate::{BLOCK_FRAMES, DspError, DspNodeRegistry, RenderSeed};
 
@@ -68,6 +72,7 @@ pub struct CompiledRenderPlan {
     pub(crate) m6: CompiledM6State,
     pub(crate) modular: CompiledModularState,
     pub(crate) spatial_reverb: CompiledSpatialReverbState,
+    pub(crate) solved_pdc: Option<SolvedPdcPlan>,
 }
 
 impl CompiledRenderPlan {
@@ -166,11 +171,20 @@ impl CompiledRenderPlan {
             seed,
             registry,
         )?;
+        let mut track_latencies: BTreeMap<TrackId, usize> = BTreeMap::new();
+        for track in &tracks {
+            track_latencies.insert(track.id, track.latency_samples());
+        }
+        let mut bus_latencies: BTreeMap<BusId, usize> = BTreeMap::new();
+        for bus in &buses {
+            bus_latencies.insert(bus.id, bus.latency_samples());
+        }
+        let solved_pdc = solve_and_apply_pdc(&mut tracks, &mut buses, master_fx.as_ref());
         let group_bus_adapter = GroupBusMixAdapter::from_project(
             project,
             sample_rate,
-            &BTreeMap::new(),
-            &BTreeMap::new(),
+            &track_latencies,
+            &bus_latencies,
         )
         .ok();
         let has_active_bus_fx = project.buses.values().any(|b| {
@@ -224,6 +238,7 @@ impl CompiledRenderPlan {
             m6,
             modular,
             spatial_reverb,
+            solved_pdc,
         })
     }
 
@@ -342,7 +357,14 @@ impl CompiledRenderPlan {
             .map(CompiledTrack::latency_samples)
     }
 
+    pub fn solved_pdc_plan(&self) -> Option<&SolvedPdcPlan> {
+        self.solved_pdc.as_ref()
+    }
+
     pub fn total_latency_samples(&self) -> usize {
+        if let Some(pdc) = &self.solved_pdc {
+            return pdc.total_graph_latency_samples;
+        }
         let max_track = self
             .tracks
             .iter()
@@ -696,4 +718,118 @@ impl CompiledRenderPlan {
     pub fn spatial_reverb_state_mut(&mut self) -> &mut CompiledSpatialReverbState {
         &mut self.spatial_reverb
     }
+}
+
+fn solve_and_apply_pdc(
+    tracks: &mut [CompiledTrack],
+    buses: &mut [CompiledBus],
+    master_fx: Option<&CompiledFxChain>,
+) -> Option<SolvedPdcPlan> {
+    let mut nodes = Vec::with_capacity(tracks.len() + buses.len() + 1);
+    let mut edges = Vec::new();
+    let master_node = PdcNodeId(200_000);
+
+    for (idx, track) in tracks.iter().enumerate() {
+        let node_id = PdcNodeId(1 + idx as u64);
+        nodes.push(PdcNodeSpec::new(
+            node_id,
+            PdcNodeKind::Track,
+            track.latency_samples(),
+        ));
+        let target_node = match track.output_target {
+            Some(bus_idx) => PdcNodeId(100_000 + bus_idx as u64),
+            None => master_node,
+        };
+        edges.push(PdcEdgeSpec {
+            id: PdcEdgeId(1 + idx as u64),
+            from: node_id,
+            to: target_node,
+            kind: PdcEdgeKind::MainRoute,
+            gain_linear: 1.0,
+        });
+        for (send_idx, send) in track.sends.iter().enumerate() {
+            let kind = match send.tap {
+                unbound_daw_core::model::SendTap::PreFader => PdcEdgeKind::PreFaderSend,
+                unbound_daw_core::model::SendTap::PostFader => PdcEdgeKind::PostFaderSend,
+            };
+            edges.push(PdcEdgeSpec {
+                id: PdcEdgeId(100_000 + (idx as u64) * 1024 + send_idx as u64),
+                from: node_id,
+                to: PdcNodeId(100_000 + send.target_bus_idx as u64),
+                kind,
+                gain_linear: 1.0,
+            });
+        }
+    }
+
+    for (idx, bus) in buses.iter().enumerate() {
+        let node_id = PdcNodeId(100_000 + idx as u64);
+        let kind = match bus.kind {
+            BusKind::Group => PdcNodeKind::GroupBus,
+            BusKind::Return => PdcNodeKind::AuxBus,
+        };
+        nodes.push(PdcNodeSpec::new(node_id, kind, bus.latency_samples()));
+        let target_node = match bus.output_target {
+            Some(parent_idx) => PdcNodeId(100_000 + parent_idx as u64),
+            None => master_node,
+        };
+        edges.push(PdcEdgeSpec {
+            id: PdcEdgeId(500_000 + idx as u64),
+            from: node_id,
+            to: target_node,
+            kind: PdcEdgeKind::MainRoute,
+            gain_linear: 1.0,
+        });
+    }
+
+    let master_latency = master_fx.map_or(0, CompiledFxChain::latency_samples);
+    nodes.push(PdcNodeSpec::new(
+        master_node,
+        PdcNodeKind::MasterBus,
+        master_latency,
+    ));
+
+    let spec = PdcGraphSpec {
+        nodes,
+        edges,
+        max_compensation_samples: DEFAULT_MAX_PDC_DELAY_SAMPLES,
+    };
+    let solved = SolvedPdcPlan::solve(&spec).ok()?;
+
+    for (idx, track) in tracks.iter_mut().enumerate() {
+        let comp = solved
+            .edge_compensation(PdcEdgeId(1 + idx as u64))
+            .map_or(0, |e| e.compensation_samples);
+        track.pdc_compensation_samples = comp;
+        track.pdc_delay = if comp > 0 {
+            StereoDelayLineF64::new(comp, BLOCK_FRAMES, comp).ok()
+        } else {
+            None
+        };
+        for (send_idx, send) in track.sends.iter_mut().enumerate() {
+            let s_comp = solved
+                .edge_compensation(PdcEdgeId(100_000 + (idx as u64) * 1024 + send_idx as u64))
+                .map_or(0, |e| e.compensation_samples);
+            send.pdc_compensation_samples = s_comp;
+            send.pdc_delay = if s_comp > 0 {
+                StereoDelayLineF64::new(s_comp, BLOCK_FRAMES, s_comp).ok()
+            } else {
+                None
+            };
+        }
+    }
+
+    for (idx, bus) in buses.iter_mut().enumerate() {
+        let comp = solved
+            .edge_compensation(PdcEdgeId(500_000 + idx as u64))
+            .map_or(0, |e| e.compensation_samples);
+        bus.pdc_compensation_samples = comp;
+        bus.pdc_delay = if comp > 0 {
+            StereoDelayLineF64::new(comp, BLOCK_FRAMES, comp).ok()
+        } else {
+            None
+        };
+    }
+
+    Some(solved)
 }

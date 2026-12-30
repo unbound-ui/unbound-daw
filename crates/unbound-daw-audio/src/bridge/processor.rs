@@ -8,12 +8,18 @@ use unbound_daw_dsp::{
     RenderKernel, ThreeBandCrossover,
 };
 
-use super::{EVENT_SCRATCH_CAP, PLAN_CROSSFADE_FRAMES};
+use super::{
+    DEFAULT_XRUN_COALESCE_INTERVAL_BLOCKS, EVENT_SCRATCH_CAP, LinearEngineSnapshot,
+    MAX_AUTOMATION_PATCHES_PER_CALLBACK, PLAN_CROSSFADE_FRAMES,
+};
 use crate::command::EngineCommand;
 use crate::rt_budget::{
     OverloadThresholds, RealtimeBudgetMonitor, StreamBufferConfig, TelemetryPublisher,
 };
-use crate::snapshot::EngineSnapshot;
+use crate::rt_safety::{
+    BoundedBatchDrainer, BoundedDrainConfig, EqualPowerPlanCrossfader, OutputSafetyFirewall,
+    RtLinearTelemetryCollector, XrunBurstCoalescer,
+};
 use crate::telemetry_fft::TelemetryFftProducer;
 
 pub struct AudioRenderProcessor {
@@ -23,14 +29,18 @@ pub struct AudioRenderProcessor {
     lane_patch_rx: Consumer<Box<CompiledAutomationLanePatch>>,
     retired_lane_tx: Producer<Box<CompiledAutomationLanePatch>>,
     cmd_rx: Consumer<EngineCommand>,
-    pub(super) snapshot_tx: Input<EngineSnapshot>,
+    pub(super) snapshot_tx: Input<LinearEngineSnapshot>,
     pub(super) perf_tx: TelemetryPublisher,
     pub(super) telemetry_fft_tx: TelemetryFftProducer,
+    pub(super) linear_telemetry_tx: RtLinearTelemetryCollector,
+    pub(super) output_firewall: OutputSafetyFirewall,
+    automation_drainer: BoundedBatchDrainer,
+    xrun_coalescer: XrunBurstCoalescer,
+    plan_crossfader: EqualPowerPlanCrossfader,
     pub(super) rt_budget_monitor: RealtimeBudgetMonitor,
     pub(super) active_voices: u32,
     pub(super) active_plan: Option<Box<CompiledRenderPlan>>,
     fading_old_plan: Option<Box<CompiledRenderPlan>>,
-    crossfade_remaining: usize,
     pub(super) kernel: RenderKernel,
     old_kernel: RenderKernel,
     pub(super) is_playing: bool,
@@ -44,10 +54,38 @@ pub struct AudioRenderProcessor {
     pub(super) last_callback_frames: u32,
     pub(super) callback_frame_min: u32,
     pub(super) callback_frame_max: u32,
-    pub(super) last_snapshot: EngineSnapshot,
+    pub(super) last_snapshot: LinearEngineSnapshot,
     pub(super) crossover: ThreeBandCrossover,
     event_scratch: [KernelEvent; EVENT_SCRATCH_CAP],
     old_block_scratch: BlockOutput,
+}
+
+fn default_bounded_drainer() -> BoundedBatchDrainer {
+    let cfg = BoundedDrainConfig {
+        max_items_per_callback: MAX_AUTOMATION_PATCHES_PER_CALLBACK,
+    };
+    BoundedBatchDrainer::new(cfg)
+}
+
+fn default_xrun_coalescer() -> XrunBurstCoalescer {
+    match XrunBurstCoalescer::new(DEFAULT_XRUN_COALESCE_INTERVAL_BLOCKS) {
+        Ok(c) => c,
+        Err(_) => unreachable!(),
+    }
+}
+
+fn default_plan_crossfader() -> EqualPowerPlanCrossfader {
+    match EqualPowerPlanCrossfader::new(PLAN_CROSSFADE_FRAMES) {
+        Ok(f) => f,
+        Err(_) => unreachable!(),
+    }
+}
+
+fn default_output_firewall() -> OutputSafetyFirewall {
+    match OutputSafetyFirewall::new(1.0) {
+        Ok(fw) => fw,
+        Err(_) => unreachable!(),
+    }
 }
 
 impl AudioRenderProcessor {
@@ -60,10 +98,11 @@ impl AudioRenderProcessor {
         lane_patch_rx: Consumer<Box<CompiledAutomationLanePatch>>,
         retired_lane_tx: Producer<Box<CompiledAutomationLanePatch>>,
         cmd_rx: Consumer<EngineCommand>,
-        snapshot_tx: Input<EngineSnapshot>,
+        snapshot_tx: Input<LinearEngineSnapshot>,
         perf_tx: TelemetryPublisher,
         telemetry_fft_tx: TelemetryFftProducer,
-        initial_snapshot: EngineSnapshot,
+        linear_telemetry_tx: RtLinearTelemetryCollector,
+        initial_snapshot: LinearEngineSnapshot,
     ) -> Self {
         Self {
             sample_rate,
@@ -75,6 +114,11 @@ impl AudioRenderProcessor {
             snapshot_tx,
             perf_tx,
             telemetry_fft_tx,
+            linear_telemetry_tx,
+            output_firewall: default_output_firewall(),
+            automation_drainer: default_bounded_drainer(),
+            xrun_coalescer: default_xrun_coalescer(),
+            plan_crossfader: default_plan_crossfader(),
             rt_budget_monitor: RealtimeBudgetMonitor::new(
                 rt_config,
                 OverloadThresholds::standard(),
@@ -82,7 +126,6 @@ impl AudioRenderProcessor {
             active_voices: 0,
             active_plan: None,
             fading_old_plan: None,
-            crossfade_remaining: 0,
             kernel: RenderKernel::new(SampleFrame::ZERO),
             old_kernel: RenderKernel::new(SampleFrame::ZERO),
             is_playing: false,
@@ -108,18 +151,26 @@ impl AudioRenderProcessor {
     }
 
     pub fn record_xrun(&mut self) {
-        self.xrun_count = self.xrun_count.saturating_add(1);
+        self.record_xruns(1);
+    }
+
+    pub fn record_xruns(&mut self, count: u64) {
+        if count == 0 {
+            return;
+        }
+        self.xrun_count = self.xrun_count.saturating_add(count);
+        self.xrun_coalescer.record_burst(count);
         self.rt_budget_monitor.record_external_xrun();
-        let true_peak_dbtp = self
-            .last_snapshot
-            .master_peak_dbfs_l
-            .max(self.last_snapshot.master_peak_dbfs_r);
-        let perf_snap = self.rt_budget_monitor.build_snapshot(
-            self.active_voices,
-            true_peak_dbtp,
-            self.perf_tx.next_sequence(),
-        );
-        self.perf_tx.publish_immediate(perf_snap);
+        if self.xrun_coalescer.poll_publish().is_some() {
+            let linear_peak = self.last_snapshot.peak_l.max(self.last_snapshot.peak_r);
+            let perf_snap = self.rt_budget_monitor.build_snapshot(
+                self.active_voices,
+                linear_peak,
+                self.perf_tx.next_sequence(),
+            );
+            self.perf_tx.publish_immediate(perf_snap);
+        }
+        self.last_snapshot.xrun_count = self.xrun_count;
     }
 
     pub fn record_callback_metrics(&mut self, callback_frames: u32, elapsed_secs: f64) {
@@ -153,19 +204,21 @@ impl AudioRenderProcessor {
                     }
                 }
             }
+            let mut xrun_due = false;
             if outcome.is_xrun {
                 self.xrun_count = self.xrun_count.saturating_add(1);
+                self.xrun_coalescer.record_burst(1);
             }
-            let true_peak_dbtp = self
-                .last_snapshot
-                .master_peak_dbfs_l
-                .max(self.last_snapshot.master_peak_dbfs_r);
+            if self.xrun_coalescer.poll_publish().is_some() {
+                xrun_due = true;
+            }
+            let linear_peak = self.last_snapshot.peak_l.max(self.last_snapshot.peak_r);
             let perf_snap = self.rt_budget_monitor.build_snapshot(
                 self.active_voices,
-                true_peak_dbtp,
+                linear_peak,
                 self.perf_tx.next_sequence(),
             );
-            self.perf_tx.publish_if_due(perf_snap, outcome.is_xrun);
+            self.perf_tx.publish_if_due(perf_snap, outcome.is_xrun || xrun_due);
         }
         self.last_snapshot.xrun_count = self.xrun_count;
         self.last_snapshot.cpu_load_ratio = self.cpu_load_ratio;
@@ -183,13 +236,10 @@ impl AudioRenderProcessor {
         let outcome = self
             .rt_budget_monitor
             .record_callback(BLOCK_FRAMES as u32, elapsed_us);
-        let true_peak_dbtp = self
-            .last_snapshot
-            .master_peak_dbfs_l
-            .max(self.last_snapshot.master_peak_dbfs_r);
+        let linear_peak = self.last_snapshot.peak_l.max(self.last_snapshot.peak_r);
         let perf_snap = self.rt_budget_monitor.build_snapshot(
             self.active_voices,
-            true_peak_dbtp,
+            linear_peak,
             self.perf_tx.next_sequence(),
         );
         self.perf_tx.publish_if_due(perf_snap, outcome.is_xrun);
@@ -325,18 +375,16 @@ impl AudioRenderProcessor {
                 }
                 EngineCommand::ResetRtBudget => {
                     self.rt_budget_monitor.reset();
+                    self.xrun_coalescer.reset();
                     self.xrun_count = 0;
                     self.cpu_load_ratio = 0.0;
                     self.cpu_load_peak_ratio = 0.0;
                     self.callback_frame_min = 0;
                     self.callback_frame_max = 0;
-                    let true_peak_dbtp = self
-                        .last_snapshot
-                        .master_peak_dbfs_l
-                        .max(self.last_snapshot.master_peak_dbfs_r);
+                    let linear_peak = self.last_snapshot.peak_l.max(self.last_snapshot.peak_r);
                     let perf_snap = self.rt_budget_monitor.build_snapshot(
                         self.active_voices,
-                        true_peak_dbtp,
+                        linear_peak,
                         self.perf_tx.next_sequence(),
                     );
                     self.perf_tx.publish_immediate(perf_snap);
@@ -403,7 +451,7 @@ impl AudioRenderProcessor {
             out.right.fill(0.0);
         }
 
-        if self.crossfade_remaining > 0 {
+        if self.plan_crossfader.is_active() {
             if let Some(old_plan) = self.fading_old_plan.as_deref_mut() {
                 self.old_kernel.process_block(
                     old_plan,
@@ -411,21 +459,16 @@ impl AudioRenderProcessor {
                     &[],
                     &mut self.old_block_scratch,
                 );
-                let fade_len = self.crossfade_remaining.min(BLOCK_FRAMES);
-                let completed_before = PLAN_CROSSFADE_FRAMES - self.crossfade_remaining;
-                for i in 0..fade_len {
-                    let alpha =
-                        ((completed_before + i + 1) as f32) / (PLAN_CROSSFADE_FRAMES as f32);
-                    let one_minus = 1.0 - alpha;
-                    out.left[i] = self.old_block_scratch.left[i] * one_minus + out.left[i] * alpha;
-                    out.right[i] =
-                        self.old_block_scratch.right[i] * one_minus + out.right[i] * alpha;
-                }
-                self.crossfade_remaining -= fade_len;
+                let _ = self.plan_crossfader.mix_block_f32_in_place(
+                    &self.old_block_scratch.left,
+                    &self.old_block_scratch.right,
+                    &mut out.left,
+                    &mut out.right,
+                );
             } else {
-                self.crossfade_remaining = 0;
+                self.plan_crossfader = default_plan_crossfader();
             }
-            if self.crossfade_remaining == 0 {
+            if !self.plan_crossfader.is_active() {
                 self.try_retire_old_plan();
             }
         }
@@ -435,19 +478,21 @@ impl AudioRenderProcessor {
     }
 
     fn try_apply_automation_patches(&mut self) {
-        while !self.retired_lane_tx.is_full() {
-            let Ok(mut patch) = self.lane_patch_rx.pop() else {
-                break;
-            };
-            if let Some(active) = self.active_plan.as_deref_mut() {
-                active.apply_automation_lane_patch(&mut patch);
-            }
-            let _ = self.retired_lane_tx.push(patch);
-        }
+        let active_plan = &mut self.active_plan;
+        let _ = self.automation_drainer.drain_rtrb_with_retire(
+            &mut self.lane_patch_rx,
+            &mut self.retired_lane_tx,
+            |mut patch| {
+                if let Some(active) = active_plan.as_deref_mut() {
+                    active.apply_automation_lane_patch(&mut patch);
+                }
+                Some(patch)
+            },
+        );
     }
 
     fn try_retire_old_plan(&mut self) {
-        if self.crossfade_remaining == 0
+        if !self.plan_crossfader.is_active()
             && self.fading_old_plan.is_some()
             && !self.retired_tx.is_full()
             && let Some(old_plan) = self.fading_old_plan.take()
@@ -474,7 +519,7 @@ impl AudioRenderProcessor {
         {
             self.fading_old_plan = Some(prev_plan);
             self.old_kernel = self.kernel.clone();
-            self.crossfade_remaining = PLAN_CROSSFADE_FRAMES;
+            self.plan_crossfader.trigger();
         }
     }
 }

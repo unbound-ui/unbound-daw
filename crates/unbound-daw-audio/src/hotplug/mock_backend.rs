@@ -60,8 +60,8 @@ impl MockStreamController {
         let Some(processor) = rec.processor_mut() else {
             return Err(AudioError::BackendNotRunning);
         };
-        for _ in 0..xruns {
-            processor.record_xrun();
+        if xruns > 0 {
+            processor.record_xruns(xruns);
         }
         adapter.fill_interleaved_timed(processor, slice, channels);
         signal.record_callback_heartbeat();
@@ -85,7 +85,7 @@ pub struct MockManagedOutputStream {
     buffer_frames: u32,
     signal: Arc<StreamErrorSignal>,
     state: Arc<Mutex<MockActiveStreamState>>,
-    return_slot: Arc<ProcessorReturnSlot>,
+    return_slot: ProcessorReturnSlot,
 }
 
 impl ManagedOutputStream for MockManagedOutputStream {
@@ -113,7 +113,7 @@ impl ManagedOutputStream for MockManagedOutputStream {
         Arc::clone(&self.signal)
     }
 
-    fn stop_and_reclaim(self: Box<Self>) -> Result<AudioRenderProcessor, AudioError> {
+    fn stop_and_reclaim(mut self: Box<Self>) -> Result<AudioRenderProcessor, AudioError> {
         if let Ok(mut guard) = self.state.lock() {
             guard.reclaimable = None;
         }
@@ -224,8 +224,8 @@ impl HotplugOutputHost for MockHotplugBackend {
             ));
         };
 
-        let return_slot = ProcessorReturnSlot::new();
-        let reclaimable = ReclaimableProcessor::new(processor, Arc::clone(&return_slot));
+        let (return_slot, return_handle) = ProcessorReturnSlot::pair();
+        let reclaimable = ReclaimableProcessor::new(processor, return_handle);
         let signal = Arc::new(StreamErrorSignal::new());
         let state = Arc::new(Mutex::new(MockActiveStreamState {
             reclaimable: Some(reclaimable),

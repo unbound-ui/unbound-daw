@@ -6,6 +6,8 @@ use unbound_daw_core::timebase::SampleFrame;
 
 use crate::automation::CompiledParamTarget;
 use crate::nodes::db_to_linear;
+use crate::numeric_stability::FrameAnchoredClock;
+use crate::pdc_graph::{StereoSlice, StereoSliceMut};
 use crate::plan::{ChannelBlockMeter, CompiledRenderPlan, equal_power_pan_gains};
 use crate::{BLOCK_FRAMES, DspError};
 
@@ -191,9 +193,10 @@ impl RenderKernel {
             track.reset_block_render_us();
         }
 
+        let block_start_frame = self.playhead_frame;
         if !is_playing {
             if has_automation {
-                render_tracks_paused_with_automation(plan);
+                render_tracks_paused_with_automation(plan, block_start_frame);
             } else {
                 for track in &mut plan.tracks {
                     track.render_tail_only(0, BLOCK_FRAMES);
@@ -257,15 +260,10 @@ impl RenderKernel {
 
         let used_group_bus_adapter = if plan.use_group_bus_fast_path && !has_automation {
             if let Some(adapter) = &mut plan.group_bus_adapter {
-                let mut group_out = BlockOutput::zeroed();
                 if adapter
-                    .mix_block_from_tracks(&plan.tracks, &mut group_out)
+                    .mix_block_from_tracks_f64(&plan.tracks, &mut plan.master_l, &mut plan.master_r)
                     .is_ok()
                 {
-                    for i in 0..BLOCK_FRAMES {
-                        plan.master_l[i] = f64::from(group_out.left[i]);
-                        plan.master_r[i] = f64::from(group_out.right[i]);
-                    }
                     for meter in adapter.track_meters() {
                         if let Some(track) = plan.tracks.iter_mut().find(|t| t.id.get() == meter.id)
                         {
@@ -374,6 +372,8 @@ impl RenderKernel {
                     let send_ref = &mut track_ref.sends[send_idx];
                     let out_idx = track_ref.output_buffer_idx;
 
+                    let mut send_in_l = [0.0_f64; BLOCK_FRAMES];
+                    let mut send_in_r = [0.0_f64; BLOCK_FRAMES];
                     for i in 0..BLOCK_FRAMES {
                         let sg = if let Some(t_idx) = send_target_idx
                             && let Some(db) = plan.automation.evaluate_target_at(t_idx, i)
@@ -391,11 +391,35 @@ impl RenderKernel {
                             ),
                             SendTap::PostFader => (track_ref.post_l[i], track_ref.post_r[i]),
                         };
-                        target_bus.input_l[i] += src_l * sg;
-                        target_bus.input_r[i] += src_r * sg;
+                        send_in_l[i] = src_l * sg;
+                        send_in_r[i] = src_r * sg;
+                    }
+                    if let Some(delay) = &mut send_ref.pdc_delay {
+                        let mut send_out_l = [0.0_f64; BLOCK_FRAMES];
+                        let mut send_out_r = [0.0_f64; BLOCK_FRAMES];
+                        let _ = delay.process_block(
+                            StereoSlice {
+                                left: &send_in_l,
+                                right: &send_in_r,
+                            },
+                            StereoSliceMut {
+                                left: &mut send_out_l,
+                                right: &mut send_out_r,
+                            },
+                        );
+                        for i in 0..BLOCK_FRAMES {
+                            target_bus.input_l[i] += send_out_l[i];
+                            target_bus.input_r[i] += send_out_r[i];
+                        }
+                    } else {
+                        for i in 0..BLOCK_FRAMES {
+                            target_bus.input_l[i] += send_in_l[i];
+                            target_bus.input_r[i] += send_in_r[i];
+                        }
                     }
                 }
 
+                plan.tracks[track_idx].apply_pdc_delay_to_post();
                 let track = &plan.tracks[track_idx];
                 match track.output_target {
                     Some(bus_idx) => {
@@ -434,13 +458,21 @@ impl RenderKernel {
                 let (left_slice, right_slice) = plan.buses.split_at_mut(idx + 1);
                 let bus = &mut left_slice[idx];
                 if has_bus_node_auto {
-                    let mut offset = 0usize;
-                    while offset < BLOCK_FRAMES {
-                        let sub_end = (offset + AUTO_SUBBLOCK_FRAMES).min(BLOCK_FRAMES);
-                        apply_bus_node_params(&mut plan.automation, idx, bus, offset);
-                        bus.process_fx_chain_range(offset, sub_end);
-                        offset = sub_end;
-                    }
+                    let mut clock = FrameAnchoredClock::new(AUTO_SUBBLOCK_FRAMES, block_start_frame);
+                    clock.plan_block(BLOCK_FRAMES, |slice| {
+                        if slice.triggers_update || slice.block_offset == 0 {
+                            apply_bus_node_params(
+                                &mut plan.automation,
+                                idx,
+                                bus,
+                                slice.block_offset,
+                            );
+                        }
+                        bus.process_fx_chain_range(
+                            slice.block_offset,
+                            slice.block_offset + slice.len,
+                        );
+                    });
                 } else {
                     bus.process_fx_chain();
                 }
@@ -483,6 +515,8 @@ impl RenderKernel {
                     continue;
                 }
 
+                bus.apply_pdc_delay_to_post();
+
                 match bus.output_target {
                     Some(next_idx) if next_idx > idx => {
                         let target = &mut right_slice[next_idx - idx - 1];
@@ -508,18 +542,22 @@ impl RenderKernel {
 
         if let Some(master_fx) = &mut plan.master_fx {
             if has_automation && has_master_node_targets(&plan.automation) {
-                let mut offset = 0usize;
-                while offset < BLOCK_FRAMES {
-                    let sub_end = (offset + AUTO_SUBBLOCK_FRAMES).min(BLOCK_FRAMES);
-                    apply_master_node_params(&mut plan.automation, master_fx, offset);
+                let mut clock = FrameAnchoredClock::new(AUTO_SUBBLOCK_FRAMES, block_start_frame);
+                clock.plan_block(BLOCK_FRAMES, |slice| {
+                    if slice.triggers_update || slice.block_offset == 0 {
+                        apply_master_node_params(
+                            &mut plan.automation,
+                            master_fx,
+                            slice.block_offset,
+                        );
+                    }
                     master_fx.process_in_place_range(
                         &mut plan.master_l,
                         &mut plan.master_r,
-                        offset,
-                        sub_end,
+                        slice.block_offset,
+                        slice.block_offset + slice.len,
                     );
-                    offset = sub_end;
-                }
+                });
             } else {
                 master_fx.process_in_place(&mut plan.master_l, &mut plan.master_r);
             }

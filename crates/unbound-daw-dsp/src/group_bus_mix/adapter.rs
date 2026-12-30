@@ -16,8 +16,8 @@ use super::plan::{
 #[derive(Debug, Clone)]
 pub struct GroupBusMixAdapter {
     engine: GroupBusMixEngine,
-    bridge_track_l: Vec<[f32; BLOCK_FRAMES]>,
-    bridge_track_r: Vec<[f32; BLOCK_FRAMES]>,
+    bridge_track_l: Vec<[f64; BLOCK_FRAMES]>,
+    bridge_track_r: Vec<[f64; BLOCK_FRAMES]>,
 }
 
 impl GroupBusMixAdapter {
@@ -78,8 +78,8 @@ impl GroupBusMixAdapter {
         let engine = GroupBusMixEngine::new(plan);
         Self {
             engine,
-            bridge_track_l: vec![[0.0_f32; BLOCK_FRAMES]; track_count],
-            bridge_track_r: vec![[0.0_f32; BLOCK_FRAMES]; track_count],
+            bridge_track_l: vec![[0.0_f64; BLOCK_FRAMES]; track_count],
+            bridge_track_r: vec![[0.0_f64; BLOCK_FRAMES]; track_count],
         }
     }
 
@@ -141,6 +141,26 @@ impl GroupBusMixAdapter {
         tracks: &[CompiledTrack],
         out: &mut BlockOutput,
     ) -> Result<(), GroupBusMixError> {
+        self.copy_tracks_to_bridge(tracks)?;
+        self.process_bridge_buffers(out)
+    }
+
+    pub(crate) fn mix_block_from_tracks_f64(
+        &mut self,
+        tracks: &[CompiledTrack],
+        master_out_l: &mut [f64; BLOCK_FRAMES],
+        master_out_r: &mut [f64; BLOCK_FRAMES],
+    ) -> Result<(), GroupBusMixError> {
+        self.copy_tracks_to_bridge(tracks)?;
+        self.engine.process_block_fixed_f64_raw_master(
+            &self.bridge_track_l,
+            &self.bridge_track_r,
+            master_out_l,
+            master_out_r,
+        )
+    }
+
+    fn copy_tracks_to_bridge(&mut self, tracks: &[CompiledTrack]) -> Result<(), GroupBusMixError> {
         let track_count = self.engine.plan().track_count();
         if tracks.len() != track_count {
             return Err(GroupBusMixError::TrackInputCountMismatch {
@@ -165,15 +185,10 @@ impl GroupBusMixAdapter {
             let out_idx = track.output_buffer_idx;
             let src_l = &track.scratch_l[out_idx];
             let src_r = &track.scratch_r[out_idx];
-            let dst_l = &mut self.bridge_track_l[slot];
-            let dst_r = &mut self.bridge_track_r[slot];
-            for i in 0..BLOCK_FRAMES {
-                dst_l[i] = src_l[i] as f32;
-                dst_r[i] = src_r[i] as f32;
-            }
+            self.bridge_track_l[slot].copy_from_slice(src_l);
+            self.bridge_track_r[slot].copy_from_slice(src_r);
         }
-
-        self.process_bridge_buffers(out)
+        Ok(())
     }
 
     pub fn render_kernel_block_through_group_buses(
@@ -260,6 +275,6 @@ impl GroupBusMixAdapter {
 
     fn process_bridge_buffers(&mut self, out: &mut BlockOutput) -> Result<(), GroupBusMixError> {
         self.engine
-            .process_block_fixed(&self.bridge_track_l, &self.bridge_track_r, out)
+            .process_block_fixed_f64(&self.bridge_track_l, &self.bridge_track_r, out)
     }
 }

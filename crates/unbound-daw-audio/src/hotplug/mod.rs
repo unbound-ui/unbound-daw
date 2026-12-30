@@ -15,7 +15,7 @@ pub use mock_backend::{MockHotplugBackend, MockManagedOutputStream, MockStreamCo
 pub use partial_take::{
     PartialTakeOutcome, PartialTakeSeal, RecordingHotplugGuard, RecordingInterruptionReason,
 };
-pub use processor_slot::{ProcessorReturnSlot, ReclaimableProcessor};
+pub use processor_slot::{ProcessorReturnHandle, ProcessorReturnSlot, ReclaimableProcessor};
 pub use supervisor::{
     AudioDeviceSupervisor, BackoffPolicy, FallbackClockMode, FallbackReason, HotplugEvent,
     HotplugOutputDeviceDescriptor, HotplugOutputHost, ManagedOutputStream, OpenStreamFailure,

@@ -9,6 +9,7 @@ use unbound_daw_core::audio_clip::{
 use unbound_daw_core::audio_record::AudioInputDeviceInfo;
 
 use crate::backend::AudioError;
+use crate::direct_monitor::DirectMonitorInputProducer;
 
 pub const DEFAULT_AUDIO_CAPTURE_RING_FRAMES: usize = 65_536;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -139,11 +140,20 @@ impl AudioCaptureCounters {
 pub struct AudioRecorderTap {
     producer: Producer<f32>,
     counters: Arc<AudioCaptureCounters>,
+    direct_monitor: Option<DirectMonitorInputProducer>,
 }
 
 impl AudioRecorderTap {
     pub fn counters(&self) -> &Arc<AudioCaptureCounters> {
         &self.counters
+    }
+
+    pub fn attach_direct_monitor(&mut self, producer: DirectMonitorInputProducer) {
+        self.direct_monitor = Some(producer);
+    }
+
+    pub fn take_direct_monitor(&mut self) -> Option<DirectMonitorInputProducer> {
+        self.direct_monitor.take()
     }
 
     pub fn push_interleaved_f32(&mut self, samples: &[f32], input_channels: u16) -> usize {
@@ -160,6 +170,9 @@ impl AudioRecorderTap {
             let (l, r) = fold_frame_to_stereo_f32(frame);
             max_l = max_l.max(l.abs());
             max_r = max_r.max(r.abs());
+            if let Some(mon) = self.direct_monitor.as_mut() {
+                let _ = mon.push_planar_stereo(&[l], &[r]);
+            }
             if self.producer.slots() >= 2 {
                 let _ = self.producer.push(l);
                 let _ = self.producer.push(r);
@@ -187,6 +200,9 @@ impl AudioRecorderTap {
             let (l, r) = fold_frame_to_stereo_i16(frame);
             max_l = max_l.max(l.abs());
             max_r = max_r.max(r.abs());
+            if let Some(mon) = self.direct_monitor.as_mut() {
+                let _ = mon.push_planar_stereo(&[l], &[r]);
+            }
             if self.producer.slots() >= 2 {
                 let _ = self.producer.push(l);
                 let _ = self.producer.push(r);
@@ -214,6 +230,9 @@ impl AudioRecorderTap {
             let (l, r) = fold_frame_to_stereo_u16(frame);
             max_l = max_l.max(l.abs());
             max_r = max_r.max(r.abs());
+            if let Some(mon) = self.direct_monitor.as_mut() {
+                let _ = mon.push_planar_stereo(&[l], &[r]);
+            }
             if self.producer.slots() >= 2 {
                 let _ = self.producer.push(l);
                 let _ = self.producer.push(r);
@@ -279,6 +298,7 @@ pub fn create_audio_capture_ring(
         AudioRecorderTap {
             producer,
             counters: Arc::clone(&counters),
+            direct_monitor: None,
         },
         AudioCaptureConsumer { consumer, counters },
     )

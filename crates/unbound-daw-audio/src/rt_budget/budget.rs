@@ -5,7 +5,7 @@ use crate::rt_budget::histogram::CallbackDurationHistogram;
 use crate::rt_budget::telemetry::RealtimePerfSnapshot;
 
 pub const SLIDING_WINDOW_CAPACITY: usize = 64;
-pub const ALLOWED_BUFFER_FRAMES: [u32; 5] = [64, 128, 256, 512, 1024];
+pub const ALLOWED_BUFFER_FRAMES: [u32; 6] = [32, 64, 128, 256, 512, 1024];
 pub const ALLOWED_SAMPLE_RATES: [u32; 6] = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000];
 pub const MAX_VARIABLE_CALLBACK_FRAMES: u32 = 4096;
 
@@ -128,6 +128,13 @@ pub struct StreamBufferConfig {
 }
 
 impl StreamBufferConfig {
+    pub const fn fallback_for(sample_rate: SampleRate) -> Self {
+        Self {
+            sample_rate,
+            buffer_frames: 128,
+        }
+    }
+
     pub fn new(sample_rate_hz: u32, buffer_frames: u32) -> Result<Self, RtBudgetError> {
         if !ALLOWED_SAMPLE_RATES.contains(&sample_rate_hz) {
             return Err(RtBudgetError::UnsupportedSampleRate(sample_rate_hz));

@@ -33,7 +33,8 @@ pub use report::{
     PerfBenchMatrixReport, PerfBenchReport,
 };
 pub use runner::{
-    PerfBenchSession, render_offline_reference, run_benchmark, run_benchmark_with_block_hook,
+    PerfBenchSession, Rtf64TrackGateReport, render_offline_reference,
+    run_64track_rtf_regression_gate, run_benchmark, run_benchmark_with_block_hook,
 };
 
 #[derive(Debug, Error)]

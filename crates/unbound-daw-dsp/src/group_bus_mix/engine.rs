@@ -476,6 +476,19 @@ impl GroupBusMixEngine {
         track_rights: &[[f32; BLOCK_FRAMES]],
         out: &mut BlockOutput,
     ) -> Result<(), GroupBusMixError> {
+        self.process_block_fixed_with_bus_fx(track_lefts, track_rights, out, |_bus_id, _l, _r| {})
+    }
+
+    pub fn process_block_fixed_with_bus_fx<F>(
+        &mut self,
+        track_lefts: &[[f32; BLOCK_FRAMES]],
+        track_rights: &[[f32; BLOCK_FRAMES]],
+        out: &mut BlockOutput,
+        bus_fx: F,
+    ) -> Result<(), GroupBusMixError>
+    where
+        F: FnMut(BusId, &mut [f64; BLOCK_FRAMES], &mut [f64; BLOCK_FRAMES]),
+    {
         if track_lefts.len() != self.tracks.len() || track_rights.len() != self.tracks.len() {
             return Err(GroupBusMixError::TrackInputCountMismatch {
                 provided: track_lefts.len().min(track_rights.len()),
@@ -529,7 +542,93 @@ impl GroupBusMixEngine {
             }
         }
 
+        self.mix_buses_and_finalize(out, bus_fx);
+        Ok(())
+    }
+
+    pub fn process_block_fixed_f64(
+        &mut self,
+        track_lefts: &[[f64; BLOCK_FRAMES]],
+        track_rights: &[[f64; BLOCK_FRAMES]],
+        out: &mut BlockOutput,
+    ) -> Result<(), GroupBusMixError> {
+        self.mix_tracks_fixed_f64_into_buses(track_lefts, track_rights)?;
         self.mix_buses_and_finalize(out, |_bus_id, _l, _r| {});
+        Ok(())
+    }
+
+    pub fn process_block_fixed_f64_raw_master(
+        &mut self,
+        track_lefts: &[[f64; BLOCK_FRAMES]],
+        track_rights: &[[f64; BLOCK_FRAMES]],
+        master_out_l: &mut [f64; BLOCK_FRAMES],
+        master_out_r: &mut [f64; BLOCK_FRAMES],
+    ) -> Result<(), GroupBusMixError> {
+        self.mix_tracks_fixed_f64_into_buses(track_lefts, track_rights)?;
+        self.mix_buses_only(|_bus_id, _l, _r| {});
+        master_out_l.copy_from_slice(&self.master_l);
+        master_out_r.copy_from_slice(&self.master_r);
+        self.master_meter = measure_block_meter(0, &self.master_l, &self.master_r);
+        Ok(())
+    }
+
+    fn mix_tracks_fixed_f64_into_buses(
+        &mut self,
+        track_lefts: &[[f64; BLOCK_FRAMES]],
+        track_rights: &[[f64; BLOCK_FRAMES]],
+    ) -> Result<(), GroupBusMixError> {
+        if track_lefts.len() != self.tracks.len() || track_rights.len() != self.tracks.len() {
+            return Err(GroupBusMixError::TrackInputCountMismatch {
+                provided: track_lefts.len().min(track_rights.len()),
+                expected: self.tracks.len(),
+            });
+        }
+
+        for bus in &mut self.buses {
+            bus.input_l.fill(0.0);
+            bus.input_r.fill(0.0);
+        }
+        self.master_l.fill(0.0);
+        self.master_r.fill(0.0);
+
+        for track_idx in 0..self.tracks.len() {
+            let in_l = &track_lefts[track_idx];
+            let in_r = &track_rights[track_idx];
+            let track = &mut self.tracks[track_idx];
+            for i in 0..BLOCK_FRAMES {
+                let g = track.gain_smoother.next();
+                let pl = track.pan_l_smoother.next();
+                let pr = track.pan_r_smoother.next();
+                let aud = track.audibility_smoother.next();
+                let s_l = sanitize_sample(in_l[i]) * g * pl * aud;
+                let s_r = sanitize_sample(in_r[i]) * g * pr * aud;
+                track.post_l[i] = s_l;
+                track.post_r[i] = s_r;
+            }
+            track.meter = measure_block_meter(track.id.get(), &track.post_l, &track.post_r);
+
+            match track.target_bus_idx {
+                Some(bus_idx) => {
+                    let target_bus = &mut self.buses[bus_idx];
+                    for i in 0..BLOCK_FRAMES {
+                        let (dl, dr) = track
+                            .delay_line
+                            .process_sample(track.post_l[i], track.post_r[i]);
+                        target_bus.input_l[i] += dl;
+                        target_bus.input_r[i] += dr;
+                    }
+                }
+                None => {
+                    for i in 0..BLOCK_FRAMES {
+                        let (dl, dr) = track
+                            .delay_line
+                            .process_sample(track.post_l[i], track.post_r[i]);
+                        self.master_l[i] += dl;
+                        self.master_r[i] += dr;
+                    }
+                }
+            }
+        }
         Ok(())
     }
 
@@ -607,7 +706,7 @@ impl GroupBusMixEngine {
         Ok(())
     }
 
-    fn mix_buses_and_finalize<F>(&mut self, out: &mut BlockOutput, mut bus_fx: F)
+    fn mix_buses_only<F>(&mut self, mut bus_fx: F)
     where
         F: FnMut(BusId, &mut [f64; BLOCK_FRAMES], &mut [f64; BLOCK_FRAMES]),
     {
@@ -645,6 +744,13 @@ impl GroupBusMixEngine {
                 }
             }
         }
+    }
+
+    fn mix_buses_and_finalize<F>(&mut self, out: &mut BlockOutput, bus_fx: F)
+    where
+        F: FnMut(BusId, &mut [f64; BLOCK_FRAMES], &mut [f64; BLOCK_FRAMES]),
+    {
+        self.mix_buses_only(bus_fx);
 
         let cfg = self.plan.config();
         if cfg.dc_block_enabled {
@@ -738,13 +844,12 @@ impl GroupBusMixEngine {
                 padded_r[t_idx][..take].copy_from_slice(&src_r[rendered..rendered + take]);
             }
 
-            let slice_refs: Vec<(&[f32], &[f32])> = padded_l
-                .iter()
-                .zip(padded_r.iter())
-                .map(|(l, r)| (&l[..], &r[..]))
-                .collect();
-
-            self.process_block_with_bus_fx(&slice_refs, &mut block_out, &mut bus_fx)?;
+            self.process_block_fixed_with_bus_fx(
+                &padded_l,
+                &padded_r,
+                &mut block_out,
+                &mut bus_fx,
+            )?;
 
             master_left.extend_from_slice(&block_out.left[..take]);
             master_right.extend_from_slice(&block_out.right[..take]);

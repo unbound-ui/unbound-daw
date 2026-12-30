@@ -1,5 +1,6 @@
 use crate::BLOCK_FRAMES;
 use crate::automation::{CompiledAutomationMatrix, CompiledParamTarget};
+use crate::numeric_stability::FrameAnchoredClock;
 use crate::plan::{ChannelBlockMeter, CompiledRenderPlan};
 
 use super::AUTO_SUBBLOCK_FRAMES;
@@ -98,22 +99,25 @@ pub(super) fn apply_master_node_params(
     }
 }
 
-pub(super) fn render_tracks_paused_with_automation(plan: &mut CompiledRenderPlan) {
+pub(super) fn render_tracks_paused_with_automation(
+    plan: &mut CompiledRenderPlan,
+    anchor_frame: u64,
+) {
     let track_count = plan.tracks.len();
     for track_idx in 0..track_count {
         if has_track_node_targets(&plan.automation, track_idx) {
-            let mut offset = 0usize;
-            while offset < BLOCK_FRAMES {
-                let sub_end = (offset + AUTO_SUBBLOCK_FRAMES).min(BLOCK_FRAMES);
-                apply_track_node_params(
-                    &mut plan.automation,
-                    track_idx,
-                    &mut plan.tracks[track_idx],
-                    offset,
-                );
-                plan.tracks[track_idx].render_tail_only(offset, sub_end - offset);
-                offset = sub_end;
-            }
+            let mut clock = FrameAnchoredClock::new(AUTO_SUBBLOCK_FRAMES, anchor_frame);
+            clock.plan_block(BLOCK_FRAMES, |slice| {
+                if slice.triggers_update || slice.block_offset == 0 {
+                    apply_track_node_params(
+                        &mut plan.automation,
+                        track_idx,
+                        &mut plan.tracks[track_idx],
+                        slice.block_offset,
+                    );
+                }
+                plan.tracks[track_idx].render_tail_only(slice.block_offset, slice.len);
+            });
         } else {
             plan.tracks[track_idx].render_tail_only(0, BLOCK_FRAMES);
         }
@@ -129,23 +133,19 @@ pub(super) fn render_tracks_playing_with_automation(
     let track_count = plan.tracks.len();
     for track_idx in 0..track_count {
         if has_track_node_targets(&plan.automation, track_idx) {
-            let mut local = 0usize;
-            while local < seg_len {
-                let sub_len = (seg_len - local).min(AUTO_SUBBLOCK_FRAMES);
-                let sample_idx = block_offset + local;
-                apply_track_node_params(
-                    &mut plan.automation,
-                    track_idx,
-                    &mut plan.tracks[track_idx],
-                    sample_idx,
-                );
-                plan.tracks[track_idx].render_segment(
-                    seg_start_frame.saturating_add(local as u64),
-                    sample_idx,
-                    sub_len,
-                );
-                local += sub_len;
-            }
+            let mut clock = FrameAnchoredClock::new(AUTO_SUBBLOCK_FRAMES, seg_start_frame);
+            clock.plan_block(seg_len, |slice| {
+                let sample_idx = block_offset + slice.block_offset;
+                if slice.triggers_update || slice.block_offset == 0 {
+                    apply_track_node_params(
+                        &mut plan.automation,
+                        track_idx,
+                        &mut plan.tracks[track_idx],
+                        sample_idx,
+                    );
+                }
+                plan.tracks[track_idx].render_segment(slice.abs_frame, sample_idx, slice.len);
+            });
         } else {
             plan.tracks[track_idx].render_segment(seg_start_frame, block_offset, seg_len);
         }

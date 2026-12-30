@@ -1,13 +1,21 @@
-use unbound_daw_dsp::{BLOCK_FRAMES, BlockOutput, linear_to_dbfs};
+use unbound_daw_dsp::{BLOCK_FRAMES, BlockOutput};
 
-use super::AudioRenderProcessor;
+use super::{AudioRenderProcessor, LinearChannelMeter, LinearEngineSnapshot};
 use crate::snapshot::{
-    ChannelMeterSnapshot, EngineSnapshot, M6EngineTelemetry, MAX_METER_BUSES, MAX_METER_TRACKS,
-    ModularEngineTelemetry, SpatialReverbEngineTelemetry, TrackPerfSnapshot,
+    M6EngineTelemetry, MAX_METER_BUSES, MAX_METER_TRACKS, ModularEngineTelemetry,
+    SpatialReverbEngineTelemetry, TrackPerfSnapshot,
 };
 
 impl AudioRenderProcessor {
-    pub(super) fn publish_snapshot(&mut self, out: &BlockOutput) {
+    pub(super) fn publish_snapshot(&mut self, out: &mut BlockOutput) {
+        let fw_stats = self
+            .output_firewall
+            .sanitize_stereo_in_place(&mut out.left, &mut out.right);
+        self.nan_inf_count = self
+            .nan_inf_count
+            .saturating_add(fw_stats.sanitized_non_finite);
+        self.clip_count = self.clip_count.saturating_add(fw_stats.clamped_samples);
+
         let mut peak_l = 0.0_f64;
         let mut peak_r = 0.0_f64;
         let mut sq_l = 0.0_f64;
@@ -20,37 +28,25 @@ impl AudioRenderProcessor {
             let l = f64::from(out.left[i]);
             let r = f64::from(out.right[i]);
 
-            let clean_l = if l.is_finite() {
-                let a = l.abs();
-                if a > peak_l {
-                    peak_l = a;
-                }
-                if a >= 1.0 {
-                    self.clip_count = self.clip_count.saturating_add(1);
-                }
-                sq_l += l * l;
-                l
-            } else {
-                self.nan_inf_count = self.nan_inf_count.saturating_add(1);
-                0.0
-            };
+            let al = l.abs();
+            if al > peak_l {
+                peak_l = al;
+            }
+            if al >= 1.0 && fw_stats.clamped_samples == 0 {
+                self.clip_count = self.clip_count.saturating_add(1);
+            }
+            sq_l += l * l;
 
-            let clean_r = if r.is_finite() {
-                let a = r.abs();
-                if a > peak_r {
-                    peak_r = a;
-                }
-                if a >= 1.0 {
-                    self.clip_count = self.clip_count.saturating_add(1);
-                }
-                sq_r += r * r;
-                r
-            } else {
-                self.nan_inf_count = self.nan_inf_count.saturating_add(1);
-                0.0
-            };
+            let ar = r.abs();
+            if ar > peak_r {
+                peak_r = ar;
+            }
+            if ar >= 1.0 && fw_stats.clamped_samples == 0 {
+                self.clip_count = self.clip_count.saturating_add(1);
+            }
+            sq_r += r * r;
 
-            let mono = 0.5 * (clean_l + clean_r);
+            let mono = 0.5 * (l + r);
             let (low, mid, high) = self.crossover.process_mono(mono);
             low_sq += low * low;
             mid_sq += mid * mid;
@@ -60,10 +56,17 @@ impl AudioRenderProcessor {
         let frames_f64 = BLOCK_FRAMES as f64;
         let rms_l = (sq_l / frames_f64).sqrt();
         let rms_r = (sq_r / frames_f64).sqrt();
+        let low_rms_linear = (low_sq / frames_f64).sqrt() as f32;
+        let mid_rms_linear = (mid_sq / frames_f64).sqrt() as f32;
+        let high_rms_linear = (high_sq / frames_f64).sqrt() as f32;
 
-        let mut track_meters = [ChannelMeterSnapshot::silent(); MAX_METER_TRACKS];
+        self.linear_telemetry_tx
+            .accumulate_master_stereo(&out.left[..BLOCK_FRAMES], &out.right[..BLOCK_FRAMES]);
+        let _ = self.linear_telemetry_tx.finish_block();
+
+        let mut track_meters = [LinearChannelMeter::silent(); MAX_METER_TRACKS];
         let mut track_meter_count = 0usize;
-        let mut bus_meters = [ChannelMeterSnapshot::silent(); MAX_METER_BUSES];
+        let mut bus_meters = [LinearChannelMeter::silent(); MAX_METER_BUSES];
         let mut bus_meter_count = 0usize;
         let mut frozen_bypass_track_count = 0u8;
         let mut active_track_dsp_nodes = 0u32;
@@ -94,30 +97,30 @@ impl AudioRenderProcessor {
                 track_perf_count += 1;
             }
             for meter in active.track_meters().take(MAX_METER_TRACKS) {
-                track_meters[track_meter_count] = ChannelMeterSnapshot {
+                track_meters[track_meter_count] = LinearChannelMeter {
                     id: meter.id,
-                    peak_dbfs_l: linear_to_dbfs(f64::from(meter.peak_l)) as f32,
-                    peak_dbfs_r: linear_to_dbfs(f64::from(meter.peak_r)) as f32,
-                    rms_dbfs_l: linear_to_dbfs(f64::from(meter.rms_l)) as f32,
-                    rms_dbfs_r: linear_to_dbfs(f64::from(meter.rms_r)) as f32,
+                    peak_l: meter.peak_l,
+                    peak_r: meter.peak_r,
+                    rms_l: meter.rms_l,
+                    rms_r: meter.rms_r,
                     clipped: meter.clipped,
                 };
                 track_meter_count += 1;
             }
             for meter in active.bus_meters().take(MAX_METER_BUSES) {
-                bus_meters[bus_meter_count] = ChannelMeterSnapshot {
+                bus_meters[bus_meter_count] = LinearChannelMeter {
                     id: meter.id,
-                    peak_dbfs_l: linear_to_dbfs(f64::from(meter.peak_l)) as f32,
-                    peak_dbfs_r: linear_to_dbfs(f64::from(meter.peak_r)) as f32,
-                    rms_dbfs_l: linear_to_dbfs(f64::from(meter.rms_l)) as f32,
-                    rms_dbfs_r: linear_to_dbfs(f64::from(meter.rms_r)) as f32,
+                    peak_l: meter.peak_l,
+                    peak_r: meter.peak_r,
+                    rms_l: meter.rms_l,
+                    rms_r: meter.rms_r,
                     clipped: meter.clipped,
                 };
                 bus_meter_count += 1;
             }
         }
 
-        let snapshot = EngineSnapshot {
+        let snapshot = LinearEngineSnapshot {
             playhead_frame: self.kernel.playhead().get(),
             active_revision: self.active_plan.as_ref().map_or(0, |p| p.revision().get()),
             is_playing: self.is_playing,
@@ -126,18 +129,14 @@ impl AudioRenderProcessor {
             peak_r: peak_r as f32,
             rms_l: rms_l as f32,
             rms_r: rms_r as f32,
-            master_peak_dbfs_l: linear_to_dbfs(peak_l) as f32,
-            master_peak_dbfs_r: linear_to_dbfs(peak_r) as f32,
-            master_rms_dbfs_l: linear_to_dbfs(rms_l) as f32,
-            master_rms_dbfs_r: linear_to_dbfs(rms_r) as f32,
             clip_count: self.clip_count,
             nan_inf_count: self.nan_inf_count,
             xrun_count: self.xrun_count,
             block_counter: self.block_counter,
             swap_deferred_count: self.swap_deferred_count,
-            low_energy_dbfs: linear_to_dbfs((low_sq / frames_f64).sqrt()) as f32,
-            mid_energy_dbfs: linear_to_dbfs((mid_sq / frames_f64).sqrt()) as f32,
-            high_energy_dbfs: linear_to_dbfs((high_sq / frames_f64).sqrt()) as f32,
+            low_rms_linear,
+            mid_rms_linear,
+            high_rms_linear,
             track_meter_count: track_meter_count as u8,
             track_meters,
             bus_meter_count: bus_meter_count as u8,

@@ -6,6 +6,7 @@ use unbound_daw_core::timebase::SampleRate;
 
 use crate::backend::{AudioBackend, AudioError};
 use crate::bridge::AudioRenderProcessor;
+use crate::direct_monitor::{BufferTier, DirectMonitorBus};
 use crate::hotplug::{
     ProcessorReturnSlot, ReclaimableProcessor, StreamErrorSignal, StreamFaultClass,
 };
@@ -174,13 +175,21 @@ fn select_output_stream_config(
     device: &Device,
     target_sample_rate: SampleRate,
     require_exact_sample_rate: bool,
+    requested_buffer_frames: Option<u32>,
 ) -> Result<(CpalOutputSampleFormat, StreamConfig), AudioError> {
+    let buffer_size = match requested_buffer_frames {
+        Some(frames) if frames > 0 => BufferSize::Fixed(frames),
+        _ => BufferSize::Default,
+    };
+
     if let Ok(default_cfg) = device.default_output_config()
         && let Some(sample_format) = CpalOutputSampleFormat::from_cpal(default_cfg.sample_format())
         && default_cfg.channels() > 0
         && default_cfg.sample_rate() == target_sample_rate.get()
     {
-        return Ok((sample_format, default_cfg.into()));
+        let mut cfg: StreamConfig = default_cfg.into();
+        cfg.buffer_size = buffer_size;
+        return Ok((sample_format, cfg));
     }
 
     let specs = collect_supported_output_ranges(device)?;
@@ -192,7 +201,7 @@ fn select_output_stream_config(
             StreamConfig {
                 channels,
                 sample_rate: sample_rate.get(),
-                buffer_size: BufferSize::Default,
+                buffer_size,
             },
         ));
     }
@@ -202,7 +211,9 @@ fn select_output_stream_config(
         && let Some(sample_format) = CpalOutputSampleFormat::from_cpal(default_cfg.sample_format())
         && default_cfg.channels() > 0
     {
-        return Ok((sample_format, default_cfg.into()));
+        let mut cfg: StreamConfig = default_cfg.into();
+        cfg.buffer_size = buffer_size;
+        return Ok((sample_format, cfg));
     }
 
     Err(AudioError::UnsupportedStreamConfig(format!(
@@ -214,11 +225,13 @@ fn select_output_stream_config(
 pub struct CpalBackend {
     sample_rate: SampleRate,
     processor: Option<AudioRenderProcessor>,
-    return_slot: Arc<ProcessorReturnSlot>,
+    return_slot: Option<ProcessorReturnSlot>,
     error_signal: Arc<StreamErrorSignal>,
     stream: Option<Stream>,
     running: bool,
     allow_adaptive_sample_rate: bool,
+    requested_buffer_frames: Option<u32>,
+    direct_monitor: Option<DirectMonitorBus>,
     active_channels: u16,
     active_format: Option<CpalOutputSampleFormat>,
     device_name: Option<String>,
@@ -230,11 +243,13 @@ impl CpalBackend {
         Self {
             sample_rate,
             processor: Some(processor),
-            return_slot: ProcessorReturnSlot::new(),
+            return_slot: None,
             error_signal: Arc::new(StreamErrorSignal::new()),
             stream: None,
             running: false,
             allow_adaptive_sample_rate: false,
+            requested_buffer_frames: None,
+            direct_monitor: None,
             active_channels: 0,
             active_format: None,
             device_name: None,
@@ -244,6 +259,25 @@ impl CpalBackend {
     pub fn with_adaptive_sample_rate(mut self, allow: bool) -> Self {
         self.allow_adaptive_sample_rate = allow;
         self
+    }
+
+    pub fn with_buffer_tier(mut self, tier: BufferTier) -> Self {
+        self.requested_buffer_frames = Some(tier.frames());
+        self
+    }
+
+    pub fn with_fixed_buffer_frames(mut self, frames: u32) -> Self {
+        self.requested_buffer_frames = Some(frames.max(32));
+        self
+    }
+
+    pub fn with_direct_monitor_bus(mut self, bus: DirectMonitorBus) -> Self {
+        self.direct_monitor = Some(bus);
+        self
+    }
+
+    pub const fn requested_buffer_frames(&self) -> Option<u32> {
+        self.requested_buffer_frames
     }
 
     pub fn probe_default_output_config(
@@ -323,8 +357,12 @@ impl CpalBackend {
             .default_output_device()
             .ok_or(AudioError::NoOutputDevice)?;
         let device_name = device_display_name(&device);
-        let (sample_format, config) =
-            select_output_stream_config(&device, self.sample_rate, require_exact_sample_rate)?;
+        let (sample_format, config) = select_output_stream_config(
+            &device,
+            self.sample_rate,
+            require_exact_sample_rate,
+            self.requested_buffer_frames,
+        )?;
         let negotiated_sr = SampleRate::new(config.sample_rate).map_err(|_| {
             AudioError::UnsupportedStreamConfig(format!(
                 "invalid negotiated sample rate {}",
@@ -334,8 +372,19 @@ impl CpalBackend {
         let channels = usize::from(config.channels);
 
         let processor = self.processor.take().ok_or(AudioError::BackendNotRunning)?;
-        let mut reclaimable = ReclaimableProcessor::new(processor, Arc::clone(&self.return_slot));
-        let mut adapter = VariableBlockAdapter::new();
+        let (return_slot, return_handle) = ProcessorReturnSlot::pair();
+        self.return_slot = Some(return_slot);
+        let mut reclaimable = ReclaimableProcessor::new(processor, return_handle);
+        let mut adapter = match self
+            .requested_buffer_frames
+            .and_then(|frames| BufferTier::from_frames(frames).ok())
+        {
+            Some(tier) => VariableBlockAdapter::with_buffer_tier(negotiated_sr.get(), tier),
+            None => VariableBlockAdapter::new(),
+        };
+        if let Some(bus) = self.direct_monitor.take() {
+            adapter.attach_direct_monitor(bus);
+        }
         self.error_signal.reset();
         let cb_signal = Arc::clone(&self.error_signal);
         let err_signal = Arc::clone(&self.error_signal);
@@ -350,8 +399,8 @@ impl CpalBackend {
                 move |data: &mut [f32], _| {
                     if let Some(processor) = reclaimable.processor_mut() {
                         let xruns = cb_signal.take_pending_xruns();
-                        for _ in 0..xruns {
-                            processor.record_xrun();
+                        if xruns > 0 {
+                            processor.record_xruns(xruns);
                         }
                         adapter.fill_interleaved_timed(processor, data, channels);
                         cb_signal.record_callback_heartbeat();
@@ -365,8 +414,8 @@ impl CpalBackend {
                 move |data: &mut [i16], _| {
                     if let Some(processor) = reclaimable.processor_mut() {
                         let xruns = cb_signal.take_pending_xruns();
-                        for _ in 0..xruns {
-                            processor.record_xrun();
+                        if xruns > 0 {
+                            processor.record_xruns(xruns);
                         }
                         adapter.fill_interleaved_i16_timed(processor, data, channels);
                         cb_signal.record_callback_heartbeat();
@@ -380,8 +429,8 @@ impl CpalBackend {
                 move |data: &mut [u16], _| {
                     if let Some(processor) = reclaimable.processor_mut() {
                         let xruns = cb_signal.take_pending_xruns();
-                        for _ in 0..xruns {
-                            processor.record_xrun();
+                        if xruns > 0 {
+                            processor.record_xruns(xruns);
                         }
                         adapter.fill_interleaved_u16_timed(processor, data, channels);
                         cb_signal.record_callback_heartbeat();
@@ -395,8 +444,8 @@ impl CpalBackend {
                 move |data: &mut [i32], _| {
                     if let Some(processor) = reclaimable.processor_mut() {
                         let xruns = cb_signal.take_pending_xruns();
-                        for _ in 0..xruns {
-                            processor.record_xrun();
+                        if xruns > 0 {
+                            processor.record_xruns(xruns);
                         }
                         adapter.fill_interleaved_i32_timed(processor, data, channels);
                         cb_signal.record_callback_heartbeat();
@@ -410,8 +459,8 @@ impl CpalBackend {
                 move |data: &mut [f64], _| {
                     if let Some(processor) = reclaimable.processor_mut() {
                         let xruns = cb_signal.take_pending_xruns();
-                        for _ in 0..xruns {
-                            processor.record_xrun();
+                        if xruns > 0 {
+                            processor.record_xruns(xruns);
                         }
                         adapter.fill_interleaved_f64_timed(processor, data, channels);
                         cb_signal.record_callback_heartbeat();
@@ -472,9 +521,11 @@ impl CpalBackend {
 
     fn reclaim_returned_processor(&mut self) {
         if self.processor.is_none()
-            && let Some(returned) = self.return_slot.take()
+            && let Some(slot) = self.return_slot.as_mut()
+            && let Some(returned) = slot.take()
         {
             self.processor = Some(returned);
+            self.return_slot = None;
         }
     }
 }

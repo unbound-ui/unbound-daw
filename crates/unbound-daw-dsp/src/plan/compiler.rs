@@ -369,6 +369,8 @@ pub(super) fn compile_track(
             gain_smoother,
             tap: send.tap,
             enabled: send.enabled,
+            pdc_compensation_samples: 0,
+            pdc_delay: None,
         });
     }
     let gain_linear = db_to_linear(track.gain_db.get());
@@ -409,6 +411,8 @@ pub(super) fn compile_track(
             ..ChannelBlockMeter::default()
         },
         last_render_us: 0.0,
+        pdc_compensation_samples: 0,
+        pdc_delay: None,
     })
 }
 
@@ -489,6 +493,8 @@ pub(super) fn compile_bus(
             id: bus.id.get(),
             ..ChannelBlockMeter::default()
         },
+        pdc_compensation_samples: 0,
+        pdc_delay: None,
     })
 }
 

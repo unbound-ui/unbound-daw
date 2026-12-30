@@ -1,6 +1,5 @@
 use std::f64::consts::PI;
 use std::sync::Arc;
-use std::time::Instant;
 
 use unbound_daw_core::id::{AudioAssetId, BusId, PatchNodeId, SendId, TrackId};
 use unbound_daw_core::model::{BusKind, SendTap};
@@ -9,6 +8,8 @@ use unbound_daw_core::timebase::SampleRate;
 use crate::BLOCK_FRAMES;
 use crate::audio_clip::CompiledAudioClip;
 use crate::nodes::{BYPASS_CROSSFADE_FRAMES, NodeProcessor, NoteSource, db_to_linear};
+use crate::numeric_stability::sanitize_and_flush_f64;
+use crate::pdc_graph::{StereoDelayLineF64, StereoSlice, StereoSliceMut};
 use crate::smoother::ParamSmoother;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -115,7 +116,7 @@ impl CompiledNode {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct CompiledSend {
     pub id: SendId,
     pub target_bus_idx: usize,
@@ -123,6 +124,8 @@ pub struct CompiledSend {
     pub gain_smoother: ParamSmoother,
     pub tap: SendTap,
     pub enabled: bool,
+    pub pdc_compensation_samples: usize,
+    pub pdc_delay: Option<StereoDelayLineF64>,
 }
 
 impl CompiledSend {
@@ -170,6 +173,8 @@ pub struct CompiledTrack {
     pub post_r: [f64; BLOCK_FRAMES],
     pub meter: ChannelBlockMeter,
     pub last_render_us: f32,
+    pub pdc_compensation_samples: usize,
+    pub pdc_delay: Option<StereoDelayLineF64>,
 }
 
 impl CompiledTrack {
@@ -284,11 +289,27 @@ impl CompiledTrack {
         }
     }
 
+    pub fn apply_pdc_delay_to_post(&mut self) {
+        if let Some(delay) = &mut self.pdc_delay {
+            self.in_mix_l.copy_from_slice(&self.post_l);
+            self.in_mix_r.copy_from_slice(&self.post_r);
+            let _ = delay.process_block(
+                StereoSlice {
+                    left: &self.in_mix_l,
+                    right: &self.in_mix_r,
+                },
+                StereoSliceMut {
+                    left: &mut self.post_l,
+                    right: &mut self.post_r,
+                },
+            );
+        }
+    }
+
     pub fn render_segment(&mut self, start_frame: u64, block_offset: usize, len: usize) {
         if len == 0 {
             return;
         }
-        let started = Instant::now();
         if let Some(frozen) = &self.frozen_bypass {
             let out_idx = self.output_buffer_idx;
             let out_l = &mut self.scratch_l[out_idx];
@@ -307,7 +328,6 @@ impl CompiledTrack {
                     out_r[dst_idx] = 0.0;
                 }
             }
-            self.last_render_us += started.elapsed().as_secs_f32() * 1_000_000.0;
             return;
         }
         let end_frame = start_frame.saturating_add(len as u64);
@@ -360,19 +380,16 @@ impl CompiledTrack {
             self.process_graph_slice(seg_start, seg_end);
             local_cursor += chunk_len;
         }
-        self.last_render_us += started.elapsed().as_secs_f32() * 1_000_000.0;
     }
 
     pub fn render_tail_only(&mut self, block_offset: usize, len: usize) {
         if len == 0 {
             return;
         }
-        let started = Instant::now();
         if self.frozen_bypass.is_some() {
             let out_idx = self.output_buffer_idx;
             self.scratch_l[out_idx][block_offset..block_offset + len].fill(0.0);
             self.scratch_r[out_idx][block_offset..block_offset + len].fill(0.0);
-            self.last_render_us += started.elapsed().as_secs_f32() * 1_000_000.0;
             return;
         }
         if !self.audio_clips.is_empty() {
@@ -380,7 +397,6 @@ impl CompiledTrack {
             self.audio_clip_r[block_offset..block_offset + len].fill(0.0);
         }
         self.process_graph_slice(block_offset, block_offset + len);
-        self.last_render_us += started.elapsed().as_secs_f32() * 1_000_000.0;
     }
 
     pub(super) fn process_graph_slice(&mut self, start: usize, end: usize) {
@@ -439,9 +455,27 @@ pub struct CompiledBus {
     pub post_l: [f64; BLOCK_FRAMES],
     pub post_r: [f64; BLOCK_FRAMES],
     pub meter: ChannelBlockMeter,
+    pub pdc_compensation_samples: usize,
+    pub pdc_delay: Option<StereoDelayLineF64>,
 }
 
 impl CompiledBus {
+    pub fn apply_pdc_delay_to_post(&mut self) {
+        if let Some(delay) = &mut self.pdc_delay {
+            self.in_mix_l.copy_from_slice(&self.post_l);
+            self.in_mix_r.copy_from_slice(&self.post_r);
+            let _ = delay.process_block(
+                StereoSlice {
+                    left: &self.in_mix_l,
+                    right: &self.in_mix_r,
+                },
+                StereoSliceMut {
+                    left: &mut self.post_l,
+                    right: &mut self.post_r,
+                },
+            );
+        }
+    }
     pub fn latency_samples(&self) -> usize {
         self.nodes.iter().map(CompiledNode::latency_samples).sum()
     }
@@ -602,14 +636,14 @@ impl MasterDcBlocker {
         right: &mut [f64; BLOCK_FRAMES],
     ) {
         for i in 0..BLOCK_FRAMES {
-            let xl = left[i];
-            let yl = xl - self.prev_in_l + self.r * self.prev_out_l;
+            let xl = sanitize_and_flush_f64(left[i]);
+            let yl = sanitize_and_flush_f64(xl - self.prev_in_l + self.r * self.prev_out_l);
             self.prev_in_l = xl;
             self.prev_out_l = yl;
             left[i] = yl;
 
-            let xr = right[i];
-            let yr = xr - self.prev_in_r + self.r * self.prev_out_r;
+            let xr = sanitize_and_flush_f64(right[i]);
+            let yr = sanitize_and_flush_f64(xr - self.prev_in_r + self.r * self.prev_out_r);
             self.prev_in_r = xr;
             self.prev_out_r = yr;
             right[i] = yr;

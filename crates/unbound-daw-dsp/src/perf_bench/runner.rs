@@ -8,6 +8,10 @@ use crate::mastering_chain::{MasteringChain, SidechainSource};
 use crate::plan::CompiledRenderPlan;
 use crate::registry::DspNodeRegistry;
 use crate::sampler_matrix::{CompiledSamplerMatrix, SamplerMatrixEngine, SamplerNoteEvent};
+use crate::simd_kernels::{
+    BENCH_BLOCK_FRAMES, BENCH_SAMPLE_RATE_HZ, BENCH_TRACK_COUNT, Bench64TrackConfig,
+    Bench64TrackReport, run_64track_benchmark,
+};
 use crate::stretch::ElasticStretchEngine;
 use crate::telemetry::analyze_stereo_slices_detailed;
 use crate::{BLOCK_FRAMES, RenderSeed};
@@ -479,4 +483,49 @@ fn build_hotspots(
             .then_with(|| a.name.cmp(&b.name))
     });
     entries
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rtf64TrackGateReport {
+    pub bench: Bench64TrackReport,
+    pub min_improvement_pct: f64,
+    pub max_abs_diff_limit: f64,
+    pub parity_passed: bool,
+    pub improvement_passed: bool,
+    pub passed: bool,
+}
+
+pub fn run_64track_rtf_regression_gate(
+    blocks: usize,
+    min_improvement_pct: f64,
+) -> Result<Rtf64TrackGateReport, PerfBenchError> {
+    if blocks == 0 {
+        return Err(PerfBenchError::InvalidBlockCount { block_count: 0 });
+    }
+    let cfg = Bench64TrackConfig {
+        track_count: BENCH_TRACK_COUNT,
+        block_frames: BENCH_BLOCK_FRAMES,
+        blocks,
+        sample_rate_hz: BENCH_SAMPLE_RATE_HZ,
+    };
+    let bench = run_64track_benchmark(cfg).ok_or(PerfBenchError::InvalidBudget {
+        field: "simd_64track_benchmark",
+        value: min_improvement_pct,
+    })?;
+    let max_abs_diff_limit = 1e-6_f64;
+    let parity_passed = bench.max_abs_diff <= max_abs_diff_limit
+        && bench.synth_max_abs_diff <= max_abs_diff_limit
+        && bench.eq_max_abs_diff <= max_abs_diff_limit
+        && bench.comp_max_abs_diff <= max_abs_diff_limit
+        && bench.mod_max_abs_diff <= max_abs_diff_limit
+        && bench.limiter_max_abs_diff <= max_abs_diff_limit;
+    let improvement_passed = bench.rtf_improvement_pct >= min_improvement_pct;
+    Ok(Rtf64TrackGateReport {
+        bench,
+        min_improvement_pct,
+        max_abs_diff_limit,
+        parity_passed,
+        improvement_passed,
+        passed: parity_passed && improvement_passed,
+    })
 }

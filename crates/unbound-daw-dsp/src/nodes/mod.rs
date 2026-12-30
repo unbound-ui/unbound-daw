@@ -61,6 +61,7 @@ use crate::granular_morph_dsp::GranMorphTelemetrySnapshot;
 use crate::guitar_strum_articulation_dsp::GuitarDspTelemetry;
 use crate::multiband_adaa_saturator_dsp::SaturatorMeterSnapshot;
 use crate::multitap_bbd_mod_dsp::ModFxTelemetrySnapshot;
+use crate::simd_kernels::{SoaVoiceBank, StereoThreeBandEq};
 use crate::smoother::{ParamSmoother, param_key_hash};
 use crate::spectral_dynamics_dsp::SpectralDynamicsTelemetrySnapshot;
 use crate::tape_console_dsp::{TapeConsoleStudioProcessor, TapeConsoleTelemetryFrame};
@@ -122,7 +123,7 @@ pub enum NoteSource {
 #[derive(Debug, Clone)]
 pub enum NodeProcessor {
     Output { gain_smoother: ParamSmoother },
-    SynthPoly(Box<SynthPoly>),
+    SynthPoly(Box<SoaVoiceBank>),
     SynthBass(Box<SynthBass>),
     DrumKit(Box<DrumKit>),
     SynthLead(Box<SynthLead>),
@@ -142,7 +143,7 @@ pub enum NodeProcessor {
     ExpressionMapStudio(Box<ExpressionMapStudioNode>),
     FilmScoringCue(Box<FilmScoringCueNode>),
     DrumDesigner(Box<DrumDesigner>),
-    ParametricEq(Box<ParametricEq>),
+    ParametricEq(Box<StereoThreeBandEq>),
     SvfFilter(Box<SvfFilter>),
     Compressor(Box<Compressor>),
     SoftLimiter(Box<SoftLimiter>),
@@ -803,7 +804,9 @@ impl NodeProcessor {
                     out_r[i] = in_r[i] * g;
                 }
             }
-            Self::SynthPoly(node) => node.render_range(out_l, out_r, start, end),
+            Self::SynthPoly(node) => {
+                node.render_block(&mut out_l[start..end], &mut out_r[start..end])
+            }
             Self::SynthBass(node) => node.render_range(out_l, out_r, start, end),
             Self::DrumKit(node) => node.render_range(out_l, out_r, start, end),
             Self::SynthLead(node) => node.render_range(out_l, out_r, start, end),
@@ -826,7 +829,12 @@ impl NodeProcessor {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
             Self::DrumDesigner(node) => node.render_range(out_l, out_r, start, end),
-            Self::ParametricEq(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
+            Self::ParametricEq(node) => node.process_block(
+                &in_l[start..end],
+                &in_r[start..end],
+                &mut out_l[start..end],
+                &mut out_r[start..end],
+            ),
             Self::SvfFilter(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::Compressor(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::SoftLimiter(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),

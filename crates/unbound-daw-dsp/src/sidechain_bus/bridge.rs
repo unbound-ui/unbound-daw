@@ -4,6 +4,10 @@ use unbound_daw_core::sidechain_routing::SidechainFilterSpec;
 use crate::mastering_chain::{
     MasteringChainError, SidechainCompressor, SidechainCompressorConfig, SidechainSource,
 };
+use crate::pdc_graph::{
+    PdcGraphError, SidechainAlignBridge, SidechainAlignPlan, SidechainAlignSpec, StereoSlice,
+    StereoSliceMut,
+};
 use crate::smoother::flush_denormal;
 
 use super::filter::SidechainKeyFilter;
@@ -77,6 +81,8 @@ impl Default for SidechainBusConfig {
 pub enum SidechainBusError {
     #[error(transparent)]
     Compressor(#[from] MasteringChainError),
+    #[error(transparent)]
+    PdcAlign(#[from] PdcGraphError),
     #[error("侧链音频块长度 {actual} 超出预分配容量 {max_block_size}")]
     BlockExceedsCapacity {
         actual: usize,
@@ -97,6 +103,11 @@ pub struct SidechainBusProcessor {
     key_listen: bool,
     key_scratch_l: Vec<f64>,
     key_scratch_r: Vec<f64>,
+    main_aligned_l: Vec<f64>,
+    main_aligned_r: Vec<f64>,
+    key_aligned_l: Vec<f64>,
+    key_aligned_r: Vec<f64>,
+    pdc_align: Option<SidechainAlignBridge>,
     telemetry_hop_samples: usize,
     hop_counter: usize,
     hop_peak_key: f64,
@@ -120,6 +131,11 @@ impl SidechainBusProcessor {
             key_listen: config.key_listen,
             key_scratch_l: vec![0.0; cap],
             key_scratch_r: vec![0.0; cap],
+            main_aligned_l: vec![0.0; cap],
+            main_aligned_r: vec![0.0; cap],
+            key_aligned_l: vec![0.0; cap],
+            key_aligned_r: vec![0.0; cap],
+            pdc_align: None,
             telemetry_hop_samples: hop,
             hop_counter: 0,
             hop_peak_key: 0.0,
@@ -171,6 +187,30 @@ impl SidechainBusProcessor {
 
     pub fn max_block_size(&self) -> usize {
         self.key_scratch_l.len()
+    }
+
+    pub fn configure_pdc_alignment(
+        &mut self,
+        main_path_latency_samples: usize,
+        key_path_latency_samples: usize,
+        max_delay_samples: usize,
+    ) -> Result<SidechainAlignPlan, SidechainBusError> {
+        let cap = self.key_scratch_l.len();
+        let bridge = SidechainAlignBridge::new(SidechainAlignSpec {
+            main_path_latency_samples,
+            key_path_latency_samples,
+            max_delay_samples: max_delay_samples
+                .max(main_path_latency_samples)
+                .max(key_path_latency_samples),
+            max_block_size: cap,
+        })?;
+        let plan = bridge.plan();
+        self.pdc_align = Some(bridge);
+        Ok(plan)
+    }
+
+    pub fn pdc_align_plan(&self) -> Option<SidechainAlignPlan> {
+        self.pdc_align.as_ref().map(SidechainAlignBridge::plan)
     }
 
     pub fn extract_key_sum_into(
@@ -248,20 +288,53 @@ impl SidechainBusProcessor {
             &mut self.key_scratch_r[..len],
         )?;
 
+        let (main_src_l, main_src_r, key_src_l, key_src_r): (&[f64], &[f64], &[f64], &[f64]) =
+            if let Some(align) = &mut self.pdc_align {
+                align.align_block(
+                    StereoSlice {
+                        left: main_in_l,
+                        right: main_in_r,
+                    },
+                    StereoSlice {
+                        left: &self.key_scratch_l[..len],
+                        right: &self.key_scratch_r[..len],
+                    },
+                    StereoSliceMut {
+                        left: &mut self.main_aligned_l[..len],
+                        right: &mut self.main_aligned_r[..len],
+                    },
+                    StereoSliceMut {
+                        left: &mut self.key_aligned_l[..len],
+                        right: &mut self.key_aligned_r[..len],
+                    },
+                )?;
+                (
+                    &self.main_aligned_l[..len],
+                    &self.main_aligned_r[..len],
+                    &self.key_aligned_l[..len],
+                    &self.key_aligned_r[..len],
+                )
+            } else {
+                (
+                    main_in_l,
+                    main_in_r,
+                    &self.key_scratch_l[..len],
+                    &self.key_scratch_r[..len],
+                )
+            };
+
         for i in 0..len {
-            let ml = if main_in_l[i].is_finite() {
-                main_in_l[i]
+            let ml = if main_src_l[i].is_finite() {
+                main_src_l[i]
             } else {
                 0.0
             };
-            let mr = if main_in_r[i].is_finite() {
-                main_in_r[i]
+            let mr = if main_src_r[i].is_finite() {
+                main_src_r[i]
             } else {
                 0.0
             };
-            let (fk_l, fk_r) = self
-                .key_filter
-                .process_frame(self.key_scratch_l[i], self.key_scratch_r[i]);
+            let (fk_l, fk_r) = self.key_filter.process_frame(key_src_l[i], key_src_r[i]);
 
             let (ol, or, gr_db) = if !self.sidechain_enabled {
                 (ml, mr, 0.0)
