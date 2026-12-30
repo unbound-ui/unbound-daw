@@ -1,5 +1,6 @@
 pub mod acoustic_drum_studio_adapter;
 pub mod analog_filterbank_studio;
+pub mod broadcast_loudness_qc;
 pub mod channel_vocoder_studio_adapter;
 pub mod compressor;
 pub mod control_surface_takeover;
@@ -58,6 +59,7 @@ use crate::vocal_formant_psola_dsp::VocalFormantTelemetry;
 
 pub use acoustic_drum_studio_adapter::AcousticDrumStudioNode;
 pub use analog_filterbank_studio::AnalogFilterbankStudioProcessor;
+pub use broadcast_loudness_qc::{BroadcastLoudnessQcProcessor, BroadcastLoudnessTelemetrySnapshot};
 pub use compressor::{Compressor, CompressorParams};
 pub use control_surface_takeover::ControlSurfaceTakeoverProcessor;
 pub use dj_stem_studio::DjStemStudioProcessor;
@@ -152,6 +154,7 @@ pub enum NodeProcessor {
     ChannelVocoderStudio(Box<channel_vocoder_studio_adapter::ChannelVocoderStudioNodeState>),
     AnalogFilterbankStudio(Box<AnalogFilterbankStudioProcessor>),
     ControlSurfaceTakeover(Box<ControlSurfaceTakeoverProcessor>),
+    BroadcastLoudnessQc(Box<BroadcastLoudnessQcProcessor>),
 }
 
 impl NodeProcessor {
@@ -235,6 +238,7 @@ impl NodeProcessor {
                 | Self::ChannelVocoderStudio(_)
                 | Self::AnalogFilterbankStudio(_)
                 | Self::ControlSurfaceTakeover(_)
+                | Self::BroadcastLoudnessQc(_)
         )
     }
 
@@ -245,6 +249,7 @@ impl NodeProcessor {
             Self::SpectralDynamicsStudio(node) => node.latency_samples(),
             Self::VocalPitchHarmonyStudio(node) => node.latency_samples(),
             Self::MultibandSaturatorStudio(node) => node.latency_samples(),
+            Self::BroadcastLoudnessQc(node) => node.latency_samples(),
             _ => 0,
         }
     }
@@ -253,6 +258,7 @@ impl NodeProcessor {
         match self {
             Self::Compressor(node) => node.gain_reduction_db(),
             Self::SoftLimiter(node) => node.gain_reduction_db(),
+            Self::BroadcastLoudnessQc(node) => node.gain_reduction_db(),
             Self::MultibandCompressor(node) => {
                 let bands = node.band_gain_reduction_db();
                 let mut worst = 0.0_f64;
@@ -399,6 +405,13 @@ impl NodeProcessor {
         }
     }
 
+    pub fn broadcast_loudness_qc_telemetry(&self) -> Option<BroadcastLoudnessTelemetrySnapshot> {
+        match self {
+            Self::BroadcastLoudnessQc(node) => Some(node.telemetry_snapshot()),
+            _ => None,
+        }
+    }
+
     pub fn set_tempo_bpm(&mut self, bpm: f64) {
         if !bpm.is_finite() {
             return;
@@ -505,6 +518,7 @@ impl NodeProcessor {
             }
             Self::AnalogFilterbankStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::ControlSurfaceTakeover(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::BroadcastLoudnessQc(node) => node.set_float_param_by_hash(param_hash, value),
         }
     }
 
@@ -556,6 +570,7 @@ impl NodeProcessor {
             Self::ControlSurfaceTakeover(node) => {
                 node.set_enum_index_by_hash(param_hash, usize::from(index))
             }
+            Self::BroadcastLoudnessQc(node) => node.set_enum_index_by_hash(param_hash, index),
             _ => false,
         }
     }
@@ -937,6 +952,9 @@ impl NodeProcessor {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
             Self::ControlSurfaceTakeover(node) => {
+                node.process_range(in_l, in_r, out_l, out_r, start, end);
+            }
+            Self::BroadcastLoudnessQc(node) => {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
         }

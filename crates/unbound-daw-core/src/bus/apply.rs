@@ -4,6 +4,7 @@ use crate::acoustic_drum_studio_bridge::{
     store_project_acoustic_drum_optional, validate_acoustic_drum_studio_state,
 };
 use crate::analog_filterbank_studio_bridge::store_project_analog_filterbank_optional;
+use crate::broadcast_loudness_studio_bridge::store_project_broadcast_loudness_optional;
 use crate::control_surface_studio_bridge::store_project_control_surface_optional;
 use crate::diff::{ProjectDiff, compute_project_diff};
 use crate::dj_stem_studio_bridge::store_project_dj_stem_optional;
@@ -182,6 +183,15 @@ fn apply_command(
             }
             store_project_control_surface_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidControlSurfaceState(err.to_string()))?;
+        }
+        Command::SetBroadcastLoudnessConfig { config } => {
+            if let Some(loudness_cfg) = config.as_deref() {
+                loudness_cfg
+                    .validate()
+                    .map_err(|err| BusError::InvalidBroadcastLoudnessConfig(err.to_string()))?;
+            }
+            store_project_broadcast_loudness_optional(project, config.as_deref())
+                .map_err(|err| BusError::InvalidBroadcastLoudnessConfig(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

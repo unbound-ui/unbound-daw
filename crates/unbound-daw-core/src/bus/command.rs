@@ -9,6 +9,7 @@ use crate::arranger_track::ArrangerCommand;
 use crate::audio_clip::{AudioAssetRef, AudioClip};
 use crate::audio_slicing::{AudioSlicePlan, AudioSlicingCommand};
 use crate::automation::{AutomationLane, AutomationPoint, ModulationRoute, Modulator};
+use crate::broadcast_loudness_spec::BroadcastLoudnessConfig;
 use crate::comping::{CompingCommand, TakeLaneGroupId};
 use crate::control_surface_model::ControlSurfaceState;
 use crate::diff::ProjectDiff;
@@ -111,6 +112,9 @@ pub enum Command {
     },
     SetControlSurfaceState {
         state: Option<Box<ControlSurfaceState>>,
+    },
+    SetBroadcastLoudnessConfig {
+        config: Option<Box<BroadcastLoudnessConfig>>,
     },
     SetTimebase {
         timebase: Timebase,

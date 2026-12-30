@@ -126,6 +126,7 @@ pub(super) fn guard_frozen_track_write(
         | Command::SetAnalogFilterbankState { .. }
         | Command::SetAcousticDrumStudioState { .. }
         | Command::SetControlSurfaceState { .. }
+        | Command::SetBroadcastLoudnessConfig { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddTrack { .. }

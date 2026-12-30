@@ -145,6 +145,8 @@ pub enum BusError {
     InvalidAcousticDrumStudioState(String),
     #[error("invalid control surface state: {0}")]
     InvalidControlSurfaceState(String),
+    #[error("invalid broadcast loudness config: {0}")]
+    InvalidBroadcastLoudnessConfig(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]

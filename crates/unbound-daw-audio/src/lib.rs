@@ -3,6 +3,7 @@ pub mod audio_capture_virtual;
 pub mod audio_input;
 pub mod backend;
 pub mod bridge;
+pub mod broadcast_loudness_rt;
 pub mod command;
 pub mod control_surface_rt;
 #[cfg(feature = "cpal-backend")]
@@ -43,6 +44,10 @@ pub use backend::{AudioBackend, AudioError};
 pub use bridge::{
     AudioEngineController, AudioRenderProcessor, BridgeConfig, PLAN_CROSSFADE_FRAMES,
     create_audio_bridge,
+};
+pub use broadcast_loudness_rt::{
+    BroadcastLoudnessRtProcessor, BroadcastLoudnessUiTelemetryConsumer,
+    create_broadcast_loudness_rt_channel,
 };
 pub use command::EngineCommand;
 pub use control_surface_rt::{

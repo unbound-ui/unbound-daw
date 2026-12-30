@@ -457,6 +457,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetControlSurfaceState { .. } => {
                 fp.project_metadata.insert("control_surface_v1");
             }
+            Command::SetBroadcastLoudnessConfig { .. } => {
+                fp.project_metadata.insert("broadcast_loudness_qc_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }

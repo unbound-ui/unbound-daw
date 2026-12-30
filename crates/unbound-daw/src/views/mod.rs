@@ -410,6 +410,8 @@ pub struct WorkspaceViewState {
     pub analog_filterbank_studio: analog_filterbank_studio_ui::AnalogFilterbankStudioWorkspaceState,
     pub acoustic_drum_studio: acoustic_drum_studio_ui::AcousticDrumStudioWorkspaceState,
     pub control_surface_studio: control_surface_studio_ui::ControlSurfaceStudioWorkspaceState,
+    pub broadcast_loudness_studio:
+        broadcast_loudness_studio_ui::BroadcastLoudnessStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -501,6 +503,8 @@ impl Default for WorkspaceViewState {
                 acoustic_drum_studio_ui::AcousticDrumStudioWorkspaceState::default(),
             control_surface_studio:
                 control_surface_studio_ui::ControlSurfaceStudioWorkspaceState::default(),
+            broadcast_loudness_studio:
+                broadcast_loudness_studio_ui::BroadcastLoudnessStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1496,6 +1500,22 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         return;
                     }
 
+                    if ctx.workspace.layout.broadcast_loudness_studio_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1680.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(760.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut loudness_state = ctx.workspace.broadcast_loudness_studio.clone();
+                        loudness_state.set_theme(theme_id);
+                        broadcast_loudness_studio_ui::build_broadcast_loudness_studio_view(
+                            &loudness_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     match active_group {
                         BottomDrawerGroup::Arrangement => {
                             if ctx.workspace.layout.expr_drawer_active {
@@ -1886,6 +1906,7 @@ pub mod acoustic_drum_studio_ui;
 pub mod analog_filter_mod_console_ui;
 pub mod analog_filter_response_canvas_ui;
 pub mod analog_filterbank_studio_ui;
+pub mod broadcast_loudness_studio_ui;
 pub mod electric_piano_studio_ui;
 pub mod epno_pickup_action_canvas_ui;
 pub mod epno_voicing_console_ui;

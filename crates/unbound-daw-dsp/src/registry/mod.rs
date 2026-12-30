@@ -1,5 +1,6 @@
 mod fx;
 mod fx_analog_filterbank_studio;
+mod fx_broadcast_loudness_qc;
 mod fx_channel_vocoder_studio;
 mod fx_control_surface_takeover;
 mod fx_dj_stem_studio;
@@ -83,12 +84,13 @@ pub const NODE_KIND_SYNTH_TONEWHEEL_ORGAN_STUDIO: &str = "synth.tonewheel_organ_
 pub const NODE_KIND_FX_ANALOG_FILTERBANK_STUDIO: &str = "fx.analog_filterbank_studio_v1";
 pub const NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO: &str = "synth.acoustic_drum_studio";
 pub const NODE_KIND_FX_CONTROL_SURFACE_TAKEOVER: &str = "fx.control_surface_takeover_v1";
+pub const NODE_KIND_FX_BROADCAST_LOUDNESS_QC: &str = "fx.broadcast_loudness_qc_v1";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 48] = [
+const ALL_NODE_KINDS: [&str; 49] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -137,6 +139,7 @@ const ALL_NODE_KINDS: [&str; 48] = [
     NODE_KIND_FX_ANALOG_FILTERBANK_STUDIO,
     NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO,
     NODE_KIND_FX_CONTROL_SURFACE_TAKEOVER,
+    NODE_KIND_FX_BROADCAST_LOUDNESS_QC,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -264,6 +267,7 @@ impl DspNodeRegistry {
             fx_analog_filterbank_studio::build_analog_filterbank_studio_descriptor(),
             synth_acoustic_drum_studio::build_acoustic_drum_studio_descriptor(),
             fx_control_surface_takeover::build_control_surface_takeover_descriptor(),
+            fx_broadcast_loudness_qc::build_broadcast_loudness_qc_descriptor(),
         ]
         .into_iter()
         .flatten()
