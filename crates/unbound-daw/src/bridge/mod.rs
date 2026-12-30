@@ -17,6 +17,8 @@ pub mod dj_stem_studio_bridge;
 pub mod drum_trigger_studio_bridge;
 pub mod electric_piano_studio_bridge;
 pub mod export;
+pub mod expression_map_studio_bridge;
+pub mod expression_map_studio_ops;
 pub mod file_dialog;
 pub mod fm_additive_bridge;
 pub mod freeze_ops;

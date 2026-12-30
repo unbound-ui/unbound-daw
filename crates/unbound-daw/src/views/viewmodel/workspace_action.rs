@@ -210,6 +210,7 @@ pub enum WorkspaceAction {
     SelectGuitarTabStudioTab,
     SelectControlRoomStudioTab,
     SelectSoundLibraryStudioTab,
+    SelectExpressionMapStudioTab,
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
     SelectModularStudioTab,

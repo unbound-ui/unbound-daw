@@ -15,6 +15,7 @@ use crate::control_surface_model::ControlSurfaceState;
 use crate::diff::ProjectDiff;
 use crate::dj_deck_model::DjStemStudioState;
 use crate::electric_piano_model::ElectricPianoStudioState;
+use crate::expression_map_model::ExpressionMapsStudioState;
 use crate::fm_additive_synth_model::FmAdditiveProjectState;
 use crate::folder_vca::FolderVcaCommand;
 use crate::freeze::{BounceInPlaceOptions, FreezeAssetMeta};
@@ -130,6 +131,9 @@ pub enum Command {
     },
     SetSoundLibraryState {
         state: Option<Box<SoundLibraryState>>,
+    },
+    SetExpressionMapStudioState {
+        state: Option<Box<ExpressionMapsStudioState>>,
     },
     SetTimebase {
         timebase: Timebase,

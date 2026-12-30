@@ -168,6 +168,7 @@ pub struct ControlInspectSummary {
     pub guitar_tab_studio_drawer_active: bool,
     pub control_room_studio_drawer_active: bool,
     pub sound_library_studio_drawer_active: bool,
+    pub expression_map_studio_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub perf_cpu_load_pct: f32,
@@ -315,6 +316,7 @@ impl ControlInspectSummary {
             guitar_tab_studio_drawer_active: false,
             control_room_studio_drawer_active: false,
             sound_library_studio_drawer_active: false,
+            expression_map_studio_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             perf_cpu_load_pct: 0.0,
@@ -400,6 +402,8 @@ impl ControlInspectSummary {
             workspace.layout.control_room_studio_drawer_active;
         summary.sound_library_studio_drawer_active =
             workspace.layout.sound_library_studio_drawer_active;
+        summary.expression_map_studio_drawer_active =
+            workspace.layout.expression_map_studio_drawer_active;
         summary.preset_browser_active = workspace.layout.preset_browser_active;
         summary.perf_export_drawer_active = workspace.layout.perf_export_drawer_active;
         summary.perf_cpu_load_pct = workspace.perf_export_hud.telemetry.cpu_load_percent;
@@ -468,6 +472,8 @@ impl ControlInspectSummary {
             "control_room_studio".to_string()
         } else if workspace.layout.sound_library_studio_drawer_active {
             "sound_library_studio".to_string()
+        } else if workspace.layout.expression_map_studio_drawer_active {
+            "expression_map_studio".to_string()
         } else if workspace.layout.preset_browser_active {
             "preset_library".to_string()
         } else if workspace.layout.perf_export_drawer_active {

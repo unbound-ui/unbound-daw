@@ -6,6 +6,7 @@ mod fx_control_room_monitor;
 mod fx_control_surface_takeover;
 mod fx_dj_stem_studio;
 mod fx_drum_trigger_studio;
+mod fx_expression_map_studio;
 mod fx_guitar_tab_studio;
 mod fx_m7;
 mod fx_multiband_saturator;
@@ -93,12 +94,13 @@ pub const NODE_KIND_FX_SESSION_LAUNCH_STUDIO: &str = "fx.session_launch_studio_v
 pub const NODE_KIND_FX_GUITAR_TAB_STUDIO: &str = "fx.guitar_tab_studio";
 pub const NODE_KIND_FX_CONTROL_ROOM_MONITOR: &str = "fx.control_room_monitor_v1";
 pub const NODE_KIND_FX_SYNC_AUDITION: &str = "fx.sync_audition_v1";
+pub const NODE_KIND_FX_EXPRESSION_MAP_STUDIO: &str = "fx.expression_map_studio";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 53] = [
+const ALL_NODE_KINDS: [&str; 54] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -152,6 +154,7 @@ const ALL_NODE_KINDS: [&str; 53] = [
     NODE_KIND_FX_GUITAR_TAB_STUDIO,
     NODE_KIND_FX_CONTROL_ROOM_MONITOR,
     NODE_KIND_FX_SYNC_AUDITION,
+    NODE_KIND_FX_EXPRESSION_MAP_STUDIO,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -284,6 +287,7 @@ impl DspNodeRegistry {
             fx_guitar_tab_studio::build_guitar_tab_studio_descriptor(),
             fx_control_room_monitor::build_control_room_monitor_descriptor(),
             fx_sync_audition::build_sync_audition_descriptor(),
+            fx_expression_map_studio::build_expression_map_studio_descriptor(),
         ]
         .into_iter()
         .flatten()

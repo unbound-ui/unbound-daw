@@ -472,6 +472,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetSoundLibraryState { .. } => {
                 fp.project_metadata.insert("sound_library_v1");
             }
+            Command::SetExpressionMapStudioState { .. } => {
+                fp.project_metadata.insert("expression_maps_studio_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }

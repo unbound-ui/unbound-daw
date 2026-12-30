@@ -10,6 +10,9 @@ use crate::control_surface_studio_bridge::store_project_control_surface_optional
 use crate::diff::{ProjectDiff, compute_project_diff};
 use crate::dj_stem_studio_bridge::store_project_dj_stem_optional;
 use crate::electric_piano_studio_bridge::store_project_electric_piano_optional;
+use crate::expression_map_studio_bridge::{
+    store_project_expression_maps_optional, validate_expression_map_studio_state,
+};
 use crate::fm_additive_studio_bridge::store_project_fm_additive_optional;
 use crate::freeze::TrackFreezeState;
 use crate::guitar_tab_studio_bridge::{
@@ -233,6 +236,14 @@ fn apply_command(
             }
             store_project_sound_library_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidSoundLibraryState(err.to_string()))?;
+        }
+        Command::SetExpressionMapStudioState { state } => {
+            if let Some(expmap_state) = state {
+                validate_expression_map_studio_state(expmap_state)
+                    .map_err(|err| BusError::InvalidExpressionMapStudioState(err.to_string()))?;
+            }
+            store_project_expression_maps_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidExpressionMapStudioState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;
