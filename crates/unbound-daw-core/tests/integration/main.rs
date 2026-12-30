@@ -47,6 +47,7 @@ mod w2_drum_trigger_studio_bridge;
 mod w2_electric_piano_bridge;
 mod w2_fm_additive_bridge;
 mod w2_granular_morph_bridge;
+mod w2_guitar_tab_studio_bridge;
 mod w2_modfx_studio_bridge;
 mod w2_modular_integration;
 mod w2_multiband_saturator_bridge;

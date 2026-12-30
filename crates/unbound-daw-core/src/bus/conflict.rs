@@ -106,6 +106,13 @@ pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef>
                     path: Some("live_session_launcher_v1".to_string()),
                 });
             }
+            Command::SetGuitarTabStudioState { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "project".to_string(),
+                    entity_id: "project".to_string(),
+                    path: Some("guitar_tab_studio_v1".to_string()),
+                });
+            }
             Command::SetTimebase { .. } => {
                 set.insert(ConflictEntityRef {
                     entity_kind: "project".to_string(),

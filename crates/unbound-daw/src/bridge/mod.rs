@@ -20,6 +20,8 @@ pub mod file_dialog;
 pub mod fm_additive_bridge;
 pub mod freeze_ops;
 pub mod granular_morph_bridge;
+pub mod guitar_tab_studio_bridge;
+pub mod guitar_tab_studio_ops;
 pub mod m2_ops;
 pub mod m3_ops;
 pub mod m4_ops;

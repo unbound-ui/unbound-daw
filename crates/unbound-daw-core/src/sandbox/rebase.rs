@@ -463,6 +463,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetLiveSessionMatrixState { .. } => {
                 fp.project_metadata.insert("live_session_launcher_v1");
             }
+            Command::SetGuitarTabStudioState { .. } => {
+                fp.project_metadata.insert("guitar_tab_studio_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }

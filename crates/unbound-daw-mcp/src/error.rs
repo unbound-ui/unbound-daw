@@ -310,6 +310,7 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         BusError::InvalidControlSurfaceState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
         BusError::InvalidBroadcastLoudnessConfig(_) => ERR_MODEL_OR_PATCH_INVARIANT,
         BusError::InvalidLiveSessionState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
+        BusError::InvalidGuitarTabStudioState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
     }
 }
 
@@ -380,6 +381,7 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         BusError::InvalidControlSurfaceState(_) => "invalid_control_surface_state",
         BusError::InvalidBroadcastLoudnessConfig(_) => "invalid_broadcast_loudness_config",
         BusError::InvalidLiveSessionState(_) => "invalid_live_session_state",
+        BusError::InvalidGuitarTabStudioState(_) => "invalid_guitar_tab_studio_state",
     }
 }
 

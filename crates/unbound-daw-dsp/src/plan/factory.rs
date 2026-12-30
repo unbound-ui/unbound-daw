@@ -17,6 +17,9 @@ use crate::fx_reverb_suite::{
     ReverbAlgorithm, ReverbSuite, ReverbSuiteConfig, ReverbSuiteParams, ShimmerInterval,
 };
 use crate::granular_morph_dsp::{GrainWindowKind, GranularMorphDspConfig, GranularMorphParamBlock};
+use crate::guitar_strum_articulation_dsp::{
+    ArticulationModulatorParams, PickDirection, StrumHumanizeParams,
+};
 use crate::multiband_adaa_saturator_dsp::{
     DspAdaaOrder, DspCrossoverMode, DspSaturatorParams, DspTopology,
 };
@@ -35,6 +38,7 @@ use crate::nodes::fm_additive_studio::FmAdditiveStudioProcessor;
 use crate::nodes::fm_synth::{FmAlgorithm, SynthFm4, SynthFm4Params};
 use crate::nodes::granular::{GranularParams, GranularSynth, GranularWindowKind};
 use crate::nodes::granular_morph_adapter::GranularMorphNode;
+use crate::nodes::guitar_tab_studio_adapter::GuitarTabStudioNode;
 use crate::nodes::multiband_saturator_adapter::MultibandSaturatorNodeState;
 use crate::nodes::multitap_bbd_mod_adapter::MultiTapBbdModNode;
 use crate::nodes::phys_model::SynthPhysModel;
@@ -69,8 +73,8 @@ use crate::{
     NODE_KIND_FX_ANALOG_SATURATOR, NODE_KIND_FX_BROADCAST_LOUDNESS_QC,
     NODE_KIND_FX_CHANNEL_VOCODER_STUDIO, NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR,
     NODE_KIND_FX_CONTROL_SURFACE_TAKEOVER, NODE_KIND_FX_DJ_STEM_STUDIO,
-    NODE_KIND_FX_DRUM_TRIGGER_STUDIO, NODE_KIND_FX_LOFI_BITCRUSHER, NODE_KIND_FX_MID_SIDE_EQ,
-    NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
+    NODE_KIND_FX_DRUM_TRIGGER_STUDIO, NODE_KIND_FX_GUITAR_TAB_STUDIO, NODE_KIND_FX_LOFI_BITCRUSHER,
+    NODE_KIND_FX_MID_SIDE_EQ, NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
     NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO, NODE_KIND_FX_MULTITAP_BBD_MOD,
     NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB,
     NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SESSION_LAUNCH_STUDIO, NODE_KIND_FX_SOFT_LIMITER,
@@ -525,6 +529,7 @@ pub(super) fn build_node_processor(
         NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO => {
             build_acoustic_drum_studio_node(node, sample_rate_hz)
         }
+        NODE_KIND_FX_GUITAR_TAB_STUDIO => build_guitar_tab_studio_node(node, sample_rate_hz),
         NODE_KIND_FX_DJ_STEM_STUDIO => {
             let mut processor =
                 NodeProcessor::DjStemStudio(Box::new(DjStemStudioProcessor::new(sample_rate_hz)));
@@ -1427,6 +1432,46 @@ fn build_acoustic_drum_studio_node(
     let mut processor = NodeProcessor::AcousticDrumStudio(Box::new(AcousticDrumStudioNode::new(
         sample_rate_hz,
         params,
+        bypass,
+    )));
+    apply_float_and_bool_params(node, &mut processor);
+    Ok(processor)
+}
+
+#[inline(never)]
+fn build_guitar_tab_studio_node(
+    node: &PatchNode,
+    sample_rate_hz: f64,
+) -> Result<NodeProcessor, DspError> {
+    let pick_direction = match param_enum(node, "pick_direction", "downstroke")? {
+        "downstroke" => PickDirection::Downstroke,
+        "upstroke" => PickDirection::Upstroke,
+        "alternate" => PickDirection::Alternate,
+        "fingerstyle" => PickDirection::Fingerstyle,
+        _ => return Err(invalid_param(node, "pick_direction")),
+    };
+    let strum_params = StrumHumanizeParams {
+        strum_spread_ms: param_float(node, "strum_spread_ms", 24.0)? as f32,
+        acceleration_curve: param_float(node, "acceleration_curve", 1.15)? as f32,
+        timing_jitter_ms: param_float(node, "timing_jitter_ms", 1.5)? as f32,
+        velocity_jitter: param_float(node, "velocity_jitter", 0.08)? as f32,
+        pick_angle_brightness: param_float(node, "pick_angle_brightness", 0.55)? as f32,
+        pick_direction,
+    };
+    let articulation_params = ArticulationModulatorParams {
+        sympathetic_resonance_mix: param_float(node, "sympathetic_resonance_mix", 0.18)? as f32,
+        sympathetic_decay_seconds: param_float(node, "sympathetic_decay_seconds", 1.8)? as f32,
+        palm_mute_depth: param_float(node, "palm_mute_depth", 0.0)? as f32,
+        bend_semitones: param_float(node, "bend_semitones", 0.0)? as f32,
+        vibrato_depth_cents: param_float(node, "vibrato_depth_cents", 0.0)? as f32,
+        vibrato_rate_hz: param_float(node, "vibrato_rate_hz", 5.5)? as f32,
+        slide_glide_ms: param_float(node, "slide_glide_ms", 45.0)? as f32,
+    };
+    let bypass = param_bool(node, "bypass", false)?;
+    let mut processor = NodeProcessor::GuitarTabStudio(Box::new(GuitarTabStudioNode::new(
+        sample_rate_hz,
+        strum_params,
+        articulation_params,
         bypass,
     )));
     apply_float_and_bool_params(node, &mut processor);

@@ -5,6 +5,7 @@ mod fx_channel_vocoder_studio;
 mod fx_control_surface_takeover;
 mod fx_dj_stem_studio;
 mod fx_drum_trigger_studio;
+mod fx_guitar_tab_studio;
 mod fx_m7;
 mod fx_multiband_saturator;
 mod fx_multitap_bbd_mod;
@@ -87,12 +88,13 @@ pub const NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO: &str = "synth.acoustic_drum_stud
 pub const NODE_KIND_FX_CONTROL_SURFACE_TAKEOVER: &str = "fx.control_surface_takeover_v1";
 pub const NODE_KIND_FX_BROADCAST_LOUDNESS_QC: &str = "fx.broadcast_loudness_qc_v1";
 pub const NODE_KIND_FX_SESSION_LAUNCH_STUDIO: &str = "fx.session_launch_studio_v1";
+pub const NODE_KIND_FX_GUITAR_TAB_STUDIO: &str = "fx.guitar_tab_studio";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 50] = [
+const ALL_NODE_KINDS: [&str; 51] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -143,6 +145,7 @@ const ALL_NODE_KINDS: [&str; 50] = [
     NODE_KIND_FX_CONTROL_SURFACE_TAKEOVER,
     NODE_KIND_FX_BROADCAST_LOUDNESS_QC,
     NODE_KIND_FX_SESSION_LAUNCH_STUDIO,
+    NODE_KIND_FX_GUITAR_TAB_STUDIO,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -272,6 +275,7 @@ impl DspNodeRegistry {
             fx_control_surface_takeover::build_control_surface_takeover_descriptor(),
             fx_broadcast_loudness_qc::build_broadcast_loudness_qc_descriptor(),
             fx_session_launch_studio::build_session_launch_studio_descriptor(),
+            fx_guitar_tab_studio::build_guitar_tab_studio_descriptor(),
         ]
         .into_iter()
         .flatten()

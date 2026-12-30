@@ -11,6 +11,9 @@ use crate::dj_stem_studio_bridge::store_project_dj_stem_optional;
 use crate::electric_piano_studio_bridge::store_project_electric_piano_optional;
 use crate::fm_additive_studio_bridge::store_project_fm_additive_optional;
 use crate::freeze::TrackFreezeState;
+use crate::guitar_tab_studio_bridge::{
+    store_project_guitar_tab_optional, validate_guitar_tab_studio_state,
+};
 use crate::midi_record::TrackRecordArm;
 use crate::model::{BusTarget, MixerBus, Project, Track};
 use crate::modular_patch_graph::{compile_patch_plan, store_project_modular_patch};
@@ -202,6 +205,14 @@ fn apply_command(
             }
             store_project_live_session_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidLiveSessionState(err.to_string()))?;
+        }
+        Command::SetGuitarTabStudioState { state } => {
+            if let Some(guitar_state) = state {
+                validate_guitar_tab_studio_state(guitar_state)
+                    .map_err(|err| BusError::InvalidGuitarTabStudioState(err.to_string()))?;
+            }
+            store_project_guitar_tab_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidGuitarTabStudioState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

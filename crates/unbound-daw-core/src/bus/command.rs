@@ -20,6 +20,7 @@ use crate::folder_vca::FolderVcaCommand;
 use crate::freeze::{BounceInPlaceOptions, FreezeAssetMeta};
 use crate::groove_pool::GroovePoolCommand;
 use crate::group_bus::{GroupBusDissolvePolicy, GroupBusMember};
+use crate::guitar_fretboard_model::GuitarTabStudioProjectState;
 use crate::id::{
     AudioAssetId, AudioClipId, AutomationLaneId, AutomationPointId, BusId, ClipId,
     ModulationRouteId, ModulatorId, NoteId, PatchNodeId, ProjectRevision, SendId, TrackId,
@@ -119,6 +120,9 @@ pub enum Command {
     },
     SetLiveSessionMatrixState {
         state: Option<Box<SessionMatrixModel>>,
+    },
+    SetGuitarTabStudioState {
+        state: Option<Box<GuitarTabStudioProjectState>>,
     },
     SetTimebase {
         timebase: Timebase,
