@@ -288,6 +288,7 @@ pub mod vocal_voice_leading;
 
 pub mod fm_additive_synth_model;
 pub mod fm_harmonic_resynth_planner;
+pub mod multitap_delay_mod_model;
 pub mod physical_model_patch;
 pub mod spatial_reverb_model;
 pub mod spatial_room_ir_synthesizer;
