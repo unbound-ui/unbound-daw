@@ -5,6 +5,7 @@ pub mod arranger_track;
 pub mod audio_to_midi_preview_ui;
 pub mod audio_to_patch;
 pub mod audio_widgets;
+pub mod audition_deck_ui;
 pub mod automation_pro;
 pub mod automix;
 pub mod collab_proposal_review;
@@ -46,6 +47,7 @@ pub mod project_archive;
 pub mod project_ux;
 pub mod release_hub;
 pub mod render_culling_lod;
+pub mod render_frame_guard;
 pub mod render_hidpi_snap;
 pub mod render_layer_cache;
 pub mod render_perf_inspector;
@@ -1435,5 +1437,7 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
 }
 
 pub mod a11y_focus_orchestrator;
+pub mod a11y_keymap_panel;
 pub mod a11y_visual_guard;
 pub mod foley_timeline_canvas_ui;
+pub mod notation_toolbox_ui;
