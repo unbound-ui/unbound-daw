@@ -19,6 +19,7 @@ pub mod mastering_chain;
 pub mod midi_fx;
 pub mod mod_matrix_rt;
 pub mod nodes;
+pub mod numeric_stability;
 pub mod offline;
 pub mod pedalboard;
 pub mod perf_bench;
