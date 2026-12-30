@@ -6,9 +6,11 @@ use unbound_daw_core::keymap::{
 use unbound_daw_core::model::Project;
 use unbound_ui::theme::ThemeKind;
 
+use crate::views::design_system::{HoverTooltipController, HoverTooltipDesc};
 use crate::views::keymap_studio::copy::{
     COPY_CAPTURE_BOUND, COPY_CAPTURE_CANCELLED, COPY_CAPTURE_CLEARED, COPY_CAPTURE_COEXISTED,
-    COPY_CAPTURE_HINT, COPY_CAPTURE_REPLACED, COPY_CAPTURE_SWAPPED, COPY_STATUS_READY,
+    COPY_CAPTURE_HINT, COPY_CAPTURE_REPLACED, COPY_CAPTURE_SWAPPED,
+    COPY_HINT_DOUBLE_CLICK_RESET_BINDING, COPY_STATUS_BINDING_RESET, COPY_STATUS_READY,
     format_conflict_summary, format_macro_plan_notice, format_preset_switched,
 };
 use crate::views::keymap_studio::types::{
@@ -29,6 +31,7 @@ pub struct KeymapStudioState {
     pub selected_entity_id: Option<String>,
     pub last_macro_plan: Option<MacroExecutionPlan>,
     pub status_notice: String,
+    pub tooltip: HoverTooltipController,
 }
 
 impl Default for KeymapStudioState {
@@ -57,6 +60,7 @@ impl KeymapStudioState {
             selected_entity_id: None,
             last_macro_plan: None,
             status_notice: COPY_STATUS_READY.to_string(),
+            tooltip: HoverTooltipController::new(),
         }
     }
 
@@ -249,10 +253,11 @@ impl KeymapStudioState {
                 let _ = self.cancel_capture();
                 true
             }
-            KeymapStudioAction::ResetSingleBinding(target) => {
+            KeymapStudioAction::ResetSingleBinding(target)
+            | KeymapStudioAction::DoubleClickResetBinding(target) => {
                 let changed = self.profile.reset_single_binding(&target);
                 if changed {
-                    self.status_notice = "已恢复单条默认快捷键".to_string();
+                    self.status_notice = COPY_STATUS_BINDING_RESET.to_string();
                 }
                 changed
             }
@@ -270,6 +275,25 @@ impl KeymapStudioState {
             KeymapStudioAction::SelectEntity(entity_id) => {
                 self.selected_entity_id = Some(entity_id);
                 self.status_notice = "已选中目标工程实体".to_string();
+                true
+            }
+            KeymapStudioAction::HoverControl {
+                target_key,
+                param_name,
+                formatted_value,
+                gesture_hint,
+            } => {
+                let hint = gesture_hint
+                    .unwrap_or_else(|| COPY_HINT_DOUBLE_CLICK_RESET_BINDING.to_string());
+                self.tooltip.on_pointer_enter(
+                    target_key,
+                    HoverTooltipDesc::new(param_name, formatted_value).with_gesture_hint(hint),
+                );
+                true
+            }
+            KeymapStudioAction::TickTooltip(delta_ms) => self.tooltip.tick(delta_ms),
+            KeymapStudioAction::ClearHover => {
+                self.tooltip.on_pointer_leave();
                 true
             }
         }

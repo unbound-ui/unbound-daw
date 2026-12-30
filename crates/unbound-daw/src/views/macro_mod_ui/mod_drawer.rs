@@ -1,11 +1,14 @@
-use unbound_app::Edges;
 use unbound_app::ViewBuilder;
 use unbound_app::prelude::{
-    BadgeDesc, ButtonDesc, ButtonVariant, Dim, DividerDesc, RawNodeDesc, Role, TextStyle,
+    BadgeDesc, ButtonDesc, ButtonVariant, Dim, DividerDesc, RawNodeDesc, Role,
 };
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
-use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+use unbound_ui::widgets::Draw2dCommand;
+
+use crate::views::design_system::{
+    CanvasSemanticPalette, ElevationCard, RadiusScale, SpacingScale, TypographyRole, text_style,
+    truncate_with_ellipsis,
+};
 
 use crate::views::macro_mod_ui::copy::{
     COPY_ACC_MOD_DRAWER, COPY_ACC_SOURCE_WAVEFORM_CANVAS, COPY_BADGE_NO_ROUTES, COPY_BTN_ADD_ROUTE,
@@ -84,7 +87,7 @@ pub fn build_mod_source_waveform_draw_commands(
     cmds.push(Draw2dCommand::Polyline {
         points: wave_pts,
         color: MacroModPalette::to_draw2d(palette.waveform_line),
-        width: 2.2,
+        width: 2.0,
         closed: false,
         opacity: 1.0,
     });
@@ -99,17 +102,17 @@ pub fn build_mod_source_waveform_draw_commands(
         start: Vec2::new(head_x, pad_y),
         end: Vec2::new(head_x, pad_y + plot_h),
         color: MacroModPalette::to_draw2d(palette.waveform_playhead),
-        width: 1.5,
+        width: 2.0,
         opacity: 0.85,
     });
 
     let live_y = mid_y - (source.live_value.clamp(-1.0, 1.0) as f32) * (plot_h * 0.44);
     cmds.push(Draw2dCommand::Circle {
         center: Vec2::new(head_x, live_y),
-        radius: 3.5,
+        radius: RadiusScale::Control.px(),
         fill: MacroModPalette::to_draw2d(palette.mod_live_dot),
         stroke: MacroModPalette::to_draw2d(palette.waveform_playhead),
-        stroke_width: 1.2,
+        stroke_width: 1.0,
         opacity: 1.0,
     });
 
@@ -154,28 +157,28 @@ pub fn build_depth_slider_draw_commands(
             start: Vec2::new(mid_x, 3.0),
             end: Vec2::new(mid_x, h - 3.0),
             color: MacroModPalette::to_draw2d(palette.waveform_grid),
-            width: 1.2,
+            width: 1.0,
             opacity: 0.9,
         },
         Draw2dCommand::Line {
             start: Vec2::new(mid_x, mid_y),
             end: Vec2::new(thumb_x, mid_y),
             color: fill_color,
-            width: 4.5,
+            width: 4.0,
             opacity,
         },
         Draw2dCommand::Circle {
             center: Vec2::new(thumb_x, mid_y),
-            radius: 4.5,
+            radius: RadiusScale::Control.px(),
             fill: MacroModPalette::to_draw2d(palette.mod_live_dot),
             stroke: fill_color,
-            stroke_width: 1.5,
+            stroke_width: 2.0,
             opacity,
         },
         Draw2dCommand::Circle {
             center: Vec2::new(mid_x, mid_y),
-            radius: 1.8,
-            fill: Draw2dColor::Rgba([0, 0, 0, 0]),
+            radius: RadiusScale::Micro.px(),
+            fill: CanvasSemanticPalette::transparent(),
             stroke: MacroModPalette::to_draw2d(palette.waveform_grid),
             stroke_width: 1.0,
             opacity: 0.6,
@@ -192,24 +195,22 @@ pub fn build_mod_matrix_drawer(
         return;
     }
 
-    let drawer_desc = RawNodeDesc::container()
-        .column()
-        .width(Dim::percent(100.0))
-        .fill(Token::SURFACE_RAISED.raw())
-        .padding(Edges::ltrb(10.0, 8.0, 10.0, 8.0))
-        .gap(8.0);
+    let drawer_card = ElevationCard::raised()
+        .with_width(Dim::percent(100.0))
+        .with_spacing(SpacingScale::Card)
+        .with_radius(RadiusScale::Card);
 
-    view.container(KEY_MOD_DRAWER_ROOT, drawer_desc, |drawer| {
+    drawer_card.build(KEY_MOD_DRAWER_ROOT, view, |drawer| {
         let active_routes = state.routes.iter().filter(|r| r.enabled).count();
         let hdr_desc = RawNodeDesc::container()
             .row()
             .width(Dim::percent(100.0))
-            .gap(8.0);
+            .gap(SpacingScale::Card.gap_px());
         drawer.container(macro_mod_key("daw_mod_drawer_header"), hdr_desc, |hdr| {
             hdr.text(
                 macro_mod_key("daw_mod_drawer_title"),
                 COPY_SECTION_MOD_DRAWER,
-                TextStyle::sized(if metrics.compact { 12.5 } else { 13.5 }),
+                text_style(TypographyRole::SectionTitle),
             );
             hdr.badge(
                 macro_mod_key("daw_mod_drawer_route_count"),
@@ -252,24 +253,22 @@ fn build_source_preview_column(
     view: &mut ViewBuilder<'_>,
 ) {
     let col_w = metrics.waveform_canvas_size.x + 20.0;
-    let col_desc = RawNodeDesc::container()
-        .column()
-        .width(Dim::px(col_w))
-        .fill(Token::SURFACE_SUNKEN.raw())
-        .padding(Edges::ltrb(8.0, 6.0, 8.0, 6.0))
-        .gap(6.0);
+    let col_card = ElevationCard::sunken()
+        .with_width(Dim::px(col_w))
+        .with_spacing(SpacingScale::Standard)
+        .with_radius(RadiusScale::Control);
 
-    view.container(macro_mod_key("daw_mod_sources_col"), col_desc, |col| {
+    col_card.build(macro_mod_key("daw_mod_sources_col"), view, |col| {
         col.text(
             macro_mod_key("daw_mod_sources_title"),
             COPY_SECTION_MOD_SOURCES,
-            TextStyle::sized(12.0),
+            text_style(TypographyRole::Body),
         );
 
         let list_desc = RawNodeDesc::container()
             .column()
             .width(Dim::percent(100.0))
-            .gap(3.0);
+            .gap(SpacingScale::Compact.gap_px());
         col.container(macro_mod_key("daw_mod_sources_list"), list_desc, |list| {
             for source in &state.sources {
                 let selected = source.source_id == state.selected_source_id;
@@ -336,46 +335,48 @@ fn build_route_list_column(
     metrics: MacroModViewportMetrics,
     view: &mut ViewBuilder<'_>,
 ) {
-    let col_desc = RawNodeDesc::container()
-        .column()
-        .flex_grow(1.0)
-        .fill(Token::SURFACE_SUNKEN.raw())
-        .padding(Edges::ltrb(8.0, 6.0, 8.0, 6.0))
-        .gap(6.0);
+    let col_card = ElevationCard::sunken()
+        .with_flex_grow(1.0)
+        .with_spacing(SpacingScale::Standard)
+        .with_radius(RadiusScale::Control);
 
-    view.container(macro_mod_key("daw_mod_routes_col"), col_desc, |col| {
+    col_card.build(macro_mod_key("daw_mod_routes_col"), view, |col| {
         col.text(
             macro_mod_key("daw_mod_routes_title"),
             COPY_SECTION_MOD_ROUTES,
-            TextStyle::sized(12.0),
+            text_style(TypographyRole::Body),
         );
 
         if state.routes.is_empty() {
             col.text(
                 macro_mod_key("daw_mod_routes_empty"),
                 COPY_BADGE_NO_ROUTES,
-                TextStyle::sized(11.0),
+                text_style(TypographyRole::CaptionLabel),
             );
             return;
         }
 
         for route in &state.routes {
             let row_key = macro_mod_key("daw_mod_route_row") ^ route.route_id;
-            let row_desc = RawNodeDesc::container()
+            let row_card = ElevationCard::raised()
                 .row()
-                .width(Dim::percent(100.0))
-                .fill(Token::SURFACE_RAISED.raw())
-                .padding(Edges::ltrb(6.0, 4.0, 6.0, 4.0))
-                .gap(6.0);
+                .with_width(Dim::percent(100.0))
+                .with_spacing(SpacingScale::Compact)
+                .with_radius(RadiusScale::Control);
 
-            col.container(row_key, row_desc, |row| {
+            row_card.build(row_key, col, |row| {
                 let src_name = state
                     .source_name(route.source_id)
                     .unwrap_or(COPY_SECTION_MOD_SOURCES);
+                let route_label = format!("{src_name} → {}", route.target_label);
                 row.text(
                     row_key ^ 0x3001,
-                    format!("{src_name} → {}", route.target_label),
-                    TextStyle::sized(11.5),
+                    if metrics.compact {
+                        truncate_with_ellipsis(&route_label, 18)
+                    } else {
+                        route_label
+                    },
+                    text_style(TypographyRole::Body),
                 );
 
                 let depth_minus = ButtonDesc::new(Rect::ZERO, COPY_BTN_DEPTH_MINUS)

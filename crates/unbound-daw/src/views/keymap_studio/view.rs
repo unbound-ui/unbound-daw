@@ -1,14 +1,18 @@
+use unbound_app::ViewBuilder;
 use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, Dim, DividerDesc, RawNodeDesc, Role, ScrollViewConfig,
-    TextStyle,
 };
-use unbound_app::{Edges, ViewBuilder};
 use unbound_daw_core::keymap::{
     BindingTarget, ConflictResolution, EntityKind, KeyScope, KeymapPresetId,
 };
 use unbound_ui::math::Rect;
 use unbound_ui::theme::Token;
+use unbound_ui::widgets::button::ButtonTokens;
 
+use crate::views::design_system::{
+    CanvasSemanticPalette, ElevationCard, RadiusScale, SpacingScale, TypographyRole,
+    build_tooltip_overlay, text_style, truncate_with_ellipsis,
+};
 use crate::views::keymap_studio::copy::{
     COPY_ACC_CAPTURE_BANNER, COPY_ACC_PRESET_BAR, COPY_ACC_STUDIO_ROOT, COPY_BTN_BIND_MACRO,
     COPY_BTN_CANCEL_CAPTURE, COPY_BTN_CONFLICT_COEXIST, COPY_BTN_CONFLICT_REPLACE,
@@ -28,9 +32,22 @@ use crate::views::keymap_studio::types::{
     KEY_KEYMAP_MACRO_RUN_BTN_BASE, KEY_KEYMAP_PRESET_BTN_BASE, KEY_KEYMAP_PRESET_ROW,
     KEY_KEYMAP_RECORD_BTN_BASE, KEY_KEYMAP_RESET_BTN_BASE, KEY_KEYMAP_SCOPE_BTN_BASE,
     KEY_KEYMAP_SCOPE_ROW, KEY_KEYMAP_STUDIO_ROOT, KEY_KEYMAP_TAB_BTN_BASE, KEY_KEYMAP_TABS_ROW,
-    KeyCaptureState, KeymapStudioAction, KeymapStudioTab, KeymapStudioViewportMetrics,
-    indexed_keymap_key, keymap_studio_key,
+    KEY_KEYMAP_TOOLTIP_OVERLAY, KeyCaptureState, KeymapStudioAction, KeymapStudioTab,
+    KeymapStudioViewportMetrics, indexed_keymap_key, keymap_studio_key,
 };
+
+fn disabled_button_tokens() -> ButtonTokens {
+    ButtonTokens {
+        fill: Token::CONTROL_DISABLED_BG,
+        fill_hover: Token::CONTROL_DISABLED_BG,
+        fill_pressed: Token::CONTROL_DISABLED_BG,
+        fill_disabled: Token::CONTROL_DISABLED_BG,
+        border: Token::CARD_BORDER,
+        label: Token::ON_DISABLED,
+        label_disabled: Token::ON_DISABLED,
+        focus_ring: Token::NONE,
+    }
+}
 
 fn tab_label(tab: KeymapStudioTab) -> &'static str {
     match tab {
@@ -46,41 +63,65 @@ pub fn build_keymap_studio_view(
     view: &mut ViewBuilder<'_>,
 ) {
     let narrow = metrics.is_narrow();
-    let pad = if narrow { 10.0 } else { 14.0 };
+    let stacked = metrics.is_stacked();
+    let root_spacing = if stacked {
+        SpacingScale::Standard
+    } else if narrow {
+        SpacingScale::Card
+    } else {
+        SpacingScale::Modal
+    };
     let root_desc = RawNodeDesc::container()
         .column()
-        .width(Dim::px(metrics.width_px.max(640.0)))
-        .height(Dim::px(metrics.height_px.max(480.0)))
+        .width(Dim::px(metrics.width_px.max(320.0)))
+        .height(Dim::px(metrics.height_px.max(240.0)))
         .fill(Token::SURFACE.raw())
-        .padding(Edges::ltrb(pad, pad, pad, pad))
-        .gap(10.0);
+        .padding(root_spacing.edges())
+        .gap(root_spacing.gap_px());
 
     view.container(KEY_KEYMAP_STUDIO_ROOT, root_desc, |root| {
-        build_header(state, narrow, root);
+        build_header(state, narrow, stacked, root);
         root.divider(keymap_studio_key("daw_keymap_div_1"), DividerDesc::rule());
-        build_preset_bar(state, narrow, root);
-        build_capture_banner(state, root);
+        build_preset_bar(state, narrow, stacked, root);
+        build_capture_banner(state, stacked, root);
 
         match state.active_tab {
-            KeymapStudioTab::Bindings => build_bindings_section(state, narrow, root),
-            KeymapStudioTab::Macros => build_macros_section(state, root),
-            KeymapStudioTab::EntitySearch => build_entity_search_section(state, root),
+            KeymapStudioTab::Bindings => build_bindings_section(state, narrow, stacked, root),
+            KeymapStudioTab::Macros => build_macros_section(state, stacked, root),
+            KeymapStudioTab::EntitySearch => build_entity_search_section(state, stacked, root),
+        }
+
+        if let Some(desc) = state.tooltip.active_desc() {
+            let theme_id = CanvasSemanticPalette::from_theme_kind(state.theme).theme_id;
+            build_tooltip_overlay(KEY_KEYMAP_TOOLTIP_OVERLAY, desc, theme_id, root);
         }
 
         root.declare_semantic(KEY_KEYMAP_STUDIO_ROOT, Role::Group, COPY_ACC_STUDIO_ROOT);
     });
 }
 
-fn build_header(state: &KeymapStudioState, narrow: bool, parent: &mut ViewBuilder<'_>) {
+fn build_header(
+    state: &KeymapStudioState,
+    narrow: bool,
+    stacked: bool,
+    parent: &mut ViewBuilder<'_>,
+) {
     let header_desc = RawNodeDesc::container()
         .column()
         .width(Dim::percent(100.0))
-        .gap(6.0);
+        .gap(SpacingScale::Standard.gap_px());
     parent.container(KEY_KEYMAP_HEADER, header_desc, |header| {
-        let title_row = RawNodeDesc::container()
-            .row()
-            .width(Dim::percent(100.0))
-            .gap(10.0);
+        let title_row = if stacked {
+            RawNodeDesc::container()
+                .column()
+                .width(Dim::percent(100.0))
+                .gap(SpacingScale::Compact.gap_px())
+        } else {
+            RawNodeDesc::container()
+                .row()
+                .width(Dim::percent(100.0))
+                .gap(SpacingScale::Card.gap_px())
+        };
         header.container(
             keymap_studio_key("daw_keymap_title_row"),
             title_row,
@@ -88,15 +129,33 @@ fn build_header(state: &KeymapStudioState, narrow: bool, parent: &mut ViewBuilde
                 row.text(
                     keymap_studio_key("daw_keymap_title"),
                     COPY_STUDIO_TITLE,
-                    TextStyle::sized(if narrow { 16.0 } else { 18.0 }),
+                    text_style(if narrow {
+                        TypographyRole::PanelTitle
+                    } else {
+                        TypographyRole::DisplayStage
+                    }),
                 );
-                row.badge(
-                    keymap_studio_key("daw_keymap_active_preset_badge"),
-                    BadgeDesc::label(state.profile.active_preset.label_zh()),
-                );
-                row.badge(
-                    keymap_studio_key("daw_keymap_status_badge"),
-                    BadgeDesc::label(state.status_notice.clone()),
+                let badge_row = RawNodeDesc::container()
+                    .row()
+                    .gap(SpacingScale::Standard.gap_px());
+                row.container(
+                    keymap_studio_key("daw_keymap_header_badges"),
+                    badge_row,
+                    |badges| {
+                        badges.badge(
+                            keymap_studio_key("daw_keymap_active_preset_badge"),
+                            BadgeDesc::label(state.profile.active_preset.label_zh()),
+                        );
+                        let notice = if stacked {
+                            truncate_with_ellipsis(&state.status_notice, 18)
+                        } else {
+                            state.status_notice.clone()
+                        };
+                        badges.badge(
+                            keymap_studio_key("daw_keymap_status_badge"),
+                            BadgeDesc::label(notice),
+                        );
+                    },
                 );
             },
         );
@@ -105,14 +164,14 @@ fn build_header(state: &KeymapStudioState, narrow: bool, parent: &mut ViewBuilde
             header.text(
                 keymap_studio_key("daw_keymap_subtitle"),
                 COPY_STUDIO_SUBTITLE,
-                TextStyle::sized(12.0),
+                text_style(TypographyRole::CaptionLabel),
             );
         }
 
         let tabs_desc = RawNodeDesc::container()
             .row()
             .width(Dim::percent(100.0))
-            .gap(6.0);
+            .gap(SpacingScale::Standard.gap_px());
         header.container(KEY_KEYMAP_TABS_ROW, tabs_desc, |tabs| {
             for (idx, tab) in KeymapStudioTab::ALL.iter().copied().enumerate() {
                 let active = state.active_tab == tab;
@@ -134,18 +193,25 @@ fn build_header(state: &KeymapStudioState, narrow: bool, parent: &mut ViewBuilde
     });
 }
 
-fn build_preset_bar(state: &KeymapStudioState, narrow: bool, parent: &mut ViewBuilder<'_>) {
-    let preset_card = RawNodeDesc::container()
-        .column()
-        .width(Dim::percent(100.0))
-        .fill(Token::SURFACE_RAISED.raw())
-        .padding(Edges::ltrb(10.0, 8.0, 10.0, 8.0))
-        .gap(6.0);
-    parent.container(KEY_KEYMAP_PRESET_ROW, preset_card, |card| {
+fn build_preset_bar(
+    state: &KeymapStudioState,
+    narrow: bool,
+    stacked: bool,
+    parent: &mut ViewBuilder<'_>,
+) {
+    let preset_card = ElevationCard::raised()
+        .with_width(Dim::percent(100.0))
+        .with_spacing(if stacked {
+            SpacingScale::Standard
+        } else {
+            SpacingScale::Card
+        })
+        .with_radius(RadiusScale::Card);
+    preset_card.build(KEY_KEYMAP_PRESET_ROW, parent, |card| {
         let top_row = RawNodeDesc::container()
             .row()
             .width(Dim::percent(100.0))
-            .gap(8.0);
+            .gap(SpacingScale::Card.gap_px());
         card.container(
             keymap_studio_key("daw_keymap_preset_head"),
             top_row,
@@ -153,57 +219,77 @@ fn build_preset_bar(state: &KeymapStudioState, narrow: bool, parent: &mut ViewBu
                 row.text(
                     keymap_studio_key("daw_keymap_preset_title"),
                     COPY_SECTION_PRESETS,
-                    TextStyle::sized(13.0),
+                    text_style(TypographyRole::SectionTitle),
                 );
                 if !narrow {
                     row.text(
                         keymap_studio_key("daw_keymap_preset_desc"),
                         state.profile.active_preset.description_zh(),
-                        TextStyle::sized(12.0),
+                        text_style(TypographyRole::Body),
                     );
                 }
             },
         );
-        let btn_row = RawNodeDesc::container()
-            .row()
-            .width(Dim::percent(100.0))
-            .gap(6.0);
-        card.container(
-            keymap_studio_key("daw_keymap_preset_btns"),
-            btn_row,
-            |row| {
-                for (idx, preset) in KeymapPresetId::ALL.iter().copied().enumerate() {
-                    let active = state.profile.active_preset == preset;
-                    let btn = ButtonDesc::new(Rect::ZERO, preset.label_zh())
-                        .with_variant(if active {
-                            ButtonVariant::Primary
+        let presets = KeymapPresetId::ALL;
+        let chunk_size = if stacked { 3 } else { presets.len() };
+        for (chunk_idx, chunk) in presets.chunks(chunk_size).enumerate() {
+            let btn_row = RawNodeDesc::container()
+                .row()
+                .width(Dim::percent(100.0))
+                .gap(SpacingScale::Standard.gap_px());
+            card.container(
+                indexed_keymap_key(keymap_studio_key("daw_keymap_preset_btns"), chunk_idx),
+                btn_row,
+                |row| {
+                    for (local_idx, preset) in chunk.iter().copied().enumerate() {
+                        let idx = chunk_idx * chunk_size + local_idx;
+                        let active = state.profile.active_preset == preset;
+                        let label = if stacked {
+                            truncate_with_ellipsis(preset.label_zh(), 8)
                         } else {
-                            ButtonVariant::Subtle
-                        })
-                        .compact()
-                        .with_accessible_name(format!("切换键位预设 {}", preset.label_zh()));
-                    row.button_action(
-                        indexed_keymap_key(KEY_KEYMAP_PRESET_BTN_BASE, idx),
-                        btn,
-                        KeymapStudioAction::SwitchPreset(preset),
-                    );
-                }
-            },
-        );
+                            preset.label_zh().to_string()
+                        };
+                        let btn = ButtonDesc::new(Rect::ZERO, label)
+                            .with_variant(if active {
+                                ButtonVariant::Primary
+                            } else {
+                                ButtonVariant::Subtle
+                            })
+                            .compact()
+                            .with_accessible_name(format!("切换键位预设 {}", preset.label_zh()));
+                        row.button_action(
+                            indexed_keymap_key(KEY_KEYMAP_PRESET_BTN_BASE, idx),
+                            btn,
+                            KeymapStudioAction::SwitchPreset(preset),
+                        );
+                    }
+                },
+            );
+        }
         card.declare_semantic(KEY_KEYMAP_PRESET_ROW, Role::Group, COPY_ACC_PRESET_BAR);
     });
 }
 
-fn build_capture_banner(state: &KeymapStudioState, parent: &mut ViewBuilder<'_>) {
+fn build_capture_banner(state: &KeymapStudioState, stacked: bool, parent: &mut ViewBuilder<'_>) {
     match &state.capture {
         KeyCaptureState::Idle => {}
         KeyCaptureState::Listening { target, scope } => {
-            let banner_desc = RawNodeDesc::container()
-                .row()
-                .width(Dim::percent(100.0))
-                .fill(Token::ACCENT_SOFT.raw())
-                .padding(Edges::ltrb(10.0, 8.0, 10.0, 8.0))
-                .gap(8.0);
+            let banner_desc = if stacked {
+                ElevationCard::overlay()
+                    .with_width(Dim::percent(100.0))
+                    .with_spacing(SpacingScale::Standard)
+                    .with_radius(RadiusScale::Control)
+                    .to_raw_node_desc()
+                    .fill(Token::ACCENT_SOFT.raw())
+            } else {
+                ElevationCard::overlay()
+                    .row()
+                    .with_width(Dim::percent(100.0))
+                    .with_spacing(SpacingScale::Card)
+                    .with_radius(RadiusScale::Control)
+                    .to_raw_node_desc()
+                    .fill(Token::ACCENT_SOFT.raw())
+            };
             parent.container(KEY_KEYMAP_CAPTURE_BANNER, banner_desc, |row| {
                 let target_title = target.display_title(&state.profile.macros);
                 row.badge(
@@ -213,7 +299,7 @@ fn build_capture_banner(state: &KeymapStudioState, parent: &mut ViewBuilder<'_>)
                 row.text(
                     keymap_studio_key("daw_keymap_capture_hint"),
                     COPY_CAPTURE_HINT,
-                    TextStyle::sized(12.0),
+                    text_style(TypographyRole::Body),
                 );
                 let cancel_btn = ButtonDesc::new(Rect::ZERO, COPY_BTN_CANCEL_CAPTURE)
                     .with_variant(ButtonVariant::Subtle)
@@ -234,12 +320,12 @@ fn build_capture_banner(state: &KeymapStudioState, parent: &mut ViewBuilder<'_>)
         KeyCaptureState::ConflictPrompt {
             chord, conflicts, ..
         } => {
-            let banner_desc = RawNodeDesc::container()
-                .column()
-                .width(Dim::percent(100.0))
-                .fill(Token::ACCENT_SOFT.raw())
-                .padding(Edges::ltrb(10.0, 8.0, 10.0, 8.0))
-                .gap(6.0);
+            let banner_desc = ElevationCard::overlay()
+                .with_width(Dim::percent(100.0))
+                .with_spacing(SpacingScale::Card)
+                .with_radius(RadiusScale::Control)
+                .to_raw_node_desc()
+                .fill(Token::ACCENT_SOFT.raw());
             parent.container(KEY_KEYMAP_CAPTURE_BANNER, banner_desc, |box_col| {
                 let summary = if let Some(first) = conflicts.first() {
                     format_conflict_summary(
@@ -252,13 +338,17 @@ fn build_capture_banner(state: &KeymapStudioState, parent: &mut ViewBuilder<'_>)
                 };
                 box_col.text(
                     keymap_studio_key("daw_keymap_conflict_summary"),
-                    summary,
-                    TextStyle::sized(12.0),
+                    if stacked {
+                        truncate_with_ellipsis(&summary, 36)
+                    } else {
+                        summary
+                    },
+                    text_style(TypographyRole::Body),
                 );
                 let actions_row = RawNodeDesc::container()
                     .row()
                     .width(Dim::percent(100.0))
-                    .gap(6.0);
+                    .gap(SpacingScale::Standard.gap_px());
                 box_col.container(
                     keymap_studio_key("daw_keymap_conflict_actions"),
                     actions_row,
@@ -299,6 +389,13 @@ fn build_capture_banner(state: &KeymapStudioState, parent: &mut ViewBuilder<'_>)
                                     ConflictResolution::CoexistDifferentScope,
                                 ),
                             );
+                        } else {
+                            let coexist_btn =
+                                ButtonDesc::new(Rect::ZERO, COPY_BTN_CONFLICT_COEXIST)
+                                    .with_tokens(disabled_button_tokens())
+                                    .compact()
+                                    .with_accessible_name(COPY_BTN_CONFLICT_COEXIST);
+                            row.button(KEY_KEYMAP_CONFLICT_COEXIST_BTN, coexist_btn);
                         }
 
                         let cancel_btn = ButtonDesc::new(Rect::ZERO, COPY_BTN_CANCEL_CAPTURE)
@@ -322,66 +419,95 @@ fn build_capture_banner(state: &KeymapStudioState, parent: &mut ViewBuilder<'_>)
     }
 }
 
-fn build_bindings_section(state: &KeymapStudioState, narrow: bool, parent: &mut ViewBuilder<'_>) {
-    let scope_row_desc = RawNodeDesc::container()
-        .row()
-        .width(Dim::percent(100.0))
-        .gap(6.0);
-    parent.container(KEY_KEYMAP_SCOPE_ROW, scope_row_desc, |row| {
-        row.text(
+fn build_bindings_section(
+    state: &KeymapStudioState,
+    narrow: bool,
+    stacked: bool,
+    parent: &mut ViewBuilder<'_>,
+) {
+    let scope_row_desc = if stacked {
+        RawNodeDesc::container()
+            .column()
+            .width(Dim::percent(100.0))
+            .gap(SpacingScale::Compact.gap_px())
+    } else {
+        RawNodeDesc::container()
+            .row()
+            .width(Dim::percent(100.0))
+            .gap(SpacingScale::Standard.gap_px())
+    };
+    parent.container(KEY_KEYMAP_SCOPE_ROW, scope_row_desc, |scope_box| {
+        scope_box.text(
             keymap_studio_key("daw_keymap_scope_label"),
             COPY_SECTION_SCOPES,
-            TextStyle::sized(12.0),
+            text_style(TypographyRole::Body),
         );
-        let all_btn = ButtonDesc::new(Rect::ZERO, COPY_SCOPE_ALL)
-            .with_variant(if state.scope_filter.is_none() {
-                ButtonVariant::Primary
-            } else {
-                ButtonVariant::Subtle
-            })
-            .compact()
-            .with_accessible_name(COPY_SCOPE_ALL);
-        row.button_action(
-            indexed_keymap_key(KEY_KEYMAP_SCOPE_BTN_BASE, 0),
-            all_btn,
-            KeymapStudioAction::SetScopeFilter(None),
+        let scope_btns_row = RawNodeDesc::container()
+            .row()
+            .width(Dim::percent(100.0))
+            .gap(SpacingScale::Compact.gap_px());
+        scope_box.container(
+            keymap_studio_key("daw_keymap_scope_btns"),
+            scope_btns_row,
+            |row| {
+                let all_btn = ButtonDesc::new(Rect::ZERO, COPY_SCOPE_ALL)
+                    .with_variant(if state.scope_filter.is_none() {
+                        ButtonVariant::Primary
+                    } else {
+                        ButtonVariant::Subtle
+                    })
+                    .compact()
+                    .with_accessible_name(COPY_SCOPE_ALL);
+                row.button_action(
+                    indexed_keymap_key(KEY_KEYMAP_SCOPE_BTN_BASE, 0),
+                    all_btn,
+                    KeymapStudioAction::SetScopeFilter(None),
+                );
+                for (idx, scope) in KeyScope::ALL.iter().copied().enumerate() {
+                    let active = state.scope_filter == Some(scope);
+                    let btn_text = if stacked {
+                        truncate_with_ellipsis(scope.label_zh(), 4)
+                    } else {
+                        scope.label_zh().to_string()
+                    };
+                    let btn = ButtonDesc::new(Rect::ZERO, btn_text)
+                        .with_variant(if active {
+                            ButtonVariant::Primary
+                        } else {
+                            ButtonVariant::Subtle
+                        })
+                        .compact()
+                        .with_accessible_name(format!("筛选作用域 {}", scope.label_zh()));
+                    row.button_action(
+                        indexed_keymap_key(KEY_KEYMAP_SCOPE_BTN_BASE, idx + 1),
+                        btn,
+                        KeymapStudioAction::SetScopeFilter(Some(scope)),
+                    );
+                }
+            },
         );
-        for (idx, scope) in KeyScope::ALL.iter().copied().enumerate() {
-            let active = state.scope_filter == Some(scope);
-            let btn = ButtonDesc::new(Rect::ZERO, scope.label_zh())
-                .with_variant(if active {
-                    ButtonVariant::Primary
-                } else {
-                    ButtonVariant::Subtle
-                })
-                .compact()
-                .with_accessible_name(format!("筛选作用域 {}", scope.label_zh()));
-            row.button_action(
-                indexed_keymap_key(KEY_KEYMAP_SCOPE_BTN_BASE, idx + 1),
-                btn,
-                KeymapStudioAction::SetScopeFilter(Some(scope)),
-            );
-        }
     });
 
     let bindings = state.visible_bindings();
-    let list_card = RawNodeDesc::container()
-        .column()
-        .width(Dim::percent(100.0))
-        .flex_grow(1.0)
-        .fill(Token::SURFACE_SUNKEN.raw())
-        .padding(Edges::ltrb(10.0, 8.0, 10.0, 8.0))
-        .gap(6.0);
-    parent.container(KEY_KEYMAP_BINDING_LIST, list_card, |panel| {
+    let list_card = ElevationCard::sunken()
+        .with_width(Dim::percent(100.0))
+        .with_flex_grow(1.0)
+        .with_spacing(if stacked {
+            SpacingScale::Standard
+        } else {
+            SpacingScale::Card
+        })
+        .with_radius(RadiusScale::Card);
+    list_card.build(KEY_KEYMAP_BINDING_LIST, parent, |panel| {
         let head = RawNodeDesc::container()
             .row()
             .width(Dim::percent(100.0))
-            .gap(8.0);
+            .gap(SpacingScale::Card.gap_px());
         panel.container(keymap_studio_key("daw_keymap_list_head"), head, |row| {
             row.text(
                 keymap_studio_key("daw_keymap_list_title"),
                 COPY_SECTION_BINDINGS,
-                TextStyle::sized(13.0),
+                text_style(TypographyRole::SectionTitle),
             );
             row.badge(
                 keymap_studio_key("daw_keymap_list_count"),
@@ -394,7 +520,7 @@ fn build_bindings_section(state: &KeymapStudioState, narrow: bool, parent: &mut 
                 RawNodeDesc::container()
                     .width(Dim::percent(100.0))
                     .flex_grow(1.0)
-                    .gap(4.0),
+                    .gap(SpacingScale::Compact.gap_px()),
             ),
             ..ScrollViewConfig::vertical()
         };
@@ -404,24 +530,31 @@ fn build_bindings_section(state: &KeymapStudioState, narrow: bool, parent: &mut 
             scroll_cfg,
             |sv| {
                 for (idx, entry) in bindings.iter().take(max_rows).enumerate() {
-                    let row_desc = RawNodeDesc::container()
+                    let row_card = ElevationCard::raised()
                         .row()
-                        .width(Dim::percent(100.0))
-                        .fill(Token::SURFACE_RAISED.raw())
-                        .padding(Edges::ltrb(8.0, 5.0, 8.0, 5.0))
-                        .gap(8.0);
-                    sv.container(
+                        .with_width(Dim::percent(100.0))
+                        .with_spacing(SpacingScale::Compact)
+                        .with_radius(RadiusScale::Control);
+                    row_card.build(
                         indexed_keymap_key(keymap_studio_key("daw_keymap_row"), idx),
-                        row_desc,
+                        sv,
                         |row| {
                             row.badge(
                                 indexed_keymap_key(keymap_studio_key("daw_keymap_row_scope"), idx),
                                 BadgeDesc::label(entry.scope.label_zh()),
                             );
+                            let raw_title = entry.target.display_title(&state.profile.macros);
+                            let title = if stacked {
+                                truncate_with_ellipsis(&raw_title, 10)
+                            } else if narrow {
+                                truncate_with_ellipsis(&raw_title, 16)
+                            } else {
+                                raw_title.clone()
+                            };
                             row.text(
                                 indexed_keymap_key(keymap_studio_key("daw_keymap_row_title"), idx),
-                                entry.target.display_title(&state.profile.macros),
-                                TextStyle::sized(12.0),
+                                title,
+                                text_style(TypographyRole::Body),
                             );
                             let chord_text = entry
                                 .chord
@@ -434,10 +567,7 @@ fn build_bindings_section(state: &KeymapStudioState, narrow: bool, parent: &mut 
                             let rec_btn = ButtonDesc::new(Rect::ZERO, COPY_BTN_RECORD_KEY)
                                 .with_variant(ButtonVariant::Subtle)
                                 .compact()
-                                .with_accessible_name(format!(
-                                    "录制 {} 快捷键",
-                                    entry.target.display_title(&state.profile.macros)
-                                ));
+                                .with_accessible_name(format!("录制 {raw_title} 快捷键"));
                             row.button_action(
                                 indexed_keymap_key(KEY_KEYMAP_RECORD_BTN_BASE, idx),
                                 rec_btn,
@@ -449,10 +579,7 @@ fn build_bindings_section(state: &KeymapStudioState, narrow: bool, parent: &mut 
                             let reset_btn = ButtonDesc::new(Rect::ZERO, COPY_BTN_RESET_DEFAULT)
                                 .with_variant(ButtonVariant::Subtle)
                                 .compact()
-                                .with_accessible_name(format!(
-                                    "恢复 {} 默认快捷键",
-                                    entry.target.display_title(&state.profile.macros)
-                                ));
+                                .with_accessible_name(format!("恢复 {raw_title} 默认快捷键"));
                             row.button_action(
                                 indexed_keymap_key(KEY_KEYMAP_RESET_BTN_BASE, idx),
                                 reset_btn,
@@ -466,43 +593,43 @@ fn build_bindings_section(state: &KeymapStudioState, narrow: bool, parent: &mut 
     });
 }
 
-fn build_macros_section(state: &KeymapStudioState, parent: &mut ViewBuilder<'_>) {
-    let card_desc = RawNodeDesc::container()
-        .column()
-        .width(Dim::percent(100.0))
-        .flex_grow(1.0)
-        .fill(Token::SURFACE_SUNKEN.raw())
-        .padding(Edges::ltrb(10.0, 8.0, 10.0, 8.0))
-        .gap(8.0);
-    parent.container(KEY_KEYMAP_MACRO_LIST, card_desc, |panel| {
+fn build_macros_section(state: &KeymapStudioState, stacked: bool, parent: &mut ViewBuilder<'_>) {
+    let card = ElevationCard::sunken()
+        .with_width(Dim::percent(100.0))
+        .with_flex_grow(1.0)
+        .with_spacing(SpacingScale::Card)
+        .with_radius(RadiusScale::Card);
+    card.build(KEY_KEYMAP_MACRO_LIST, parent, |panel| {
         panel.text(
             keymap_studio_key("daw_keymap_macros_title"),
             COPY_SECTION_MACROS,
-            TextStyle::sized(13.0),
+            text_style(TypographyRole::SectionTitle),
         );
         for (idx, macro_def) in state.profile.macros.iter().enumerate() {
-            let row_desc = RawNodeDesc::container()
-                .column()
-                .width(Dim::percent(100.0))
-                .fill(Token::SURFACE_RAISED.raw())
-                .padding(Edges::ltrb(10.0, 8.0, 10.0, 8.0))
-                .gap(6.0);
-            panel.container(
+            let row_card = ElevationCard::raised()
+                .with_width(Dim::percent(100.0))
+                .with_spacing(SpacingScale::Standard)
+                .with_radius(RadiusScale::Control);
+            row_card.build(
                 indexed_keymap_key(keymap_studio_key("daw_keymap_macro_card"), idx),
-                row_desc,
+                panel,
                 |card| {
                     let top = RawNodeDesc::container()
                         .row()
                         .width(Dim::percent(100.0))
-                        .gap(8.0);
+                        .gap(SpacingScale::Card.gap_px());
                     card.container(
                         indexed_keymap_key(keymap_studio_key("daw_keymap_macro_head"), idx),
                         top,
                         |row| {
                             row.text(
                                 indexed_keymap_key(keymap_studio_key("daw_keymap_macro_name"), idx),
-                                macro_def.name.clone(),
-                                TextStyle::sized(13.0),
+                                if stacked {
+                                    truncate_with_ellipsis(&macro_def.name, 12)
+                                } else {
+                                    macro_def.name.clone()
+                                },
+                                text_style(TypographyRole::SectionTitle),
                             );
                             let bound_text = state
                                 .profile
@@ -552,10 +679,15 @@ fn build_macros_section(state: &KeymapStudioState, parent: &mut ViewBuilder<'_>)
                             )
                         })
                         .collect();
+                    let joined = steps_text.join(" → ");
                     card.text(
                         indexed_keymap_key(keymap_studio_key("daw_keymap_macro_steps"), idx),
-                        steps_text.join(" → "),
-                        TextStyle::sized(12.0),
+                        if stacked {
+                            truncate_with_ellipsis(&joined, 38)
+                        } else {
+                            joined
+                        },
+                        text_style(TypographyRole::Body),
                     );
                 },
             );
@@ -563,24 +695,26 @@ fn build_macros_section(state: &KeymapStudioState, parent: &mut ViewBuilder<'_>)
     });
 }
 
-fn build_entity_search_section(state: &KeymapStudioState, parent: &mut ViewBuilder<'_>) {
-    let card_desc = RawNodeDesc::container()
-        .column()
-        .width(Dim::percent(100.0))
-        .flex_grow(1.0)
-        .fill(Token::SURFACE_SUNKEN.raw())
-        .padding(Edges::ltrb(10.0, 8.0, 10.0, 8.0))
-        .gap(8.0);
-    parent.container(KEY_KEYMAP_ENTITY_LIST, card_desc, |panel| {
+fn build_entity_search_section(
+    state: &KeymapStudioState,
+    stacked: bool,
+    parent: &mut ViewBuilder<'_>,
+) {
+    let card = ElevationCard::sunken()
+        .with_width(Dim::percent(100.0))
+        .with_flex_grow(1.0)
+        .with_spacing(SpacingScale::Card)
+        .with_radius(RadiusScale::Card);
+    card.build(KEY_KEYMAP_ENTITY_LIST, parent, |panel| {
         let head = RawNodeDesc::container()
             .row()
             .width(Dim::percent(100.0))
-            .gap(8.0);
+            .gap(SpacingScale::Card.gap_px());
         panel.container(keymap_studio_key("daw_keymap_entity_head"), head, |row| {
             row.text(
                 keymap_studio_key("daw_keymap_entity_title"),
                 COPY_SECTION_ENTITY_INDEX,
-                TextStyle::sized(13.0),
+                text_style(TypographyRole::SectionTitle),
             );
             row.badge(
                 keymap_studio_key("daw_keymap_entity_count"),
@@ -594,7 +728,7 @@ fn build_entity_search_section(state: &KeymapStudioState, parent: &mut ViewBuild
         let filter_row = RawNodeDesc::container()
             .row()
             .width(Dim::percent(100.0))
-            .gap(6.0);
+            .gap(SpacingScale::Standard.gap_px());
         panel.container(
             keymap_studio_key("daw_keymap_entity_filters"),
             filter_row,
@@ -614,7 +748,12 @@ fn build_entity_search_section(state: &KeymapStudioState, parent: &mut ViewBuild
                 );
                 for (idx, kind) in EntityKind::ALL.iter().copied().enumerate() {
                     let active = state.entity_kind_filter == Some(kind);
-                    let btn = ButtonDesc::new(Rect::ZERO, kind.label_zh())
+                    let label = if stacked {
+                        truncate_with_ellipsis(kind.label_zh(), 4)
+                    } else {
+                        kind.label_zh().to_string()
+                    };
+                    let btn = ButtonDesc::new(Rect::ZERO, label)
                         .with_variant(if active {
                             ButtonVariant::Primary
                         } else {
@@ -635,7 +774,7 @@ fn build_entity_search_section(state: &KeymapStudioState, parent: &mut ViewBuild
             panel.text(
                 keymap_studio_key("daw_keymap_entity_empty"),
                 COPY_EMPTY_ENTITIES,
-                TextStyle::sized(12.0),
+                text_style(TypographyRole::Body),
             );
         } else {
             let scroll_cfg = ScrollViewConfig {
@@ -643,7 +782,7 @@ fn build_entity_search_section(state: &KeymapStudioState, parent: &mut ViewBuild
                     RawNodeDesc::container()
                         .width(Dim::percent(100.0))
                         .flex_grow(1.0)
-                        .gap(4.0),
+                        .gap(SpacingScale::Compact.gap_px()),
                 ),
                 ..ScrollViewConfig::vertical()
             };
@@ -654,16 +793,15 @@ fn build_entity_search_section(state: &KeymapStudioState, parent: &mut ViewBuild
                     for (idx, hit) in state.entity_results.iter().take(18).enumerate() {
                         let selected =
                             state.selected_entity_id.as_deref() == Some(hit.entity.id.as_str());
-                        let row_desc = RawNodeDesc::container()
+                        let mut row_desc = ElevationCard::raised()
                             .row()
-                            .width(Dim::percent(100.0))
-                            .fill(if selected {
-                                Token::ACCENT_SOFT.raw()
-                            } else {
-                                Token::SURFACE_RAISED.raw()
-                            })
-                            .padding(Edges::ltrb(8.0, 5.0, 8.0, 5.0))
-                            .gap(8.0);
+                            .with_width(Dim::percent(100.0))
+                            .with_spacing(SpacingScale::Compact)
+                            .with_radius(RadiusScale::Control)
+                            .to_raw_node_desc();
+                        if selected {
+                            row_desc = row_desc.fill(Token::ACCENT_SOFT.raw());
+                        }
                         sv.container(
                             indexed_keymap_key(keymap_studio_key("daw_keymap_entity_row"), idx),
                             row_desc,
@@ -680,17 +818,23 @@ fn build_entity_search_section(state: &KeymapStudioState, parent: &mut ViewBuild
                                         keymap_studio_key("daw_keymap_entity_name"),
                                         idx,
                                     ),
-                                    hit.entity.title.clone(),
-                                    TextStyle::sized(12.0),
+                                    if stacked {
+                                        truncate_with_ellipsis(&hit.entity.title, 12)
+                                    } else {
+                                        hit.entity.title.clone()
+                                    },
+                                    text_style(TypographyRole::Body),
                                 );
-                                row.text(
-                                    indexed_keymap_key(
-                                        keymap_studio_key("daw_keymap_entity_sub"),
-                                        idx,
-                                    ),
-                                    hit.entity.subtitle.clone(),
-                                    TextStyle::sized(11.0),
-                                );
+                                if !stacked {
+                                    row.text(
+                                        indexed_keymap_key(
+                                            keymap_studio_key("daw_keymap_entity_sub"),
+                                            idx,
+                                        ),
+                                        hit.entity.subtitle.clone(),
+                                        text_style(TypographyRole::CaptionLabel),
+                                    );
+                                }
                                 let locate_btn =
                                     ButtonDesc::new(Rect::ZERO, COPY_BTN_LOCATE_ENTITY)
                                         .with_variant(ButtonVariant::Subtle)

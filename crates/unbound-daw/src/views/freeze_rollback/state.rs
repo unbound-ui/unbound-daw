@@ -6,6 +6,8 @@ use unbound_daw_core::id::TrackId;
 use unbound_daw_core::model::Project;
 use unbound_ui::theme::ThemeKind;
 
+use crate::views::design_system::PeakHoldBallistics;
+
 use super::copy::{
     COPY_STATUS_BATCH_FREEZE_QUEUED, COPY_STATUS_BATCH_UNFREEZE_QUEUED,
     COPY_STATUS_CACHE_CLEANUP_QUEUED, COPY_STATUS_DERIVE_QUEUED, COPY_STATUS_PARTIAL_QUEUED,
@@ -32,6 +34,8 @@ pub struct FreezeRollbackViewState {
     pub partial_freeze_requested: bool,
     pub unfreeze_requested: bool,
     pub ab_state: LoudnessMatchedAbState,
+    pub frozen_peak_hold: PeakHoldBallistics,
+    pub live_peak_hold: PeakHoldBallistics,
     pub batch_rows: Vec<BatchTrackRowUi>,
     pub total_cache_bytes: u64,
     pub reclaimable_orphan_bytes: u64,
@@ -46,6 +50,12 @@ pub struct FreezeRollbackViewState {
 impl Default for FreezeRollbackViewState {
     fn default() -> Self {
         let default_track = TrackId::new(1);
+        let ab_state =
+            LoudnessMatchedAbState::new(default_track, -14.2, -14.0, -1.2, -1.1, 1200, 1220);
+        let mut frozen_peak_hold = PeakHoldBallistics::new();
+        frozen_peak_hold.update(ab_state.frozen_true_peak_dbtp, 0.0);
+        let mut live_peak_hold = PeakHoldBallistics::new();
+        live_peak_hold.update(ab_state.live_true_peak_dbtp, 0.0);
         Self {
             active_tab: FreezeRollbackTab::RollbackStack,
             theme: ThemeKind::Dark,
@@ -61,15 +71,9 @@ impl Default for FreezeRollbackViewState {
             active_freeze_up_to_slot: None,
             partial_freeze_requested: false,
             unfreeze_requested: false,
-            ab_state: LoudnessMatchedAbState::new(
-                default_track,
-                -14.2,
-                -14.0,
-                -1.2,
-                -1.1,
-                1200,
-                1220,
-            ),
+            ab_state,
+            frozen_peak_hold,
+            live_peak_hold,
             batch_rows: Vec::new(),
             total_cache_bytes: 0,
             reclaimable_orphan_bytes: 0,
@@ -149,6 +153,8 @@ impl FreezeRollbackViewState {
 
         if let Some(ab) = core_state.ab_states.get(&track_id) {
             self.ab_state = ab.clone();
+            self.frozen_peak_hold.update(ab.frozen_true_peak_dbtp, 16.0);
+            self.live_peak_hold.update(ab.live_true_peak_dbtp, 16.0);
         }
 
         let mut rows = Vec::with_capacity(project.tracks.len());
@@ -315,6 +321,21 @@ pub fn apply_freeze_rollback_action(
             let changed = state.pending_cleanup_confirm;
             state.pending_cleanup_confirm = false;
             changed
+        }
+        FreezeRollbackAction::TickPeakBallistics { delta_ms } => {
+            let dt = *delta_ms as f32;
+            state
+                .frozen_peak_hold
+                .update(state.ab_state.frozen_true_peak_dbtp, dt);
+            state
+                .live_peak_hold
+                .update(state.ab_state.live_true_peak_dbtp, dt);
+            true
+        }
+        FreezeRollbackAction::ResetPeakBallistics => {
+            state.frozen_peak_hold.reset();
+            state.live_peak_hold.reset();
+            true
         }
     }
 }

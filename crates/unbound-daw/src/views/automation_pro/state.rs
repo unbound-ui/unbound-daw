@@ -13,14 +13,19 @@ use unbound_ui::theme::ThemeKind;
 
 use crate::views::automation_pro::copy::{
     COPY_DEFAULT_LANE_CUTOFF, COPY_DEFAULT_LANE_SEND, COPY_DEFAULT_LANE_VOLUME,
-    COPY_STATUS_FOLLOW_OFF, COPY_STATUS_FOLLOW_ON, COPY_STATUS_INVALID_PARAM,
-    COPY_STATUS_NO_ACTIVE_LANE, COPY_STATUS_PREVIEW_ACTIVE, COPY_STATUS_PREVIEW_CANCELLED,
-    COPY_STATUS_PREVIEW_COMMITTED, COPY_STATUS_READY, COPY_STATUS_STAMP_APPLIED,
-    COPY_STATUS_STROKE_THINNED,
+    COPY_HINT_DOUBLE_CLICK_RESET, COPY_STATUS_DEPTH_RESET, COPY_STATUS_FOLLOW_OFF,
+    COPY_STATUS_FOLLOW_ON, COPY_STATUS_INVALID_PARAM, COPY_STATUS_NO_ACTIVE_LANE,
+    COPY_STATUS_PREVIEW_ACTIVE, COPY_STATUS_PREVIEW_CANCELLED, COPY_STATUS_PREVIEW_COMMITTED,
+    COPY_STATUS_READY, COPY_STATUS_STAMP_APPLIED, COPY_STATUS_STROKE_THINNED,
+    COPY_STATUS_TOLERANCE_RESET,
 };
 use crate::views::automation_pro::types::{
     AutomationDrawTool, AutomationProAction, AutomationProNavKey,
 };
+use crate::views::design_system::{HoverTooltipController, HoverTooltipDesc};
+
+pub const DEFAULT_STAMP_DEPTH: f64 = 0.8;
+pub const DEFAULT_THINNING_TOLERANCE: f64 = 0.012;
 
 #[derive(Debug, Clone)]
 pub struct AutomationProWorkbenchState {
@@ -45,6 +50,7 @@ pub struct AutomationProWorkbenchState {
     pub visible_start_tick: u64,
     pub visible_end_tick: u64,
     pub status_message: String,
+    pub tooltip: HoverTooltipController,
 }
 
 impl Default for AutomationProWorkbenchState {
@@ -84,6 +90,7 @@ impl AutomationProWorkbenchState {
             visible_start_tick: 0,
             visible_end_tick: PPQ * 4 * 4,
             status_message: COPY_STATUS_READY.to_string(),
+            tooltip: HoverTooltipController::new(),
         }
     }
 
@@ -272,6 +279,41 @@ impl AutomationProWorkbenchState {
             AutomationProAction::HandleNavKey(key) => self.handle_nav_key(key),
             AutomationProAction::SetTheme(theme) => {
                 self.theme = theme;
+                Ok(())
+            }
+            AutomationProAction::ResetStampDepth => {
+                self.stamp_depth = DEFAULT_STAMP_DEPTH;
+                self.tooltip
+                    .on_value_changed(format!("{:.0}%", self.stamp_depth * 100.0));
+                self.status_message = COPY_STATUS_DEPTH_RESET.to_string();
+                Ok(())
+            }
+            AutomationProAction::ResetThinningTolerance => {
+                self.thinning_tolerance = DEFAULT_THINNING_TOLERANCE;
+                self.tooltip
+                    .on_value_changed(format!("{:.1}%", self.thinning_tolerance * 100.0));
+                self.status_message = COPY_STATUS_TOLERANCE_RESET.to_string();
+                Ok(())
+            }
+            AutomationProAction::HoverControl {
+                target_key,
+                param_name,
+                formatted_value,
+                gesture_hint,
+            } => {
+                let hint = gesture_hint.unwrap_or_else(|| COPY_HINT_DOUBLE_CLICK_RESET.to_string());
+                self.tooltip.on_pointer_enter(
+                    target_key,
+                    HoverTooltipDesc::new(param_name, formatted_value).with_gesture_hint(hint),
+                );
+                Ok(())
+            }
+            AutomationProAction::TickTooltip(delta_ms) => {
+                self.tooltip.tick(delta_ms);
+                Ok(())
+            }
+            AutomationProAction::ClearHover => {
+                self.tooltip.on_pointer_leave();
                 Ok(())
             }
         }

@@ -5,6 +5,7 @@ use unbound_ui::theme::ThemeKind;
 use unbound_ui::widgets::Draw2dColor;
 
 use crate::views::audio_widgets::knob::{KnobError, KnobState};
+use crate::views::design_system::CanvasSemanticPalette;
 use crate::views::macro_mod_ui::copy::{
     COPY_CURVE_EXPONENTIAL, COPY_CURVE_LINEAR, COPY_CURVE_LOGARITHMIC, COPY_CURVE_S_CURVE,
     COPY_ERR_BINDING_NOT_FOUND, COPY_ERR_EMPTY_MACRO_NAME, COPY_ERR_MACRO_NAME_TOO_LONG,
@@ -54,57 +55,29 @@ pub struct MacroModPalette {
 }
 
 impl MacroModPalette {
-    pub const fn for_theme(theme_id: StudioThemeId) -> Self {
+    pub fn for_theme(theme_id: StudioThemeId) -> Self {
         let base = StudioThemePalette::for_theme(theme_id);
-        match theme_id {
-            StudioThemeId::MidnightStudio => Self {
-                theme_id,
-                mod_arc_positive: base.accent.primary,
-                mod_arc_inverted: base.status.warning,
-                mod_live_dot: Rgba8::rgb(248, 252, 255),
-                mod_live_glow: base.accent.hover,
-                macro_bound_badge: base.status.success,
-                mapping_pulse_ring: base.status.warning,
-                waveform_bg: base.surface.sunken,
-                waveform_grid: base.border.subtle,
-                waveform_line: base.waveform.envelope_line,
-                waveform_playhead: base.timeline.playhead,
-                depth_track: base.surface.sunken,
-                depth_positive: base.accent.primary,
-                depth_negative: base.status.warning,
-            },
-            StudioThemeId::WarmAnalog => Self {
-                theme_id,
-                mod_arc_positive: base.accent.primary,
-                mod_arc_inverted: base.status.collab_diff,
-                mod_live_dot: Rgba8::rgb(255, 246, 232),
-                mod_live_glow: base.accent.hover,
-                macro_bound_badge: base.status.success,
-                mapping_pulse_ring: base.status.warning,
-                waveform_bg: base.surface.sunken,
-                waveform_grid: base.border.subtle,
-                waveform_line: base.waveform.envelope_line,
-                waveform_playhead: base.timeline.playhead,
-                depth_track: base.surface.sunken,
-                depth_positive: base.accent.primary,
-                depth_negative: base.status.collab_diff,
-            },
-            StudioThemeId::DaylightHighContrast => Self {
-                theme_id,
-                mod_arc_positive: base.accent.primary,
-                mod_arc_inverted: base.status.error,
-                mod_live_dot: base.text.primary,
-                mod_live_glow: base.accent.hover,
-                macro_bound_badge: base.status.success,
-                mapping_pulse_ring: base.status.warning,
-                waveform_bg: base.surface.sunken,
-                waveform_grid: base.border.strong,
-                waveform_line: base.accent.primary,
-                waveform_playhead: base.status.error,
-                depth_track: base.surface.sunken,
-                depth_positive: base.accent.primary,
-                depth_negative: base.status.error,
-            },
+        let canvas = CanvasSemanticPalette::from_theme(theme_id);
+        let inverted = match theme_id {
+            StudioThemeId::MidnightStudio => canvas.status_warning,
+            StudioThemeId::WarmAnalog => canvas.status_collab_diff,
+            StudioThemeId::DaylightHighContrast => canvas.status_error,
+        };
+        Self {
+            theme_id,
+            mod_arc_positive: base.accent.primary,
+            mod_arc_inverted: inverted,
+            mod_live_dot: canvas.text_primary,
+            mod_live_glow: base.accent.hover,
+            macro_bound_badge: canvas.status_success,
+            mapping_pulse_ring: canvas.status_warning,
+            waveform_bg: canvas.canvas_bg,
+            waveform_grid: canvas.grid_major,
+            waveform_line: canvas.automation_curve,
+            waveform_playhead: canvas.playhead,
+            depth_track: canvas.canvas_bg,
+            depth_positive: base.accent.primary,
+            depth_negative: inverted,
         }
     }
 

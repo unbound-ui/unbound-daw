@@ -47,6 +47,7 @@ pub const KEY_KEYMAP_CONFLICT_REPLACE_BTN: u64 =
 pub const KEY_KEYMAP_CONFLICT_COEXIST_BTN: u64 =
     keymap_studio_key("daw_keymap_conflict_coexist_btn");
 pub const KEY_KEYMAP_CAPTURE_CANCEL_BTN: u64 = keymap_studio_key("daw_keymap_capture_cancel_btn");
+pub const KEY_KEYMAP_TOOLTIP_OVERLAY: u64 = keymap_studio_key("daw_keymap_tooltip_overlay");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum KeymapStudioTab {
@@ -102,10 +103,19 @@ pub enum KeymapStudioAction {
     ResolveConflict(ConflictResolution),
     CancelKeyCapture,
     ResetSingleBinding(BindingTarget),
+    DoubleClickResetBinding(BindingTarget),
     RunMacroPreview(MacroId),
     SetEntityQuery(String),
     SetEntityKindFilter(Option<EntityKind>),
     SelectEntity(String),
+    HoverControl {
+        target_key: u64,
+        param_name: String,
+        formatted_value: String,
+        gesture_hint: Option<String>,
+    },
+    TickTooltip(u64),
+    ClearHover,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -125,6 +135,10 @@ impl KeymapStudioViewportMetrics {
     }
 
     pub fn is_narrow(self) -> bool {
-        self.width_px < 1100.0
+        self.width_px < crate::views::design_system::NARROW_BREAKPOINT_COMPACT_PX
+    }
+
+    pub fn is_stacked(self) -> bool {
+        self.width_px < crate::views::design_system::NARROW_BREAKPOINT_STACK_PX
     }
 }

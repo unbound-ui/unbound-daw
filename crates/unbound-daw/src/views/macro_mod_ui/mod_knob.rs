@@ -1,15 +1,17 @@
 use std::f32::consts::TAU;
 
 use unbound_app::ViewBuilder;
-use unbound_app::prelude::{
-    BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, TextStyle,
-};
+use unbound_app::prelude::{BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role};
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+use unbound_ui::widgets::Draw2dCommand;
 
 use crate::views::audio_widgets::knob::{
     KNOB_ARC_SEGMENTS, KnobState, build_knob_draw_commands, knob_norm_to_angle_rad,
     sample_knob_arc_points,
+};
+use crate::views::design_system::{
+    CanvasSemanticPalette, RadiusScale, SpacingScale, TypographyRole, tabular_text_style,
+    text_style, truncate_with_ellipsis,
 };
 use crate::views::macro_mod_ui::copy::{
     COPY_BADGE_MACRO_BOUND, COPY_BTN_BIND_TARGET, format_modulated_knob_accessible_name,
@@ -18,7 +20,7 @@ use crate::views::macro_mod_ui::types::{KnobModulationOverlay, MacroModAction, M
 use crate::views::studio_theme::preset::StudioThemeId;
 
 pub const MOD_RING_RADIAL_OFFSET_PX: f32 = 3.0;
-pub const MOD_RING_STROKE_WIDTH_PX: f32 = 2.6;
+pub const MOD_RING_STROKE_WIDTH_PX: f32 = 2.0;
 
 pub fn build_modulated_knob_draw_commands(
     state: &KnobState,
@@ -26,9 +28,8 @@ pub fn build_modulated_knob_draw_commands(
     theme_id: StudioThemeId,
     canvas_size: Vec2,
 ) -> Vec<Draw2dCommand> {
-    let dark = theme_id.is_dark();
     let palette = MacroModPalette::for_theme(theme_id);
-    let mut cmds = build_knob_draw_commands(state, dark, canvas_size);
+    let mut cmds = build_knob_draw_commands(state, theme_id.is_dark(), canvas_size);
 
     let sanitized = overlay.sanitized();
     let w = canvas_size.x.max(40.0);
@@ -40,13 +41,13 @@ pub fn build_modulated_knob_draw_commands(
     if sanitized.mapping_target_highlight {
         let pulse = 0.5 + 0.5 * (sanitized.pulse_phase * TAU).sin();
         let pulse_opacity = 0.45 + 0.45 * pulse;
-        let pulse_radius = mod_ring_radius + 1.5 + 1.8 * pulse;
+        let pulse_radius = (mod_ring_radius + RadiusScale::Micro.px() + 2.0 * pulse).round();
         cmds.push(Draw2dCommand::Circle {
             center,
             radius: pulse_radius,
-            fill: Draw2dColor::Rgba([0, 0, 0, 0]),
+            fill: CanvasSemanticPalette::transparent(),
             stroke: MacroModPalette::to_draw2d(palette.mapping_pulse_ring),
-            stroke_width: 2.2,
+            stroke_width: 2.0,
             opacity: pulse_opacity,
         });
     }
@@ -83,15 +84,15 @@ pub fn build_modulated_knob_draw_commands(
         );
         cmds.push(Draw2dCommand::Circle {
             center: live_pt,
-            radius: 4.2,
+            radius: RadiusScale::Control.px(),
             fill: MacroModPalette::to_draw2d(palette.mod_live_glow),
-            stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+            stroke: CanvasSemanticPalette::transparent(),
             stroke_width: 0.0,
             opacity: 0.45,
         });
         cmds.push(Draw2dCommand::Circle {
             center: live_pt,
-            radius: 2.6,
+            radius: 3.0,
             fill: MacroModPalette::to_draw2d(palette.mod_live_dot),
             stroke: MacroModPalette::to_draw2d(palette.mod_arc_positive),
             stroke_width: 1.0,
@@ -106,9 +107,9 @@ pub fn build_modulated_knob_draw_commands(
         );
         cmds.push(Draw2dCommand::Circle {
             center: badge_pos,
-            radius: 3.4,
+            radius: 3.0,
             fill: MacroModPalette::to_draw2d(palette.macro_bound_badge),
-            stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+            stroke: CanvasSemanticPalette::transparent(),
             stroke_width: 0.0,
             opacity: 1.0,
         });
@@ -141,12 +142,12 @@ pub fn build_modulated_knob_widget(
     let col_desc = RawNodeDesc::container()
         .column()
         .width(Dim::px(width))
-        .gap(3.0);
+        .gap(SpacingScale::Compact.gap_px());
     view.container(widget_id ^ 0x4D4F_444B_0001, col_desc, |col| {
         col.text(
             widget_id ^ 0x4D4F_444B_0002,
-            state.spec.label.clone(),
-            TextStyle::sized(11.5),
+            truncate_with_ellipsis(&state.spec.label, 12),
+            text_style(TypographyRole::CaptionLabel),
         );
 
         let canvas_size = Vec2::new(canvas_dim, canvas_dim);
@@ -175,7 +176,7 @@ pub fn build_modulated_knob_widget(
             col.text(
                 widget_id ^ 0x4D4F_444B_0005,
                 value_text,
-                TextStyle::sized(10.5),
+                tabular_text_style(TypographyRole::MicroReadout),
             );
         }
 
