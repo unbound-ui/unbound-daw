@@ -192,3 +192,129 @@ fn source_hygiene_guard() {
     }
     assert!(checked.len() >= 7);
 }
+
+struct PackManagerHarnessApp {
+    state: crate::views::pack_manager::PackManagerViewState,
+    viewport: Vec2,
+}
+
+impl unbound_app::Application for PackManagerHarnessApp {
+    type State = crate::views::pack_manager::PackManagerViewState;
+
+    fn init(&mut self, _ctx: &mut unbound_app::AppContext) -> Self::State {
+        self.state.clone()
+    }
+
+    fn reduce(
+        &mut self,
+        _state: &mut Self::State,
+        _event: unbound_app::AppEvent,
+        _ctx: &mut unbound_app::AppContext,
+    ) -> unbound_app::EventOutcome {
+        unbound_app::EventOutcome::new(unbound_app::DirtyFlags::NONE)
+    }
+
+    fn view(&mut self, state: &Self::State, builder: &mut unbound_app::ViewBuilder<'_>) {
+        let _ = crate::views::pack_manager::build_pack_manager_view(state, self.viewport, builder);
+    }
+}
+
+struct RecoveryHealerHarnessApp {
+    state: RecoveryHealerWizardState,
+    viewport: Vec2,
+}
+
+impl unbound_app::Application for RecoveryHealerHarnessApp {
+    type State = RecoveryHealerWizardState;
+
+    fn init(&mut self, _ctx: &mut unbound_app::AppContext) -> Self::State {
+        self.state.clone()
+    }
+
+    fn reduce(
+        &mut self,
+        _state: &mut Self::State,
+        _event: unbound_app::AppEvent,
+        _ctx: &mut unbound_app::AppContext,
+    ) -> unbound_app::EventOutcome {
+        unbound_app::EventOutcome::new(unbound_app::DirtyFlags::NONE)
+    }
+
+    fn view(&mut self, state: &Self::State, builder: &mut unbound_app::ViewBuilder<'_>) {
+        let _ = crate::views::recovery_healer_ui::build_recovery_healer_view(
+            state,
+            self.viewport,
+            builder,
+        );
+    }
+}
+
+#[test]
+fn offscreen_render_four_themes_pack_manager_and_recovery_healer() {
+    use std::path::PathBuf;
+    use unbound_app::testing::OffscreenTestHarness;
+    use unbound_ui::theme::ThemeKind;
+
+    let out_dir = std::env::var_os("UNBOUND_M13E1_SCREENSHOT_DIR").map(PathBuf::from);
+    if let Some(dir) = &out_dir {
+        fs::create_dir_all(dir).expect("create screenshot dir");
+    }
+
+    let width = 1280u32;
+    let height = 800u32;
+    let viewport = Vec2::new(width as f32, height as f32);
+    let full_rect = Rect::new(0.0, 0.0, width as f32, height as f32);
+
+    let themes = [
+        (DawThemeId::Dark, ThemeKind::Dark, "dark"),
+        (DawThemeId::Light, ThemeKind::Light, "light"),
+        (DawThemeId::WarmAnalog, ThemeKind::Dark, "warm_analog"),
+        (DawThemeId::HighContrast, ThemeKind::Dark, "high_contrast"),
+    ];
+
+    let mut pack_samples = Vec::new();
+    let mut recovery_samples = Vec::new();
+
+    for (theme_id, theme_kind, slug) in themes {
+        let mut pack_state = crate::views::pack_manager::PackManagerViewState::demo();
+        pack_state.theme_id = theme_id;
+        let pack_app = PackManagerHarnessApp {
+            state: pack_state,
+            viewport,
+        };
+        if let Ok(mut harness) = OffscreenTestHarness::try_new(pack_app, width, height) {
+            harness.runtime_mut().set_theme(theme_kind);
+            let img = harness.render_frame(0.0).expect("render pack manager");
+            assert!(!img.region_is_uniform(full_rect));
+            if let Some(dir) = &out_dir {
+                let png = dir.join(format!("pack_manager_{slug}_1280x800.png"));
+                img.save_png(&png).expect("save pack manager png");
+            }
+            pack_samples.push(img.pixel(width / 2, height / 2));
+        }
+
+        let mut rec_state = RecoveryHealerWizardState::demo();
+        rec_state.theme_id = theme_id;
+        let rec_app = RecoveryHealerHarnessApp {
+            state: rec_state,
+            viewport,
+        };
+        if let Ok(mut harness) = OffscreenTestHarness::try_new(rec_app, width, height) {
+            harness.runtime_mut().set_theme(theme_kind);
+            let img = harness.render_frame(0.0).expect("render recovery healer");
+            assert!(!img.region_is_uniform(full_rect));
+            if let Some(dir) = &out_dir {
+                let png = dir.join(format!("recovery_healer_{slug}_1280x800.png"));
+                img.save_png(&png).expect("save recovery healer png");
+            }
+            recovery_samples.push(img.pixel(width / 2, height / 2));
+        }
+    }
+
+    if pack_samples.len() >= 2 {
+        assert_ne!(pack_samples[0], pack_samples[1]);
+    }
+    if recovery_samples.len() >= 2 {
+        assert_ne!(recovery_samples[0], recovery_samples[1]);
+    }
+}
