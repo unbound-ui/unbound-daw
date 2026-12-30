@@ -280,6 +280,7 @@ pub mod session_arrangement_bridge;
 pub mod session_launcher_model;
 pub mod spatial_bed_model;
 pub mod spectral_dynamics_model;
+pub mod spectral_dynamics_studio_bridge;
 pub mod spectral_masking_planner;
 pub mod spectral_wavetable_planner;
 pub mod tape_console_model;

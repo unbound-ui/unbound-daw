@@ -9,6 +9,7 @@ pub mod parametric_eq;
 pub mod phys_model;
 pub mod reverb;
 pub mod soft_limiter;
+pub mod spectral_dynamics_adapter;
 pub mod stereo_chorus;
 pub mod stereo_delay;
 pub mod stereo_imager;
@@ -33,6 +34,7 @@ use crate::fx_pitch_correct::{PitchCorrectTelemetry, PitchCorrector};
 use crate::fx_reverb_suite::ReverbSuite;
 use crate::granular_morph_dsp::GranMorphTelemetrySnapshot;
 use crate::smoother::{ParamSmoother, param_key_hash};
+use crate::spectral_dynamics_dsp::SpectralDynamicsTelemetrySnapshot;
 use crate::tape_console_dsp::{TapeConsoleStudioProcessor, TapeConsoleTelemetryFrame};
 
 pub use compressor::{Compressor, CompressorParams};
@@ -105,6 +107,7 @@ pub enum NodeProcessor {
     LoFiBitcrusher(Box<LoFiBitcrusher>),
     PitchCorrector(Box<PitchCorrector>),
     TapeConsoleStudio(Box<TapeConsoleStudioProcessor>),
+    SpectralDynamicsStudio(Box<spectral_dynamics_adapter::SpectralDynamicsNodeState>),
 }
 
 impl NodeProcessor {
@@ -169,6 +172,7 @@ impl NodeProcessor {
                 | Self::LoFiBitcrusher(_)
                 | Self::PitchCorrector(_)
                 | Self::TapeConsoleStudio(_)
+                | Self::SpectralDynamicsStudio(_)
         )
     }
 
@@ -176,6 +180,7 @@ impl NodeProcessor {
         match self {
             Self::PitchCorrector(node) => node.latency_samples(),
             Self::AnalogSaturator(node) => node.latency_samples(),
+            Self::SpectralDynamicsStudio(node) => node.latency_samples(),
             _ => 0,
         }
     }
@@ -215,6 +220,13 @@ impl NodeProcessor {
     pub fn granular_morph_telemetry(&self) -> Option<GranMorphTelemetrySnapshot> {
         match self {
             Self::GranularMorph(node) => Some(node.telemetry()),
+            _ => None,
+        }
+    }
+
+    pub fn spectral_dynamics_telemetry(&self) -> Option<SpectralDynamicsTelemetrySnapshot> {
+        match self {
+            Self::SpectralDynamicsStudio(node) => Some(node.telemetry()),
             _ => None,
         }
     }
@@ -291,6 +303,9 @@ impl NodeProcessor {
                 tape_console_adapter::tape_console_set_float(node, param_hash, value)
             }
             Self::GranularMorph(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::SpectralDynamicsStudio(node) => {
+                spectral_dynamics_adapter::spectral_dynamics_set_float(node, param_hash, value)
+            }
         }
     }
 
@@ -324,6 +339,9 @@ impl NodeProcessor {
                 tape_console_adapter::tape_console_set_enum(node, param_hash, index)
             }
             Self::GranularMorph(node) => node.set_enum_index_by_hash(param_hash, index),
+            Self::SpectralDynamicsStudio(node) => {
+                spectral_dynamics_adapter::spectral_dynamics_set_enum(node, param_hash, index)
+            }
             _ => false,
         }
     }
@@ -599,6 +617,24 @@ impl NodeProcessor {
             }
             Self::GranularMorph(node) => {
                 node.process_range(out_l, out_r, start..end);
+            }
+            Self::SpectralDynamicsStudio(node) => {
+                let mut offset = start;
+                let mut buf_l = [0.0_f32; crate::BLOCK_FRAMES];
+                let mut buf_r = [0.0_f32; crate::BLOCK_FRAMES];
+                while offset < end {
+                    let chunk = (end - offset).min(crate::BLOCK_FRAMES);
+                    for i in 0..chunk {
+                        buf_l[i] = in_l[offset + i] as f32;
+                        buf_r[i] = in_r[offset + i] as f32;
+                    }
+                    node.process_chunk_in_place(&mut buf_l[..chunk], &mut buf_r[..chunk]);
+                    for i in 0..chunk {
+                        out_l[offset + i] = f64::from(buf_l[i]);
+                        out_r[offset + i] = f64::from(buf_r[i]);
+                    }
+                    offset += chunk;
+                }
             }
         }
     }

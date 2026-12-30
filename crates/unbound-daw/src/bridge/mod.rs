@@ -24,6 +24,7 @@ pub mod project_bundle;
 pub mod smf_autosave;
 pub mod sound_match;
 pub mod spatial_reverb_ops;
+pub mod spectral_dynamics_bridge;
 pub mod streaming_delivery;
 pub mod tape_console_bridge;
 pub mod types;

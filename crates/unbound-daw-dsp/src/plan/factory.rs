@@ -20,6 +20,7 @@ use crate::nodes::fm_synth::{FmAlgorithm, SynthFm4, SynthFm4Params};
 use crate::nodes::granular::{GranularParams, GranularSynth, GranularWindowKind};
 use crate::nodes::granular_morph_adapter::GranularMorphNode;
 use crate::nodes::phys_model::SynthPhysModel;
+use crate::nodes::spectral_dynamics_adapter::SpectralDynamicsNodeState;
 use crate::nodes::wavetable::{
     FilterRouting, SynthWavetable, SynthWavetableParams, WarpMode, WavetableBankKind,
     WavetableFilterMode,
@@ -33,6 +34,9 @@ use crate::nodes::{
     SynthWindParams, Waveform, db_to_linear,
 };
 use crate::smoother::{ParamSmoother, param_key_hash};
+use crate::spectral_dynamics_dsp::{
+    AuditionListenMode, ResonanceCharacterMode, SpectralDynamicsDspParams,
+};
 use crate::tape_console_dsp::{
     ConsoleTopology, TapeConsoleDspConfig, TapeConsoleStudioProcessor, TapeEqStandard, TapeFormula,
     TapeSpeedIps,
@@ -42,13 +46,13 @@ use crate::{
     NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_LOFI_BITCRUSHER,
     NODE_KIND_FX_MID_SIDE_EQ, NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
     NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB,
-    NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_STEREO_CHORUS,
-    NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER,
-    NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_CONSOLE_STUDIO, NODE_KIND_FX_TAPE_DELAY,
-    NODE_KIND_FX_TRANSIENT_SHAPER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_FM4,
-    NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD,
-    NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY,
-    NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
+    NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO,
+    NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER,
+    NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_CONSOLE_STUDIO,
+    NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS,
+    NODE_KIND_SYNTH_FM4, NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH,
+    NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PLUCK,
+    NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
 };
 use unbound_daw_core::patch::{ParamKey, ParamValue, PatchNode};
 
@@ -935,6 +939,7 @@ pub(super) fn build_node_processor(
                 GranularMorphNode::new(cfg, params),
             )))
         }
+        NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO => build_spectral_dynamics_node(node, sample_rate_hz),
         NODE_KIND_FX_LOFI_BITCRUSHER => {
             let cfg = LoFiBitcrusherConfig {
                 bit_depth: param_float(node, "bit_depth", 12.0)?,
@@ -975,4 +980,49 @@ pub(super) fn build_node_processor(
         }
         other => Err(DspError::UnsupportedNodeKind(other.to_owned())),
     }
+}
+
+#[inline(never)]
+fn build_spectral_dynamics_node(
+    node: &PatchNode,
+    sample_rate_hz: f64,
+) -> Result<NodeProcessor, DspError> {
+    let character = match param_enum(node, "resonance_character", "soft")? {
+        "soft" => ResonanceCharacterMode::Soft,
+        "hard" => ResonanceCharacterMode::Hard,
+        _ => return Err(invalid_param(node, "resonance_character")),
+    };
+    let listen_mode = match param_enum(node, "listen_mode", "program")? {
+        "program" => AuditionListenMode::Program,
+        "resonance_delta" => AuditionListenMode::ResonanceDelta,
+        "transient_delta" => AuditionListenMode::TransientDelta,
+        "sustain_delta" => AuditionListenMode::SustainDelta,
+        "external_sidechain" => AuditionListenMode::ExternalSidechain,
+        _ => return Err(invalid_param(node, "listen_mode")),
+    };
+    let mut params = SpectralDynamicsDspParams {
+        use_slot_b: param_bool(node, "use_slot_b", false)?,
+        auto_gain_match: param_bool(node, "auto_gain_match", false)?,
+        bypass: param_bool(node, "bypass", false)?,
+        listen_mode,
+        ..SpectralDynamicsDspParams::default()
+    };
+    let slot = &mut params.slot_a;
+    slot.resonance.enabled = param_bool(node, "resonance_enabled", false)?;
+    slot.resonance.character = character;
+    slot.resonance.depth = param_float(node, "resonance_depth", 3.0)?;
+    slot.resonance.sharpness = param_float(node, "resonance_sharpness", 5.0)?;
+    slot.resonance.selectivity = param_float(node, "resonance_selectivity", 3.0)?;
+    slot.resonance.wet_mix = param_float(node, "resonance_wet_mix", 1.0)?;
+    slot.transient.enabled = param_bool(node, "transient_enabled", false)?;
+    slot.transient.wet_mix = param_float(node, "transient_wet_mix", 1.0)?;
+    slot.transient.bands[0].transient_gain_db = param_float(node, "low_transient_db", 0.0)?;
+    slot.transient.bands[0].sustain_gain_db = param_float(node, "low_sustain_db", 0.0)?;
+    slot.transient.bands[1].transient_gain_db = param_float(node, "mid_transient_db", 0.0)?;
+    slot.transient.bands[3].transient_gain_db = param_float(node, "high_transient_db", 0.0)?;
+    slot.output_trim_db = param_float(node, "output_trim_db", 0.0)?;
+    params.slot_b = params.slot_a;
+    let state = SpectralDynamicsNodeState::new(sample_rate_hz, params)
+        .map_err(|_| invalid_param(node, NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO))?;
+    Ok(NodeProcessor::SpectralDynamicsStudio(Box::new(state)))
 }

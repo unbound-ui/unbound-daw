@@ -191,6 +191,7 @@ pub enum WorkspaceAction {
     SelectMasteringRackTab,
     SelectTapeConsoleStudioTab,
     SelectGranularMorphStudioTab,
+    SelectSpectralDynamicsStudioTab,
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
     SelectModularStudioTab,

@@ -54,4 +54,5 @@ mod w2_granular_morph_studio_e2e;
 mod w2_modular_integration;
 mod w2_polyrhythm_studio_e2e;
 mod w2_spatial_reverb_integration;
+mod w2_spectral_dynamics_studio_e2e;
 mod w2_tape_console_studio_e2e;
