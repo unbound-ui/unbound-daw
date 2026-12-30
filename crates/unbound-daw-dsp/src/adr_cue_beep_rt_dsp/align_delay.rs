@@ -14,11 +14,12 @@ impl LipSyncAlignDelay {
             });
         }
         let boxed_slice = vec![0.0_f32; MAX_ALIGN_DELAY_SAMPLES].into_boxed_slice();
-        let buffer: Box<[f32; MAX_ALIGN_DELAY_SAMPLES]> = boxed_slice
-            .try_into()
-            .map_err(|_| AdrDspError::DelayOutOfRange {
-                max: MAX_ALIGN_DELAY_SAMPLES,
-            })?;
+        let buffer: Box<[f32; MAX_ALIGN_DELAY_SAMPLES]> =
+            boxed_slice
+                .try_into()
+                .map_err(|_| AdrDspError::DelayOutOfRange {
+                    max: MAX_ALIGN_DELAY_SAMPLES,
+                })?;
 
         Ok(Self {
             buffer,
