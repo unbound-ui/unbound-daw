@@ -2,6 +2,7 @@ pub mod acoustic_drum_studio_adapter;
 pub mod analog_filterbank_studio;
 pub mod channel_vocoder_studio_adapter;
 pub mod compressor;
+pub mod control_surface_takeover;
 pub mod dj_stem_studio;
 pub mod drum_designer;
 pub mod drum_kit;
@@ -58,6 +59,7 @@ use crate::vocal_formant_psola_dsp::VocalFormantTelemetry;
 pub use acoustic_drum_studio_adapter::AcousticDrumStudioNode;
 pub use analog_filterbank_studio::AnalogFilterbankStudioProcessor;
 pub use compressor::{Compressor, CompressorParams};
+pub use control_surface_takeover::ControlSurfaceTakeoverProcessor;
 pub use dj_stem_studio::DjStemStudioProcessor;
 pub use drum_designer::DrumDesigner;
 pub use drum_kit::{DrumKit, DrumKitParams};
@@ -149,6 +151,7 @@ pub enum NodeProcessor {
     MultibandSaturatorStudio(Box<multiband_saturator_adapter::MultibandSaturatorNodeState>),
     ChannelVocoderStudio(Box<channel_vocoder_studio_adapter::ChannelVocoderStudioNodeState>),
     AnalogFilterbankStudio(Box<AnalogFilterbankStudioProcessor>),
+    ControlSurfaceTakeover(Box<ControlSurfaceTakeoverProcessor>),
 }
 
 impl NodeProcessor {
@@ -231,6 +234,7 @@ impl NodeProcessor {
                 | Self::MultibandSaturatorStudio(_)
                 | Self::ChannelVocoderStudio(_)
                 | Self::AnalogFilterbankStudio(_)
+                | Self::ControlSurfaceTakeover(_)
         )
     }
 
@@ -383,6 +387,18 @@ impl NodeProcessor {
         }
     }
 
+    pub fn control_surface_takeover_telemetry(
+        &self,
+    ) -> Option<
+        [crate::surface_takeover_dsp::TakeoverTelemetry;
+            crate::surface_takeover_dsp::MAX_SURFACE_CHANNELS],
+    > {
+        match self {
+            Self::ControlSurfaceTakeover(node) => Some(node.telemetry_snapshot()),
+            _ => None,
+        }
+    }
+
     pub fn set_tempo_bpm(&mut self, bpm: f64) {
         if !bpm.is_finite() {
             return;
@@ -488,6 +504,7 @@ impl NodeProcessor {
                 )
             }
             Self::AnalogFilterbankStudio(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::ControlSurfaceTakeover(node) => node.set_float_param_by_hash(param_hash, value),
         }
     }
 
@@ -536,6 +553,9 @@ impl NodeProcessor {
                 multiband_saturator_adapter::multiband_saturator_set_enum(node, param_hash, index)
             }
             Self::AnalogFilterbankStudio(node) => node.set_enum_index_by_hash(param_hash, index),
+            Self::ControlSurfaceTakeover(node) => {
+                node.set_enum_index_by_hash(param_hash, usize::from(index))
+            }
             _ => false,
         }
     }
@@ -914,6 +934,9 @@ impl NodeProcessor {
                 }
             }
             Self::AnalogFilterbankStudio(node) => {
+                node.process_range(in_l, in_r, out_l, out_r, start, end);
+            }
+            Self::ControlSurfaceTakeover(node) => {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
         }

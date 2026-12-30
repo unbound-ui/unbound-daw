@@ -85,6 +85,13 @@ pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef>
                     path: Some("acoustic_drum_studio_v1".to_string()),
                 });
             }
+            Command::SetControlSurfaceState { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "project".to_string(),
+                    entity_id: "project".to_string(),
+                    path: Some("control_surface_v1".to_string()),
+                });
+            }
             Command::SetTimebase { .. } => {
                 set.insert(ConflictEntityRef {
                     entity_kind: "project".to_string(),

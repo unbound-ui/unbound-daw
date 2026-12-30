@@ -409,6 +409,7 @@ pub struct WorkspaceViewState {
     pub tonewheel_organ_studio: tonewheel_organ_studio_ui::TonewheelOrganStudioWorkspaceState,
     pub analog_filterbank_studio: analog_filterbank_studio_ui::AnalogFilterbankStudioWorkspaceState,
     pub acoustic_drum_studio: acoustic_drum_studio_ui::AcousticDrumStudioWorkspaceState,
+    pub control_surface_studio: control_surface_studio_ui::ControlSurfaceStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -498,6 +499,8 @@ impl Default for WorkspaceViewState {
                 analog_filterbank_studio_ui::AnalogFilterbankStudioWorkspaceState::default(),
             acoustic_drum_studio:
                 acoustic_drum_studio_ui::AcousticDrumStudioWorkspaceState::default(),
+            control_surface_studio:
+                control_surface_studio_ui::ControlSurfaceStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1477,6 +1480,22 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         return;
                     }
 
+                    if ctx.workspace.layout.control_surface_studio_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1280.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(1060.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut surface_state = ctx.workspace.control_surface_studio.clone();
+                        surface_state.set_theme(theme_id);
+                        control_surface_studio_ui::build_control_surface_studio_view(
+                            &surface_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     match active_group {
                         BottomDrawerGroup::Arrangement => {
                             if ctx.workspace.layout.expr_drawer_active {
@@ -1838,6 +1857,7 @@ pub mod vocal_choir_stage_ui;
 pub mod vocal_harmony_mixer_ui;
 
 pub mod control_surface_deck_ui;
+pub mod control_surface_studio_ui;
 pub mod euclidean_polyrhythm_wheel_ui;
 pub mod granular_mod_matrix_ui;
 pub mod granular_morph_studio_ui;

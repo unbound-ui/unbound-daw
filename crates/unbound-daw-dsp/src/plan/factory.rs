@@ -25,6 +25,7 @@ use crate::nodes::analog_filterbank_studio::AnalogFilterbankStudioProcessor;
 use crate::nodes::channel_vocoder_studio_adapter::{
     ChannelVocoderStudioNodeState, dsp_carrier_from_u8, dsp_mode_from_u8, dsp_sibilance_from_u8,
 };
+use crate::nodes::control_surface_takeover::ControlSurfaceTakeoverProcessor;
 use crate::nodes::dj_stem_studio::DjStemStudioProcessor;
 use crate::nodes::drum_designer::{DrumDesigner, DrumDesignerParams, DrumRoundRobinMode};
 use crate::nodes::drum_trigger_studio_adapter::DrumTriggerStudioNode;
@@ -64,9 +65,9 @@ use crate::vocal_formant_psola_dsp::VocalFormantPsolaParams;
 use crate::{
     DspError, NODE_KIND_DRUM_DESIGNER, NODE_KIND_DRUM_KIT, NODE_KIND_FX_ANALOG_FILTERBANK_STUDIO,
     NODE_KIND_FX_ANALOG_SATURATOR, NODE_KIND_FX_CHANNEL_VOCODER_STUDIO,
-    NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_DJ_STEM_STUDIO,
-    NODE_KIND_FX_DRUM_TRIGGER_STUDIO, NODE_KIND_FX_LOFI_BITCRUSHER, NODE_KIND_FX_MID_SIDE_EQ,
-    NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
+    NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_CONTROL_SURFACE_TAKEOVER,
+    NODE_KIND_FX_DJ_STEM_STUDIO, NODE_KIND_FX_DRUM_TRIGGER_STUDIO, NODE_KIND_FX_LOFI_BITCRUSHER,
+    NODE_KIND_FX_MID_SIDE_EQ, NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
     NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO, NODE_KIND_FX_MULTITAP_BBD_MOD,
     NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB,
     NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO,
@@ -531,6 +532,13 @@ pub(super) fn build_node_processor(
             let mut processor = NodeProcessor::AnalogFilterbankStudio(Box::new(
                 AnalogFilterbankStudioProcessor::new(sample_rate_hz),
             ));
+            apply_float_and_bool_params(node, &mut processor);
+            Ok(processor)
+        }
+        NODE_KIND_FX_CONTROL_SURFACE_TAKEOVER => {
+            let mut processor = NodeProcessor::ControlSurfaceTakeover(
+                ControlSurfaceTakeoverProcessor::new_boxed(sample_rate_hz),
+            );
             apply_float_and_bool_params(node, &mut processor);
             Ok(processor)
         }

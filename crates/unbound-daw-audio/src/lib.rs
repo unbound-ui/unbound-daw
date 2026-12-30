@@ -4,6 +4,7 @@ pub mod audio_input;
 pub mod backend;
 pub mod bridge;
 pub mod command;
+pub mod control_surface_rt;
 #[cfg(feature = "cpal-backend")]
 pub mod cpal_backend;
 #[cfg(feature = "cpal-backend")]
@@ -44,6 +45,10 @@ pub use bridge::{
     create_audio_bridge,
 };
 pub use command::EngineCommand;
+pub use control_surface_rt::{
+    ControlSurfaceRtProcessor, ControlSurfaceRtSnapshot, ControlSurfaceUiTelemetryConsumer,
+    create_control_surface_rt_channel,
+};
 #[cfg(feature = "cpal-backend")]
 pub use cpal_backend::{
     CpalBackend, CpalOutputDeviceConfig, CpalOutputSampleFormat, OutputConfigRangeSpec,

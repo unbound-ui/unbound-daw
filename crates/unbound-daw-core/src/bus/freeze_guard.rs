@@ -125,6 +125,7 @@ pub(super) fn guard_frozen_track_write(
         | Command::SetTonewheelOrganState { .. }
         | Command::SetAnalogFilterbankState { .. }
         | Command::SetAcousticDrumStudioState { .. }
+        | Command::SetControlSurfaceState { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddTrack { .. }

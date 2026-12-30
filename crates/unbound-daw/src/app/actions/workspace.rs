@@ -113,6 +113,10 @@ impl DawApp {
                 self.workspace.layout.select_acoustic_drum_studio_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectControlSurfaceStudioTab => {
+                self.workspace.layout.select_control_surface_studio_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::SelectPresetLibraryTab => {
                 self.workspace.layout.select_presets_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT

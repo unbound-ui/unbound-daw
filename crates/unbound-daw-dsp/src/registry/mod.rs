@@ -1,6 +1,7 @@
 mod fx;
 mod fx_analog_filterbank_studio;
 mod fx_channel_vocoder_studio;
+mod fx_control_surface_takeover;
 mod fx_dj_stem_studio;
 mod fx_drum_trigger_studio;
 mod fx_m7;
@@ -81,12 +82,13 @@ pub const NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO: &str = "synth.electric_piano_st
 pub const NODE_KIND_SYNTH_TONEWHEEL_ORGAN_STUDIO: &str = "synth.tonewheel_organ_studio";
 pub const NODE_KIND_FX_ANALOG_FILTERBANK_STUDIO: &str = "fx.analog_filterbank_studio_v1";
 pub const NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO: &str = "synth.acoustic_drum_studio";
+pub const NODE_KIND_FX_CONTROL_SURFACE_TAKEOVER: &str = "fx.control_surface_takeover_v1";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 47] = [
+const ALL_NODE_KINDS: [&str; 48] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -134,6 +136,7 @@ const ALL_NODE_KINDS: [&str; 47] = [
     NODE_KIND_SYNTH_TONEWHEEL_ORGAN_STUDIO,
     NODE_KIND_FX_ANALOG_FILTERBANK_STUDIO,
     NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO,
+    NODE_KIND_FX_CONTROL_SURFACE_TAKEOVER,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -260,6 +263,7 @@ impl DspNodeRegistry {
             synth_tonewheel_organ_studio::build_tonewheel_organ_studio_descriptor(),
             fx_analog_filterbank_studio::build_analog_filterbank_studio_descriptor(),
             synth_acoustic_drum_studio::build_acoustic_drum_studio_descriptor(),
+            fx_control_surface_takeover::build_control_surface_takeover_descriptor(),
         ]
         .into_iter()
         .flatten()
