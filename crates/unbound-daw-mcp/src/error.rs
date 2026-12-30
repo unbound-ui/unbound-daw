@@ -316,6 +316,7 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         BusError::InvalidExpressionMapStudioState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
         BusError::InvalidFilmScoringStudioState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
         BusError::InvalidTuningSystemState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
+        BusError::InvalidSpatialStudioState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
     }
 }
 
@@ -392,6 +393,7 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         BusError::InvalidExpressionMapStudioState(_) => "invalid_expression_map_studio_state",
         BusError::InvalidFilmScoringStudioState(_) => "invalid_film_scoring_studio_state",
         BusError::InvalidTuningSystemState(_) => "invalid_tuning_system_state",
+        BusError::InvalidSpatialStudioState(_) => "invalid_spatial_studio_state",
     }
 }
 

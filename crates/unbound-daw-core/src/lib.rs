@@ -289,6 +289,7 @@ pub mod session_arrangement_bridge;
 pub mod session_launcher_model;
 pub mod session_studio_bridge;
 pub mod spatial_bed_model;
+pub mod spatial_studio_bridge;
 pub mod spectral_dynamics_model;
 pub mod spectral_dynamics_studio_bridge;
 pub mod spectral_masking_planner;

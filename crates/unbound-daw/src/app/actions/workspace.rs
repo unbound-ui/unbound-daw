@@ -149,6 +149,10 @@ impl DawApp {
                 self.workspace.layout.select_tuning_studio_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectSpatialStudioTab => {
+                self.workspace.layout.select_spatial_studio_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::SelectPresetLibraryTab => {
                 self.workspace.layout.select_presets_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
