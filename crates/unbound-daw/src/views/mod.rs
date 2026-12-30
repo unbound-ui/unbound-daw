@@ -9,6 +9,7 @@ pub mod automix;
 pub mod collab_proposal_review;
 pub mod command_palette;
 pub mod comping;
+pub mod console_strip_ui;
 pub mod content_browser;
 pub mod design_system;
 pub mod dsp_curves;
