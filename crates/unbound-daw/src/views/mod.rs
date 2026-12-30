@@ -12,6 +12,7 @@ pub mod file_dialog;
 pub mod folder_vca;
 pub mod freeze_panel;
 pub mod hardware_prefs;
+pub mod keymap_studio;
 pub mod layout;
 pub mod macro_mod_ui;
 pub mod mastering_rack;
