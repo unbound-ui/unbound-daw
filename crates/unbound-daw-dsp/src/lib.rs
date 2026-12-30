@@ -274,6 +274,7 @@ pub mod tape_console_dsp;
 pub mod truepeak_limiter_dsp;
 pub mod vocal_harmony_engine_dsp;
 
+pub mod granular_morph_dsp;
 pub mod modular_rack_engine_dsp;
 pub mod polyrhythm_midi_gen_dsp;
 pub mod waveguide_string_dsp;
