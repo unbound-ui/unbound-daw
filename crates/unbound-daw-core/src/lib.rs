@@ -260,6 +260,7 @@ pub mod analog_calibration_planner;
 pub mod broadcast_loudness_spec;
 pub mod control_surface_model;
 pub mod convolution_reverb_studio;
+pub mod dj_deck_model;
 pub mod dj_sync_harmonic_planner;
 pub mod drum_groove_extractor;
 pub mod drum_trigger_model;
