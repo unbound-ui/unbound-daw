@@ -307,6 +307,7 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         BusError::InvalidTonewheelOrganState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
         BusError::InvalidAnalogFilterbankState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
         BusError::InvalidAcousticDrumStudioState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
+        BusError::InvalidControlSurfaceState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
     }
 }
 
@@ -374,6 +375,7 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         BusError::InvalidTonewheelOrganState(_) => "invalid_tonewheel_organ_state",
         BusError::InvalidAnalogFilterbankState(_) => "invalid_analog_filterbank_state",
         BusError::InvalidAcousticDrumStudioState(_) => "invalid_acoustic_drum_studio_state",
+        BusError::InvalidControlSurfaceState(_) => "invalid_control_surface_state",
     }
 }
 

@@ -204,6 +204,7 @@ pub enum WorkspaceAction {
     SelectTonewheelOrganStudioTab,
     SelectAnalogFilterbankStudioTab,
     SelectAcousticDrumStudioTab,
+    SelectControlSurfaceStudioTab,
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
     SelectModularStudioTab,

@@ -261,6 +261,7 @@ pub mod algorithmic_variation_solver;
 pub mod analog_calibration_planner;
 pub mod broadcast_loudness_spec;
 pub mod control_surface_model;
+pub mod control_surface_studio_bridge;
 pub mod convolution_reverb_studio;
 pub mod dj_deck_model;
 pub mod dj_stem_studio_bridge;

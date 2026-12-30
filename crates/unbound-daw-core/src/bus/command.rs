@@ -10,6 +10,7 @@ use crate::audio_clip::{AudioAssetRef, AudioClip};
 use crate::audio_slicing::{AudioSlicePlan, AudioSlicingCommand};
 use crate::automation::{AutomationLane, AutomationPoint, ModulationRoute, Modulator};
 use crate::comping::{CompingCommand, TakeLaneGroupId};
+use crate::control_surface_model::ControlSurfaceState;
 use crate::diff::ProjectDiff;
 use crate::dj_deck_model::DjStemStudioState;
 use crate::electric_piano_model::ElectricPianoStudioState;
@@ -107,6 +108,9 @@ pub enum Command {
     },
     SetAcousticDrumStudioState {
         state: Option<Box<AcousticDrumStudioState>>,
+    },
+    SetControlSurfaceState {
+        state: Option<Box<ControlSurfaceState>>,
     },
     SetTimebase {
         timebase: Timebase,

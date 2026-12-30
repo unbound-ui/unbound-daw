@@ -143,6 +143,8 @@ pub enum BusError {
     InvalidAnalogFilterbankState(String),
     #[error("invalid acoustic drum studio state: {0}")]
     InvalidAcousticDrumStudioState(String),
+    #[error("invalid control surface state: {0}")]
+    InvalidControlSurfaceState(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]

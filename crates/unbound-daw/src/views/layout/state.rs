@@ -76,6 +76,7 @@ pub struct WorkspaceLayoutState {
     pub tonewheel_organ_studio_drawer_active: bool,
     pub analog_filterbank_studio_drawer_active: bool,
     pub acoustic_drum_studio_drawer_active: bool,
+    pub control_surface_studio_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub modular_studio_drawer_active: bool,
@@ -120,6 +121,7 @@ impl Default for WorkspaceLayoutState {
             tonewheel_organ_studio_drawer_active: false,
             analog_filterbank_studio_drawer_active: false,
             acoustic_drum_studio_drawer_active: false,
+            control_surface_studio_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             modular_studio_drawer_active: false,
@@ -167,6 +169,7 @@ impl WorkspaceLayoutState {
         self.tonewheel_organ_studio_drawer_active = false;
         self.analog_filterbank_studio_drawer_active = false;
         self.acoustic_drum_studio_drawer_active = false;
+        self.control_surface_studio_drawer_active = false;
         self.preset_browser_active = false;
         self.perf_export_drawer_active = false;
         self.modular_studio_drawer_active = false;
@@ -310,6 +313,12 @@ impl WorkspaceLayoutState {
     pub fn select_acoustic_drum_studio_tab(&mut self) {
         self.clear_special_drawers();
         self.acoustic_drum_studio_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_control_surface_studio_tab(&mut self) {
+        self.clear_special_drawers();
+        self.control_surface_studio_drawer_active = true;
         self.bottom_drawer_open = true;
     }
 
