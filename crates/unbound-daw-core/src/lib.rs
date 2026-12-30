@@ -27,6 +27,7 @@ pub mod midi_fx;
 pub mod midi_record;
 pub mod mod_matrix;
 pub mod model;
+pub mod mpe_expression;
 pub mod patch;
 pub mod persistence;
 pub mod preset_library;

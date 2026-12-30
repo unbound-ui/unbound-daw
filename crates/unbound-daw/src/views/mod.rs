@@ -24,6 +24,7 @@ pub mod mastering_rack;
 pub mod meters;
 pub mod midi_fx_rack;
 pub mod mixer;
+pub mod mpe_expression;
 pub mod perf_export_hud;
 pub mod piano_roll;
 pub mod piano_roll_compose;
