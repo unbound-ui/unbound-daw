@@ -13,6 +13,7 @@ pub mod comping;
 pub mod console_strip_ui;
 pub mod content_browser;
 pub mod control_room_ui;
+pub mod crash_recovery_ui;
 pub mod design_system;
 pub mod dsp_curves;
 pub mod eq_dynamics_panel;
