@@ -265,4 +265,5 @@ pub mod ambisonics_hoa_dsp;
 pub mod expression_map_rt_dsp;
 pub mod guitar_strum_articulation_dsp;
 
+pub mod drum_trigger_engine_dsp;
 pub mod vocal_harmony_engine_dsp;
