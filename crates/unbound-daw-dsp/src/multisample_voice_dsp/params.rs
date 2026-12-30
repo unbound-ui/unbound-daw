@@ -1,9 +1,11 @@
 use crate::multisample_voice_dsp::error::MultisampleVoiceError;
+use crate::smoother::flush_denormal;
 
 pub const MULTISAMPLE_MAX_VOICES: usize = 64;
 pub const MULTISAMPLE_MAX_MOD_SLOTS: usize = 8;
 pub const MULTISAMPLE_MAX_ZONES_POOL: usize = 256;
 pub const MULTISAMPLE_MAX_EVENTS_QUEUE: usize = 256;
+pub const MULTISAMPLE_MAX_VELOCITY_XFADE_LAYERS: usize = 4;
 pub const DENORMAL_FLOOR_F64: f64 = 1e-24;
 pub const DENORMAL_FLOOR_F32: f32 = 1e-24;
 pub const MAX_ABS_SAMPLE: f32 = 4.0;
@@ -23,7 +25,7 @@ pub fn sanitize_f64(value: f64) -> f64 {
     if !value.is_finite() || value.abs() < DENORMAL_FLOOR_F64 {
         0.0
     } else {
-        value
+        flush_denormal(value)
     }
 }
 

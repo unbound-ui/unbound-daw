@@ -693,6 +693,84 @@ fn validation_rejects_invalid_inputs() {
 }
 
 #[test]
+fn multi_velocity_layer_equal_power_crossfade() {
+    let bank_soft = make_dc_bank(0.20, 2048);
+    let bank_loud = make_dc_bank(0.80, 2048);
+    let zones = [
+        RtZoneDescriptor {
+            sample_bank_index: 0,
+            low_vel: 1,
+            high_vel: 80,
+            end_frame: 2048,
+            ..RtZoneDescriptor::default()
+        },
+        RtZoneDescriptor {
+            sample_bank_index: 1,
+            low_vel: 50,
+            high_vel: 127,
+            end_frame: 2048,
+            ..RtZoneDescriptor::default()
+        },
+    ];
+    let cfg = VoiceEngineConfig {
+        amp_env: AhdsrParams {
+            attack_ms: 0.0,
+            hold_ms: 0.0,
+            decay_ms: 0.0,
+            sustain_level: 1.0,
+            release_ms: 5.0,
+            curve: 0.0,
+        },
+        ..VoiceEngineConfig::default()
+    };
+    let banks_l: [&[f32]; 2] = [&bank_soft, &bank_loud];
+    let banks_r: [&[f32]; 2] = [&bank_soft, &bank_loud];
+
+    let measure_norm = |vel: u8| -> (f64, u8) {
+        let mut engine = MultisampleVoiceEngine::new(SR, RenderSeed::new(77))
+            .ok()
+            .unwrap();
+        assert!(engine.load_zones(&zones).is_ok());
+        assert!(engine.set_config(cfg).is_ok());
+        let mut out_l = [0.0_f32; 64];
+        let mut out_r = [0.0_f32; 64];
+        let mut tel = VoiceEngineTelemetry::default();
+        assert_no_alloc(|| {
+            engine.note_on(60, vel, 0);
+            tel = engine.process_block(&banks_l, &banks_r, &mut out_l, &mut out_r);
+        });
+        let vel_scale = (vel as f64) / 127.0 * core::f64::consts::FRAC_1_SQRT_2;
+        ((out_l[16] as f64) / vel_scale, tel.active_voice_count)
+    };
+
+    let (val_below, count_below) = measure_norm(40);
+    let (val_ov_lo, count_ov_lo) = measure_norm(50);
+    let (val_ov_mid, count_ov_mid) = measure_norm(65);
+    let (val_ov_hi, count_ov_hi) = measure_norm(80);
+    let (val_above, count_above) = measure_norm(100);
+
+    assert_eq!(count_below, 1);
+    assert_eq!(count_ov_lo, 2);
+    assert_eq!(count_ov_mid, 2);
+    assert_eq!(count_ov_hi, 2);
+    assert_eq!(count_above, 1);
+
+    assert!((val_below - 0.20).abs() < 1e-4, "val_below={val_below}");
+    assert!((val_above - 0.80).abs() < 1e-4, "val_above={val_above}");
+    let expected_mid = (0.20 + 0.80) * core::f64::consts::FRAC_1_SQRT_2;
+    assert!(
+        (val_ov_mid - expected_mid).abs() < 1e-3,
+        "val_ov_mid={val_ov_mid} expected={expected_mid}"
+    );
+    assert!(val_ov_lo < val_ov_mid && val_ov_mid < val_ov_hi);
+}
+
+#[test]
+fn source_hygiene_guard() {
+    static_policy_guard_no_unsafe_comments_hashmap_panics();
+}
+
+#[test]
 fn static_policy_guard_no_unsafe_comments_hashmap_panics() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/multisample_voice_dsp");
     let entries = fs::read_dir(&dir).ok().unwrap();

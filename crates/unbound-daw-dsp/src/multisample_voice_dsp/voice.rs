@@ -28,6 +28,7 @@ pub struct MultisampleVoice {
     steal_fade_len: usize,
     midi_key: u8,
     velocity_norm: f64,
+    velocity_layer_gain: f64,
     zone_index: usize,
     age_samples: u64,
     phase: f64,
@@ -54,6 +55,7 @@ impl MultisampleVoice {
             steal_fade_len: 1,
             midi_key: 0,
             velocity_norm: 0.0,
+            velocity_layer_gain: 1.0,
             zone_index: 0,
             age_samples: 0,
             phase: 0.0,
@@ -85,6 +87,7 @@ impl MultisampleVoice {
         self.steal_fade_len = 1;
         self.midi_key = 0;
         self.velocity_norm = 0.0;
+        self.velocity_layer_gain = 1.0;
         self.zone_index = 0;
         self.age_samples = 0;
         self.phase = 0.0;
@@ -158,6 +161,7 @@ impl MultisampleVoice {
         self.steal_fade_pos = 0;
         self.midi_key = midi_key;
         self.velocity_norm = (velocity.min(127) as f64) / 127.0;
+        self.velocity_layer_gain = 1.0;
         self.zone_index = zone_index;
         self.age_samples = 0;
         self.random_per_voice = sanitize_f64(random_per_voice).clamp(-1.0, 1.0);
@@ -196,6 +200,10 @@ impl MultisampleVoice {
         self.filter_env.trigger(&cfg.filter_env, false);
         self.filter_l.reset();
         self.filter_r.reset();
+    }
+
+    pub fn set_velocity_layer_gain(&mut self, gain: f64) {
+        self.velocity_layer_gain = sanitize_f64(gain).clamp(0.0, 1.0);
     }
 
     pub fn retrigger_legato(&mut self, new_midi_key: u8, new_velocity: u8, glide_time_ms: f32) {
@@ -378,7 +386,8 @@ impl MultisampleVoice {
 
         let zone_gain = sanitize_f64(zone.gain_linear as f64).clamp(0.0, 4.0);
         let mod_gain = db_to_linear(mod_amp_db);
-        let mut gain = self.velocity_norm * amp_env_val * zone_gain * mod_gain;
+        let mut gain =
+            self.velocity_norm * self.velocity_layer_gain * amp_env_val * zone_gain * mod_gain;
 
         if self.steal_fading {
             let u = ((self.steal_fade_pos as f64) + 0.5) / (self.steal_fade_len as f64);
