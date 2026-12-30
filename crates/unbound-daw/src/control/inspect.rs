@@ -155,6 +155,7 @@ pub struct ControlInspectSummary {
     pub fm_additive_drawer_active: bool,
     pub vocal_pitch_harmony_drawer_active: bool,
     pub drum_trigger_studio_drawer_active: bool,
+    pub dj_stem_studio_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub perf_cpu_load_pct: f32,
@@ -289,6 +290,7 @@ impl ControlInspectSummary {
             fm_additive_drawer_active: false,
             vocal_pitch_harmony_drawer_active: false,
             drum_trigger_studio_drawer_active: false,
+            dj_stem_studio_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             perf_cpu_load_pct: 0.0,
@@ -352,6 +354,7 @@ impl ControlInspectSummary {
             workspace.layout.vocal_pitch_harmony_drawer_active;
         summary.drum_trigger_studio_drawer_active =
             workspace.layout.drum_trigger_studio_drawer_active;
+        summary.dj_stem_studio_drawer_active = workspace.layout.dj_stem_studio_drawer_active;
         summary.preset_browser_active = workspace.layout.preset_browser_active;
         summary.perf_export_drawer_active = workspace.layout.perf_export_drawer_active;
         summary.perf_cpu_load_pct = workspace.perf_export_hud.telemetry.cpu_load_percent;
@@ -394,6 +397,8 @@ impl ControlInspectSummary {
             "vocal_pitch_harmony_studio".to_string()
         } else if workspace.layout.drum_trigger_studio_drawer_active {
             "drum_trigger_studio".to_string()
+        } else if workspace.layout.dj_stem_studio_drawer_active {
+            "dj_stem_studio".to_string()
         } else if workspace.layout.preset_browser_active {
             "preset_library".to_string()
         } else if workspace.layout.perf_export_drawer_active {

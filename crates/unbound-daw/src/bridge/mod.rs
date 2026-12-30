@@ -7,6 +7,7 @@ pub mod dispatch;
 pub mod dispatch_tempo;
 pub mod dispatch_tracks;
 pub mod dispatch_transport;
+pub mod dj_stem_studio_bridge;
 pub mod drum_trigger_studio_bridge;
 pub mod export;
 pub mod file_dialog;

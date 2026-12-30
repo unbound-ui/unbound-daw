@@ -11,8 +11,9 @@ use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::views::layout::{
     BOTTOM_DRAWER_RESIZE_HANDLE_PX, BottomDrawerTab, CollabToastLayoutBudget,
-    KEY_BOTTOM_DRAWER_AUTOMIX_BTN, KEY_BOTTOM_DRAWER_DRUM_TRIGGER_STUDIO_BTN,
-    KEY_BOTTOM_DRAWER_ELASTIC_BTN, KEY_BOTTOM_DRAWER_EXPR_BTN, KEY_BOTTOM_DRAWER_FM_ADDITIVE_BTN,
+    KEY_BOTTOM_DRAWER_AUTOMIX_BTN, KEY_BOTTOM_DRAWER_DJ_STEM_STUDIO_BTN,
+    KEY_BOTTOM_DRAWER_DRUM_TRIGGER_STUDIO_BTN, KEY_BOTTOM_DRAWER_ELASTIC_BTN,
+    KEY_BOTTOM_DRAWER_EXPR_BTN, KEY_BOTTOM_DRAWER_FM_ADDITIVE_BTN,
     KEY_BOTTOM_DRAWER_GRANULAR_MORPH_BTN, KEY_BOTTOM_DRAWER_MASTERING_BTN,
     KEY_BOTTOM_DRAWER_MODFX_STUDIO_BTN, KEY_BOTTOM_DRAWER_MODULAR_STUDIO_BTN,
     KEY_BOTTOM_DRAWER_PERF_EXPORT_BTN, KEY_BOTTOM_DRAWER_PHYSICAL_MODEL_BTN,
@@ -216,6 +217,15 @@ pub fn build_bottom_drawer_header(layout: &WorkspaceLayoutState, view: &mut View
             KEY_BOTTOM_DRAWER_DRUM_TRIGGER_STUDIO_BTN,
             drum_trigger_studio_btn,
             WorkspaceAction::SelectDrumTriggerStudioTab,
+        );
+
+        let dj_stem_btn = ButtonDesc::toggle_button("DJ 分轨", layout.dj_stem_studio_drawer_active)
+            .compact()
+            .with_accessible_name("打开 DJ 分轨演出工作室面板");
+        row.button_action(
+            KEY_BOTTOM_DRAWER_DJ_STEM_STUDIO_BTN,
+            dj_stem_btn,
+            WorkspaceAction::SelectDjStemStudioTab,
         );
 
         let presets_btn = ButtonDesc::toggle_button("预设库", layout.preset_browser_active)

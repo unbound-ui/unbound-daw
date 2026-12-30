@@ -1,4 +1,5 @@
 pub mod compressor;
+pub mod dj_stem_studio;
 pub mod drum_designer;
 pub mod drum_kit;
 pub mod drum_trigger_studio_adapter;
@@ -46,6 +47,7 @@ use crate::tape_console_dsp::{TapeConsoleStudioProcessor, TapeConsoleTelemetryFr
 use crate::vocal_formant_psola_dsp::VocalFormantTelemetry;
 
 pub use compressor::{Compressor, CompressorParams};
+pub use dj_stem_studio::DjStemStudioProcessor;
 pub use drum_designer::DrumDesigner;
 pub use drum_kit::{DrumKit, DrumKitParams};
 pub use drum_trigger_studio_adapter::DrumTriggerStudioNode;
@@ -127,6 +129,7 @@ pub enum NodeProcessor {
     MultiTapBbdMod(Box<MultiTapBbdModNode>),
     VocalPitchHarmonyStudio(Box<vocal_pitch_harmony_adapter::VocalPitchHarmonyNodeState>),
     DrumTriggerStudio(Box<DrumTriggerStudioNode>),
+    DjStemStudio(Box<DjStemStudioProcessor>),
 }
 
 impl NodeProcessor {
@@ -199,6 +202,7 @@ impl NodeProcessor {
                 | Self::MultiTapBbdMod(_)
                 | Self::VocalPitchHarmonyStudio(_)
                 | Self::DrumTriggerStudio(_)
+                | Self::DjStemStudio(_)
         )
     }
 
@@ -295,6 +299,13 @@ impl NodeProcessor {
         }
     }
 
+    pub fn dj_stem_studio_telemetry(&self) -> Option<crate::dj_stem_remix_dsp::DjEngineTelemetry> {
+        match self {
+            Self::DjStemStudio(node) => Some(node.last_telemetry()),
+            _ => None,
+        }
+    }
+
     pub fn set_tempo_bpm(&mut self, bpm: f64) {
         if !bpm.is_finite() {
             return;
@@ -307,6 +318,7 @@ impl NodeProcessor {
                 node.set_tempo_bpm(bpm.clamp(20.0, 300.0));
             }
             Self::FmAdditiveStudio(node) => node.set_tempo_bpm(bpm),
+            Self::DjStemStudio(node) => node.set_tempo_bpm(bpm),
             _ => {}
         }
     }
@@ -385,6 +397,7 @@ impl NodeProcessor {
                 vocal_pitch_harmony_adapter::vocal_pitch_harmony_set_float(node, param_hash, value)
             }
             Self::DrumTriggerStudio(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::DjStemStudio(node) => node.set_float_param_by_hash(param_hash, value),
         }
     }
 
@@ -425,6 +438,7 @@ impl NodeProcessor {
             }
             Self::MultiTapBbdMod(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::DrumTriggerStudio(node) => node.set_enum_index_by_hash(param_hash, index),
+            Self::DjStemStudio(node) => node.set_enum_index_by_hash(param_hash, u32::from(index)),
             _ => false,
         }
     }
@@ -749,6 +763,9 @@ impl NodeProcessor {
                 }
             }
             Self::DrumTriggerStudio(node) => {
+                node.process_range(in_l, in_r, out_l, out_r, start, end);
+            }
+            Self::DjStemStudio(node) => {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
         }
