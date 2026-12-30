@@ -256,5 +256,6 @@ pub enum DspError {
 }
 pub mod microtonal_synth_dsp;
 
+pub mod binaural_hrtf_dsp;
 pub mod film_cue_audio_dsp;
 pub mod partitioned_ir_reverb_dsp;
