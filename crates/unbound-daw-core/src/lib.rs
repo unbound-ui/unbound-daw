@@ -343,6 +343,7 @@ pub mod vocoder_filterbank_planner;
 pub mod vocoder_studio_bridge;
 
 pub mod ai_session_journal;
+pub mod project_template_foundry;
 pub mod restoration_chain_model;
 pub mod spectral_repair;
 pub mod studio_registry;
