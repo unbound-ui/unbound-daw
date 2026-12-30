@@ -1456,6 +1456,7 @@ pub mod adaptive_music_graph_ui;
 pub mod articulation_lane_canvas_ui;
 pub mod console_bus_rack_ui;
 pub mod delivery_qc_checklist_ui;
+pub mod dj_stem_mixer_ui;
 pub mod dj_turntable_deck_ui;
 pub mod drum_trigger_mixer_ui;
 pub mod drum_trigger_waveform_ui;
