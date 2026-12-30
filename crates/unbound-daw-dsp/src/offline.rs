@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::BufWriter;
+use std::io::{BufWriter, Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,6 +18,12 @@ use crate::telemetry::{
 use crate::{BLOCK_FRAMES, DspError, RenderSeed};
 
 static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
+
+pub const MAX_OFFLINE_WAV_BYTES: u64 = 256 * 1024 * 1024;
+pub const MIN_OFFLINE_WAV_SAMPLE_RATE_HZ: u32 = 8_000;
+pub const MAX_OFFLINE_WAV_SAMPLE_RATE_HZ: u32 = 192_000;
+pub const MAX_OFFLINE_WAV_FRAMES: usize = 33_554_432;
+const INITIAL_WAV_CAPACITY_CAP_FRAMES: usize = 65_536;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WavFormat {
@@ -255,7 +261,31 @@ impl OfflineRenderer {
 }
 
 pub fn read_wav_stereo(path: &Path) -> Result<(SampleRate, Vec<f32>, Vec<f32>), DspError> {
-    let mut reader = WavReader::open(path).map_err(|e| DspError::Wav(e.to_string()))?;
+    let file = File::open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(DspError::Wav("wav path is not a regular file".to_string()));
+    }
+    let reported_bytes = metadata.len();
+    if reported_bytes > MAX_OFFLINE_WAV_BYTES {
+        return Err(DspError::Wav(format!(
+            "wav file size {reported_bytes} bytes exceeds limit {MAX_OFFLINE_WAV_BYTES} bytes"
+        )));
+    }
+
+    let initial_buf_cap = usize::try_from(reported_bytes.min(64 * 1024)).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(initial_buf_cap);
+    let mut limited = file.take(MAX_OFFLINE_WAV_BYTES.saturating_add(1));
+    limited.read_to_end(&mut bytes)?;
+    let actual_bytes = bytes.len() as u64;
+    if actual_bytes > MAX_OFFLINE_WAV_BYTES {
+        return Err(DspError::Wav(format!(
+            "wav file size {actual_bytes} bytes exceeds limit {MAX_OFFLINE_WAV_BYTES} bytes"
+        )));
+    }
+
+    let mut reader =
+        WavReader::new(Cursor::new(bytes.as_slice())).map_err(|e| DspError::Wav(e.to_string()))?;
     let spec = reader.spec();
     if spec.channels != 2 {
         return Err(DspError::Wav(format!(
@@ -263,25 +293,65 @@ pub fn read_wav_stereo(path: &Path) -> Result<(SampleRate, Vec<f32>, Vec<f32>), 
             spec.channels
         )));
     }
+    if !(MIN_OFFLINE_WAV_SAMPLE_RATE_HZ..=MAX_OFFLINE_WAV_SAMPLE_RATE_HZ)
+        .contains(&spec.sample_rate)
+    {
+        return Err(DspError::Wav(format!(
+            "unsupported wav sample rate {} Hz; allowed {MIN_OFFLINE_WAV_SAMPLE_RATE_HZ}..={MAX_OFFLINE_WAV_SAMPLE_RATE_HZ} Hz",
+            spec.sample_rate
+        )));
+    }
     let sample_rate = SampleRate::new(spec.sample_rate)?;
-    let frame_count = (reader.len() as usize) / 2;
-    let mut left = Vec::with_capacity(frame_count);
-    let mut right = Vec::with_capacity(frame_count);
+    let frame_count = usize::try_from(reader.len())
+        .map_err(|_| DspError::Wav("wav frame count overflow".to_string()))?
+        / 2;
+    if frame_count > MAX_OFFLINE_WAV_FRAMES {
+        return Err(DspError::Wav(format!(
+            "wav frame count {frame_count} exceeds limit {MAX_OFFLINE_WAV_FRAMES}"
+        )));
+    }
+    let initial_cap = frame_count.min(INITIAL_WAV_CAPACITY_CAP_FRAMES);
+    let mut left = Vec::with_capacity(initial_cap);
+    let mut right = Vec::with_capacity(initial_cap);
 
     match (spec.sample_format, spec.bits_per_sample) {
         (SampleFormat::Float, 32) => {
             let mut iter = reader.samples::<f32>();
-            while let (Some(l), Some(r)) = (iter.next(), iter.next()) {
-                left.push(l.map_err(|e| DspError::Wav(e.to_string()))?);
-                right.push(r.map_err(|e| DspError::Wav(e.to_string()))?);
+            while let Some(l_res) = iter.next() {
+                if left.len() >= MAX_OFFLINE_WAV_FRAMES {
+                    return Err(DspError::Wav(format!(
+                        "wav frame count exceeds limit {MAX_OFFLINE_WAV_FRAMES}"
+                    )));
+                }
+                let lv = l_res.map_err(|e| DspError::Wav(e.to_string()))?;
+                let r_res = iter
+                    .next()
+                    .ok_or_else(|| DspError::Wav("truncated stereo wav frame".to_string()))?;
+                let rv = r_res.map_err(|e| DspError::Wav(e.to_string()))?;
+                if !lv.is_finite() || !rv.is_finite() {
+                    return Err(DspError::Wav(format!(
+                        "non-finite wav sample at frame {}",
+                        left.len()
+                    )));
+                }
+                left.push(lv);
+                right.push(rv);
             }
         }
         (SampleFormat::Int, 24) => {
             let scale = 1.0 / 8_388_607.0_f32;
             let mut iter = reader.samples::<i32>();
-            while let (Some(l), Some(r)) = (iter.next(), iter.next()) {
-                let lv = l.map_err(|e| DspError::Wav(e.to_string()))? as f32 * scale;
-                let rv = r.map_err(|e| DspError::Wav(e.to_string()))? as f32 * scale;
+            while let Some(l_res) = iter.next() {
+                if left.len() >= MAX_OFFLINE_WAV_FRAMES {
+                    return Err(DspError::Wav(format!(
+                        "wav frame count exceeds limit {MAX_OFFLINE_WAV_FRAMES}"
+                    )));
+                }
+                let lv = l_res.map_err(|e| DspError::Wav(e.to_string()))? as f32 * scale;
+                let r_res = iter
+                    .next()
+                    .ok_or_else(|| DspError::Wav("truncated stereo wav frame".to_string()))?;
+                let rv = r_res.map_err(|e| DspError::Wav(e.to_string()))? as f32 * scale;
                 left.push(lv);
                 right.push(rv);
             }
@@ -289,9 +359,17 @@ pub fn read_wav_stereo(path: &Path) -> Result<(SampleRate, Vec<f32>, Vec<f32>), 
         (SampleFormat::Int, 16) => {
             let scale = 1.0 / 32_767.0_f32;
             let mut iter = reader.samples::<i16>();
-            while let (Some(l), Some(r)) = (iter.next(), iter.next()) {
-                let lv = f32::from(l.map_err(|e| DspError::Wav(e.to_string()))?) * scale;
-                let rv = f32::from(r.map_err(|e| DspError::Wav(e.to_string()))?) * scale;
+            while let Some(l_res) = iter.next() {
+                if left.len() >= MAX_OFFLINE_WAV_FRAMES {
+                    return Err(DspError::Wav(format!(
+                        "wav frame count exceeds limit {MAX_OFFLINE_WAV_FRAMES}"
+                    )));
+                }
+                let lv = f32::from(l_res.map_err(|e| DspError::Wav(e.to_string()))?) * scale;
+                let r_res = iter
+                    .next()
+                    .ok_or_else(|| DspError::Wav("truncated stereo wav frame".to_string()))?;
+                let rv = f32::from(r_res.map_err(|e| DspError::Wav(e.to_string()))?) * scale;
                 left.push(lv);
                 right.push(rv);
             }
@@ -371,22 +449,21 @@ fn write_wav_file(
     let buf_writer = BufWriter::new(file);
     let mut writer = WavWriter::new(buf_writer, spec).map_err(|e| DspError::Wav(e.to_string()))?;
 
-    let frames = left.len().min(right.len());
     match format {
         WavFormat::Float32 => {
-            for i in 0..frames {
+            for (&l, &r) in left.iter().zip(right.iter()) {
                 writer
-                    .write_sample(left[i])
+                    .write_sample(l)
                     .map_err(|e| DspError::Wav(e.to_string()))?;
                 writer
-                    .write_sample(right[i])
+                    .write_sample(r)
                     .map_err(|e| DspError::Wav(e.to_string()))?;
             }
         }
         WavFormat::Pcm24 => {
-            for i in 0..frames {
-                let l = (f64::from(left[i]).clamp(-1.0, 1.0) * 8_388_607.0).round() as i32;
-                let r = (f64::from(right[i]).clamp(-1.0, 1.0) * 8_388_607.0).round() as i32;
+            for (&l_in, &r_in) in left.iter().zip(right.iter()) {
+                let l = (f64::from(l_in).clamp(-1.0, 1.0) * 8_388_607.0).round() as i32;
+                let r = (f64::from(r_in).clamp(-1.0, 1.0) * 8_388_607.0).round() as i32;
                 writer
                     .write_sample(l)
                     .map_err(|e| DspError::Wav(e.to_string()))?;
@@ -396,9 +473,9 @@ fn write_wav_file(
             }
         }
         WavFormat::Pcm16 => {
-            for i in 0..frames {
-                let l = (f64::from(left[i]).clamp(-1.0, 1.0) * 32_767.0).round() as i16;
-                let r = (f64::from(right[i]).clamp(-1.0, 1.0) * 32_767.0).round() as i16;
+            for (&l_in, &r_in) in left.iter().zip(right.iter()) {
+                let l = (f64::from(l_in).clamp(-1.0, 1.0) * 32_767.0).round() as i16;
+                let r = (f64::from(r_in).clamp(-1.0, 1.0) * 32_767.0).round() as i16;
                 writer
                     .write_sample(l)
                     .map_err(|e| DspError::Wav(e.to_string()))?;

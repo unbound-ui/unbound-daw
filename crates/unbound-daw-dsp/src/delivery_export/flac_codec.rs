@@ -3,6 +3,8 @@ use super::error::DeliveryExportError;
 pub const FLAC_STREAM_MARKER: [u8; 4] = *b"fLaC";
 pub const FLAC_DEFAULT_BLOCK_SIZE: usize = 4096;
 const FLAC_CHANNELS_STEREO: u8 = 2;
+const FLAC_INITIAL_CAPACITY_CAP_SAMPLES: usize = 65_536;
+const MAX_DECODED_FLAC_SAMPLES: usize = 33_554_432;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FlacStreamInfo {
@@ -119,13 +121,12 @@ fn encode_utf8_u64(value: u64, out: &mut Vec<u8>) -> Result<(), DeliveryExportEr
 }
 
 fn decode_utf8_u64(data: &[u8], pos: &mut usize) -> Result<u64, DeliveryExportError> {
-    if *pos >= data.len() {
-        return Err(DeliveryExportError::InvalidFlacStream(
-            "truncated utf8 frame number".to_string(),
-        ));
-    }
-    let first = data[*pos];
-    *pos += 1;
+    let &first = data.get(*pos).ok_or_else(|| {
+        DeliveryExportError::InvalidFlacStream("truncated utf8 frame number".to_string())
+    })?;
+    *pos = pos.checked_add(1).ok_or_else(|| {
+        DeliveryExportError::InvalidFlacStream("utf8 frame number offset overflow".to_string())
+    })?;
     if (first & 0x80) == 0 {
         return Ok(u64::from(first));
     }
@@ -146,21 +147,23 @@ fn decode_utf8_u64(data: &[u8], pos: &mut usize) -> Result<u64, DeliveryExportEr
             "invalid utf8 frame number lead byte".to_string(),
         ));
     };
-    if *pos + extra > data.len() {
-        return Err(DeliveryExportError::InvalidFlacStream(
+    let end = pos.checked_add(extra).ok_or_else(|| {
+        DeliveryExportError::InvalidFlacStream("utf8 frame number offset overflow".to_string())
+    })?;
+    let continuation = data.get(*pos..end).ok_or_else(|| {
+        DeliveryExportError::InvalidFlacStream(
             "truncated utf8 frame number continuation".to_string(),
-        ));
-    }
-    for _ in 0..extra {
-        let b = data[*pos];
+        )
+    })?;
+    for &b in continuation {
         if (b & 0xC0) != 0x80 {
             return Err(DeliveryExportError::InvalidFlacStream(
                 "invalid utf8 frame number continuation byte".to_string(),
             ));
         }
         val = (val << 6) | u64::from(b & 0x3F);
-        *pos += 1;
     }
+    *pos = end;
     Ok(val)
 }
 
@@ -215,25 +218,34 @@ fn read_pcm_sample_be(
 ) -> Result<i32, DeliveryExportError> {
     match bits_per_sample {
         16 => {
-            if *pos + 2 > data.len() {
-                return Err(DeliveryExportError::InvalidFlacStream(
-                    "truncated 16-bit pcm sample".to_string(),
-                ));
-            }
-            let val = i16::from_be_bytes([data[*pos], data[*pos + 1]]);
-            *pos += 2;
+            let end = pos.checked_add(2).ok_or_else(|| {
+                DeliveryExportError::InvalidFlacStream("16-bit pcm offset overflow".to_string())
+            })?;
+            let bytes = data
+                .get(*pos..end)
+                .and_then(|s| <[u8; 2]>::try_from(s).ok())
+                .ok_or_else(|| {
+                    DeliveryExportError::InvalidFlacStream(
+                        "truncated 16-bit pcm sample".to_string(),
+                    )
+                })?;
+            let val = i16::from_be_bytes(bytes);
+            *pos = end;
             Ok(i32::from(val))
         }
         24 => {
-            if *pos + 3 > data.len() {
-                return Err(DeliveryExportError::InvalidFlacStream(
-                    "truncated 24-bit pcm sample".to_string(),
-                ));
-            }
-            let b0 = data[*pos];
-            let b1 = data[*pos + 1];
-            let b2 = data[*pos + 2];
-            *pos += 3;
+            let end = pos.checked_add(3).ok_or_else(|| {
+                DeliveryExportError::InvalidFlacStream("24-bit pcm offset overflow".to_string())
+            })?;
+            let [b0, b1, b2] = data
+                .get(*pos..end)
+                .and_then(|s| <[u8; 3]>::try_from(s).ok())
+                .ok_or_else(|| {
+                    DeliveryExportError::InvalidFlacStream(
+                        "truncated 24-bit pcm sample".to_string(),
+                    )
+                })?;
+            *pos = end;
             let raw = (i32::from(b0) << 16) | (i32::from(b1) << 8) | i32::from(b2);
             let sign_extended = (raw << 8) >> 8;
             Ok(sign_extended)
@@ -245,12 +257,11 @@ fn read_pcm_sample_be(
 }
 
 fn write_subframe(samples: &[i32], bits_per_sample: u16, out: &mut Vec<u8>) {
-    let all_equal = samples
-        .first()
-        .is_some_and(|first| samples.iter().all(|s| s == first));
-    if all_equal {
+    if let Some(&first) = samples.first()
+        && samples.iter().all(|&s| s == first)
+    {
         out.push(0x00);
-        write_pcm_sample_be(samples[0], bits_per_sample, out);
+        write_pcm_sample_be(first, bits_per_sample, out);
     } else {
         out.push(0x02);
         for &sample in samples {
@@ -380,7 +391,12 @@ fn parse_stream_info(bytes: &[u8]) -> Result<(FlacStreamInfo, usize), DeliveryEx
             "file shorter than minimum streaminfo header".to_string(),
         ));
     }
-    if bytes[0..4] != FLAC_STREAM_MARKER {
+    let Some((magic, _)) = bytes.split_at_checked(4) else {
+        return Err(DeliveryExportError::InvalidFlacStream(
+            "missing fLaC stream marker".to_string(),
+        ));
+    };
+    if magic != FLAC_STREAM_MARKER {
         return Err(DeliveryExportError::InvalidFlacStream(
             "missing fLaC stream marker".to_string(),
         ));
@@ -388,41 +404,60 @@ fn parse_stream_info(bytes: &[u8]) -> Result<(FlacStreamInfo, usize), DeliveryEx
     let mut pos = 4usize;
     let mut info: Option<FlacStreamInfo> = None;
     loop {
-        if pos + 4 > bytes.len() {
-            return Err(DeliveryExportError::InvalidFlacStream(
-                "truncated metadata block header".to_string(),
-            ));
-        }
-        let header = bytes[pos];
+        let header_end = pos.checked_add(4).ok_or_else(|| {
+            DeliveryExportError::InvalidFlacStream("metadata block header overflow".to_string())
+        })?;
+        let [header, len0, len1, len2] = bytes
+            .get(pos..header_end)
+            .and_then(|s| <[u8; 4]>::try_from(s).ok())
+            .ok_or_else(|| {
+                DeliveryExportError::InvalidFlacStream(
+                    "truncated metadata block header".to_string(),
+                )
+            })?;
         let is_last = (header & 0x80) != 0;
         let block_type = header & 0x7F;
-        let block_len = (usize::from(bytes[pos + 1]) << 16)
-            | (usize::from(bytes[pos + 2]) << 8)
-            | usize::from(bytes[pos + 3]);
-        pos += 4;
-        if pos + block_len > bytes.len() {
-            return Err(DeliveryExportError::InvalidFlacStream(
-                "truncated metadata block body".to_string(),
-            ));
-        }
+        let block_len = (usize::from(len0) << 16) | (usize::from(len1) << 8) | usize::from(len2);
+        pos = header_end;
+        let body_end = pos.checked_add(block_len).ok_or_else(|| {
+            DeliveryExportError::InvalidFlacStream("metadata block body overflow".to_string())
+        })?;
+        let body = bytes.get(pos..body_end).ok_or_else(|| {
+            DeliveryExportError::InvalidFlacStream("truncated metadata block body".to_string())
+        })?;
         if block_type == 0 {
-            if block_len != 34 {
+            if body.len() != 34 {
                 return Err(DeliveryExportError::InvalidFlacStream(
                     "invalid streaminfo length".to_string(),
                 ));
             }
-            let min_block_size = u16::from_be_bytes([bytes[pos], bytes[pos + 1]]);
-            let max_block_size = u16::from_be_bytes([bytes[pos + 2], bytes[pos + 3]]);
-            let packed = u64::from_be_bytes([
-                bytes[pos + 10],
-                bytes[pos + 11],
-                bytes[pos + 12],
-                bytes[pos + 13],
-                bytes[pos + 14],
-                bytes[pos + 15],
-                bytes[pos + 16],
-                bytes[pos + 17],
-            ]);
+            let min_bs_bytes = body
+                .get(0..2)
+                .and_then(|s| <[u8; 2]>::try_from(s).ok())
+                .ok_or_else(|| {
+                    DeliveryExportError::InvalidFlacStream(
+                        "truncated streaminfo min block size".to_string(),
+                    )
+                })?;
+            let max_bs_bytes = body
+                .get(2..4)
+                .and_then(|s| <[u8; 2]>::try_from(s).ok())
+                .ok_or_else(|| {
+                    DeliveryExportError::InvalidFlacStream(
+                        "truncated streaminfo max block size".to_string(),
+                    )
+                })?;
+            let packed_bytes = body
+                .get(10..18)
+                .and_then(|s| <[u8; 8]>::try_from(s).ok())
+                .ok_or_else(|| {
+                    DeliveryExportError::InvalidFlacStream(
+                        "truncated streaminfo packed fields".to_string(),
+                    )
+                })?;
+            let min_block_size = u16::from_be_bytes(min_bs_bytes);
+            let max_block_size = u16::from_be_bytes(max_bs_bytes);
+            let packed = u64::from_be_bytes(packed_bytes);
             let sample_rate = ((packed >> 44) & 0x0F_FFFF) as u32;
             let channels = (((packed >> 41) & 0x07) as u8) + 1;
             let bits_per_sample = (((packed >> 36) & 0x1F) as u8) + 1;
@@ -436,7 +471,7 @@ fn parse_stream_info(bytes: &[u8]) -> Result<(FlacStreamInfo, usize), DeliveryEx
                 total_samples,
             });
         }
-        pos += block_len;
+        pos = body_end;
         if is_last {
             break;
         }
@@ -454,13 +489,20 @@ fn decode_subframe(
     bits_per_sample: u16,
     out: &mut Vec<i32>,
 ) -> Result<(), DeliveryExportError> {
-    if *pos >= bytes.len() {
-        return Err(DeliveryExportError::InvalidFlacStream(
-            "truncated subframe header".to_string(),
-        ));
+    let next_total = out.len().checked_add(block_size).ok_or_else(|| {
+        DeliveryExportError::InvalidFlacStream("decoded flac sample count overflow".to_string())
+    })?;
+    if next_total > MAX_DECODED_FLAC_SAMPLES {
+        return Err(DeliveryExportError::InvalidFlacStream(format!(
+            "decoded flac sample count {next_total} exceeds limit {MAX_DECODED_FLAC_SAMPLES}"
+        )));
     }
-    let header = bytes[*pos];
-    *pos += 1;
+    let &header = bytes.get(*pos).ok_or_else(|| {
+        DeliveryExportError::InvalidFlacStream("truncated subframe header".to_string())
+    })?;
+    *pos = pos.checked_add(1).ok_or_else(|| {
+        DeliveryExportError::InvalidFlacStream("subframe header offset overflow".to_string())
+    })?;
     if (header & 0x80) != 0 || (header & 0x01) != 0 {
         return Err(DeliveryExportError::InvalidFlacStream(
             "unsupported subframe header flags".to_string(),
@@ -500,27 +542,35 @@ pub fn decode_flac_stereo(bytes: &[u8]) -> Result<DecodedFlacStereo, DeliveryExp
             "unsupported flac bit depth {bps}"
         )));
     }
+    if stream_info.total_samples > MAX_DECODED_FLAC_SAMPLES as u64 {
+        return Err(DeliveryExportError::InvalidFlacStream(format!(
+            "flac streaminfo total_samples {} exceeds limit {MAX_DECODED_FLAC_SAMPLES}",
+            stream_info.total_samples
+        )));
+    }
 
-    let capacity = usize::try_from(stream_info.total_samples).unwrap_or(0);
+    let capacity = usize::try_from(stream_info.total_samples)
+        .unwrap_or(0)
+        .min(FLAC_INITIAL_CAPACITY_CAP_SAMPLES);
     let mut left_i32 = Vec::with_capacity(capacity);
     let mut right_i32 = Vec::with_capacity(capacity);
 
     while pos < bytes.len() {
         let frame_start = pos;
-        if pos + 6 > bytes.len() {
-            return Err(DeliveryExportError::InvalidFlacStream(
-                "truncated frame header".to_string(),
-            ));
-        }
-        let sync0 = bytes[pos];
-        let sync1 = bytes[pos + 1];
+        let header_end = pos.checked_add(4).ok_or_else(|| {
+            DeliveryExportError::InvalidFlacStream("frame header offset overflow".to_string())
+        })?;
+        let [sync0, sync1, bs_sr, ch_bps] = bytes
+            .get(pos..header_end)
+            .and_then(|s| <[u8; 4]>::try_from(s).ok())
+            .ok_or_else(|| {
+                DeliveryExportError::InvalidFlacStream("truncated frame header".to_string())
+            })?;
         if sync0 != 0xFF || (sync1 & 0xFE) != 0xF8 {
             return Err(DeliveryExportError::InvalidFlacStream(
                 "invalid frame sync code".to_string(),
             ));
         }
-        let bs_sr = bytes[pos + 2];
-        let ch_bps = bytes[pos + 3];
         let bs_code = (bs_sr >> 4) & 0x0F;
         let ch_assign = (ch_bps >> 4) & 0x0F;
         if ch_assign != 0b0001 {
@@ -528,16 +578,22 @@ pub fn decode_flac_stereo(bytes: &[u8]) -> Result<DecodedFlacStereo, DeliveryExp
                 "unsupported channel assignment".to_string(),
             ));
         }
-        pos += 4;
+        pos = header_end;
         let _frame_number = decode_utf8_u64(bytes, &mut pos)?;
         let block_size = if bs_code == 0b0111 {
-            if pos + 2 > bytes.len() {
-                return Err(DeliveryExportError::InvalidFlacStream(
-                    "truncated 16-bit block size".to_string(),
-                ));
-            }
-            let bs = usize::from(u16::from_be_bytes([bytes[pos], bytes[pos + 1]])) + 1;
-            pos += 2;
+            let bs_end = pos.checked_add(2).ok_or_else(|| {
+                DeliveryExportError::InvalidFlacStream("block size offset overflow".to_string())
+            })?;
+            let bs_bytes = bytes
+                .get(pos..bs_end)
+                .and_then(|s| <[u8; 2]>::try_from(s).ok())
+                .ok_or_else(|| {
+                    DeliveryExportError::InvalidFlacStream(
+                        "truncated 16-bit block size".to_string(),
+                    )
+                })?;
+            let bs = usize::from(u16::from_be_bytes(bs_bytes)) + 1;
+            pos = bs_end;
             bs
         } else {
             return Err(DeliveryExportError::InvalidFlacStream(format!(
@@ -545,36 +601,45 @@ pub fn decode_flac_stereo(bytes: &[u8]) -> Result<DecodedFlacStereo, DeliveryExp
             )));
         };
 
-        if pos >= bytes.len() {
-            return Err(DeliveryExportError::InvalidFlacStream(
-                "missing frame header crc8".to_string(),
-            ));
-        }
-        let expected_crc8 = crc8_flac(&bytes[frame_start..pos]);
-        let actual_crc8 = bytes[pos];
+        let header_slice = bytes.get(frame_start..pos).ok_or_else(|| {
+            DeliveryExportError::InvalidFlacStream("invalid frame header slice".to_string())
+        })?;
+        let &actual_crc8 = bytes.get(pos).ok_or_else(|| {
+            DeliveryExportError::InvalidFlacStream("missing frame header crc8".to_string())
+        })?;
+        let expected_crc8 = crc8_flac(header_slice);
         if expected_crc8 != actual_crc8 {
             return Err(DeliveryExportError::InvalidFlacStream(
                 "frame header crc8 mismatch".to_string(),
             ));
         }
-        pos += 1;
+        pos = pos.checked_add(1).ok_or_else(|| {
+            DeliveryExportError::InvalidFlacStream("crc8 offset overflow".to_string())
+        })?;
 
         decode_subframe(bytes, &mut pos, block_size, bps, &mut left_i32)?;
         decode_subframe(bytes, &mut pos, block_size, bps, &mut right_i32)?;
 
-        if pos + 2 > bytes.len() {
-            return Err(DeliveryExportError::InvalidFlacStream(
-                "missing frame footer crc16".to_string(),
-            ));
-        }
-        let expected_crc16 = crc16_flac(&bytes[frame_start..pos]);
-        let actual_crc16 = u16::from_be_bytes([bytes[pos], bytes[pos + 1]]);
+        let frame_slice = bytes.get(frame_start..pos).ok_or_else(|| {
+            DeliveryExportError::InvalidFlacStream("invalid frame body slice".to_string())
+        })?;
+        let crc16_end = pos.checked_add(2).ok_or_else(|| {
+            DeliveryExportError::InvalidFlacStream("crc16 offset overflow".to_string())
+        })?;
+        let crc16_bytes = bytes
+            .get(pos..crc16_end)
+            .and_then(|s| <[u8; 2]>::try_from(s).ok())
+            .ok_or_else(|| {
+                DeliveryExportError::InvalidFlacStream("missing frame footer crc16".to_string())
+            })?;
+        let expected_crc16 = crc16_flac(frame_slice);
+        let actual_crc16 = u16::from_be_bytes(crc16_bytes);
         if expected_crc16 != actual_crc16 {
             return Err(DeliveryExportError::InvalidFlacStream(
                 "frame footer crc16 mismatch".to_string(),
             ));
         }
-        pos += 2;
+        pos = crc16_end;
     }
 
     if left_i32.len() as u64 != stream_info.total_samples {

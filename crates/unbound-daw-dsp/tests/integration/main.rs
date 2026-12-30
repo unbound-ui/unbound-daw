@@ -40,6 +40,7 @@ mod m7_phys_model;
 mod m7_wavetable;
 mod m8_streaming_delivery;
 mod m9_dsp_mod_matrix_rt;
+mod m9_dsp_sec3_antifragility;
 mod mixer_bus_routing;
 mod offline_wav_gate;
 mod registry_and_telemetry;

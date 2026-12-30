@@ -1,6 +1,6 @@
 use std::f64::consts::{PI, TAU};
-use std::fs::{self, File};
-use std::io::BufReader;
+use std::fs::File;
+use std::io::{Cursor, Read};
 use std::path::Path;
 
 use hound::{SampleFormat, WavReader};
@@ -37,6 +37,13 @@ pub struct ReferenceWavImportConfig {
     pub truncate_on_duration_exceeded: bool,
 }
 
+fn default_analysis_sample_rate() -> SampleRate {
+    match SampleRate::new(DEFAULT_ANALYSIS_SAMPLE_RATE_HZ) {
+        Ok(rate) => rate,
+        Err(_) => std::process::abort(),
+    }
+}
+
 impl Default for ReferenceWavImportConfig {
     fn default() -> Self {
         Self {
@@ -46,8 +53,7 @@ impl Default for ReferenceWavImportConfig {
             max_channels: MAX_REFERENCE_WAV_CHANNELS,
             min_sample_rate_hz: MIN_REFERENCE_WAV_SAMPLE_RATE_HZ,
             max_sample_rate_hz: MAX_REFERENCE_WAV_SAMPLE_RATE_HZ,
-            target_sample_rate: SampleRate::new(DEFAULT_ANALYSIS_SAMPLE_RATE_HZ)
-                .unwrap_or_else(|_| unreachable!()),
+            target_sample_rate: default_analysis_sample_rate(),
             min_rms_dbfs: DEFAULT_MIN_RMS_DBFS,
             truncate_on_duration_exceeded: false,
         }
@@ -166,8 +172,26 @@ pub fn import_reference_wav(
 ) -> Result<ImportedReferenceAudio, WavImportError> {
     config.validate()?;
 
-    let metadata = fs::metadata(path)?;
-    let file_size_bytes = metadata.len();
+    let file = File::open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(WavImportError::InvalidWav(
+            "reference wav path is not a regular file".to_string(),
+        ));
+    }
+    let reported_bytes = metadata.len();
+    if reported_bytes > config.max_bytes {
+        return Err(WavImportError::FileTooLarge {
+            actual_bytes: reported_bytes,
+            max_bytes: config.max_bytes,
+        });
+    }
+
+    let initial_buf_cap = usize::try_from(reported_bytes.min(64 * 1024)).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(initial_buf_cap);
+    let mut limited = file.take(config.max_bytes.saturating_add(1));
+    limited.read_to_end(&mut bytes)?;
+    let file_size_bytes = bytes.len() as u64;
     if file_size_bytes > config.max_bytes {
         return Err(WavImportError::FileTooLarge {
             actual_bytes: file_size_bytes,
@@ -175,8 +199,7 @@ pub fn import_reference_wav(
         });
     }
 
-    let file = File::open(path)?;
-    let reader = WavReader::new(BufReader::new(file))
+    let reader = WavReader::new(Cursor::new(bytes))
         .map_err(|e| WavImportError::InvalidWav(e.to_string()))?;
     let spec = reader.spec();
 
@@ -284,7 +307,7 @@ pub fn import_reference_wav(
 }
 
 fn decode_streaming_mono(
-    mut reader: WavReader<BufReader<File>>,
+    mut reader: WavReader<Cursor<Vec<u8>>>,
     sample_format: ReferenceWavSampleFormat,
     channels: u16,
     sample_rate_hz: u32,
@@ -456,8 +479,10 @@ pub fn resample_mono_sinc(input: &[f32], src_rate_hz: u32, dst_rate_hz: u32) -> 
             let u = (x + half_taps_f) / two_half_taps_f;
             let window = 0.42 - 0.5 * (TAU * u).cos() + 0.08 * (2.0 * TAU * u).cos();
             let weight = sinc * window;
-            acc += f64::from(input[k as usize]) * weight;
-            weight_sum += weight;
+            if let Some(&sample) = input.get(k as usize) {
+                acc += f64::from(sample) * weight;
+                weight_sum += weight;
+            }
         }
 
         let sample = if weight_sum.abs() > 1e-12 {

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::f64::consts::FRAC_PI_2;
-use std::fs;
-use std::io::Cursor;
+use std::fs::File;
+use std::io::{Cursor, Read};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -198,8 +198,15 @@ impl CompiledAudioClip {
             let gain = self.gain_linear * fade;
             let dst_idx = block_offset + ((abs_frame - seg_start_frame) as usize);
             let src_idx = src_frame as usize;
-            out_l[dst_idx] += f64::from(self.left[src_idx]) * gain;
-            out_r[dst_idx] += f64::from(self.right[src_idx]) * gain;
+            if let (Some(dst_l), Some(dst_r), Some(&src_l), Some(&src_r)) = (
+                out_l.get_mut(dst_idx),
+                out_r.get_mut(dst_idx),
+                self.left.get(src_idx),
+                self.right.get(src_idx),
+            ) {
+                *dst_l += f64::from(src_l) * gain;
+                *dst_r += f64::from(src_r) * gain;
+            }
         }
     }
 }
@@ -263,15 +270,31 @@ pub fn decode_audio_asset_wav(
     asset_id: AudioAssetId,
     path: &Path,
 ) -> Result<DecodedAudioAsset, AudioClipLoadError> {
-    let metadata = fs::metadata(path)?;
-    let file_size_bytes = metadata.len();
-    if file_size_bytes > MAX_AUDIO_CLIP_WAV_BYTES {
+    let file = File::open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(AudioClipLoadError::InvalidWav(
+            "audio clip wav path is not a regular file".to_string(),
+        ));
+    }
+    let reported_bytes = metadata.len();
+    if reported_bytes > MAX_AUDIO_CLIP_WAV_BYTES {
         return Err(AudioClipLoadError::FileTooLarge {
-            actual_bytes: file_size_bytes,
+            actual_bytes: reported_bytes,
             max_bytes: MAX_AUDIO_CLIP_WAV_BYTES,
         });
     }
-    let bytes = fs::read(path)?;
+    let initial_buf_cap = usize::try_from(reported_bytes.min(64 * 1024)).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(initial_buf_cap);
+    let mut limited = file.take(MAX_AUDIO_CLIP_WAV_BYTES.saturating_add(1));
+    limited.read_to_end(&mut bytes)?;
+    let actual_bytes = bytes.len() as u64;
+    if actual_bytes > MAX_AUDIO_CLIP_WAV_BYTES {
+        return Err(AudioClipLoadError::FileTooLarge {
+            actual_bytes,
+            max_bytes: MAX_AUDIO_CLIP_WAV_BYTES,
+        });
+    }
     decode_audio_asset_wav_bytes(asset_id, &bytes)
 }
 
