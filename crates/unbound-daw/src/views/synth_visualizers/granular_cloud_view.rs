@@ -10,6 +10,7 @@ use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
+use crate::views::studio_theme::ssot::{DawThemeId, tokens_for};
 use crate::views::synth_visualizers::copy::{
     COPY_GR_ACC_CANVAS, COPY_GR_DRAG_HINT, COPY_GR_FREEZE_OFF, COPY_GR_FREEZE_ON,
     COPY_GR_LABEL_ACTIVE_GRAINS, COPY_GR_LABEL_POSITION, COPY_GR_LABEL_SOURCE, COPY_GR_LABEL_SPRAY,
@@ -260,64 +261,22 @@ pub fn build_granular_draw_commands(
 ) -> Vec<Draw2dCommand> {
     let w = canvas_size.x.max(240.0);
     let h = canvas_size.y.max(120.0);
-    let dark = matches!(theme, ThemeKind::Dark);
+    let tokens = tokens_for(DawThemeId::from_theme_kind(theme));
 
-    let bg = if dark {
-        Draw2dColor::Rgba([17, 21, 29, 255])
-    } else {
-        Draw2dColor::Rgba([244, 247, 252, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([44, 54, 72, 255])
-    } else {
-        Draw2dColor::Rgba([198, 208, 224, 255])
-    };
-    let wave_color = if dark {
-        Draw2dColor::Rgba([94, 128, 168, 210])
-    } else {
-        Draw2dColor::Rgba([100, 124, 158, 200])
-    };
-    let spray_fill = if dark {
-        Draw2dColor::Rgba([56, 189, 248, 34])
-    } else {
-        Draw2dColor::Rgba([14, 165, 233, 28])
-    };
+    let bg = tokens.surface.panel.to_draw2d();
+    let border = tokens.border.subtle.to_draw2d();
+    let wave_color = tokens.timeline.grid_bar.with_alpha(210).to_draw2d();
+    let spray_fill = tokens.timeline.loop_region_fill.to_draw2d();
     let playhead_color = if state.params.freeze || state.cloud.frozen {
-        if dark {
-            Draw2dColor::Rgba([96, 165, 250, 255])
-        } else {
-            Draw2dColor::Rgba([37, 99, 235, 255])
-        }
-    } else if dark {
-        Draw2dColor::Rgba([52, 211, 153, 255])
+        tokens.tracks[0].accent_bar.to_draw2d()
     } else {
-        Draw2dColor::Rgba([5, 150, 105, 255])
+        tokens.status.success.to_draw2d()
     };
-    let grain_fwd = if dark {
-        Draw2dColor::Rgba([56, 189, 248, 240])
-    } else {
-        Draw2dColor::Rgba([2, 132, 199, 240])
-    };
-    let grain_rev = if dark {
-        Draw2dColor::Rgba([251, 146, 60, 240])
-    } else {
-        Draw2dColor::Rgba([234, 88, 12, 240])
-    };
-    let inset_bg = if dark {
-        Draw2dColor::Rgba([24, 30, 42, 235])
-    } else {
-        Draw2dColor::Rgba([232, 238, 248, 235])
-    };
-    let window_stroke = if dark {
-        Draw2dColor::Rgba([167, 139, 250, 255])
-    } else {
-        Draw2dColor::Rgba([124, 58, 237, 255])
-    };
-    let label_color = if dark {
-        Draw2dColor::Rgba([176, 190, 212, 255])
-    } else {
-        Draw2dColor::Rgba([62, 76, 98, 255])
-    };
+    let grain_fwd = tokens.accent.primary.with_alpha(240).to_draw2d();
+    let grain_rev = tokens.tracks[8].accent_bar.with_alpha(240).to_draw2d();
+    let inset_bg = tokens.surface.card.with_alpha(235).to_draw2d();
+    let window_stroke = tokens.status.collab_diff.to_draw2d();
+    let label_color = tokens.text.secondary.to_draw2d();
 
     let mut cmds = Vec::with_capacity(80);
     cmds.push(Draw2dCommand::RoundedRect {

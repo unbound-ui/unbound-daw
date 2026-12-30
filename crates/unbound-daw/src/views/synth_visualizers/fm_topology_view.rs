@@ -8,8 +8,9 @@ use unbound_daw_dsp::nodes::fm_synth::{
 };
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::{ThemeKind, Token};
-use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+use unbound_ui::widgets::Draw2dCommand;
 
+use crate::views::studio_theme::ssot::{DawThemeId, tokens_for};
 use crate::views::synth_visualizers::copy::{
     COPY_FM_ACC_CANVAS, COPY_FM_CLICK_HINT, COPY_FM_LABEL_ALGORITHM, COPY_FM_LABEL_DETUNE,
     COPY_FM_LABEL_ENVELOPE, COPY_FM_LABEL_FEEDBACK, COPY_FM_LABEL_FOCUSED_OP, COPY_FM_LABEL_LEVEL,
@@ -330,60 +331,20 @@ pub fn build_fm_topology_draw_commands(
 ) -> Vec<Draw2dCommand> {
     let w = canvas_size.x.max(220.0);
     let h = canvas_size.y.max(140.0);
-    let dark = matches!(theme, ThemeKind::Dark);
+    let tokens = tokens_for(DawThemeId::from_theme_kind(theme));
     let topology = state.topology();
     let boxes = compute_topology_layout(topology, Vec2::new(w, h));
 
-    let bg = if dark {
-        Draw2dColor::Rgba([17, 21, 29, 255])
-    } else {
-        Draw2dColor::Rgba([244, 247, 252, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([44, 54, 72, 255])
-    } else {
-        Draw2dColor::Rgba([198, 208, 224, 255])
-    };
-    let carrier_fill = if dark {
-        Draw2dColor::Rgba([14, 74, 110, 235])
-    } else {
-        Draw2dColor::Rgba([219, 240, 254, 245])
-    };
-    let carrier_stroke = if dark {
-        Draw2dColor::Rgba([56, 189, 248, 255])
-    } else {
-        Draw2dColor::Rgba([2, 132, 199, 255])
-    };
-    let mod_fill = if dark {
-        Draw2dColor::Rgba([62, 42, 108, 235])
-    } else {
-        Draw2dColor::Rgba([237, 233, 254, 245])
-    };
-    let mod_stroke = if dark {
-        Draw2dColor::Rgba([167, 139, 250, 255])
-    } else {
-        Draw2dColor::Rgba([124, 58, 237, 255])
-    };
-    let focus_ring = if dark {
-        Draw2dColor::Rgba([251, 191, 36, 255])
-    } else {
-        Draw2dColor::Rgba([217, 119, 6, 255])
-    };
-    let feedback_color = if dark {
-        Draw2dColor::Rgba([251, 146, 60, 255])
-    } else {
-        Draw2dColor::Rgba([234, 88, 12, 255])
-    };
-    let text_primary = if dark {
-        Draw2dColor::Rgba([236, 242, 252, 255])
-    } else {
-        Draw2dColor::Rgba([18, 26, 40, 255])
-    };
-    let text_muted = if dark {
-        Draw2dColor::Rgba([158, 174, 198, 255])
-    } else {
-        Draw2dColor::Rgba([82, 96, 118, 255])
-    };
+    let bg = tokens.surface.panel.to_draw2d();
+    let border = tokens.border.subtle.to_draw2d();
+    let carrier_fill = tokens.accent.selection_fill.with_alpha(235).to_draw2d();
+    let carrier_stroke = tokens.accent.primary.to_draw2d();
+    let mod_fill = tokens.status.collab_diff_soft.with_alpha(235).to_draw2d();
+    let mod_stroke = tokens.status.collab_diff.to_draw2d();
+    let focus_ring = tokens.status.warning.to_draw2d();
+    let feedback_color = tokens.tracks[8].accent_bar.to_draw2d();
+    let text_primary = tokens.text.primary.to_draw2d();
+    let text_muted = tokens.text.secondary.to_draw2d();
 
     let mut cmds = Vec::with_capacity(48);
     cmds.push(Draw2dCommand::RoundedRect {
