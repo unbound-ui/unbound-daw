@@ -251,3 +251,5 @@ pub mod sample_feature_analyzer;
 pub mod scala_exchange;
 pub mod sound_library_index;
 pub mod tuning_system;
+
+pub mod film_hitpoint_solver;
