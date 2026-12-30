@@ -12,6 +12,7 @@ pub mod control_room_matrix;
 pub mod delivery_export;
 pub mod demo;
 pub mod demo_songs;
+pub mod foley_impact_dsp;
 pub mod freeze;
 pub mod fx_delay_mod;
 pub mod fx_mastering_dynamics;
