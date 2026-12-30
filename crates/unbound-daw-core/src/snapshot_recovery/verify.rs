@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -8,9 +9,9 @@ use crate::patch::NodeRegistry;
 use crate::persistence::{LoadOutcome, SCHEMA_VERSION_V1, decode_json};
 
 use super::codec::{SnapshotFrameHeader, decompress_bytes};
-use super::journal::SnapshotManifest;
+use super::journal::{ManifestEntry, SnapshotManifest, read_manifest_file};
 use super::{
-    FRAME_MAGIC, SHA256_HEX_LEN, SNAPSHOT_FORMAT_VERSION_V1, SnapshotFrameKind,
+    FRAME_MAGIC, MANIFEST_FILE_NAME, SHA256_HEX_LEN, SNAPSHOT_FORMAT_VERSION_V1, SnapshotFrameKind,
     SnapshotRecoveryError,
 };
 
@@ -43,6 +44,241 @@ pub struct ChainScanReport {
     pub corrupt_issues: Vec<FrameVerificationIssue>,
     pub first_corrupt_seq: Option<u64>,
     pub latest_healthy_seq: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ManifestRebuildReport {
+    pub manifest: SnapshotManifest,
+    pub scanned_files: usize,
+    pub recovered_entries: usize,
+    pub skipped_corrupt_files: Vec<FrameVerificationIssue>,
+    pub rebuilt_from_disk: bool,
+    pub original_manifest_error: Option<String>,
+}
+
+pub fn parse_frame_file_name(file_name: &str) -> Option<(SnapshotFrameKind, u64)> {
+    let stem = file_name.strip_suffix(".udsnap")?;
+    if let Some(seq_str) = stem.strip_prefix("base_") {
+        let seq = seq_str.parse::<u64>().ok()?;
+        return Some((SnapshotFrameKind::Base, seq));
+    }
+    if let Some(seq_str) = stem.strip_prefix("delta_") {
+        let seq = seq_str.parse::<u64>().ok()?;
+        return Some((SnapshotFrameKind::Delta, seq));
+    }
+    None
+}
+
+pub fn rebuild_manifest_from_disk(
+    dir: &Path,
+) -> Result<ManifestRebuildReport, SnapshotRecoveryError> {
+    let read_dir = fs::read_dir(dir).map_err(|source| SnapshotRecoveryError::Io {
+        path: dir.to_path_buf(),
+        source,
+    })?;
+
+    let mut disk_frames: Vec<(u64, SnapshotFrameKind, String)> = Vec::new();
+    for entry in read_dir {
+        let entry = entry.map_err(|source| SnapshotRecoveryError::Io {
+            path: dir.to_path_buf(),
+            source,
+        })?;
+        let name = entry.file_name();
+        let Some(file_name) = name.to_str() else {
+            continue;
+        };
+        if let Some((kind, seq)) = parse_frame_file_name(file_name) {
+            disk_frames.push((seq, kind, file_name.to_owned()));
+        }
+    }
+
+    disk_frames.sort_by_key(|(seq, kind, _)| {
+        let kind_rank = match kind {
+            SnapshotFrameKind::Base => 0_u8,
+            SnapshotFrameKind::Delta => 1_u8,
+        };
+        (*seq, kind_rank)
+    });
+
+    let scanned_files = disk_frames.len();
+    let mut entries = Vec::new();
+    let mut skipped_corrupt_files = Vec::new();
+    let mut prev_sha_by_seq: BTreeMap<u64, String> = BTreeMap::new();
+    let mut base_by_seq: BTreeMap<u64, u64> = BTreeMap::new();
+    let mut healthy_bases: BTreeSet<u64> = BTreeSet::new();
+    let mut broken_bases: BTreeSet<u64> = BTreeSet::new();
+    let mut latest_healthy_seq = None;
+    let mut latest_healthy_base_seq = None;
+    let mut max_seen_seq = 0_u64;
+
+    for (seq, file_kind, file_name) in disk_frames {
+        max_seen_seq = max_seen_seq.max(seq);
+        let path = dir.join(&file_name);
+        let raw = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                skipped_corrupt_files.push(FrameVerificationIssue {
+                    seq,
+                    file_name,
+                    reason: format!("failed to read frame file: {err}"),
+                });
+                if file_kind == SnapshotFrameKind::Base {
+                    broken_bases.insert(seq);
+                } else if let Some(prev_seq) = seq.checked_sub(1)
+                    && let Some(&prev_base) = base_by_seq.get(&prev_seq)
+                {
+                    broken_bases.insert(prev_base);
+                }
+                continue;
+            }
+        };
+
+        let expected_parent = match file_kind {
+            SnapshotFrameKind::Base => None,
+            SnapshotFrameKind::Delta => seq
+                .checked_sub(1)
+                .and_then(|prev_seq| prev_sha_by_seq.get(&prev_seq))
+                .map(String::as_str),
+        };
+
+        match verify_frame_bytes(&raw, Some(seq), expected_parent, latest_healthy_seq) {
+            Ok(decoded) => {
+                if decoded.header.kind != file_kind {
+                    skipped_corrupt_files.push(FrameVerificationIssue {
+                        seq,
+                        file_name,
+                        reason: format!(
+                            "frame kind mismatch: filename implies {file_kind:?}, header has {:?}",
+                            decoded.header.kind
+                        ),
+                    });
+                    continue;
+                }
+                let base_seq = decoded.header.base_seq;
+                if file_kind == SnapshotFrameKind::Base {
+                    if base_seq != seq {
+                        skipped_corrupt_files.push(FrameVerificationIssue {
+                            seq,
+                            file_name,
+                            reason: format!(
+                                "base frame base_seq {} does not match seq {}",
+                                base_seq, seq
+                            ),
+                        });
+                        broken_bases.insert(base_seq);
+                        continue;
+                    }
+                    healthy_bases.insert(seq);
+                    latest_healthy_base_seq = Some(seq);
+                } else if !healthy_bases.contains(&base_seq) || broken_bases.contains(&base_seq) {
+                    skipped_corrupt_files.push(FrameVerificationIssue {
+                        seq,
+                        file_name,
+                        reason: format!("ancestor base chain {base_seq} is missing or unhealthy"),
+                    });
+                    broken_bases.insert(base_seq);
+                    continue;
+                }
+
+                prev_sha_by_seq.insert(seq, decoded.frame_sha256.clone());
+                base_by_seq.insert(seq, base_seq);
+                latest_healthy_seq = Some(seq);
+                entries.push(ManifestEntry {
+                    seq,
+                    base_seq,
+                    kind: decoded.header.kind,
+                    file_name,
+                    frame_sha256: decoded.frame_sha256,
+                    parent_sha256: decoded.header.parent_sha256,
+                    uncompressed_len: decoded.header.uncompressed_len,
+                    compressed_len: decoded.header.compressed_len,
+                });
+            }
+            Err(err) => {
+                if file_kind == SnapshotFrameKind::Base {
+                    broken_bases.insert(seq);
+                } else if let Some(prev_seq) = seq.checked_sub(1)
+                    && let Some(&prev_base) = base_by_seq.get(&prev_seq)
+                {
+                    broken_bases.insert(prev_base);
+                }
+                skipped_corrupt_files.push(FrameVerificationIssue {
+                    seq,
+                    file_name,
+                    reason: err.to_string(),
+                });
+            }
+        }
+    }
+
+    let recovered_entries = entries.len();
+    let manifest = SnapshotManifest {
+        format_version: SNAPSHOT_FORMAT_VERSION_V1,
+        schema_version: SCHEMA_VERSION_V1,
+        next_seq: max_seen_seq.saturating_add(1).max(1),
+        active_base_seq: latest_healthy_base_seq,
+        project_key: None,
+        clean_shutdown: false,
+        last_saved_unix_ms: None,
+        entries,
+    };
+
+    Ok(ManifestRebuildReport {
+        manifest,
+        scanned_files,
+        recovered_entries,
+        skipped_corrupt_files,
+        rebuilt_from_disk: true,
+        original_manifest_error: None,
+    })
+}
+
+pub fn load_or_rebuild_manifest(
+    dir: &Path,
+) -> Result<ManifestRebuildReport, SnapshotRecoveryError> {
+    let manifest_path = dir.join(MANIFEST_FILE_NAME);
+    match read_manifest_file(&manifest_path) {
+        Ok(manifest) => {
+            if !manifest.entries.is_empty() {
+                let recovered_entries = manifest.entries.len();
+                return Ok(ManifestRebuildReport {
+                    manifest,
+                    scanned_files: recovered_entries,
+                    recovered_entries,
+                    skipped_corrupt_files: Vec::new(),
+                    rebuilt_from_disk: false,
+                    original_manifest_error: None,
+                });
+            }
+            let mut rebuilt = rebuild_manifest_from_disk(dir)?;
+            if rebuilt.scanned_files == 0 {
+                return Ok(ManifestRebuildReport {
+                    manifest,
+                    scanned_files: 0,
+                    recovered_entries: 0,
+                    skipped_corrupt_files: Vec::new(),
+                    rebuilt_from_disk: false,
+                    original_manifest_error: None,
+                });
+            }
+            rebuilt.original_manifest_error =
+                Some("manifest had empty entries while frame files exist on disk".to_owned());
+            Ok(rebuilt)
+        }
+        Err(err) => {
+            let is_not_found = matches!(
+                &err,
+                SnapshotRecoveryError::Io { source, .. }
+                    if source.kind() == std::io::ErrorKind::NotFound
+            );
+            let mut rebuilt = rebuild_manifest_from_disk(dir)?;
+            if is_not_found && rebuilt.scanned_files == 0 {
+                return Err(err);
+            }
+            rebuilt.original_manifest_error = Some(err.to_string());
+            Ok(rebuilt)
+        }
+    }
 }
 
 pub fn verify_frame_bytes(
@@ -207,10 +443,8 @@ pub fn diagnose_checkpoint_chain(dir: &Path, manifest: &SnapshotManifest) -> Cha
     let mut corrupt_issues = Vec::new();
     let mut first_corrupt_seq = None;
     let mut latest_healthy_seq = None;
-    let mut prev_sha_by_seq: std::collections::BTreeMap<u64, String> =
-        std::collections::BTreeMap::new();
-    let mut chain_broken_for_base: std::collections::BTreeSet<u64> =
-        std::collections::BTreeSet::new();
+    let mut prev_sha_by_seq: BTreeMap<u64, String> = BTreeMap::new();
+    let mut chain_broken_for_base: BTreeSet<u64> = BTreeSet::new();
 
     for entry in entries {
         if chain_broken_for_base.contains(&entry.base_seq) {

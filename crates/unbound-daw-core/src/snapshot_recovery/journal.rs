@@ -9,7 +9,7 @@ use crate::persistence::{ProjectEnvelope, SCHEMA_VERSION_V1, write_bytes_atomic}
 use super::codec::{
     apply_json_delta, compute_json_delta, encode_canonical_envelope_bytes, encode_frame_bytes,
 };
-use super::verify::verify_frame_bytes;
+use super::verify::{rebuild_manifest_from_disk, verify_frame_bytes};
 use super::{
     MANIFEST_FILE_NAME, SNAPSHOT_FORMAT_VERSION_V1, SnapshotFrameKind, SnapshotRecoveryError,
 };
@@ -63,6 +63,12 @@ pub struct SnapshotManifest {
     pub schema_version: u32,
     pub next_seq: u64,
     pub active_base_seq: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_key: Option<String>,
+    #[serde(default)]
+    pub clean_shutdown: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_saved_unix_ms: Option<u64>,
     pub entries: Vec<ManifestEntry>,
 }
 
@@ -73,6 +79,9 @@ impl SnapshotManifest {
             schema_version: SCHEMA_VERSION_V1,
             next_seq: 1,
             active_base_seq: None,
+            project_key: None,
+            clean_shutdown: false,
+            last_saved_unix_ms: None,
             entries: Vec::new(),
         }
     }
@@ -99,9 +108,17 @@ impl SnapshotJournal {
         })?;
         let manifest_path = dir.join(MANIFEST_FILE_NAME);
         let manifest = if manifest_path.exists() {
-            read_manifest_file(&manifest_path)?
+            match read_manifest_file(&manifest_path) {
+                Ok(existing) => existing,
+                Err(_) => rebuild_manifest_from_disk(&dir)?.manifest,
+            }
         } else {
-            SnapshotManifest::empty()
+            let rebuilt = rebuild_manifest_from_disk(&dir)?;
+            if rebuilt.recovered_entries > 0 {
+                rebuilt.manifest
+            } else {
+                SnapshotManifest::empty()
+            }
         };
 
         Ok(Self {
@@ -125,17 +142,38 @@ impl SnapshotJournal {
         &self.manifest
     }
 
+    pub fn set_project_key(&mut self, project_key: impl Into<String>) {
+        self.manifest.project_key = Some(project_key.into());
+    }
+
     pub fn commit_project(
         &mut self,
         project: &Project,
     ) -> Result<ManifestEntry, SnapshotRecoveryError> {
         let envelope = ProjectEnvelope::v1(project.clone());
-        self.commit_envelope(&envelope)
+        self.commit_envelope_at(&envelope, None)
+    }
+
+    pub fn commit_project_at(
+        &mut self,
+        project: &Project,
+        now_unix_ms: u64,
+    ) -> Result<ManifestEntry, SnapshotRecoveryError> {
+        let envelope = ProjectEnvelope::v1(project.clone());
+        self.commit_envelope_at(&envelope, Some(now_unix_ms))
     }
 
     pub fn commit_envelope(
         &mut self,
         envelope: &ProjectEnvelope,
+    ) -> Result<ManifestEntry, SnapshotRecoveryError> {
+        self.commit_envelope_at(envelope, None)
+    }
+
+    pub fn commit_envelope_at(
+        &mut self,
+        envelope: &ProjectEnvelope,
+        now_unix_ms: Option<u64>,
     ) -> Result<ManifestEntry, SnapshotRecoveryError> {
         let target_bytes = encode_canonical_envelope_bytes(envelope)?;
         let target_value: serde_json::Value = serde_json::from_slice(&target_bytes)?;
@@ -210,6 +248,10 @@ impl SnapshotJournal {
 
         self.manifest.entries.push(entry.clone());
         self.manifest.next_seq = seq.saturating_add(1);
+        self.manifest.clean_shutdown = false;
+        if let Some(ts) = now_unix_ms {
+            self.manifest.last_saved_unix_ms = Some(ts);
+        }
         if kind == SnapshotFrameKind::Base {
             self.manifest.active_base_seq = Some(seq);
         }
@@ -228,14 +270,14 @@ impl SnapshotJournal {
         Ok(entry)
     }
 
+    pub fn mark_clean_shutdown(&mut self, now_unix_ms: u64) -> Result<(), SnapshotRecoveryError> {
+        self.manifest.clean_shutdown = true;
+        self.manifest.last_saved_unix_ms = Some(now_unix_ms);
+        self.persist_manifest_atomic()
+    }
+
     fn persist_manifest_atomic(&self) -> Result<(), SnapshotRecoveryError> {
-        let mut bytes = serde_json::to_vec_pretty(&self.manifest)?;
-        bytes.push(b'\n');
-        let manifest_path = self.dir.join(MANIFEST_FILE_NAME);
-        write_bytes_atomic(&manifest_path, &bytes).map_err(|source| SnapshotRecoveryError::Io {
-            path: manifest_path,
-            source,
-        })
+        write_manifest_file(&self.dir, &self.manifest)
     }
 
     fn prune_entries_in_memory(&mut self) -> Vec<String> {
@@ -304,6 +346,19 @@ pub fn format_frame_file_name(seq: u64, kind: SnapshotFrameKind) -> String {
         SnapshotFrameKind::Delta => "delta",
     };
     format!("{prefix}_{seq:08}.udsnap")
+}
+
+pub fn write_manifest_file(
+    dir: &Path,
+    manifest: &SnapshotManifest,
+) -> Result<(), SnapshotRecoveryError> {
+    let mut bytes = serde_json::to_vec_pretty(manifest)?;
+    bytes.push(b'\n');
+    let manifest_path = dir.join(MANIFEST_FILE_NAME);
+    write_bytes_atomic(&manifest_path, &bytes).map_err(|source| SnapshotRecoveryError::Io {
+        path: manifest_path,
+        source,
+    })
 }
 
 pub fn read_manifest_file(path: &Path) -> Result<SnapshotManifest, SnapshotRecoveryError> {

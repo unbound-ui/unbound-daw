@@ -3,6 +3,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -11,8 +12,169 @@ use crate::model::{ModelError, Project};
 use crate::patch::NodeRegistry;
 
 pub const SCHEMA_VERSION_V1: u32 = 1;
+pub const DEFAULT_ATOMIC_RETRY_MAX_ATTEMPTS: usize = 6;
+pub const DEFAULT_ATOMIC_RETRY_INITIAL_DELAY_MS: u64 = 5;
+pub const DEFAULT_ATOMIC_RETRY_MAX_DELAY_MS: u64 = 160;
+pub const DEFAULT_ATOMIC_RETRY_MAX_TOTAL_DELAY_MS: u64 = 350;
+
+const WIN_ERROR_ACCESS_DENIED: i32 = 5;
+const WIN_ERROR_SHARING_VIOLATION: i32 = 32;
+const WIN_ERROR_LOCK_VIOLATION: i32 = 33;
 
 static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AtomicWriteRetryPolicy {
+    pub max_attempts: usize,
+    pub initial_delay_ms: u64,
+    pub max_delay_ms: u64,
+    pub max_total_delay_ms: u64,
+}
+
+impl Default for AtomicWriteRetryPolicy {
+    fn default() -> Self {
+        Self {
+            max_attempts: DEFAULT_ATOMIC_RETRY_MAX_ATTEMPTS,
+            initial_delay_ms: DEFAULT_ATOMIC_RETRY_INITIAL_DELAY_MS,
+            max_delay_ms: DEFAULT_ATOMIC_RETRY_MAX_DELAY_MS,
+            max_total_delay_ms: DEFAULT_ATOMIC_RETRY_MAX_TOTAL_DELAY_MS,
+        }
+    }
+}
+
+impl AtomicWriteRetryPolicy {
+    pub const fn zero_delay(max_attempts: usize) -> Self {
+        Self {
+            max_attempts,
+            initial_delay_ms: 0,
+            max_delay_ms: 0,
+            max_total_delay_ms: 0,
+        }
+    }
+
+    pub fn effective_max_attempts(&self) -> usize {
+        self.max_attempts.max(1)
+    }
+
+    pub fn delay_for_retry(&self, retry_index: usize, elapsed_ms: u64) -> u64 {
+        if self.initial_delay_ms == 0 || self.max_total_delay_ms == 0 {
+            return 0;
+        }
+        let remaining = self.max_total_delay_ms.saturating_sub(elapsed_ms);
+        if remaining == 0 {
+            return 0;
+        }
+        let shift = u32::try_from(retry_index).unwrap_or(u32::MAX).min(30);
+        let scaled = self.initial_delay_ms.saturating_mul(1_u64 << shift);
+        let capped = if self.max_delay_ms > 0 {
+            scaled.min(self.max_delay_ms)
+        } else {
+            scaled
+        };
+        capped.min(remaining)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum WriteWarning {
+    PostSyncDeferred {
+        path: PathBuf,
+        attempts: usize,
+        reason: String,
+    },
+    BackupCleanupDeferred {
+        backup_path: PathBuf,
+        reason: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AtomicWriteOutcome {
+    pub bytes_written: u64,
+    pub replace_attempts: usize,
+    pub sync_attempts: usize,
+    pub warnings: Vec<WriteWarning>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrphanBackupCandidate {
+    pub target_path: PathBuf,
+    pub backup_path: PathBuf,
+    pub byte_len: u64,
+}
+
+pub trait AtomicFileOps {
+    fn stage_temp_file(&mut self, tmp_path: &Path, bytes: &[u8]) -> std::io::Result<()>;
+    fn rename(&mut self, from: &Path, to: &Path) -> std::io::Result<()>;
+    fn remove_file(&mut self, path: &Path) -> std::io::Result<()>;
+    fn exists(&self, path: &Path) -> bool;
+    fn is_dir(&self, path: &Path) -> bool;
+    fn sync_file_write_handle(&mut self, path: &Path) -> std::io::Result<()>;
+    fn sync_parent_dir(&mut self, parent: &Path) -> std::io::Result<()>;
+    fn sleep(&mut self, delay: Duration);
+}
+
+#[derive(Debug, Default)]
+pub struct StdAtomicFileOps;
+
+impl AtomicFileOps for StdAtomicFileOps {
+    fn stage_temp_file(&mut self, tmp_path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(tmp_path)?;
+        file.write_all(bytes)?;
+        file.flush()?;
+        file.sync_all()
+    }
+
+    fn rename(&mut self, from: &Path, to: &Path) -> std::io::Result<()> {
+        fs::rename(from, to)
+    }
+
+    fn remove_file(&mut self, path: &Path) -> std::io::Result<()> {
+        fs::remove_file(path)
+    }
+
+    fn exists(&self, path: &Path) -> bool {
+        path.exists()
+    }
+
+    fn is_dir(&self, path: &Path) -> bool {
+        path.is_dir()
+    }
+
+    fn sync_file_write_handle(&mut self, path: &Path) -> std::io::Result<()> {
+        let file = OpenOptions::new().write(true).open(path)?;
+        file.sync_all()
+    }
+
+    fn sync_parent_dir(&mut self, parent: &Path) -> std::io::Result<()> {
+        sync_parent_dir(parent)
+    }
+
+    fn sleep(&mut self, delay: Duration) {
+        if !delay.is_zero() {
+            std::thread::sleep(delay);
+        }
+    }
+}
+
+pub fn is_transient_file_lock_error(err: &std::io::Error) -> bool {
+    if matches!(
+        err.kind(),
+        std::io::ErrorKind::PermissionDenied
+            | std::io::ErrorKind::WouldBlock
+            | std::io::ErrorKind::Interrupted
+    ) {
+        return true;
+    }
+    matches!(
+        err.raw_os_error(),
+        Some(WIN_ERROR_ACCESS_DENIED | WIN_ERROR_SHARING_VIOLATION | WIN_ERROR_LOCK_VIOLATION)
+    )
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectEnvelope {
@@ -193,7 +355,42 @@ pub fn save_envelope_atomic(path: &Path, envelope: &ProjectEnvelope) -> Result<(
     })
 }
 
+pub fn save_envelope_atomic_with_report(
+    path: &Path,
+    envelope: &ProjectEnvelope,
+    policy: AtomicWriteRetryPolicy,
+) -> Result<AtomicWriteOutcome, PersistError> {
+    let payload = encode_envelope_json(envelope)?;
+    write_bytes_atomic_with_policy(path, payload.as_bytes(), policy).map_err(|source| {
+        PersistError::AtomicWrite {
+            target: path.to_path_buf(),
+            source,
+        }
+    })
+}
+
 pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let _outcome = write_bytes_atomic_with_policy(path, bytes, AtomicWriteRetryPolicy::default())?;
+    Ok(())
+}
+
+pub fn write_bytes_atomic_with_policy(
+    path: &Path,
+    bytes: &[u8],
+    policy: AtomicWriteRetryPolicy,
+) -> std::io::Result<AtomicWriteOutcome> {
+    let mut ops = StdAtomicFileOps;
+    let use_two_phase = cfg!(not(unix));
+    write_bytes_atomic_with_ops(path, bytes, policy, use_two_phase, &mut ops)
+}
+
+pub fn write_bytes_atomic_with_ops<O: AtomicFileOps>(
+    path: &Path,
+    bytes: &[u8],
+    policy: AtomicWriteRetryPolicy,
+    use_two_phase_replace: bool,
+    ops: &mut O,
+) -> std::io::Result<AtomicWriteOutcome> {
     let parent = match path.parent() {
         Some(dir) if !dir.as_os_str().is_empty() => dir,
         _ => Path::new("."),
@@ -206,32 +403,113 @@ pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let seq = TEMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp_path = parent.join(format!(".{file_name}.tmp.{pid}.{seq}"));
 
-    let write_result = (|| -> std::io::Result<()> {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp_path)?;
-        file.write_all(bytes)?;
-        file.flush()?;
-        file.sync_all()?;
-        drop(file);
-        replace_file_atomic(&tmp_path, path, parent, file_name, pid, seq)?;
-        sync_file_write_handle(path)?;
-        sync_parent_dir(parent)?;
-        Ok(())
-    })();
-
-    if let Err(source) = write_result {
-        let _ = fs::remove_file(&tmp_path);
+    if let Err(source) = ops.stage_temp_file(&tmp_path, bytes) {
+        let _ = ops.remove_file(&tmp_path);
         return Err(source);
     }
 
-    Ok(())
+    let mut warnings = Vec::new();
+    let replace_result = if use_two_phase_replace {
+        let replace_ctx = TwoPhaseReplaceContext {
+            tmp_path: &tmp_path,
+            target: path,
+            parent,
+            file_name,
+            pid,
+            seq,
+        };
+        replace_file_two_phase_with_ops(&replace_ctx, policy, ops, &mut warnings)
+    } else {
+        replace_file_direct_with_ops(&tmp_path, path, policy, ops)
+    };
+
+    let replace_attempts = match replace_result {
+        Ok(attempts) => attempts,
+        Err(source) => {
+            let _ = ops.remove_file(&tmp_path);
+            return Err(source);
+        }
+    };
+
+    let sync_attempts = post_replace_sync_with_ops(path, policy, ops, &mut warnings)?;
+
+    if let Err(err) = ops.sync_parent_dir(parent)
+        && !is_transient_file_lock_error(&err)
+    {
+        return Err(err);
+    }
+
+    Ok(AtomicWriteOutcome {
+        bytes_written: bytes.len() as u64,
+        replace_attempts,
+        sync_attempts,
+        warnings,
+    })
 }
 
 pub fn sync_file_write_handle(path: &Path) -> std::io::Result<()> {
-    let file = OpenOptions::new().write(true).open(path)?;
-    file.sync_all()
+    let _attempts = sync_file_write_handle_with_policy(path, AtomicWriteRetryPolicy::default())?;
+    Ok(())
+}
+
+pub fn sync_file_write_handle_with_policy(
+    path: &Path,
+    policy: AtomicWriteRetryPolicy,
+) -> std::io::Result<usize> {
+    let mut ops = StdAtomicFileOps;
+    sync_file_write_handle_with_ops(path, policy, &mut ops)
+}
+
+pub fn sync_file_write_handle_with_ops<O: AtomicFileOps>(
+    path: &Path,
+    policy: AtomicWriteRetryPolicy,
+    ops: &mut O,
+) -> std::io::Result<usize> {
+    retry_transient_io(policy, ops, |inner_ops| {
+        inner_ops.sync_file_write_handle(path)
+    })
+    .map(|(_, attempts)| attempts)
+}
+
+pub fn detect_orphan_backups(target: &Path) -> std::io::Result<Vec<OrphanBackupCandidate>> {
+    let parent = match target.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => dir,
+        _ => Path::new("."),
+    };
+    let Some(file_name) = target.file_name().and_then(|name| name.to_str()) else {
+        return Ok(Vec::new());
+    };
+    let prefix = format!(".{file_name}.bak.");
+    let mut candidates = Vec::new();
+
+    let entries = match fs::read_dir(parent) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => return Err(err),
+    };
+
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        if !name_str.starts_with(&prefix) {
+            continue;
+        }
+        let metadata = entry.metadata()?;
+        if !metadata.is_file() {
+            continue;
+        }
+        candidates.push(OrphanBackupCandidate {
+            target_path: target.to_path_buf(),
+            backup_path: entry.path(),
+            byte_len: metadata.len(),
+        });
+    }
+
+    candidates.sort_by(|a, b| a.backup_path.cmp(&b.backup_path));
+    Ok(candidates)
 }
 
 pub fn load_file(path: &Path, registry: &dyn NodeRegistry) -> Result<LoadOutcome, PersistError> {
@@ -255,46 +533,125 @@ fn collect_unknown_fields(
     }
 }
 
-#[cfg(unix)]
-fn replace_file_atomic(
-    tmp_path: &Path,
-    target: &Path,
-    _parent: &Path,
-    _file_name: &str,
-    _pid: u32,
-    _seq: u64,
-) -> std::io::Result<()> {
-    fs::rename(tmp_path, target)
-}
+fn retry_transient_io<O, T, F>(
+    policy: AtomicWriteRetryPolicy,
+    ops: &mut O,
+    mut op: F,
+) -> std::io::Result<(T, usize)>
+where
+    O: AtomicFileOps,
+    F: FnMut(&mut O) -> std::io::Result<T>,
+{
+    let max_attempts = policy.effective_max_attempts();
+    let mut elapsed_ms = 0_u64;
+    let mut attempt = 0_usize;
 
-#[cfg(not(unix))]
-fn replace_file_atomic(
-    tmp_path: &Path,
-    target: &Path,
-    parent: &Path,
-    file_name: &str,
-    pid: u32,
-    seq: u64,
-) -> std::io::Result<()> {
-    match fs::rename(tmp_path, target) {
-        Ok(()) => Ok(()),
-        Err(first_err) => {
-            if !target.exists() || target.is_dir() {
-                return Err(first_err);
-            }
-            let backup_path = parent.join(format!(".{file_name}.bak.{pid}.{seq}"));
-            fs::rename(target, &backup_path)?;
-            match fs::rename(tmp_path, target) {
-                Ok(()) => {
-                    let _ = fs::remove_file(&backup_path);
-                    Ok(())
+    loop {
+        attempt += 1;
+        match op(ops) {
+            Ok(val) => return Ok((val, attempt)),
+            Err(err) => {
+                if attempt >= max_attempts || !is_transient_file_lock_error(&err) {
+                    return Err(err);
                 }
-                Err(second_err) => {
-                    let _ = fs::rename(&backup_path, target);
-                    Err(second_err)
-                }
+                let delay_ms = policy.delay_for_retry(attempt - 1, elapsed_ms);
+                elapsed_ms = elapsed_ms.saturating_add(delay_ms);
+                ops.sleep(Duration::from_millis(delay_ms));
             }
         }
+    }
+}
+
+fn replace_file_direct_with_ops<O: AtomicFileOps>(
+    tmp_path: &Path,
+    target: &Path,
+    policy: AtomicWriteRetryPolicy,
+    ops: &mut O,
+) -> std::io::Result<usize> {
+    retry_transient_io(policy, ops, |inner_ops| inner_ops.rename(tmp_path, target))
+        .map(|(_, attempts)| attempts)
+}
+
+struct TwoPhaseReplaceContext<'a> {
+    tmp_path: &'a Path,
+    target: &'a Path,
+    parent: &'a Path,
+    file_name: &'a str,
+    pid: u32,
+    seq: u64,
+}
+
+fn replace_file_two_phase_with_ops<O: AtomicFileOps>(
+    ctx: &TwoPhaseReplaceContext<'_>,
+    policy: AtomicWriteRetryPolicy,
+    ops: &mut O,
+    warnings: &mut Vec<WriteWarning>,
+) -> std::io::Result<usize> {
+    let max_attempts = policy.effective_max_attempts();
+    let mut total_attempts = 0_usize;
+
+    match retry_transient_io(policy, ops, |inner_ops| {
+        inner_ops.rename(ctx.tmp_path, ctx.target)
+    }) {
+        Ok(((), attempts)) => return Ok(attempts),
+        Err(first_err) => {
+            total_attempts = total_attempts.saturating_add(max_attempts);
+            if !ops.exists(ctx.target) || ops.is_dir(ctx.target) {
+                return Err(first_err);
+            }
+        }
+    }
+
+    let backup_path = ctx
+        .parent
+        .join(format!(".{}.bak.{}.{}", ctx.file_name, ctx.pid, ctx.seq));
+    let (_, backup_attempts) = retry_transient_io(policy, ops, |inner_ops| {
+        inner_ops.rename(ctx.target, &backup_path)
+    })?;
+    total_attempts = total_attempts.saturating_add(backup_attempts);
+
+    match retry_transient_io(policy, ops, |inner_ops| {
+        inner_ops.rename(ctx.tmp_path, ctx.target)
+    }) {
+        Ok(((), swap_attempts)) => {
+            total_attempts = total_attempts.saturating_add(swap_attempts);
+            if let Err(cleanup_err) =
+                retry_transient_io(policy, ops, |inner_ops| inner_ops.remove_file(&backup_path))
+            {
+                warnings.push(WriteWarning::BackupCleanupDeferred {
+                    backup_path,
+                    reason: cleanup_err.to_string(),
+                });
+            }
+            Ok(total_attempts)
+        }
+        Err(second_err) => {
+            let _ = retry_transient_io(policy, ops, |inner_ops| {
+                inner_ops.rename(&backup_path, ctx.target)
+            });
+            Err(second_err)
+        }
+    }
+}
+
+fn post_replace_sync_with_ops<O: AtomicFileOps>(
+    path: &Path,
+    policy: AtomicWriteRetryPolicy,
+    ops: &mut O,
+    warnings: &mut Vec<WriteWarning>,
+) -> std::io::Result<usize> {
+    match sync_file_write_handle_with_ops(path, policy, ops) {
+        Ok(attempts) => Ok(attempts),
+        Err(err) if is_transient_file_lock_error(&err) => {
+            let attempts = policy.effective_max_attempts();
+            warnings.push(WriteWarning::PostSyncDeferred {
+                path: path.to_path_buf(),
+                attempts,
+                reason: err.to_string(),
+            });
+            Ok(attempts)
+        }
+        Err(err) => Err(err),
     }
 }
 
