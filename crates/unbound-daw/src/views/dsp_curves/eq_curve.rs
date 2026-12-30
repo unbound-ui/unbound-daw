@@ -7,6 +7,8 @@ use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
+use crate::views::dsp_curves::theme::DspCurvePalette;
+
 use crate::views::dsp_curves::biquad_response::{
     DEFAULT_SAMPLE_RATE_HZ, EQ_MAX_FREQ_HZ, EQ_MAX_GAIN_DB, EQ_MAX_Q, EQ_MIN_FREQ_HZ,
     EQ_MIN_GAIN_DB, EQ_MIN_Q, EqBandKind, EqBandSpec, bands_from_parametric_eq_params,
@@ -668,18 +670,7 @@ fn band_kind_index(kind: EqBandKind) -> usize {
 }
 
 fn band_accent_color(band_id: u8, dark: bool) -> Draw2dColor {
-    match (band_id.saturating_sub(1) % 5, dark) {
-        (0, true) => Draw2dColor::Rgba([244, 114, 182, 245]),
-        (0, false) => Draw2dColor::Rgba([219, 39, 119, 245]),
-        (1, true) => Draw2dColor::Rgba([251, 146, 60, 245]),
-        (1, false) => Draw2dColor::Rgba([234, 88, 12, 245]),
-        (2, true) => Draw2dColor::Rgba([56, 189, 248, 250]),
-        (2, false) => Draw2dColor::Rgba([2, 132, 199, 250]),
-        (3, true) => Draw2dColor::Rgba([74, 222, 128, 245]),
-        (3, false) => Draw2dColor::Rgba([22, 163, 74, 245]),
-        (_, true) => Draw2dColor::Rgba([167, 139, 250, 245]),
-        (_, false) => Draw2dColor::Rgba([124, 58, 237, 245]),
-    }
+    DspCurvePalette::eq_band_accent(band_id, dark)
 }
 
 pub fn build_eq_curve_canvas_commands(
@@ -698,46 +689,15 @@ pub fn build_eq_curve_canvas_commands(
     };
     let bounds = EqPlotBounds::from_canvas_size(Vec2::new(w, h));
     let dark = is_dark_theme(props.theme);
-    let bg = if dark {
-        Draw2dColor::Rgba([16, 20, 29, 255])
-    } else {
-        Draw2dColor::Rgba([246, 248, 252, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([46, 56, 74, 255])
-    } else {
-        Draw2dColor::Rgba([206, 214, 226, 255])
-    };
-    let grid = if dark {
-        Draw2dColor::Rgba([38, 46, 62, 255])
-    } else {
-        Draw2dColor::Rgba([220, 226, 236, 255])
-    };
-    let zero_axis = if dark {
-        Draw2dColor::Rgba([92, 108, 136, 255])
-    } else {
-        Draw2dColor::Rgba([144, 156, 176, 255])
-    };
-    let label_color = if dark {
-        Draw2dColor::Rgba([168, 180, 202, 255])
-    } else {
-        Draw2dColor::Rgba([76, 88, 108, 255])
-    };
-    let composite_color = if dark {
-        Draw2dColor::Rgba([240, 248, 255, 255])
-    } else {
-        Draw2dColor::Rgba([15, 23, 42, 255])
-    };
-    let spectrum_fill = if dark {
-        Draw2dColor::Rgba([56, 189, 248, 44])
-    } else {
-        Draw2dColor::Rgba([14, 116, 144, 34])
-    };
-    let spectrum_stroke = if dark {
-        Draw2dColor::Rgba([125, 211, 252, 95])
-    } else {
-        Draw2dColor::Rgba([14, 116, 144, 82])
-    };
+    let palette = DspCurvePalette::for_theme(dark);
+    let bg = palette.bg;
+    let border = palette.border;
+    let grid = palette.grid;
+    let zero_axis = palette.zero_axis;
+    let label_color = palette.label;
+    let composite_color = palette.composite;
+    let spectrum_fill = palette.spectrum_fill;
+    let spectrum_stroke = palette.spectrum_stroke;
 
     let mut cmds = Vec::with_capacity(256);
     cmds.push(Draw2dCommand::RoundedRect {
@@ -912,7 +872,7 @@ pub fn build_eq_curve_canvas_commands(
         let accent = if band.enabled {
             band_accent_color(band.id, dark)
         } else {
-            Draw2dColor::Rgba([128, 136, 150, 210])
+            palette.disabled_band
         };
 
         if is_selected || is_hovered {
@@ -941,7 +901,7 @@ pub fn build_eq_curve_canvas_commands(
                 band.id.to_string(),
                 9.0,
                 if band.enabled {
-                    Draw2dColor::Rgba([12, 16, 24, 255])
+                    palette.band_label_on_accent
                 } else {
                     label_color
                 },

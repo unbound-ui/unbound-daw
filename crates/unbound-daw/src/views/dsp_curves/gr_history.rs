@@ -6,6 +6,8 @@ use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
+use crate::views::dsp_curves::theme::DspCurvePalette;
+
 use crate::views::dsp_curves::copy::{
     COPY_COMP_LABEL_ATTACK, COPY_COMP_LABEL_RELEASE, COPY_GR_ACC_CANVAS, COPY_GR_CLEAR_HISTORY,
     COPY_GR_ENVELOPE_BALANCED, COPY_GR_ENVELOPE_FAST, COPY_GR_ENVELOPE_SMOOTH,
@@ -208,46 +210,15 @@ pub fn build_gr_history_canvas_commands(props: &GrHistoryViewProps<'_>) -> Vec<D
         140.0
     };
     let dark = is_dark_theme(props.theme);
-    let bg = if dark {
-        Draw2dColor::Rgba([16, 20, 29, 255])
-    } else {
-        Draw2dColor::Rgba([246, 248, 252, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([46, 56, 74, 255])
-    } else {
-        Draw2dColor::Rgba([206, 214, 226, 255])
-    };
-    let grid = if dark {
-        Draw2dColor::Rgba([38, 46, 62, 255])
-    } else {
-        Draw2dColor::Rgba([220, 226, 236, 255])
-    };
-    let text_color = if dark {
-        Draw2dColor::Rgba([176, 188, 208, 255])
-    } else {
-        Draw2dColor::Rgba([76, 88, 108, 255])
-    };
-    let input_color = if dark {
-        Draw2dColor::Rgba([162, 174, 194, 210])
-    } else {
-        Draw2dColor::Rgba([116, 128, 146, 215])
-    };
-    let output_color = if dark {
-        Draw2dColor::Rgba([56, 189, 248, 235])
-    } else {
-        Draw2dColor::Rgba([2, 132, 199, 235])
-    };
-    let gr_fill = if dark {
-        Draw2dColor::Rgba([249, 115, 22, 112])
-    } else {
-        Draw2dColor::Rgba([234, 88, 12, 92])
-    };
-    let gr_stroke = if dark {
-        Draw2dColor::Rgba([251, 146, 60, 245])
-    } else {
-        Draw2dColor::Rgba([220, 68, 18, 245])
-    };
+    let palette = DspCurvePalette::for_theme(dark);
+    let bg = palette.bg;
+    let border = palette.border;
+    let grid = palette.grid;
+    let text_color = palette.gr_label;
+    let input_color = palette.input_trace;
+    let output_color = palette.output_trace;
+    let gr_fill = palette.gr_fill;
+    let gr_stroke = palette.gr_stroke;
 
     let pad_l = 36.0_f32;
     let pad_r = 10.0_f32;
