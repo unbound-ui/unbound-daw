@@ -31,6 +31,7 @@ pub mod preset_library;
 pub mod preview;
 pub mod project_archive;
 pub mod project_doctor;
+pub mod recovery_guard;
 pub mod sampler_mastering;
 pub mod sandbox;
 pub mod session_launcher;

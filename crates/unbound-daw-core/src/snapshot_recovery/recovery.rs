@@ -1,8 +1,11 @@
-use std::fs;
 use std::path::Path;
 
 use crate::patch::NodeRegistry;
 use crate::persistence::{LoadOutcome, write_bytes_atomic};
+use crate::recovery_guard::{
+    DEFAULT_MAX_COMPRESSED_FRAME_BYTES, DEFAULT_MAX_JSON_DEPTH, check_json_bytes_depth,
+    read_sandboxed_frame_file, validate_no_nul_bytes,
+};
 
 use super::codec::{DeltaOp, apply_json_delta};
 use super::journal::{SnapshotManifest, write_manifest_file};
@@ -115,6 +118,7 @@ pub fn recover_and_commit_target(
     target_project_path: &Path,
     registry: &dyn NodeRegistry,
 ) -> Result<RecoveryReport, SnapshotRecoveryError> {
+    validate_no_nul_bytes(target_project_path)?;
     let recovery = match target_seq {
         Some(seq) => recover_to_checkpoint(dir, seq, registry)?,
         None => recover_latest_healthy(dir, registry)?,
@@ -181,28 +185,24 @@ fn reconstruct_at_seq(
         return Err(SnapshotRecoveryError::NoHealthyCheckpoint);
     }
 
-    let base_path = dir.join(&first.file_name);
-    let base_bytes = fs::read(&base_path).map_err(|source| SnapshotRecoveryError::Io {
-        path: base_path,
-        source,
-    })?;
+    let base_bytes =
+        read_sandboxed_frame_file(dir, &first.file_name, DEFAULT_MAX_COMPRESSED_FRAME_BYTES)?;
     let base_frame = verify_frame_bytes(&base_bytes, Some(first.seq), None, None)?;
+    check_json_bytes_depth(&base_frame.uncompressed_payload, DEFAULT_MAX_JSON_DEPTH)?;
     let mut state: serde_json::Value = serde_json::from_slice(&base_frame.uncompressed_payload)?;
     let mut last_sha = base_frame.frame_sha256;
     let mut replayed_deltas = 0usize;
 
     for entry in chain.into_iter().skip(1) {
-        let delta_path = dir.join(&entry.file_name);
-        let delta_bytes = fs::read(&delta_path).map_err(|source| SnapshotRecoveryError::Io {
-            path: delta_path,
-            source,
-        })?;
+        let delta_bytes =
+            read_sandboxed_frame_file(dir, &entry.file_name, DEFAULT_MAX_COMPRESSED_FRAME_BYTES)?;
         let frame = verify_frame_bytes(
             &delta_bytes,
             Some(entry.seq),
             Some(last_sha.as_str()),
             Some(entry.seq.saturating_sub(1)),
         )?;
+        check_json_bytes_depth(&frame.uncompressed_payload, DEFAULT_MAX_JSON_DEPTH)?;
         let ops: Vec<DeltaOp> = serde_json::from_slice(&frame.uncompressed_payload)?;
         apply_json_delta(entry.seq, &mut state, &ops)?;
         last_sha = frame.frame_sha256;

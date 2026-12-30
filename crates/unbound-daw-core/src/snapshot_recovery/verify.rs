@@ -7,6 +7,11 @@ use serde::{Deserialize, Serialize};
 use crate::bundle::sha256_hex;
 use crate::patch::NodeRegistry;
 use crate::persistence::{LoadOutcome, SCHEMA_VERSION_V1, decode_json};
+use crate::recovery_guard::{
+    DEFAULT_MAX_COMPRESSED_FRAME_BYTES, DEFAULT_MAX_JSON_DEPTH, RecoveryGuardError,
+    RecoveryGuardPolicy, check_frame_section_limits, check_json_bytes_depth,
+    read_sandboxed_frame_file, validate_frame_file_name,
+};
 
 use super::codec::{SnapshotFrameHeader, decompress_bytes};
 use super::journal::{ManifestEntry, SnapshotManifest, read_manifest_file};
@@ -57,6 +62,7 @@ pub struct ManifestRebuildReport {
 }
 
 pub fn parse_frame_file_name(file_name: &str) -> Option<(SnapshotFrameKind, u64)> {
+    validate_frame_file_name(file_name).ok()?;
     let stem = file_name.strip_suffix(".udsnap")?;
     if let Some(seq_str) = stem.strip_prefix("base_") {
         let seq = seq_str.parse::<u64>().ok()?;
@@ -113,25 +119,25 @@ pub fn rebuild_manifest_from_disk(
 
     for (seq, file_kind, file_name) in disk_frames {
         max_seen_seq = max_seen_seq.max(seq);
-        let path = dir.join(&file_name);
-        let raw = match fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(err) => {
-                skipped_corrupt_files.push(FrameVerificationIssue {
-                    seq,
-                    file_name,
-                    reason: format!("failed to read frame file: {err}"),
-                });
-                if file_kind == SnapshotFrameKind::Base {
-                    broken_bases.insert(seq);
-                } else if let Some(prev_seq) = seq.checked_sub(1)
-                    && let Some(&prev_base) = base_by_seq.get(&prev_seq)
-                {
-                    broken_bases.insert(prev_base);
+        let raw =
+            match read_sandboxed_frame_file(dir, &file_name, DEFAULT_MAX_COMPRESSED_FRAME_BYTES) {
+                Ok(bytes) => bytes,
+                Err(err) => {
+                    skipped_corrupt_files.push(FrameVerificationIssue {
+                        seq,
+                        file_name,
+                        reason: format!("failed to read frame file: {err}"),
+                    });
+                    if file_kind == SnapshotFrameKind::Base {
+                        broken_bases.insert(seq);
+                    } else if let Some(prev_seq) = seq.checked_sub(1)
+                        && let Some(&prev_base) = base_by_seq.get(&prev_seq)
+                    {
+                        broken_bases.insert(prev_base);
+                    }
+                    continue;
                 }
-                continue;
-            }
-        };
+            };
 
         let expected_parent = match file_kind {
             SnapshotFrameKind::Base => None,
@@ -269,6 +275,7 @@ pub fn load_or_rebuild_manifest(
             let is_not_found = matches!(
                 &err,
                 SnapshotRecoveryError::Io { source, .. }
+                    | SnapshotRecoveryError::SecurityGuard(RecoveryGuardError::Io { source, .. })
                     if source.kind() == std::io::ErrorKind::NotFound
             );
             let mut rebuilt = rebuild_manifest_from_disk(dir)?;
@@ -299,18 +306,30 @@ pub fn verify_frame_bytes(
         return Err(SnapshotRecoveryError::MagicMismatch);
     }
 
-    let header_len = u32::from_le_bytes(bytes[8..12].try_into().map_err(|_| {
+    let header_len_u32 = u32::from_le_bytes(bytes[8..12].try_into().map_err(|_| {
         SnapshotRecoveryError::TruncatedPayload {
             expected_min: min_len,
             actual: bytes.len(),
         }
-    })?) as usize;
-    let compressed_len = u64::from_le_bytes(bytes[12..20].try_into().map_err(|_| {
+    })?);
+    let header_len =
+        usize::try_from(header_len_u32).map_err(|_| SnapshotRecoveryError::TruncatedPayload {
+            expected_min: usize::MAX,
+            actual: bytes.len(),
+        })?;
+    let compressed_len_u64 = u64::from_le_bytes(bytes[12..20].try_into().map_err(|_| {
         SnapshotRecoveryError::TruncatedPayload {
             expected_min: min_len,
             actual: bytes.len(),
         }
-    })?) as usize;
+    })?);
+    let compressed_len = usize::try_from(compressed_len_u64).map_err(|_| {
+        SnapshotRecoveryError::TruncatedPayload {
+            expected_min: usize::MAX,
+            actual: bytes.len(),
+        }
+    })?;
+    check_frame_section_limits(header_len, compressed_len, RecoveryGuardPolicy::default())?;
 
     let Some(header_end) = prefix_len.checked_add(header_len) else {
         return Err(SnapshotRecoveryError::TruncatedPayload {
@@ -344,6 +363,7 @@ pub fn verify_frame_bytes(
         .to_owned();
     let actual_frame_sha256 = sha256_hex(&bytes[..payload_end]);
 
+    check_json_bytes_depth(&bytes[prefix_len..header_end], DEFAULT_MAX_JSON_DEPTH)?;
     let header: SnapshotFrameHeader = serde_json::from_slice(&bytes[prefix_len..header_end])?;
     if header.format_version != SNAPSHOT_FORMAT_VERSION_V1 {
         return Err(SnapshotRecoveryError::UnsupportedVersion {
@@ -419,6 +439,7 @@ pub fn verify_frame_bytes(
             last_healthy_seq,
         });
     }
+    check_json_bytes_depth(&uncompressed_payload, DEFAULT_MAX_JSON_DEPTH)?;
 
     Ok(DecodedFrame {
         header,
@@ -431,6 +452,7 @@ pub fn verify_project_envelope_json(
     raw: &[u8],
     registry: &dyn NodeRegistry,
 ) -> Result<LoadOutcome, SnapshotRecoveryError> {
+    check_json_bytes_depth(raw, DEFAULT_MAX_JSON_DEPTH)?;
     let text = String::from_utf8(raw.to_vec())?;
     Ok(decode_json(&text, registry)?)
 }
@@ -463,8 +485,11 @@ pub fn diagnose_checkpoint_chain(dir: &Path, manifest: &SnapshotManifest) -> Cha
             continue;
         }
 
-        let path = dir.join(&entry.file_name);
-        let raw = match fs::read(&path) {
+        let raw = match read_sandboxed_frame_file(
+            dir,
+            &entry.file_name,
+            DEFAULT_MAX_COMPRESSED_FRAME_BYTES,
+        ) {
             Ok(bytes) => bytes,
             Err(err) => {
                 if first_corrupt_seq.is_none() {

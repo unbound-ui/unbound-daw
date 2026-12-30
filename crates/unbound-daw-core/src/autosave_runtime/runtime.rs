@@ -11,6 +11,7 @@ use crate::patch::NodeRegistry;
 use crate::persistence::{
     OrphanBackupCandidate, detect_orphan_backups, encode_envelope_json, write_bytes_atomic,
 };
+use crate::recovery_guard::validate_no_nul_bytes;
 use crate::snapshot_recovery::{
     FrameVerificationIssue, ManifestEntry, RetentionPolicy, SelfHealedRecoveryReport,
     SnapshotFrameKind, SnapshotJournal, diagnose_checkpoint_chain, load_or_rebuild_manifest,
@@ -436,6 +437,7 @@ pub fn recover_workspace_after_crash(
         recover_latest_healthy_with_self_heal(workspace_dir, persist_rebuilt_manifest, registry)?;
 
     let committed_target_path = if let Some(target) = target_project_path {
+        validate_no_nul_bytes(target)?;
         let envelope = healed.recovery.outcome.clone().into_envelope();
         let json = encode_envelope_json(&envelope)?;
         write_bytes_atomic(target, json.as_bytes()).map_err(|source| AutosaveRuntimeError::Io {

@@ -4,6 +4,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::bundle::sha256_hex;
 use crate::persistence::{ProjectEnvelope, SCHEMA_VERSION_V1};
+use crate::recovery_guard::{
+    DEFAULT_MAX_JSON_DEPTH, Lz77Budget, check_delta_ops_depth, check_json_value_depth,
+    validate_lz77_budget_prealloc, validate_lz77_step_budget,
+};
 
 use super::{
     COMPRESS_MAGIC, COMPRESS_VERSION_V1, FRAME_MAGIC, SNAPSHOT_FORMAT_VERSION_V1,
@@ -51,24 +55,34 @@ pub struct SnapshotFrameHeader {
     pub compressed_len: u64,
 }
 
-pub fn canonicalize_json_value(value: serde_json::Value) -> serde_json::Value {
-    match value {
-        serde_json::Value::Object(map) => {
-            let mut sorted = BTreeMap::new();
-            for (k, v) in map {
-                sorted.insert(k, canonicalize_json_value(v));
+pub fn canonicalize_json_value(mut value: serde_json::Value) -> serde_json::Value {
+    let mut stack: Vec<&mut serde_json::Value> = vec![&mut value];
+    while let Some(current) = stack.pop() {
+        match current {
+            serde_json::Value::Object(map) => {
+                let taken = std::mem::take(map);
+                let mut sorted = BTreeMap::new();
+                for (k, v) in taken {
+                    sorted.insert(k, v);
+                }
+                let mut out = serde_json::Map::with_capacity(sorted.len());
+                for (k, v) in sorted {
+                    out.insert(k, v);
+                }
+                *map = out;
+                for v in map.values_mut() {
+                    stack.push(v);
+                }
             }
-            let mut out = serde_json::Map::with_capacity(sorted.len());
-            for (k, v) in sorted {
-                out.insert(k, v);
+            serde_json::Value::Array(items) => {
+                for item in items.iter_mut() {
+                    stack.push(item);
+                }
             }
-            serde_json::Value::Object(out)
+            _ => {}
         }
-        serde_json::Value::Array(items) => {
-            serde_json::Value::Array(items.into_iter().map(canonicalize_json_value).collect())
-        }
-        other => other,
     }
+    value
 }
 
 pub fn encode_canonical_envelope_bytes(
@@ -88,7 +102,7 @@ pub fn encode_canonical_envelope_bytes(
 pub fn compute_json_delta(base: &serde_json::Value, target: &serde_json::Value) -> Vec<DeltaOp> {
     let mut ops = Vec::new();
     let mut path = Vec::new();
-    diff_recursive(base, target, &mut path, &mut ops);
+    diff_recursive(base, target, &mut path, &mut ops, 0);
     ops
 }
 
@@ -97,8 +111,16 @@ fn diff_recursive(
     target: &serde_json::Value,
     path: &mut Vec<DeltaKey>,
     ops: &mut Vec<DeltaOp>,
+    depth: usize,
 ) {
     if base == target {
+        return;
+    }
+    if depth >= DEFAULT_MAX_JSON_DEPTH {
+        ops.push(DeltaOp::Set {
+            path: path.clone(),
+            value: canonicalize_json_value(target.clone()),
+        });
         return;
     }
     match (base, target) {
@@ -113,7 +135,7 @@ fn diff_recursive(
             for key in keys.into_keys() {
                 path.push(DeltaKey::Key(key.to_owned()));
                 match (bm.get(key), tm.get(key)) {
-                    (Some(bv), Some(tv)) => diff_recursive(bv, tv, path, ops),
+                    (Some(bv), Some(tv)) => diff_recursive(bv, tv, path, ops, depth + 1),
                     (None, Some(tv)) => ops.push(DeltaOp::Set {
                         path: path.clone(),
                         value: canonicalize_json_value(tv.clone()),
@@ -128,7 +150,7 @@ fn diff_recursive(
             for (idx, (bv, tv)) in ba.iter().zip(ta.iter()).enumerate() {
                 if bv != tv {
                     path.push(DeltaKey::Index(idx));
-                    diff_recursive(bv, tv, path, ops);
+                    diff_recursive(bv, tv, path, ops, depth + 1);
                     path.pop();
                 }
             }
@@ -147,6 +169,8 @@ pub fn apply_json_delta(
     base: &mut serde_json::Value,
     ops: &[DeltaOp],
 ) -> Result<(), SnapshotRecoveryError> {
+    check_json_value_depth(base, DEFAULT_MAX_JSON_DEPTH)?;
+    check_delta_ops_depth(ops, DEFAULT_MAX_JSON_DEPTH)?;
     for op in ops {
         match op {
             DeltaOp::Set { path, value } => {
@@ -402,6 +426,13 @@ fn flush_literals(tokens: &mut Vec<u8>, lit_buf: &mut Vec<u8>) {
 }
 
 pub fn decompress_bytes(compressed: &[u8]) -> Result<Vec<u8>, SnapshotRecoveryError> {
+    decompress_bytes_with_budget(compressed, Lz77Budget::default())
+}
+
+pub fn decompress_bytes_with_budget(
+    compressed: &[u8],
+    budget: Lz77Budget,
+) -> Result<Vec<u8>, SnapshotRecoveryError> {
     let header_len = 4 + 1 + 8 + 8;
     if compressed.len() < header_len {
         return Err(SnapshotRecoveryError::CorruptCompression {
@@ -418,16 +449,22 @@ pub fn decompress_bytes(compressed: &[u8]) -> Result<Vec<u8>, SnapshotRecoveryEr
             reason: format!("unsupported compression version {}", compressed[4]),
         });
     }
-    let expected_uncompressed = u64::from_le_bytes(compressed[5..13].try_into().map_err(|_| {
-        SnapshotRecoveryError::CorruptCompression {
-            reason: "invalid uncompressed length bytes".to_owned(),
-        }
-    })?) as usize;
-    let payload_len = u64::from_le_bytes(compressed[13..21].try_into().map_err(|_| {
+    let expected_uncompressed_u64 =
+        u64::from_le_bytes(compressed[5..13].try_into().map_err(|_| {
+            SnapshotRecoveryError::CorruptCompression {
+                reason: "invalid uncompressed length bytes".to_owned(),
+            }
+        })?);
+    let payload_len_u64 = u64::from_le_bytes(compressed[13..21].try_into().map_err(|_| {
         SnapshotRecoveryError::CorruptCompression {
             reason: "invalid payload length bytes".to_owned(),
         }
-    })?) as usize;
+    })?);
+    let payload_len = usize::try_from(payload_len_u64).map_err(|_| {
+        SnapshotRecoveryError::CorruptCompression {
+            reason: "compressed payload length exceeds platform address space".to_owned(),
+        }
+    })?;
     let Some(end) = header_len.checked_add(payload_len) else {
         return Err(SnapshotRecoveryError::CorruptCompression {
             reason: "compressed payload length overflow".to_owned(),
@@ -442,8 +479,11 @@ pub fn decompress_bytes(compressed: &[u8]) -> Result<Vec<u8>, SnapshotRecoveryEr
         });
     }
 
+    let expected_uncompressed =
+        validate_lz77_budget_prealloc(expected_uncompressed_u64, compressed.len(), budget)?;
+
     let tokens = &compressed[header_len..end];
-    let mut out = Vec::with_capacity(expected_uncompressed.min(16 * 1024 * 1024));
+    let mut out = Vec::with_capacity(expected_uncompressed.min(64 * 1024));
     let mut pos = 0usize;
 
     while pos < tokens.len() {
@@ -461,7 +501,13 @@ pub fn decompress_bytes(compressed: &[u8]) -> Result<Vec<u8>, SnapshotRecoveryEr
                     reason: "literal run exceeds input".to_owned(),
                 });
             }
-            if out.len().saturating_add(lit_len) > expected_uncompressed {
+            let Some(next_len) = out.len().checked_add(lit_len) else {
+                return Err(SnapshotRecoveryError::CorruptCompression {
+                    reason: "decompressed output length overflow".to_owned(),
+                });
+            };
+            validate_lz77_step_budget(next_len, compressed.len(), budget)?;
+            if next_len > expected_uncompressed {
                 return Err(SnapshotRecoveryError::CorruptCompression {
                     reason: "decompressed output exceeds expected length".to_owned(),
                 });
@@ -482,13 +528,24 @@ pub fn decompress_bytes(compressed: &[u8]) -> Result<Vec<u8>, SnapshotRecoveryEr
                     reason: format!("invalid back-reference distance {dist}"),
                 });
             }
-            if out.len().saturating_add(match_len) > expected_uncompressed {
+            let Some(next_len) = out.len().checked_add(match_len) else {
+                return Err(SnapshotRecoveryError::CorruptCompression {
+                    reason: "decompressed match length overflow".to_owned(),
+                });
+            };
+            validate_lz77_step_budget(next_len, compressed.len(), budget)?;
+            if next_len > expected_uncompressed {
                 return Err(SnapshotRecoveryError::CorruptCompression {
                     reason: "decompressed match exceeds expected length".to_owned(),
                 });
             }
             for _ in 0..match_len {
-                let b = out[out.len() - dist];
+                let src_idx = out.len() - dist;
+                let Some(&b) = out.get(src_idx) else {
+                    return Err(SnapshotRecoveryError::CorruptCompression {
+                        reason: format!("invalid back-reference offset {src_idx}"),
+                    });
+                };
                 out.push(b);
             }
         }

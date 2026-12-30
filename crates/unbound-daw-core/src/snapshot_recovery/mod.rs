@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use thiserror::Error;
 
 use crate::persistence::PersistError;
+use crate::recovery_guard::RecoveryGuardError;
 
 pub mod codec;
 pub mod journal;
@@ -83,12 +84,14 @@ pub enum SnapshotRecoveryError {
     Persist(#[from] PersistError),
     #[error(transparent)]
     Utf8(#[from] std::string::FromUtf8Error),
+    #[error(transparent)]
+    SecurityGuard(#[from] RecoveryGuardError),
 }
 
 pub use codec::{
     DeltaKey, DeltaOp, SnapshotFrameHeader, apply_json_delta, canonicalize_json_value,
-    compress_bytes, compute_json_delta, decompress_bytes, encode_canonical_envelope_bytes,
-    encode_frame_bytes,
+    compress_bytes, compute_json_delta, decompress_bytes, decompress_bytes_with_budget,
+    encode_canonical_envelope_bytes, encode_frame_bytes,
 };
 pub use journal::{
     ManifestEntry, RetentionPolicy, SnapshotJournal, SnapshotManifest, read_manifest_file,
