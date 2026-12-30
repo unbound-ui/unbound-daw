@@ -1,7 +1,9 @@
 use core::f32::consts::TAU;
 
 use super::{
-    PROBE_BAND_COUNT, SpectralBalanceProbe, SpectralBalanceProbeConfig, compute_linear_crest_db,
+    DEFAULT_BALANCE_TOLERANCE_DB, DEFAULT_LOW_CROSSOVER_HZ, DEFAULT_MASKING_WARN_DB,
+    DEFAULT_SIBILANCE_HIGH_HZ, DEFAULT_SIBILANCE_LOW_HZ, DEFAULT_SMOOTHING_COEFF, PROBE_BAND_COUNT,
+    SpectralBalanceProbe, SpectralBalanceProbeConfig, compute_linear_crest_db,
     compute_phase_correlation, sanitize_audio_sample,
 };
 
@@ -255,4 +257,70 @@ fn continuous_4096_blocks_remain_bounded_and_stable() {
     assert!(m.masking_index >= 0.0 && m.masking_index <= 1.0);
     assert!(m.balance_score >= 0.0 && m.balance_score <= 1.0);
     assert!(core::mem::size_of::<SpectralBalanceProbe>() < 8192);
+}
+
+#[test]
+fn config_non_finite_parameters_fall_back_to_safe_defaults() {
+    let values = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+    for v in values {
+        let cfg = SpectralBalanceProbeConfig {
+            sample_rate_hz: 48_000,
+            low_crossover_hz: v,
+            sibilance_low_hz: v,
+            sibilance_high_hz: v,
+            smoothing_coeff: v,
+            masking_warn_db: v,
+            balance_tolerance_db: v,
+        };
+        let mut probe = SpectralBalanceProbe::new(cfg);
+        let safe = probe.config();
+        assert_eq!(safe.low_crossover_hz, DEFAULT_LOW_CROSSOVER_HZ);
+        assert_eq!(safe.sibilance_low_hz, DEFAULT_SIBILANCE_LOW_HZ);
+        assert_eq!(safe.sibilance_high_hz, DEFAULT_SIBILANCE_HIGH_HZ);
+        assert_eq!(safe.smoothing_coeff, DEFAULT_SMOOTHING_COEFF);
+        assert_eq!(safe.masking_warn_db, DEFAULT_MASKING_WARN_DB);
+        assert_eq!(safe.balance_tolerance_db, DEFAULT_BALANCE_TOLERANCE_DB);
+
+        let mut buf = [0.0_f32; 512];
+        fill_sine(&mut buf, 440.0, 48_000.0, 0.5, 0.0);
+        probe.process_stereo_block(&buf, &buf);
+        let m = probe.snapshot();
+        assert!(m.low_band_correlation.is_finite());
+        assert!(m.sibilance_ratio_db.is_finite());
+        assert!(m.balance_score.is_finite());
+    }
+
+    let low_sr_cfg = SpectralBalanceProbeConfig {
+        sample_rate_hz: 8_000,
+        low_crossover_hz: f32::NAN,
+        sibilance_low_hz: f32::NAN,
+        sibilance_high_hz: f32::NAN,
+        smoothing_coeff: f32::NAN,
+        masking_warn_db: f32::NAN,
+        balance_tolerance_db: f32::NAN,
+    };
+    let low_sr_safe = SpectralBalanceProbe::new(low_sr_cfg).config();
+    assert!(low_sr_safe.low_crossover_hz.is_finite());
+    assert!(low_sr_safe.sibilance_low_hz.is_finite());
+    assert!(low_sr_safe.sibilance_high_hz.is_finite());
+    assert!(low_sr_safe.sibilance_low_hz <= 8_000.0 * 0.42);
+    assert!(low_sr_safe.sibilance_high_hz <= 8_000.0 * 0.46);
+    assert!(low_sr_safe.sibilance_high_hz >= low_sr_safe.sibilance_low_hz + 200.0);
+}
+
+#[test]
+fn config_finite_out_of_range_parameters_still_clamp() {
+    let cfg = SpectralBalanceProbeConfig {
+        sample_rate_hz: 48_000,
+        low_crossover_hz: 1.0,
+        sibilance_low_hz: 100.0,
+        sibilance_high_hz: 100.0,
+        smoothing_coeff: 0.0,
+        ..SpectralBalanceProbeConfig::default()
+    };
+    let safe = SpectralBalanceProbe::new(cfg).config();
+    assert_eq!(safe.low_crossover_hz, 20.0);
+    assert_eq!(safe.sibilance_low_hz, 1000.0);
+    assert_eq!(safe.sibilance_high_hz, 1200.0);
+    assert_eq!(safe.smoothing_coeff, 1.0e-5);
 }

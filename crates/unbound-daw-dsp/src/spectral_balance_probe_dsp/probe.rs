@@ -101,14 +101,30 @@ pub struct SpectralBalanceProbe {
 impl SpectralBalanceProbe {
     pub fn new(config: SpectralBalanceProbeConfig) -> Self {
         let safe_sr = config.sample_rate_hz.max(8_000);
-        let safe_low = config.low_crossover_hz.clamp(20.0, (safe_sr as f32) * 0.25);
-        let safe_sib_low = config
-            .sibilance_low_hz
-            .clamp(1000.0, (safe_sr as f32) * 0.42);
-        let safe_sib_high = config
-            .sibilance_high_hz
-            .clamp(safe_sib_low + 200.0, (safe_sr as f32) * 0.46);
-        let safe_smooth = config.smoothing_coeff.clamp(1.0e-5, 1.0);
+        let raw_low = if config.low_crossover_hz.is_finite() {
+            config.low_crossover_hz
+        } else {
+            DEFAULT_LOW_CROSSOVER_HZ
+        };
+        let safe_low = raw_low.clamp(20.0, (safe_sr as f32) * 0.25);
+        let raw_sib_low = if config.sibilance_low_hz.is_finite() {
+            config.sibilance_low_hz
+        } else {
+            DEFAULT_SIBILANCE_LOW_HZ
+        };
+        let safe_sib_low = raw_sib_low.clamp(1000.0, (safe_sr as f32) * 0.42);
+        let raw_sib_high = if config.sibilance_high_hz.is_finite() {
+            config.sibilance_high_hz
+        } else {
+            DEFAULT_SIBILANCE_HIGH_HZ
+        };
+        let safe_sib_high = raw_sib_high.clamp(safe_sib_low + 200.0, (safe_sr as f32) * 0.46);
+        let raw_smooth = if config.smoothing_coeff.is_finite() {
+            config.smoothing_coeff
+        } else {
+            DEFAULT_SMOOTHING_COEFF
+        };
+        let safe_smooth = raw_smooth.clamp(1.0e-5, 1.0);
         let sanitized_config = SpectralBalanceProbeConfig {
             sample_rate_hz: safe_sr,
             low_crossover_hz: safe_low,
