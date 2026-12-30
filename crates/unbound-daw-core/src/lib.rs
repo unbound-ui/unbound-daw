@@ -344,12 +344,14 @@ pub mod vocoder_filterbank_planner;
 pub mod vocoder_studio_bridge;
 
 pub mod ai_session_journal;
+pub mod offline_bounce_queue;
 pub mod onboarding_journey_engine;
 pub mod project_template_foundry;
 pub mod release_stress_harness;
 pub mod restoration_chain_model;
 pub mod spectral_repair;
 pub mod studio_registry;
+pub mod track_freeze_orchestrator;
 pub mod window_layout_model;
 
 pub mod adaptive_layout_solver;

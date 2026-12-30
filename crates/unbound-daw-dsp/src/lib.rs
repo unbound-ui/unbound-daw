@@ -315,5 +315,6 @@ pub mod waveguide_string_dsp;
 
 pub mod audio_restoration_dsp;
 pub mod demo_project_bootstrap;
+pub mod realtime_load_shedder;
 pub mod spectral_inpaint_dsp;
 pub mod studio_chain_router_dsp;
