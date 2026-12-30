@@ -20,6 +20,7 @@ use crate::nodes::fm_synth::{FmAlgorithm, SynthFm4, SynthFm4Params};
 use crate::nodes::granular::{GranularParams, GranularSynth, GranularWindowKind};
 use crate::nodes::granular_morph_adapter::GranularMorphNode;
 use crate::nodes::phys_model::SynthPhysModel;
+use crate::nodes::physical_model_studio::PhysicalModelStudioProcessor;
 use crate::nodes::spectral_dynamics_adapter::SpectralDynamicsNodeState;
 use crate::nodes::wavetable::{
     FilterRouting, SynthWavetable, SynthWavetableParams, WarpMode, WavetableBankKind,
@@ -51,8 +52,9 @@ use crate::{
     NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_CONSOLE_STUDIO,
     NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS,
     NODE_KIND_SYNTH_FM4, NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH,
-    NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PLUCK,
-    NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
+    NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL,
+    NODE_KIND_SYNTH_PHYS_MODEL_STUDIO, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY,
+    NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
 };
 use unbound_daw_core::patch::{ParamKey, ParamValue, PatchNode};
 
@@ -463,6 +465,13 @@ pub(super) fn build_node_processor(
         NODE_KIND_SYNTH_PHYS_MODEL => Ok(NodeProcessor::SynthPhysModel(Box::new(
             SynthPhysModel::from_patch_params(&node.params, sample_rate_hz, seed, salt),
         ))),
+        NODE_KIND_SYNTH_PHYS_MODEL_STUDIO => {
+            let mut processor = NodeProcessor::PhysicalModelStudio(Box::new(
+                PhysicalModelStudioProcessor::new(sample_rate_hz, seed),
+            ));
+            apply_float_and_bool_params(node, &mut processor);
+            Ok(processor)
+        }
         NODE_KIND_DRUM_DESIGNER => {
             let round_robin_mode = match param_enum(node, "round_robin_mode", "sequential")? {
                 "sequential" => DrumRoundRobinMode::Sequential,

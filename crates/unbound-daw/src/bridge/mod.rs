@@ -17,6 +17,7 @@ pub mod m4_ops;
 pub mod m6_ops;
 pub mod midi_record;
 pub mod modular_ops;
+pub mod physical_model_bridge;
 pub mod polyrhythm_bridge;
 pub mod port;
 pub mod project_archive;
