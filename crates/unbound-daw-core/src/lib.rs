@@ -288,6 +288,7 @@ pub mod tape_console_studio_bridge;
 pub mod vocal_harmony_model;
 pub mod vocal_voice_leading;
 
+pub mod acoustic_drum_planner;
 pub mod analog_filterbank_model;
 pub mod channel_vocoder_model;
 pub mod electric_piano_model;
