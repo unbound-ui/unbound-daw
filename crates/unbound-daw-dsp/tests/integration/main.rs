@@ -3,6 +3,7 @@ use assert_no_alloc::AllocDisabler;
 #[global_allocator]
 static ALLOC: AllocDisabler = AllocDisabler;
 mod auto_ducking_dsp_tests;
+mod broadcast_voice_dsp_tests;
 mod dsp_kernel;
 mod e3_automation_mod;
 mod e3_phys_telemetry;

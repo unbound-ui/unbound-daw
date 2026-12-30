@@ -321,6 +321,7 @@ pub mod drum_slicer_dsp;
 pub mod mastering_compliance_dsp;
 pub mod mastering_match_dsp;
 pub mod realtime_load_shedder;
+pub mod broadcast_voice_dsp;
 pub mod spectral_inpaint_dsp;
 pub mod studio_chain_router_dsp;
 pub mod vocal_align_dsp;
