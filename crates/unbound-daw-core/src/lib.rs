@@ -29,6 +29,7 @@ pub mod preview;
 pub mod project_archive;
 pub mod project_doctor;
 pub mod sampler_mastering;
+pub mod sandbox;
 pub mod session_launcher;
 pub mod smf;
 pub mod snapshot_recovery;
