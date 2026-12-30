@@ -129,6 +129,8 @@ pub enum BusError {
     InvalidModularPatch(String),
     #[error("invalid spatial reverb state: {0}")]
     InvalidSpatialReverbState(String),
+    #[error("invalid fm additive state: {0}")]
+    InvalidFmAdditiveState(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]

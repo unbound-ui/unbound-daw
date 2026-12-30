@@ -397,6 +397,7 @@ pub struct WorkspaceViewState {
     pub spectral_dynamics_studio: spectral_dynamics_studio_ui::SpectralDynamicsStudioWorkspaceState,
     pub physical_model_studio: physical_model_studio_ui::PhysicalModelStudioWorkspaceState,
     pub modfx_studio: modfx_studio_ui::ModFxStudioWorkspaceState,
+    pub fm_additive_studio: fm_additive_studio_ui::FmAdditiveStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -470,6 +471,7 @@ impl Default for WorkspaceViewState {
             physical_model_studio:
                 physical_model_studio_ui::PhysicalModelStudioWorkspaceState::default(),
             modfx_studio: modfx_studio_ui::ModFxStudioWorkspaceState::default(),
+            fm_additive_studio: fm_additive_studio_ui::FmAdditiveStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1289,6 +1291,22 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         return;
                     }
 
+                    if ctx.workspace.layout.fm_additive_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1640.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(860.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut fm_state = ctx.workspace.fm_additive_studio.clone();
+                        fm_state.set_theme(theme_id);
+                        fm_additive_studio_ui::build_fm_additive_studio_view(
+                            &fm_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     match active_group {
                         BottomDrawerGroup::Arrangement => {
                             if ctx.workspace.layout.expr_drawer_active {
@@ -1661,6 +1679,7 @@ pub mod midi_learn_matrix_ui;
 pub mod reverb_decay_console_ui;
 pub mod wavetable_grain_canvas_ui;
 
+pub mod fm_additive_studio_ui;
 pub mod fm_matrix_harmonic_canvas_ui;
 pub mod vocal_harmony_console_ui;
 

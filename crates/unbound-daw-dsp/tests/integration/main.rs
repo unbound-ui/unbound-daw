@@ -47,6 +47,7 @@ mod m9_perf_bench_matrix;
 mod mixer_bus_routing;
 mod offline_wav_gate;
 mod registry_and_telemetry;
+mod w2_fm_additive_dsp;
 mod w2_granular_morph_dsp;
 mod w2_modfx_studio_dsp;
 mod w2_modular_integration;

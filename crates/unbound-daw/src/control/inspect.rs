@@ -152,6 +152,7 @@ pub struct ControlInspectSummary {
     pub spectral_dynamics_drawer_active: bool,
     pub physical_model_drawer_active: bool,
     pub modfx_studio_drawer_active: bool,
+    pub fm_additive_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub perf_cpu_load_pct: f32,
@@ -283,6 +284,7 @@ impl ControlInspectSummary {
             spectral_dynamics_drawer_active: false,
             physical_model_drawer_active: false,
             modfx_studio_drawer_active: false,
+            fm_additive_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             perf_cpu_load_pct: 0.0,
@@ -341,6 +343,7 @@ impl ControlInspectSummary {
         summary.spectral_dynamics_drawer_active = workspace.layout.spectral_dynamics_drawer_active;
         summary.physical_model_drawer_active = workspace.layout.physical_model_drawer_active;
         summary.modfx_studio_drawer_active = workspace.layout.modfx_studio_drawer_active;
+        summary.fm_additive_drawer_active = workspace.layout.fm_additive_drawer_active;
         summary.preset_browser_active = workspace.layout.preset_browser_active;
         summary.perf_export_drawer_active = workspace.layout.perf_export_drawer_active;
         summary.perf_cpu_load_pct = workspace.perf_export_hud.telemetry.cpu_load_percent;
@@ -377,6 +380,8 @@ impl ControlInspectSummary {
             "physical_model_studio".to_string()
         } else if workspace.layout.modfx_studio_drawer_active {
             "modfx_studio".to_string()
+        } else if workspace.layout.fm_additive_drawer_active {
+            "fm_additive_studio".to_string()
         } else if workspace.layout.preset_browser_active {
             "preset_library".to_string()
         } else if workspace.layout.perf_export_drawer_active {

@@ -118,6 +118,7 @@ pub(super) fn guard_frozen_track_write(
         | Command::SetProjectArchiveMetadata { .. }
         | Command::SetModularPatch { .. }
         | Command::SetSpatialReverbState { .. }
+        | Command::SetFmAdditiveState { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddTrack { .. }

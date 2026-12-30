@@ -73,6 +73,10 @@ impl DawApp {
                 self.workspace.layout.select_modfx_studio_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectFmAdditiveStudioTab => {
+                self.workspace.layout.select_fm_additive_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::SelectPresetLibraryTab => {
                 self.workspace.layout.select_presets_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT

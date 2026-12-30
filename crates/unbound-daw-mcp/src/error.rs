@@ -298,7 +298,8 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         | BusError::AudioSlicing(_)
         | BusError::InvalidModularPatch(_)
         | BusError::InvalidSpatialReverbState(_)
-        | BusError::ModFxStudio(_) => ERR_MODEL_OR_PATCH_INVARIANT,
+        | BusError::ModFxStudio(_)
+        | BusError::InvalidFmAdditiveState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
     }
 }
 
@@ -358,6 +359,7 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         BusError::InvalidModularPatch(_) => "invalid_modular_patch",
         BusError::InvalidSpatialReverbState(_) => "invalid_spatial_reverb_state",
         BusError::ModFxStudio(_) => "mod_fx_studio_error",
+        BusError::InvalidFmAdditiveState(_) => "invalid_fm_additive_state",
     }
 }
 
