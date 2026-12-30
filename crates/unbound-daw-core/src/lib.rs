@@ -357,4 +357,5 @@ pub mod window_layout_model;
 pub mod adaptive_layout_solver;
 pub mod command_palette_index;
 pub mod hot_backup_vault;
+pub mod vocal_align_comping;
 pub mod workspace_perspective;
