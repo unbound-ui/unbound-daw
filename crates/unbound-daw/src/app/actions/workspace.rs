@@ -57,6 +57,10 @@ impl DawApp {
                 self.workspace.layout.select_tape_console_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectGranularMorphStudioTab => {
+                self.workspace.layout.select_granular_morph_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::SelectPresetLibraryTab => {
                 self.workspace.layout.select_presets_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
