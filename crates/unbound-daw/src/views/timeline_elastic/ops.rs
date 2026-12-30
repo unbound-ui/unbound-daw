@@ -183,7 +183,8 @@ pub fn apply_elastic_edit_intent(
 
     let tx_id = TransactionId::new(snapshot.id_allocator.peek_next().saturating_add(1));
     let label = NonEmptyString::new(label_text)
-        .unwrap_or_else(|_| NonEmptyString::new("音频弹性编辑").expect("valid label"));
+        .or_else(|_| NonEmptyString::new("音频弹性编辑"))
+        .map_err(|_| BusError::EmptyTransaction)?;
     let outcome = bus.dispatch(
         Transaction {
             id: tx_id,

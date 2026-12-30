@@ -40,9 +40,17 @@ impl MusicalTimecode {
     pub fn from_tick(tick: u64, numerator: u8, denominator: u8) -> Self {
         let safe_num = numerator.clamp(1, 32);
         let beat_unit = BeatUnit::from_denominator(denominator).unwrap_or(BeatUnit::Quarter);
-        let sig = TimeSignature::new(safe_num, beat_unit).unwrap_or_else(|_| {
-            TimeSignature::new(4, BeatUnit::Quarter).expect("valid 4/4 signature")
-        });
+        let Ok(sig) = TimeSignature::new(safe_num, beat_unit)
+            .or_else(|_| TimeSignature::new(4, BeatUnit::Quarter))
+        else {
+            return Self {
+                bar: 1,
+                beat: 1,
+                tick: 0,
+                numerator: 4,
+                denominator: 4,
+            };
+        };
         let bbt = sig.tick_to_bar_beat_tick(Tick::new(tick));
         Self {
             bar: bbt.bar,
@@ -79,13 +87,15 @@ impl PhysicalTimecode {
     pub fn from_tick_exact(tick: u64, bpm_milli: u32, sample_rate_hz: u32) -> Self {
         let safe_bpm = bpm_milli.clamp(MIN_BPM_MILLI, MAX_BPM_MILLI);
         let safe_sr = sample_rate_hz.max(1);
-        let bpm = BpmMilli::new(safe_bpm).expect("clamped bpm_milli is valid");
-        let sig = TimeSignature::new(4, BeatUnit::Quarter).expect("valid 4/4 signature");
-        let sr = SampleRate::new(safe_sr).expect("nonzero sample rate");
-        let tb = Timebase::new(bpm, sig);
-        let sample_frame = tb
-            .tick_to_sample(Tick::new(tick), sr, RoundingMode::Nearest)
-            .map(|f| f.get())
+        let sample_frame = BpmMilli::new(safe_bpm)
+            .ok()
+            .zip(TimeSignature::new(4, BeatUnit::Quarter).ok())
+            .zip(SampleRate::new(safe_sr).ok())
+            .and_then(|((bpm, sig), sr)| {
+                Timebase::new(bpm, sig)
+                    .tick_to_sample(Tick::new(tick), sr, RoundingMode::Nearest)
+                    .map(|f| f.get())
+            })
             .unwrap_or(0);
 
         let denom = u128::from(PPQ) * u128::from(safe_bpm);

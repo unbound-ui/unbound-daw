@@ -161,8 +161,10 @@ fn dispatch_atomic_note_commands(
     }
     let snapshot = bus.snapshot();
     let tx_id = TransactionId::new(snapshot.id_allocator.peek_next().saturating_add(1));
-    let label = NonEmptyString::new(label)
-        .unwrap_or_else(|_| NonEmptyString::new(COPY_TX_LEGATO).expect("fallback label"));
+    let Ok(label) = NonEmptyString::new(label).or_else(|_| NonEmptyString::new(COPY_TX_LEGATO))
+    else {
+        return Ok(None);
+    };
     bus.dispatch(
         Transaction {
             id: tx_id,
