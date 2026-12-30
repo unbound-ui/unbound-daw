@@ -51,6 +51,7 @@ pub mod streaming_delivery;
 pub mod studio_theme;
 pub mod studio_transport;
 pub mod synth_visualizers;
+pub mod tape_machine_ui;
 pub mod template_studio;
 pub mod tempo_track;
 pub mod timeline;
