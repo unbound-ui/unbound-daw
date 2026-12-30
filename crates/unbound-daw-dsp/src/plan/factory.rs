@@ -44,6 +44,7 @@ use crate::nodes::fm_synth::{FmAlgorithm, SynthFm4, SynthFm4Params};
 use crate::nodes::granular::{GranularParams, GranularSynth, GranularWindowKind};
 use crate::nodes::granular_morph_adapter::GranularMorphNode;
 use crate::nodes::guitar_tab_studio_adapter::GuitarTabStudioNode;
+use crate::nodes::microtonal_tuning_studio::MicrotonalTuningStudioProcessor;
 use crate::nodes::multiband_saturator_adapter::MultibandSaturatorNodeState;
 use crate::nodes::multitap_bbd_mod_adapter::MultiTapBbdModNode;
 use crate::nodes::phys_model::SynthPhysModel;
@@ -93,9 +94,10 @@ use crate::{
     NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO, NODE_KIND_SYNTH_BASS,
     NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO, NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4,
     NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD,
-    NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PHYS_MODEL_STUDIO,
-    NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_TONEWHEEL_ORGAN_STUDIO,
-    NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
+    NODE_KIND_SYNTH_MICROTONAL_TUNING_STUDIO, NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL,
+    NODE_KIND_SYNTH_PHYS_MODEL_STUDIO, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY,
+    NODE_KIND_SYNTH_TONEWHEEL_ORGAN_STUDIO, NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND,
+    RenderSeed,
 };
 use unbound_daw_core::patch::{ParamKey, ParamValue, PatchNode};
 
@@ -572,6 +574,13 @@ pub(super) fn build_node_processor(
         NODE_KIND_FX_SESSION_LAUNCH_STUDIO => {
             let mut processor = NodeProcessor::SessionLaunchStudio(
                 SessionLaunchStudioProcessor::new_boxed(sample_rate_hz),
+            );
+            apply_float_and_bool_params(node, &mut processor);
+            Ok(processor)
+        }
+        NODE_KIND_SYNTH_MICROTONAL_TUNING_STUDIO => {
+            let mut processor = NodeProcessor::MicrotonalTuningStudio(
+                MicrotonalTuningStudioProcessor::new_boxed(sample_rate_hz),
             );
             apply_float_and_bool_params(node, &mut processor);
             Ok(processor)

@@ -84,6 +84,7 @@ pub struct WorkspaceLayoutState {
     pub sound_library_studio_drawer_active: bool,
     pub expression_map_studio_drawer_active: bool,
     pub film_scoring_studio_drawer_active: bool,
+    pub tuning_studio_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub modular_studio_drawer_active: bool,
@@ -136,6 +137,7 @@ impl Default for WorkspaceLayoutState {
             sound_library_studio_drawer_active: false,
             expression_map_studio_drawer_active: false,
             film_scoring_studio_drawer_active: false,
+            tuning_studio_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             modular_studio_drawer_active: false,
@@ -191,6 +193,7 @@ impl WorkspaceLayoutState {
         self.sound_library_studio_drawer_active = false;
         self.expression_map_studio_drawer_active = false;
         self.film_scoring_studio_drawer_active = false;
+        self.tuning_studio_drawer_active = false;
         self.preset_browser_active = false;
         self.perf_export_drawer_active = false;
         self.modular_studio_drawer_active = false;
@@ -382,6 +385,12 @@ impl WorkspaceLayoutState {
     pub fn select_film_scoring_studio_tab(&mut self) {
         self.clear_special_drawers();
         self.film_scoring_studio_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_tuning_studio_tab(&mut self) {
+        self.clear_special_drawers();
+        self.tuning_studio_drawer_active = true;
         self.bottom_drawer_open = true;
     }
 

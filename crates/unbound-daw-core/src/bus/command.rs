@@ -45,6 +45,7 @@ use crate::tempo_map::{AudioStretchMode, StretchRatioMilli};
 use crate::tempo_ops::{TempoWriteOp, TimeSignatureWriteOp};
 use crate::timebase::{BpmMilli, Tick, TickDuration, TickRange, Timebase};
 use crate::tonewheel_organ_model::OrganStudioState;
+use crate::tuning_system::TuningSystemState;
 
 use super::error::BusError;
 use super::event::BusEvent;
@@ -138,6 +139,9 @@ pub enum Command {
     },
     SetFilmScoringStudioState {
         state: Option<Box<FilmScoringStudioState>>,
+    },
+    SetTuningSystemState {
+        state: Option<Box<TuningSystemState>>,
     },
     SetTimebase {
         timebase: Timebase,

@@ -24,6 +24,7 @@ mod synth_acoustic_drum_studio;
 mod synth_electric_piano_studio;
 mod synth_fm_additive_studio;
 mod synth_granular_morph;
+mod synth_microtonal_tuning_studio;
 mod synth_physical_model_studio;
 mod synth_tonewheel_organ_studio;
 
@@ -97,12 +98,13 @@ pub const NODE_KIND_FX_CONTROL_ROOM_MONITOR: &str = "fx.control_room_monitor_v1"
 pub const NODE_KIND_FX_SYNC_AUDITION: &str = "fx.sync_audition_v1";
 pub const NODE_KIND_FX_EXPRESSION_MAP_STUDIO: &str = "fx.expression_map_studio";
 pub const NODE_KIND_FX_FILM_SCORING_CUE: &str = "fx.film_scoring_cue";
+pub const NODE_KIND_SYNTH_MICROTONAL_TUNING_STUDIO: &str = "synth.microtonal_tuning_studio_v1";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 55] = [
+const ALL_NODE_KINDS: [&str; 56] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -158,6 +160,7 @@ const ALL_NODE_KINDS: [&str; 55] = [
     NODE_KIND_FX_SYNC_AUDITION,
     NODE_KIND_FX_EXPRESSION_MAP_STUDIO,
     NODE_KIND_FX_FILM_SCORING_CUE,
+    NODE_KIND_SYNTH_MICROTONAL_TUNING_STUDIO,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -292,6 +295,7 @@ impl DspNodeRegistry {
             fx_sync_audition::build_sync_audition_descriptor(),
             fx_expression_map_studio::build_expression_map_studio_descriptor(),
             fx_film_scoring_cue::build_film_scoring_cue_descriptor(),
+            synth_microtonal_tuning_studio::build_microtonal_tuning_studio_descriptor(),
         ]
         .into_iter()
         .flatten()
