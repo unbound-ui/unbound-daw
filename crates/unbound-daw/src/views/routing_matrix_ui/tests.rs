@@ -17,7 +17,7 @@ fn all_four_themes_render_within_budget_and_preserve_contrast() {
     let state = RoutingMatrixState::default();
     for theme_id in DawThemeId::ALL {
         let tokens = StudioThemeTokens::for_theme(theme_id);
-        let audit = audit_theme_tokens(tokens);
+        let audit = audit_theme_tokens(&tokens);
         assert!(audit.all_passed());
 
         let colors = RoutingMatrixColors::for_theme(theme_id);
