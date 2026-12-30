@@ -150,6 +150,7 @@ pub struct ControlInspectSummary {
     pub polyrhythm_studio_drawer_active: bool,
     pub granular_morph_drawer_active: bool,
     pub spectral_dynamics_drawer_active: bool,
+    pub physical_model_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub perf_cpu_load_pct: f32,
@@ -279,6 +280,7 @@ impl ControlInspectSummary {
             polyrhythm_studio_drawer_active: false,
             granular_morph_drawer_active: false,
             spectral_dynamics_drawer_active: false,
+            physical_model_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             perf_cpu_load_pct: 0.0,
@@ -335,6 +337,7 @@ impl ControlInspectSummary {
         summary.polyrhythm_studio_drawer_active = workspace.layout.polyrhythm_studio_drawer_active;
         summary.granular_morph_drawer_active = workspace.layout.granular_morph_drawer_active;
         summary.spectral_dynamics_drawer_active = workspace.layout.spectral_dynamics_drawer_active;
+        summary.physical_model_drawer_active = workspace.layout.physical_model_drawer_active;
         summary.preset_browser_active = workspace.layout.preset_browser_active;
         summary.perf_export_drawer_active = workspace.layout.perf_export_drawer_active;
         summary.perf_cpu_load_pct = workspace.perf_export_hud.telemetry.cpu_load_percent;
@@ -367,6 +370,8 @@ impl ControlInspectSummary {
             "granular_morph_studio".to_string()
         } else if workspace.layout.spectral_dynamics_drawer_active {
             "spectral_dynamics_studio".to_string()
+        } else if workspace.layout.physical_model_drawer_active {
+            "physical_model_studio".to_string()
         } else if workspace.layout.preset_browser_active {
             "preset_library".to_string()
         } else if workspace.layout.perf_export_drawer_active {

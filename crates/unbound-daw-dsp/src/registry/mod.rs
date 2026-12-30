@@ -6,6 +6,7 @@ mod fx_tape_console;
 mod instruments;
 mod instruments_ext;
 mod synth_granular_morph;
+mod synth_physical_model_studio;
 
 use std::collections::BTreeMap;
 
@@ -57,12 +58,13 @@ pub const NODE_KIND_FX_PITCH_CORRECT: &str = "fx.pitch_correct";
 pub const NODE_KIND_FX_TAPE_CONSOLE_STUDIO: &str = "fx.tape_console_studio";
 pub const NODE_KIND_SYNTH_GRANULAR_MORPH: &str = "synth.granular_morph_v1";
 pub const NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO: &str = "fx.spectral_dynamics_studio";
+pub const NODE_KIND_SYNTH_PHYS_MODEL_STUDIO: &str = "synth.physical_model_studio";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 34] = [
+const ALL_NODE_KINDS: [&str; 36] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -98,6 +100,7 @@ const ALL_NODE_KINDS: [&str; 34] = [
     NODE_KIND_FX_TAPE_CONSOLE_STUDIO,
     NODE_KIND_SYNTH_GRANULAR_MORPH,
     NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO,
+    NODE_KIND_SYNTH_PHYS_MODEL_STUDIO,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -212,6 +215,7 @@ impl DspNodeRegistry {
             fx_tape_console::build_tape_console_studio_descriptor(),
             synth_granular_morph::build_granular_morph_synth_descriptor(),
             fx_spectral_dynamics::build_spectral_dynamics_studio_descriptor(),
+            synth_physical_model_studio::build_physical_model_studio_descriptor(),
         ]
         .into_iter()
         .flatten()
