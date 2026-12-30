@@ -1460,6 +1460,7 @@ pub mod guitar_fretboard_canvas_ui;
 pub mod guitar_tablature_editor_ui;
 pub mod ir_envelope_waterfall_ui;
 pub mod reverb_room_designer_ui;
+pub mod rtpc_transition_panel_ui;
 pub mod spatial_dome_ui;
 pub mod surround_matrix_ui;
 pub mod vocal_choir_stage_ui;
