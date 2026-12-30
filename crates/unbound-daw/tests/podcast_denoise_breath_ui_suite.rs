@@ -1,3 +1,4 @@
+#[path = "."]
 mod views {
     #[path = "../src/views/podcast_denoise_breath_ui/mod.rs"]
     pub mod podcast_denoise_breath_ui;
