@@ -22,7 +22,11 @@ use crate::views::viewmodel::{
     DEFAULT_PIANO_SCROLL_TOP_PITCH, PianoRollViewState, QuantizeGrid, WorkspaceAction,
 };
 
-pub use canvas::{build_piano_roll_draw_commands, build_piano_roll_draw_commands_with_diff};
+pub use canvas::{
+    KEY_PIANO_ROLL_LAYER_CACHE_ID, build_piano_roll_draw_commands,
+    build_piano_roll_draw_commands_layered, build_piano_roll_draw_commands_scaled,
+    build_piano_roll_draw_commands_with_diff,
+};
 pub use hit_test::{hit_test_piano_key, hit_test_piano_note};
 
 pub const NOTE_RESIZE_HANDLE_PX: f32 = 7.0;

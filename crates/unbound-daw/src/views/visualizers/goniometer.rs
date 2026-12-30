@@ -158,29 +158,16 @@ impl GoniometerState {
     }
 }
 
-pub fn correlation_bar_color(corr: f32, is_dark: bool) -> Draw2dColor {
+use crate::views::render_hidpi_snap::{
+    BaselineAligner, HiDpiScaleContext, PixelSnapper, TextAnchorKind,
+};
+use unbound_ui::theme::Token;
+
+pub fn correlation_bar_color(corr: f32, _is_dark: bool) -> Draw2dColor {
     match PhaseHealthStatus::from_correlation(corr) {
-        PhaseHealthStatus::SafeInPhase => {
-            if is_dark {
-                Draw2dColor::Rgba([52, 211, 153, 255])
-            } else {
-                Draw2dColor::Rgba([5, 150, 105, 255])
-            }
-        }
-        PhaseHealthStatus::WideStereo => {
-            if is_dark {
-                Draw2dColor::Rgba([56, 189, 248, 255])
-            } else {
-                Draw2dColor::Rgba([2, 132, 199, 255])
-            }
-        }
-        PhaseHealthStatus::AntiPhaseWarning => {
-            if is_dark {
-                Draw2dColor::Rgba([248, 113, 113, 255])
-            } else {
-                Draw2dColor::Rgba([220, 38, 38, 255])
-            }
-        }
+        PhaseHealthStatus::SafeInPhase => Draw2dColor::Token(Token::SUCCESS),
+        PhaseHealthStatus::WideStereo => Draw2dColor::Token(Token::PRIMARY),
+        PhaseHealthStatus::AntiPhaseWarning => Draw2dColor::Token(Token::ERROR),
     }
 }
 
@@ -189,6 +176,24 @@ pub fn build_goniometer_draw_commands(
     canvas_w: f32,
     canvas_h: f32,
     theme: ThemeKind,
+) -> Vec<Draw2dCommand> {
+    build_goniometer_draw_commands_scaled(
+        state,
+        canvas_w,
+        canvas_h,
+        theme,
+        1.0,
+        MAX_GONIOMETER_DRAW_COMMANDS,
+    )
+}
+
+pub fn build_goniometer_draw_commands_scaled(
+    state: &GoniometerState,
+    canvas_w: f32,
+    canvas_h: f32,
+    theme: ThemeKind,
+    scale_factor: f32,
+    primitive_budget: usize,
 ) -> Vec<Draw2dCommand> {
     let w = if canvas_w.is_finite() {
         canvas_w.max(120.0)
@@ -201,32 +206,16 @@ pub fn build_goniometer_draw_commands(
         220.0
     };
     let is_dark = is_dark_theme(theme);
+    let scale_ctx = HiDpiScaleContext::from_raw_sanitized(scale_factor);
+    let snapper = PixelSnapper::new(scale_ctx);
+    let aligner = BaselineAligner::new(scale_ctx);
+    let budget = primitive_budget.clamp(20, MAX_GONIOMETER_DRAW_COMMANDS);
 
-    let bg = if is_dark {
-        Draw2dColor::Rgba([16, 20, 30, 255])
-    } else {
-        Draw2dColor::Rgba([244, 247, 251, 255])
-    };
-    let border = if is_dark {
-        Draw2dColor::Rgba([50, 60, 82, 255])
-    } else {
-        Draw2dColor::Rgba([203, 213, 225, 255])
-    };
-    let guide = if is_dark {
-        Draw2dColor::Rgba([48, 58, 82, 255])
-    } else {
-        Draw2dColor::Rgba([203, 213, 225, 255])
-    };
-    let label_color = if is_dark {
-        Draw2dColor::Rgba([148, 163, 184, 255])
-    } else {
-        Draw2dColor::Rgba([71, 85, 105, 255])
-    };
-    let trace_color = if is_dark {
-        Draw2dColor::Rgba([45, 212, 191, 255])
-    } else {
-        Draw2dColor::Rgba([13, 148, 136, 255])
-    };
+    let bg = Draw2dColor::Token(Token::SURFACE_SUNKEN);
+    let border = Draw2dColor::Token(Token::OUTLINE);
+    let guide = Draw2dColor::Token(Token::GRID);
+    let label_color = Draw2dColor::Token(Token::ON_SURFACE_MUTED);
+    let trace_color = Draw2dColor::Token(Token::ACCENT);
 
     let corr_area_h = 34.0_f32;
     let scope_h = (h - corr_area_h - 8.0).max(72.0);
@@ -234,7 +223,7 @@ pub fn build_goniometer_draw_commands(
     let cy = scope_h * 0.5 + 4.0;
     let radius = (w.min(scope_h) * 0.42).max(24.0);
 
-    let mut cmds = Vec::with_capacity(32);
+    let mut cmds = Vec::with_capacity(budget);
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(0.0, 0.0, w, h),
         radii: [6.0; 4],
@@ -248,7 +237,7 @@ pub fn build_goniometer_draw_commands(
         cmds.push(Draw2dCommand::Circle {
             center: Vec2::new(cx, cy),
             radius: radius * scale,
-            fill: Draw2dColor::Rgba([0, 0, 0, 0]),
+            fill: Draw2dColor::Token(Token::NONE),
             stroke: guide,
             stroke_width: 1.0,
             opacity: 0.72,
@@ -275,51 +264,59 @@ pub fn build_goniometer_draw_commands(
         start: Vec2::new(cx - diag, cy - diag),
         end: Vec2::new(cx + diag, cy + diag),
         color: guide,
-        width: 0.9,
+        width: 1.0,
         opacity: 0.65,
     });
     cmds.push(Draw2dCommand::Line {
         start: Vec2::new(cx + diag, cy - diag),
         end: Vec2::new(cx - diag, cy + diag),
         color: guide,
-        width: 0.9,
+        width: 1.0,
         opacity: 0.65,
     });
 
-    cmds.push(Draw2dCommand::text(
-        Rect::new(cx - 10.0, (cy - radius - 13.0).max(1.0), 22.0, 12.0),
-        COPY_AXIS_MID,
-        9.0,
-        label_color,
-    ));
-    cmds.push(Draw2dCommand::text(
-        Rect::new((cx + radius + 3.0).min(w - 14.0), cy - 6.0, 14.0, 12.0),
-        COPY_AXIS_SIDE,
-        9.0,
-        label_color,
-    ));
-    cmds.push(Draw2dCommand::text(
-        Rect::new(
-            (cx - diag - 14.0).max(2.0),
-            (cy - diag - 10.0).max(1.0),
-            14.0,
-            12.0,
+    for (raw_rect, text_str) in [
+        (
+            Rect::new(cx - 10.0, (cy - radius - 13.0).max(1.0), 22.0, 12.0),
+            COPY_AXIS_MID,
         ),
-        COPY_AXIS_LEFT,
-        9.0,
-        label_color,
-    ));
-    cmds.push(Draw2dCommand::text(
-        Rect::new(
-            (cx + diag + 2.0).min(w - 14.0),
-            (cy - diag - 10.0).max(1.0),
-            14.0,
-            12.0,
+        (
+            Rect::new((cx + radius + 3.0).min(w - 14.0), cy - 6.0, 14.0, 12.0),
+            COPY_AXIS_SIDE,
         ),
-        COPY_AXIS_RIGHT,
-        9.0,
-        label_color,
-    ));
+        (
+            Rect::new(
+                (cx - diag - 14.0).max(2.0),
+                (cy - diag - 10.0).max(1.0),
+                14.0,
+                12.0,
+            ),
+            COPY_AXIS_LEFT,
+        ),
+        (
+            Rect::new(
+                (cx + diag + 2.0).min(w - 14.0),
+                (cy - diag - 10.0).max(1.0),
+                14.0,
+                12.0,
+            ),
+            COPY_AXIS_RIGHT,
+        ),
+    ] {
+        let aligned = aligner.align_text_box(
+            raw_rect.origin,
+            raw_rect.size.x,
+            raw_rect.size.y,
+            9.0,
+            TextAnchorKind::SpectrumAxis,
+        );
+        cmds.push(Draw2dCommand::text(
+            aligned.bounds,
+            text_str,
+            aligned.font_size,
+            label_color,
+        ));
+    }
 
     let layer_opacities = [0.95_f32, 0.52, 0.26, 0.12];
     for layer in &state.trails {
@@ -330,15 +327,17 @@ pub fn build_goniometer_draw_commands(
             .get(usize::from(layer.age))
             .copied()
             .unwrap_or(0.1);
+        let stride = (layer.points.len() / 64).max(1);
         let screen_pts: Vec<Vec2> = layer
             .points
             .iter()
+            .step_by(stride)
             .map(|p| Vec2::new(cx + p.side_x * radius, cy - p.mid_y * radius))
             .collect();
         cmds.push(Draw2dCommand::Polyline {
             points: screen_pts,
             color: trace_color,
-            width: if layer.age == 0 { 1.6 } else { 1.1 },
+            width: if layer.age == 0 { 2.0 } else { 1.0 },
             closed: false,
             opacity,
         });
@@ -351,13 +350,9 @@ pub fn build_goniometer_draw_commands(
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(bar_x, bar_y, bar_w, bar_h),
         radii: [4.0; 4],
-        fill: if is_dark {
-            Draw2dColor::Rgba([28, 34, 48, 255])
-        } else {
-            Draw2dColor::Rgba([226, 232, 240, 255])
-        },
+        fill: Draw2dColor::Token(Token::SURFACE),
         stroke: guide,
-        stroke_width: 0.8,
+        stroke_width: 1.0,
         opacity: 1.0,
     });
 
@@ -378,7 +373,7 @@ pub fn build_goniometer_draw_commands(
         rect: Rect::new(fill_x, bar_y + 1.0, fill_w, bar_h - 2.0),
         radii: [3.0; 4],
         fill: fill_color,
-        stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+        stroke: Draw2dColor::Token(Token::NONE),
         stroke_width: 0.0,
         opacity: 0.96,
     });
@@ -386,30 +381,40 @@ pub fn build_goniometer_draw_commands(
         start: Vec2::new(center_x, bar_y - 2.0),
         end: Vec2::new(center_x, bar_y + bar_h + 2.0),
         color: label_color,
-        width: 1.2,
+        width: 1.0,
         opacity: 0.9,
     });
 
     let ticks_y = bar_y + bar_h + 2.0;
-    cmds.push(Draw2dCommand::text(
-        Rect::new(bar_x, ticks_y, 20.0, 12.0),
-        "-1",
-        8.5,
-        label_color,
-    ));
-    cmds.push(Draw2dCommand::text(
-        Rect::new(center_x - 18.0, ticks_y, 38.0, 12.0),
-        format_correlation_value(corr),
-        8.5,
-        fill_color,
-    ));
-    cmds.push(Draw2dCommand::text(
-        Rect::new((bar_x + bar_w - 16.0).max(bar_x), ticks_y, 18.0, 12.0),
-        "+1",
-        8.5,
-        label_color,
-    ));
+    let corr_str = format_correlation_value(corr);
+    for (raw_rect, text_str, color) in [
+        (Rect::new(bar_x, ticks_y, 20.0, 12.0), "-1", label_color),
+        (
+            Rect::new(center_x - 18.0, ticks_y, 38.0, 12.0),
+            corr_str.as_str(),
+            fill_color,
+        ),
+        (
+            Rect::new((bar_x + bar_w - 16.0).max(bar_x), ticks_y, 18.0, 12.0),
+            "+1",
+            label_color,
+        ),
+    ] {
+        let aligned = aligner.align_text_box(
+            raw_rect.origin,
+            raw_rect.size.x,
+            raw_rect.size.y,
+            8.5,
+            TextAnchorKind::MeterScale,
+        );
+        cmds.push(Draw2dCommand::text(
+            aligned.bounds,
+            text_str,
+            aligned.font_size,
+            color,
+        ));
+    }
 
-    cmds.truncate(MAX_GONIOMETER_DRAW_COMMANDS);
-    cmds
+    cmds.truncate(budget);
+    snapper.snap_draw_commands(&cmds)
 }

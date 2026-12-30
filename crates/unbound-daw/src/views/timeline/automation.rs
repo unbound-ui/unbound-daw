@@ -6,6 +6,9 @@ use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::views::design_system::CanvasSemanticPalette;
+use crate::views::render_culling_lod::{
+    AutomationDecimationConfig, AutomationDecimator, AutomationPointInput, ViewportBounds,
+};
 use crate::views::timeline::TIMELINE_RULER_HEIGHT_PX;
 use crate::views::viewmodel::{
     MAX_FRAME_PRIMITIVES_BUDGET, TimelineViewState, automation_target_track_id,
@@ -159,6 +162,29 @@ pub fn build_lane_curve_points(
     canvas_w: f32,
 ) -> Vec<Vec2> {
     let pts = sorted_lane_points(lane, view_state);
+    build_lane_curve_points_from_sorted(
+        lane,
+        &pts,
+        view_state,
+        lane_top_y,
+        lane_height,
+        vis_start,
+        vis_end,
+        canvas_w,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_lane_curve_points_from_sorted(
+    lane: &AutomationLane,
+    pts: &[ResolvedAutoPoint],
+    view_state: &TimelineViewState,
+    lane_top_y: f32,
+    lane_height: f32,
+    vis_start: u64,
+    vis_end: u64,
+    canvas_w: f32,
+) -> Vec<Vec2> {
     if pts.is_empty() {
         return Vec::new();
     }
@@ -297,33 +323,69 @@ pub fn push_automation_overlays_with_theme(
         let is_selected_lane = view_state.automation.selected_lane_id == Some(lane.id);
         let curve_color = automation_curve_draw_color(is_selected_lane, is_dark);
 
-        let curve_pts = build_lane_curve_points(
-            lane, view_state, lane_y, lane_h, vis_start, vis_end, canvas_w,
-        );
-        if curve_pts.len() >= 2 {
-            if is_selected_lane {
-                cmds.push(Draw2dCommand::Polyline {
-                    points: curve_pts,
-                    color: curve_color,
-                    width: 2.0,
-                    closed: false,
-                    opacity: 0.96,
-                });
-            } else {
-                push_dashed_polyline(
-                    cmds,
-                    &curve_pts,
-                    INACTIVE_DASH_PX,
-                    INACTIVE_GAP_PX,
-                    curve_color,
-                    1.25,
-                    0.55,
-                );
+        let sorted = sorted_lane_points(lane, view_state);
+        let use_decimator = sorted.len() > 64;
+        if use_decimator {
+            let (min_val, max_val) = crate::views::viewmodel::automation_target_range(&lane.target);
+            let span = (max_val - min_val).max(1e-5);
+            let inputs: Vec<AutomationPointInput> = sorted
+                .iter()
+                .map(|pt| AutomationPointInput {
+                    tick: pt.tick,
+                    value: (((pt.value - min_val) / span).clamp(0.0, 1.0)) as f32,
+                })
+                .collect();
+            let viewport = ViewportBounds::new(
+                vis_start,
+                canvas_w,
+                canvas_h,
+                0.0,
+                view_state.pixels_per_tick,
+            );
+            let dec_cfg = AutomationDecimationConfig {
+                lane_top_y: lane_y,
+                lane_height_px: lane_h,
+                dashed: !is_selected_lane,
+                dash_length_px: INACTIVE_DASH_PX,
+                gap_length_px: INACTIVE_GAP_PX,
+                stroke_width: if is_selected_lane { 2.0 } else { 1.25 },
+                stroke_token: if is_selected_lane {
+                    Token::PRIMARY
+                } else {
+                    Token::ACCENT
+                },
+                ..AutomationDecimationConfig::default()
+            };
+            let result = AutomationDecimator::decimate_sorted(&inputs, &viewport, &dec_cfg);
+            cmds.extend(result.commands);
+        } else {
+            let curve_pts = build_lane_curve_points_from_sorted(
+                lane, &sorted, view_state, lane_y, lane_h, vis_start, vis_end, canvas_w,
+            );
+            if curve_pts.len() >= 2 {
+                if is_selected_lane {
+                    cmds.push(Draw2dCommand::Polyline {
+                        points: curve_pts,
+                        color: curve_color,
+                        width: 2.0,
+                        closed: false,
+                        opacity: 0.96,
+                    });
+                } else {
+                    push_dashed_polyline(
+                        cmds,
+                        &curve_pts,
+                        INACTIVE_DASH_PX,
+                        INACTIVE_GAP_PX,
+                        curve_color,
+                        1.25,
+                        0.55,
+                    );
+                }
             }
         }
 
-        let sorted = sorted_lane_points(lane, view_state);
-        if is_selected_lane {
+        if is_selected_lane && !use_decimator {
             push_tension_handles(
                 cmds,
                 lane,
@@ -340,13 +402,16 @@ pub fn push_automation_overlays_with_theme(
             );
         }
 
+        let max_node_markers = if use_decimator { 48usize } else { usize::MAX };
+        let mut emitted_nodes = 0usize;
         for pt in sorted {
-            if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 12 {
+            if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 12 || emitted_nodes >= max_node_markers {
                 break;
             }
             if pt.tick < vis_start || pt.tick > vis_end {
                 continue;
             }
+            emitted_nodes += 1;
             let px = view_state.tick_to_x(pt.tick).clamp(4.0, canvas_w - 4.0);
             let py = automation_value_to_y(pt.value, &lane.target, lane_y, lane_h);
             let is_selected_pt =

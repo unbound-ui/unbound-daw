@@ -2,7 +2,6 @@ use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::ThemeKind;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
-use crate::views::tracks::is_dark_theme;
 use crate::views::visualizers::copy::{
     COPY_CLIP_LATCHED, COPY_CLIP_SAFE, COPY_CLIP_WARN, COPY_TARGET_BROADCAST, COPY_TARGET_RELEASE,
     COPY_TARGET_STREAMING,
@@ -168,11 +167,34 @@ pub fn loudness_to_norm(val: f32) -> f32 {
         .clamp(0.0, 1.0)
 }
 
+use crate::views::render_hidpi_snap::{
+    BaselineAligner, HiDpiScaleContext, PixelSnapper, TextAnchorKind,
+};
+use unbound_ui::theme::Token;
+
 pub fn build_lufs_meter_draw_commands(
     state: &LufsMasterMeterState,
     canvas_w: f32,
     canvas_h: f32,
     theme: ThemeKind,
+) -> Vec<Draw2dCommand> {
+    build_lufs_meter_draw_commands_scaled(
+        state,
+        canvas_w,
+        canvas_h,
+        theme,
+        1.0,
+        MAX_LOUDNESS_DRAW_COMMANDS,
+    )
+}
+
+pub fn build_lufs_meter_draw_commands_scaled(
+    state: &LufsMasterMeterState,
+    canvas_w: f32,
+    canvas_h: f32,
+    _theme: ThemeKind,
+    scale_factor: f32,
+    primitive_budget: usize,
 ) -> Vec<Draw2dCommand> {
     let w = if canvas_w.is_finite() {
         canvas_w.max(120.0)
@@ -184,48 +206,19 @@ pub fn build_lufs_meter_draw_commands(
     } else {
         220.0
     };
-    let is_dark = is_dark_theme(theme);
+    let scale_ctx = HiDpiScaleContext::from_raw_sanitized(scale_factor);
+    let snapper = PixelSnapper::new(scale_ctx);
+    let aligner = BaselineAligner::new(scale_ctx);
+    let budget = primitive_budget.clamp(24, MAX_LOUDNESS_DRAW_COMMANDS);
 
-    let bg = if is_dark {
-        Draw2dColor::Rgba([16, 20, 30, 255])
-    } else {
-        Draw2dColor::Rgba([244, 247, 251, 255])
-    };
-    let border = if is_dark {
-        Draw2dColor::Rgba([50, 60, 82, 255])
-    } else {
-        Draw2dColor::Rgba([203, 213, 225, 255])
-    };
-    let track_bg = if is_dark {
-        Draw2dColor::Rgba([28, 34, 48, 255])
-    } else {
-        Draw2dColor::Rgba([226, 232, 240, 255])
-    };
-    let label_color = if is_dark {
-        Draw2dColor::Rgba([148, 163, 184, 255])
-    } else {
-        Draw2dColor::Rgba([71, 85, 105, 255])
-    };
-    let target_color = if is_dark {
-        Draw2dColor::Rgba([251, 191, 36, 240])
-    } else {
-        Draw2dColor::Rgba([217, 119, 6, 240])
-    };
-    let safe_color = if is_dark {
-        Draw2dColor::Rgba([52, 211, 153, 255])
-    } else {
-        Draw2dColor::Rgba([5, 150, 105, 255])
-    };
-    let mid_color = if is_dark {
-        Draw2dColor::Rgba([56, 189, 248, 255])
-    } else {
-        Draw2dColor::Rgba([2, 132, 199, 255])
-    };
-    let clip_color = if is_dark {
-        Draw2dColor::Rgba([248, 113, 113, 255])
-    } else {
-        Draw2dColor::Rgba([220, 38, 38, 255])
-    };
+    let bg = Draw2dColor::Token(Token::SURFACE_SUNKEN);
+    let border = Draw2dColor::Token(Token::OUTLINE);
+    let track_bg = Draw2dColor::Token(Token::SURFACE);
+    let label_color = Draw2dColor::Token(Token::ON_SURFACE_MUTED);
+    let target_color = Draw2dColor::Token(Token::WARNING);
+    let safe_color = Draw2dColor::Token(Token::SUCCESS);
+    let mid_color = Draw2dColor::Token(Token::PRIMARY);
+    let clip_color = Draw2dColor::Token(Token::ERROR);
 
     let pad_left = 30.0_f32;
     let pad_right = 10.0_f32;
@@ -234,7 +227,7 @@ pub fn build_lufs_meter_draw_commands(
     let plot_h = (h - pad_top - pad_bottom).max(48.0);
     let plot_w = (w - pad_left - pad_right).max(60.0);
 
-    let mut cmds = Vec::with_capacity(48);
+    let mut cmds = Vec::with_capacity(budget);
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(0.0, 0.0, w, h),
         radii: [6.0; 4],
@@ -251,13 +244,20 @@ pub fn build_lufs_meter_draw_commands(
             start: Vec2::new(pad_left, y),
             end: Vec2::new(w - pad_right, y),
             color: border,
-            width: 0.75,
+            width: 1.0,
             opacity: 0.65,
         });
-        cmds.push(Draw2dCommand::text(
-            Rect::new(2.0, (y - 6.0).clamp(1.0, h - 14.0), pad_left - 4.0, 12.0),
-            format!("{:.0}", tick),
+        let aligned = aligner.align_text_box(
+            Vec2::new(2.0, (y - 6.0).clamp(1.0, h - 14.0)),
+            pad_left - 4.0,
+            12.0,
             8.5,
+            TextAnchorKind::MeterScale,
+        );
+        cmds.push(Draw2dCommand::text(
+            aligned.bounds,
+            format!("{:.0}", tick),
+            aligned.font_size,
             label_color,
         ));
     }
@@ -297,7 +297,7 @@ pub fn build_lufs_meter_draw_commands(
             radii: [3.0; 4],
             fill: track_bg,
             stroke: border,
-            stroke_width: 0.8,
+            stroke_width: 1.0,
             opacity: 1.0,
         });
 
@@ -313,7 +313,7 @@ pub fn build_lufs_meter_draw_commands(
                 ),
                 radii: [2.0; 4],
                 fill: *color,
-                stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+                stroke: Draw2dColor::Token(Token::NONE),
                 stroke_width: 0.0,
                 opacity: 0.94,
             });
@@ -323,16 +323,23 @@ pub fn build_lufs_meter_draw_commands(
             cmds.push(Draw2dCommand::Rect {
                 rect: Rect::new(x, pad_top, col_w, 5.0),
                 fill: clip_color,
-                stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+                stroke: Draw2dColor::Token(Token::NONE),
                 stroke_width: 0.0,
                 opacity: 1.0,
             });
         }
 
-        cmds.push(Draw2dCommand::text(
-            Rect::new(x, h - 18.0, col_w, 13.0),
-            *tag,
+        let aligned = aligner.align_text_box(
+            Vec2::new(x, h - 18.0),
+            col_w,
+            13.0,
             9.0,
+            TextAnchorKind::MeterScale,
+        );
+        cmds.push(Draw2dCommand::text(
+            aligned.bounds,
+            *tag,
+            aligned.font_size,
             label_color,
         ));
     }
@@ -342,10 +349,10 @@ pub fn build_lufs_meter_draw_commands(
         start: Vec2::new(pad_left - 2.0, target_y),
         end: Vec2::new(w - pad_right + 2.0, target_y),
         color: target_color,
-        width: 1.8,
+        width: 2.0,
         opacity: 0.95,
     });
 
-    cmds.truncate(MAX_LOUDNESS_DRAW_COMMANDS);
-    cmds
+    cmds.truncate(budget);
+    snapper.snap_draw_commands(&cmds)
 }

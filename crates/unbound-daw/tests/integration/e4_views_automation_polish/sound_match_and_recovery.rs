@@ -240,6 +240,7 @@ impl Application for E4ViewsHarnessApp {
             workspace: &state.workspace,
             viewport_width: 1280.0,
             viewport_height: 800.0,
+            effective_scale: 1.0,
         };
         build_workspace_shell(&ctx, view);
     }

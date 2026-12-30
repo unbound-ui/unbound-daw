@@ -11,6 +11,9 @@ use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 use crate::app::DawAppState;
 use crate::bridge::{EngineStatus, ExportState};
 use crate::views::layout::DEFAULT_RIGHT_METER_WIDTH_PX;
+use crate::views::render_hidpi_snap::{
+    BaselineAligner, HiDpiScaleContext, PixelSnapper, TextAnchorKind,
+};
 use crate::views::{KEY_METERS_CANVAS, KEY_METERS_CARD, KEY_STATUS_BAR};
 
 pub const METER_FLOOR_DBFS: f32 = -60.0;
@@ -369,6 +372,35 @@ pub fn build_meter_draw_commands(
     canvas_width: f32,
     canvas_height: f32,
 ) -> Vec<Draw2dCommand> {
+    build_meter_draw_commands_scaled(
+        left_peak,
+        right_peak,
+        left_rms,
+        right_rms,
+        hold,
+        canvas_width,
+        canvas_height,
+        1.0,
+        96,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_meter_draw_commands_scaled(
+    left_peak: f32,
+    right_peak: f32,
+    left_rms: f32,
+    right_rms: f32,
+    hold: Option<&StereoMeterHoldState>,
+    canvas_width: f32,
+    canvas_height: f32,
+    scale_factor: f32,
+    primitive_budget: usize,
+) -> Vec<Draw2dCommand> {
+    let scale_ctx = HiDpiScaleContext::from_raw_sanitized(scale_factor);
+    let snapper = PixelSnapper::new(scale_ctx);
+    let aligner = BaselineAligner::new(scale_ctx);
+    let budget = primitive_budget.max(24);
     let mut cmds = Vec::with_capacity(56);
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(0.0, 0.0, canvas_width, canvas_height),
@@ -391,6 +423,9 @@ pub fn build_meter_draw_commands(
     let scale_x = right_x + bar_w + 6.0;
 
     for tick_db in METER_SCALE_TICKS_DBFS {
+        if cmds.len() + 18 >= budget {
+            break;
+        }
         let norm = dbfs_to_meter_norm(tick_db);
         let y = bar_y + bar_h * (1.0 - norm);
         let tick_token = if tick_db >= METER_RED_THRESHOLD_DBFS {
@@ -405,17 +440,24 @@ pub fn build_meter_draw_commands(
             start: Vec2::new(scale_x, y),
             end: Vec2::new(tick_end, y),
             color: Draw2dColor::Token(tick_token),
-            width: 1.25,
+            width: 1.0,
             opacity: 0.9,
         });
         let label_x = (tick_end + 3.0).min(canvas_width - 24.0);
         let label_w = (canvas_width - label_x - 4.0).max(16.0);
         let tick_label = format!("{:.0}", tick_db);
+        let aligned = aligner.align_text_box(
+            Vec2::new(label_x, (y - 6.0).max(2.0)),
+            label_w,
+            12.0,
+            9.5,
+            TextAnchorKind::MeterScale,
+        );
         cmds.push(
             Draw2dCommand::text(
-                Rect::new(label_x, (y - 6.0).max(2.0), label_w, 12.0),
+                aligned.bounds,
                 tick_label,
-                9.5,
+                aligned.font_size,
                 Draw2dColor::Token(Token::ON_SURFACE),
             )
             .with_opacity(0.78),
@@ -507,5 +549,5 @@ pub fn build_meter_draw_commands(
         }
     }
 
-    cmds
+    snapper.snap_draw_commands(&cmds)
 }

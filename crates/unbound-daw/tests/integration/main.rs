@@ -68,6 +68,7 @@ mod w2_modular_integration;
 mod w2_multiband_saturator_studio_e2e;
 mod w2_physical_model_studio_e2e;
 mod w2_polyrhythm_studio_e2e;
+mod w2_render_perf_audit_e2e;
 mod w2_session_studio_e2e;
 mod w2_sound_library_studio_e2e;
 mod w2_spatial_reverb_integration;

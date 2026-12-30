@@ -272,6 +272,7 @@ impl Application for E5ShellHarnessApp {
             workspace: &state.workspace,
             viewport_width: self.viewport_width,
             viewport_height: self.viewport_height,
+            effective_scale: 1.0,
         };
         build_workspace_shell(&ctx, view);
     }

@@ -8,8 +8,10 @@ pub mod workspace_action;
 use thiserror::Error;
 use unbound_app::prelude::DirtyFlags;
 use unbound_daw_core::timebase::PPQ;
+use unbound_ui::math::Rect;
 
 use crate::bridge::TransportState;
+use crate::views::render_layer_cache::{CanvasLayerMask, DirtyRegionSet};
 
 pub use actions::compile_workspace_action;
 pub use automation::{
@@ -152,11 +154,25 @@ pub enum ViewModelError {
     IdOverflow,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct FrameInvalidationTracker {
     last_playhead_tick: u64,
     last_was_active: bool,
     layout_generation: u64,
+    dirty_regions: DirtyRegionSet,
+    last_layer_mask: CanvasLayerMask,
+}
+
+impl Default for FrameInvalidationTracker {
+    fn default() -> Self {
+        Self {
+            last_playhead_tick: 0,
+            last_was_active: false,
+            layout_generation: 0,
+            dirty_regions: DirtyRegionSet::new(Rect::new(0.0, 0.0, 1280.0, 800.0)),
+            last_layer_mask: CanvasLayerMask::ALL,
+        }
+    }
 }
 
 impl FrameInvalidationTracker {
@@ -166,6 +182,16 @@ impl FrameInvalidationTracker {
         playhead_tick: u64,
         meters_active: bool,
     ) -> DirtyFlags {
+        let (flags, _) = self.evaluate_tick_layered(transport, playhead_tick, meters_active);
+        flags
+    }
+
+    pub fn evaluate_tick_layered(
+        &mut self,
+        transport: TransportState,
+        playhead_tick: u64,
+        meters_active: bool,
+    ) -> (DirtyFlags, CanvasLayerMask) {
         let is_playing = transport == TransportState::Playing;
         let playhead_moved = playhead_tick != self.last_playhead_tick;
         let is_active = is_playing || meters_active || playhead_moved;
@@ -175,14 +201,46 @@ impl FrameInvalidationTracker {
         self.last_was_active = is_active;
 
         if needs_paint {
-            DirtyFlags::PAINT
+            self.last_layer_mask = CanvasLayerMask::DYNAMIC_OVERLAY;
+            (DirtyFlags::PAINT, CanvasLayerMask::DYNAMIC_OVERLAY)
         } else {
-            DirtyFlags::NONE
+            self.last_layer_mask = CanvasLayerMask::NONE;
+            (DirtyFlags::NONE, CanvasLayerMask::NONE)
         }
+    }
+
+    pub fn mark_dynamic_region(&mut self, rect: Rect) {
+        self.dirty_regions.mark_rect(rect);
+        self.last_layer_mask = self.last_layer_mask.union(CanvasLayerMask::DYNAMIC_OVERLAY);
+    }
+
+    pub fn mark_static_dirty(&mut self) {
+        self.dirty_regions.mark_full_dirty();
+        self.last_layer_mask = CanvasLayerMask::ALL;
+    }
+
+    pub fn resize_canvas_bounds(&mut self, bounds: Rect) {
+        self.dirty_regions.resize_bounds(bounds);
+        self.last_layer_mask = CanvasLayerMask::ALL;
+    }
+
+    pub fn clear_dirty_regions(&mut self) {
+        self.dirty_regions.clear();
+        self.last_layer_mask = CanvasLayerMask::NONE;
+    }
+
+    pub const fn dirty_regions(&self) -> &DirtyRegionSet {
+        &self.dirty_regions
+    }
+
+    pub const fn last_layer_mask(&self) -> CanvasLayerMask {
+        self.last_layer_mask
     }
 
     pub fn notify_layout_change(&mut self) -> DirtyFlags {
         self.layout_generation = self.layout_generation.saturating_add(1);
+        self.dirty_regions.mark_full_dirty();
+        self.last_layer_mask = CanvasLayerMask::ALL;
         DirtyFlags::PAINT | DirtyFlags::LAYOUT
     }
 

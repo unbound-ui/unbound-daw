@@ -41,7 +41,8 @@ pub use automation::{
     push_dashed_polyline,
 };
 pub use canvas::{
-    build_timeline_draw_commands, build_timeline_draw_commands_full,
+    KEY_TIMELINE_LAYER_CACHE_ID, build_timeline_draw_commands, build_timeline_draw_commands_full,
+    build_timeline_draw_commands_layered, build_timeline_draw_commands_scaled,
     build_timeline_draw_commands_with_diff, build_timeline_draw_commands_with_theme,
 };
 pub use ghost::{
