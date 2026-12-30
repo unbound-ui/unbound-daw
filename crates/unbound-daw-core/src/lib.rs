@@ -242,3 +242,4 @@ pub use timebase::{
 };
 pub mod keymap_matrix;
 pub mod notation_layout;
+pub mod notation_model;
