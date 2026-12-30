@@ -11,6 +11,7 @@ use unbound_ui::theme::Token;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 #[allow(dead_code)]
+#[path = "."]
 mod views {
     #[path = "../src/views/studio_theme/mod.rs"]
     pub mod studio_theme;
