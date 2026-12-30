@@ -1481,4 +1481,5 @@ pub mod vocal_choir_stage_ui;
 pub mod vocal_harmony_mixer_ui;
 
 pub mod control_surface_deck_ui;
+pub mod loudness_radar_canvas_ui;
 pub mod physical_exciter_panel_ui;
