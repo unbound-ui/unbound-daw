@@ -2047,6 +2047,7 @@ pub mod organ_drawbar_rotary_canvas_ui;
 pub mod organ_register_console_ui;
 pub mod pack_manager;
 pub mod project_diff_merge_ui;
+pub mod recording_studio;
 pub mod recovery_healer_ui;
 pub mod saturator_topology_console_ui;
 pub mod scale_viewport_hud_ui;

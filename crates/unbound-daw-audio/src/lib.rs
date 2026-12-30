@@ -125,3 +125,4 @@ pub use tonewheel_organ_rt::{
     TonewheelOrganRtProcessor, TonewheelOrganUiTelemetryConsumer, create_tonewheel_organ_rt_channel,
 };
 pub mod driver_self_heal;
+pub mod recording_engine;
