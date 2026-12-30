@@ -282,6 +282,7 @@ pub mod granular_morph_dsp;
 pub mod hybrid_spatial_reverb_dsp;
 pub mod modular_cv_modules_dsp;
 pub mod modular_rack_engine_dsp;
+pub mod multiband_adaa_saturator_dsp;
 pub mod multitap_bbd_mod_dsp;
 pub mod polyrhythm_midi_gen_dsp;
 pub mod polyrhythm_studio_adapter;
