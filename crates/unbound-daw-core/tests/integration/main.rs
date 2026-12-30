@@ -39,5 +39,6 @@ mod patch;
 mod persistence;
 mod timebase;
 mod w2_modular_integration;
+mod w2_polyrhythm_bridge;
 mod w2_tape_console_bridge;
 mod wave0_contracts;

@@ -281,6 +281,7 @@ pub mod hybrid_spatial_reverb_dsp;
 pub mod modular_cv_modules_dsp;
 pub mod modular_rack_engine_dsp;
 pub mod polyrhythm_midi_gen_dsp;
+pub mod polyrhythm_studio_adapter;
 pub mod spectral_dynamics_dsp;
 pub mod vocal_formant_psola_dsp;
 pub mod waveguide_string_dsp;
