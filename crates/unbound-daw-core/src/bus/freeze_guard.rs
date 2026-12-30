@@ -181,6 +181,7 @@ pub(super) fn guard_frozen_track_write(
             ensure_track_not_frozen(project, *source_track_id)?;
             ensure_track_not_frozen(project, *target_track_id)
         }
+        Command::ModFxStudio { .. } => Ok(()),
     }
 }
 

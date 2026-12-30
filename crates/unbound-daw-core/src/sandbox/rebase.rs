@@ -861,6 +861,9 @@ pub(crate) fn extract_commands_footprint(
                 fp.created_entity_keys
                     .insert(("track".to_string(), target_track_id.get().to_string()));
             }
+            Command::ModFxStudio { .. } => {
+                fp.project_metadata.insert("multitap_bbd_mod_fx_v1");
+            }
         }
     }
 

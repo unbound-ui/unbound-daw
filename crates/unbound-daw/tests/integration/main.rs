@@ -51,6 +51,7 @@ mod shell_smoke;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;
 mod w2_granular_morph_studio_e2e;
+mod w2_modfx_studio_e2e;
 mod w2_modular_integration;
 mod w2_physical_model_studio_e2e;
 mod w2_polyrhythm_studio_e2e;

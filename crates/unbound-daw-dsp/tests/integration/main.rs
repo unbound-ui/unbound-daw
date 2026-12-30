@@ -48,6 +48,7 @@ mod mixer_bus_routing;
 mod offline_wav_gate;
 mod registry_and_telemetry;
 mod w2_granular_morph_dsp;
+mod w2_modfx_studio_dsp;
 mod w2_modular_integration;
 mod w2_physical_model_dsp;
 mod w2_polyrhythm_dsp;

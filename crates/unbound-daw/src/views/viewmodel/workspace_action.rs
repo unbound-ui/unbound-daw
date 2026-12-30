@@ -193,6 +193,7 @@ pub enum WorkspaceAction {
     SelectGranularMorphStudioTab,
     SelectSpectralDynamicsStudioTab,
     SelectPhysicalModelStudioTab,
+    SelectModFxStudioTab,
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
     SelectModularStudioTab,

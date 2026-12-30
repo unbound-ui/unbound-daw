@@ -19,6 +19,7 @@ use crate::nodes::drum_designer::{DrumDesigner, DrumDesignerParams, DrumRoundRob
 use crate::nodes::fm_synth::{FmAlgorithm, SynthFm4, SynthFm4Params};
 use crate::nodes::granular::{GranularParams, GranularSynth, GranularWindowKind};
 use crate::nodes::granular_morph_adapter::GranularMorphNode;
+use crate::nodes::multitap_bbd_mod_adapter::MultiTapBbdModNode;
 use crate::nodes::phys_model::SynthPhysModel;
 use crate::nodes::physical_model_studio::PhysicalModelStudioProcessor;
 use crate::nodes::spectral_dynamics_adapter::SpectralDynamicsNodeState;
@@ -46,15 +47,15 @@ use crate::{
     DspError, NODE_KIND_DRUM_DESIGNER, NODE_KIND_DRUM_KIT, NODE_KIND_FX_ANALOG_SATURATOR,
     NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_LOFI_BITCRUSHER,
     NODE_KIND_FX_MID_SIDE_EQ, NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
-    NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB,
-    NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO,
-    NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER,
-    NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_CONSOLE_STUDIO,
-    NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS,
-    NODE_KIND_SYNTH_FM4, NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH,
-    NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL,
-    NODE_KIND_SYNTH_PHYS_MODEL_STUDIO, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY,
-    NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
+    NODE_KIND_FX_MULTITAP_BBD_MOD, NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT,
+    NODE_KIND_FX_REVERB, NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SOFT_LIMITER,
+    NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO, NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY,
+    NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER,
+    NODE_KIND_FX_TAPE_CONSOLE_STUDIO, NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER,
+    NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_FM4, NODE_KIND_SYNTH_GRANULAR,
+    NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD,
+    NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PHYS_MODEL_STUDIO, NODE_KIND_SYNTH_PLUCK,
+    NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
 };
 use unbound_daw_core::patch::{ParamKey, ParamValue, PatchNode};
 
@@ -949,6 +950,7 @@ pub(super) fn build_node_processor(
             )))
         }
         NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO => build_spectral_dynamics_node(node, sample_rate_hz),
+        NODE_KIND_FX_MULTITAP_BBD_MOD => build_multitap_bbd_mod_node(node, sample_rate_hz, seed),
         NODE_KIND_FX_LOFI_BITCRUSHER => {
             let cfg = LoFiBitcrusherConfig {
                 bit_depth: param_float(node, "bit_depth", 12.0)?,
@@ -1034,4 +1036,74 @@ fn build_spectral_dynamics_node(
     let state = SpectralDynamicsNodeState::new(sample_rate_hz, params)
         .map_err(|_| invalid_param(node, NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO))?;
     Ok(NodeProcessor::SpectralDynamicsStudio(Box::new(state)))
+}
+
+#[inline(never)]
+fn build_multitap_bbd_mod_node(
+    node: &PatchNode,
+    sample_rate_hz: f64,
+    seed: RenderSeed,
+) -> Result<NodeProcessor, DspError> {
+    let sr = sample_rate_hz.round().clamp(8_000.0, 384_000.0) as u32;
+    let mut inner = MultiTapBbdModNode::new(sr, seed)
+        .map_err(|_| invalid_param(node, NODE_KIND_FX_MULTITAP_BBD_MOD))?;
+    let color_idx = match param_enum(node, "color_mode", "analog_tape")? {
+        "clean_digital" => 0,
+        "vintage_bbd" => 1,
+        "analog_tape" => 2,
+        "tube_drive" => 3,
+        _ => return Err(invalid_param(node, "color_mode")),
+    };
+    let _ = inner.set_enum_index_by_hash(param_key_hash("color_mode"), color_idx);
+    let bbd_idx = match param_enum(node, "bbd_stages", "2048")? {
+        "512" => 0,
+        "1024" => 1,
+        "2048" => 2,
+        "4096" => 3,
+        _ => return Err(invalid_param(node, "bbd_stages")),
+    };
+    let _ = inner.set_enum_index_by_hash(param_key_hash("bbd_stages"), bbd_idx);
+    let fb_idx = match param_enum(node, "feedback_topology", "ping_pong")? {
+        "parallel_sum" => 0,
+        "serial_cascade" => 1,
+        "ping_pong" => 2,
+        "cross_coupled" => 3,
+        _ => return Err(invalid_param(node, "feedback_topology")),
+    };
+    let _ = inner.set_enum_index_by_hash(param_key_hash("feedback_topology"), fb_idx);
+    let mod1_kind = match param_enum(node, "mod1_kind", "bbd_chorus")? {
+        "bbd_chorus" => 0,
+        "tzf_flanger" => 1,
+        "allpass_phaser" => 2,
+        "rotary_speaker" => 3,
+        "freq_shifter" => 4,
+        _ => return Err(invalid_param(node, "mod1_kind")),
+    };
+    let _ = inner.set_enum_index_by_hash(param_key_hash("mod1_kind"), mod1_kind);
+    let mod1_ins = match param_enum(node, "mod1_insertion", "post_delay")? {
+        "pre_delay" => 0,
+        "in_feedback_loop" => 1,
+        "post_delay" => 2,
+        _ => return Err(invalid_param(node, "mod1_insertion")),
+    };
+    let _ = inner.set_enum_index_by_hash(param_key_hash("mod1_insertion"), mod1_ins);
+    let mod2_kind = match param_enum(node, "mod2_kind", "allpass_phaser")? {
+        "bbd_chorus" => 0,
+        "tzf_flanger" => 1,
+        "allpass_phaser" => 2,
+        "rotary_speaker" => 3,
+        "freq_shifter" => 4,
+        _ => return Err(invalid_param(node, "mod2_kind")),
+    };
+    let _ = inner.set_enum_index_by_hash(param_key_hash("mod2_kind"), mod2_kind);
+    let mod2_ins = match param_enum(node, "mod2_insertion", "in_feedback_loop")? {
+        "pre_delay" => 0,
+        "in_feedback_loop" => 1,
+        "post_delay" => 2,
+        _ => return Err(invalid_param(node, "mod2_insertion")),
+    };
+    let _ = inner.set_enum_index_by_hash(param_key_hash("mod2_insertion"), mod2_ins);
+    let mut processor = NodeProcessor::MultiTapBbdMod(Box::new(inner));
+    apply_float_and_bool_params(node, &mut processor);
+    Ok(processor)
 }

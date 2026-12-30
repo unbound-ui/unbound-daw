@@ -65,6 +65,7 @@ pub struct WorkspaceLayoutState {
     pub granular_morph_drawer_active: bool,
     pub spectral_dynamics_drawer_active: bool,
     pub physical_model_drawer_active: bool,
+    pub modfx_studio_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub modular_studio_drawer_active: bool,
@@ -98,6 +99,7 @@ impl Default for WorkspaceLayoutState {
             granular_morph_drawer_active: false,
             spectral_dynamics_drawer_active: false,
             physical_model_drawer_active: false,
+            modfx_studio_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             modular_studio_drawer_active: false,
@@ -134,6 +136,7 @@ impl WorkspaceLayoutState {
         self.granular_morph_drawer_active = false;
         self.spectral_dynamics_drawer_active = false;
         self.physical_model_drawer_active = false;
+        self.modfx_studio_drawer_active = false;
         self.preset_browser_active = false;
         self.perf_export_drawer_active = false;
         self.modular_studio_drawer_active = false;
@@ -211,6 +214,12 @@ impl WorkspaceLayoutState {
     pub fn select_physical_model_tab(&mut self) {
         self.clear_special_drawers();
         self.physical_model_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_modfx_studio_tab(&mut self) {
+        self.clear_special_drawers();
+        self.modfx_studio_drawer_active = true;
         self.bottom_drawer_open = true;
     }
 
