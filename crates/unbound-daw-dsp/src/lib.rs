@@ -18,6 +18,7 @@ pub mod fx_pitch_correct;
 pub mod fx_reverb_suite;
 pub mod groove_pool;
 pub mod group_bus_mix;
+pub mod headphone_crossfeed;
 pub mod kernel;
 pub mod mastering_chain;
 pub mod midi_fx;
