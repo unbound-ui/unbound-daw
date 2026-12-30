@@ -356,7 +356,7 @@ impl KeyzoneMapperUiState {
                     is_release_trigger: r == 0 && c % 4 == 0,
                     tune_cents: ((c as i16) % 5) - 2,
                     selected: id == 1 || id == 2,
-                    active_sounding: id % 13 == 0,
+                    active_sounding: id.is_multiple_of(13),
                 });
             }
         }

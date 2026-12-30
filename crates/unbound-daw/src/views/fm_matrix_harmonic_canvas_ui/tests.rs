@@ -221,8 +221,11 @@ fn interactive_hit_testing_matrix_carrier_harmonics_formant() {
             other => panic!("unexpected carrier intent: {:?}", other),
         }
 
-        for col in 0..FM_CANVAS_OPERATOR_COUNT {
-            let cell = layout.matrix_layout.cell_rects[row][col];
+        for (col, &cell) in layout.matrix_layout.cell_rects[row]
+            .iter()
+            .enumerate()
+            .take(FM_CANVAS_OPERATOR_COUNT)
+        {
             let cell_intent = hit_test_fm_canvas(
                 &state,
                 w,

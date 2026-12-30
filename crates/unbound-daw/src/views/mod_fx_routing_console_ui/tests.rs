@@ -81,8 +81,8 @@ fn center_of(rect: Rect) -> (f32, f32) {
 
 #[test]
 fn full_load_primitive_budget_four_themes_dual_res() {
-    assert!(1300 + MODFX_CONSOLE_MAX_PRIMITIVES <= MODFX_COMBINED_BUDGET_CAP);
-    assert!(MODFX_COMBINED_BUDGET_CAP <= 2400);
+    const _: () = assert!(1300 + MODFX_CONSOLE_MAX_PRIMITIVES <= MODFX_COMBINED_BUDGET_CAP);
+    const _: () = assert!(MODFX_COMBINED_BUDGET_CAP <= 2400);
 
     let viewports = [(1280.0_f32, 800.0_f32), (1024.0_f32, 720.0_f32)];
     for theme_id in DawThemeId::ALL {

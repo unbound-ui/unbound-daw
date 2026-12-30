@@ -57,7 +57,7 @@ impl ElasticStretchConfig {
         }
         if self.window_len < MIN_WINDOW_LEN
             || self.window_len > MAX_WINDOW_LEN
-            || self.window_len % 2 != 0
+            || !self.window_len.is_multiple_of(2)
         {
             return Err(StretchError::InvalidWindowLen {
                 window_len: self.window_len,

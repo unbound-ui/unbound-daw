@@ -262,7 +262,7 @@ fn all_four_themes_wcag_contrast_audit() {
 #[test]
 fn full_load_primitive_budget_four_themes_dual_res() {
     assert_eq!(MAX_REVERB_DECAY_CONSOLE_PRIMITIVES, 1050);
-    assert!(
+    const _: () = assert!(
         FLOORPLAN_BUDGET_PRIMITIVES + MAX_REVERB_DECAY_CONSOLE_PRIMITIVES
             <= SPATIALREV_COMBINED_MAX_PRIMITIVES
     );
@@ -478,7 +478,7 @@ fn interactive_rt60_nodes_faders_and_ab_preset_bar() {
     assert!((state.active_snapshot().params.rt60_mid_s - (mid_before + 0.1)).abs() < 0.01);
 
     let curve_mid = evaluate_rt60_curve_s(&state.active_snapshot().params, 1_000.0);
-    assert!(curve_mid.is_finite() && curve_mid >= 0.15 && curve_mid <= 12.0);
+    assert!(curve_mid.is_finite() && (0.15..=12.0).contains(&curve_mid));
 
     let fader_norm_before = state
         .active_snapshot()

@@ -219,8 +219,10 @@ fn end_to_end_core_dsp_audio_waveform_lod_and_hud_wiring() {
     let zoom_scales = [1.5_f32, 0.35_f32, 0.08_f32, 0.02_f32, 0.004_f32];
     let mut last_tier = 0usize;
     for ppt in zoom_scales {
-        let mut view_state = TimelineViewState::default();
-        view_state.pixels_per_tick = ppt;
+        let view_state = TimelineViewState {
+            pixels_per_tick: ppt,
+            ..TimelineViewState::default()
+        };
         let mut cmds = Vec::new();
         let stats = push_track_audio_clips_with_pyramids(
             &mut cmds,

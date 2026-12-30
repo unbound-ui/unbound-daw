@@ -43,7 +43,7 @@ fn run_headless_collab_stdio() -> Result<(), String> {
     Ok(())
 }
 
-#[allow(clippy::large_unopt_stack_frames)]
+#[allow(clippy::large_stack_frames)]
 fn run_desktop_window(
     app: DawApp,
     initial_theme: unbound_ui::theme::ThemeKind,
