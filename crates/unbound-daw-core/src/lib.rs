@@ -257,4 +257,5 @@ pub mod acoustic_ir_synthesizer;
 pub mod adaptive_music_model;
 pub mod convolution_reverb_studio;
 pub mod film_hitpoint_solver;
+pub mod guitar_fretboard_model;
 pub mod spatial_bed_model;
