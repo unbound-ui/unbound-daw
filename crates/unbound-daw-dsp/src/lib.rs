@@ -25,6 +25,7 @@ pub mod loop_seam_dsp;
 pub mod mastering_chain;
 pub mod midi_fx;
 pub mod mod_matrix_rt;
+pub mod multisample_voice_dsp;
 pub mod nodes;
 pub mod numeric_stability;
 pub mod offline;
