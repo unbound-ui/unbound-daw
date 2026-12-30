@@ -483,6 +483,12 @@ fn apply_command(
                 .ok_or(BusError::TrackNotFound(*track_id))?;
             track.record_arm = record_arm.clone();
         }
+        Command::ModFxStudio { command } => {
+            let _ = crate::multitap_mod_fx_studio_bridge::apply_mod_fx_command_to_project(
+                project, command,
+            )
+            .map_err(|err| BusError::ModFxStudio(err.to_string()))?;
+        }
         other => apply_arrangement_command(project, other, events)?,
     }
     Ok(())

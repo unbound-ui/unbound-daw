@@ -558,6 +558,13 @@ pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef>
                     path: None,
                 });
             }
+            Command::ModFxStudio { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "mod_fx_studio".to_string(),
+                    entity_id: crate::multitap_delay_mod_model::MODFX_EXTENSION_KEY.to_string(),
+                    path: Some("extra_fields.multitap_bbd_mod_fx_v1".to_string()),
+                });
+            }
         }
     }
     set.into_iter().collect()

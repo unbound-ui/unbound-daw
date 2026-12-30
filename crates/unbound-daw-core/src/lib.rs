@@ -293,6 +293,7 @@ pub mod fm_harmonic_resynth_planner;
 pub mod harmonic_exciter_planner;
 pub mod multiband_saturator_model;
 pub mod multitap_delay_mod_model;
+pub mod multitap_mod_fx_studio_bridge;
 pub mod multitap_rhythm_mod_planner;
 pub mod physical_model_patch;
 pub mod physical_model_studio_bridge;

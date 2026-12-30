@@ -151,4 +151,6 @@ pub enum BusError {
     GroovePool(String),
     #[error("audio slicing error: {0}")]
     AudioSlicing(String),
+    #[error("mod fx studio error: {0}")]
+    ModFxStudio(String),
 }

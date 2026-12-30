@@ -5,6 +5,7 @@ pub mod fm_synth;
 pub mod granular;
 pub mod granular_morph_adapter;
 pub(crate) mod m7_fx_adapter;
+pub mod multitap_bbd_mod_adapter;
 pub mod parametric_eq;
 pub mod phys_model;
 pub mod physical_model_studio;
@@ -34,6 +35,7 @@ use crate::fx_mastering_dynamics::{
 use crate::fx_pitch_correct::{PitchCorrectTelemetry, PitchCorrector};
 use crate::fx_reverb_suite::ReverbSuite;
 use crate::granular_morph_dsp::GranMorphTelemetrySnapshot;
+use crate::multitap_bbd_mod_dsp::ModFxTelemetrySnapshot;
 use crate::smoother::{ParamSmoother, param_key_hash};
 use crate::spectral_dynamics_dsp::SpectralDynamicsTelemetrySnapshot;
 use crate::tape_console_dsp::{TapeConsoleStudioProcessor, TapeConsoleTelemetryFrame};
@@ -44,6 +46,7 @@ pub use drum_kit::{DrumKit, DrumKitParams};
 pub use fm_synth::SynthFm4;
 pub use granular::GranularSynth;
 pub use granular_morph_adapter::GranularMorphNode;
+pub use multitap_bbd_mod_adapter::MultiTapBbdModNode;
 pub use parametric_eq::{ParametricEq, ParametricEqParams};
 pub use phys_model::SynthPhysModel;
 pub use physical_model_studio::{
@@ -113,6 +116,7 @@ pub enum NodeProcessor {
     PitchCorrector(Box<PitchCorrector>),
     TapeConsoleStudio(Box<TapeConsoleStudioProcessor>),
     SpectralDynamicsStudio(Box<spectral_dynamics_adapter::SpectralDynamicsNodeState>),
+    MultiTapBbdMod(Box<MultiTapBbdModNode>),
 }
 
 impl NodeProcessor {
@@ -180,6 +184,7 @@ impl NodeProcessor {
                 | Self::PitchCorrector(_)
                 | Self::TapeConsoleStudio(_)
                 | Self::SpectralDynamicsStudio(_)
+                | Self::MultiTapBbdMod(_)
         )
     }
 
@@ -245,11 +250,25 @@ impl NodeProcessor {
         }
     }
 
+    pub fn multitap_bbd_mod_telemetry(&self) -> Option<ModFxTelemetrySnapshot> {
+        match self {
+            Self::MultiTapBbdMod(node) => Some(node.telemetry()),
+            _ => None,
+        }
+    }
+
     pub fn set_tempo_bpm(&mut self, bpm: f64) {
-        if let Self::TapeDelay(node) = self
-            && bpm.is_finite()
-        {
-            let _ = node.set_bpm(bpm.clamp(20.0, 300.0));
+        if !bpm.is_finite() {
+            return;
+        }
+        match self {
+            Self::TapeDelay(node) => {
+                let _ = node.set_bpm(bpm.clamp(20.0, 300.0));
+            }
+            Self::MultiTapBbdMod(node) => {
+                node.set_tempo_bpm(bpm.clamp(20.0, 300.0));
+            }
+            _ => {}
         }
     }
 
@@ -321,6 +340,7 @@ impl NodeProcessor {
             Self::SpectralDynamicsStudio(node) => {
                 spectral_dynamics_adapter::spectral_dynamics_set_float(node, param_hash, value)
             }
+            Self::MultiTapBbdMod(node) => node.set_float_param_by_hash(param_hash, value),
         }
     }
 
@@ -358,6 +378,7 @@ impl NodeProcessor {
             Self::SpectralDynamicsStudio(node) => {
                 spectral_dynamics_adapter::spectral_dynamics_set_enum(node, param_hash, index)
             }
+            Self::MultiTapBbdMod(node) => node.set_enum_index_by_hash(param_hash, index),
             _ => false,
         }
     }
@@ -655,6 +676,9 @@ impl NodeProcessor {
                     }
                     offset += chunk;
                 }
+            }
+            Self::MultiTapBbdMod(node) => {
+                node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
         }
     }
