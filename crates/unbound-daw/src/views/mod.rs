@@ -2208,6 +2208,7 @@ pub mod spectral_repair_canvas_ui;
 pub mod studio_dock_host_ui;
 pub mod studio_launcher_hub_ui;
 
+pub mod drum_step_sequencer_ui;
 pub mod interactive_guide_cheatsheet_ui;
 pub mod perspective_nav_bar_ui;
 pub mod quick_command_palette_ui;
