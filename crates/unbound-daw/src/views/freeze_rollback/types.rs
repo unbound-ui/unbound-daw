@@ -142,4 +142,6 @@ pub enum FreezeRollbackAction {
     RequestOrphanCacheCleanup,
     ConfirmOrphanCacheCleanup,
     CancelOrphanCacheCleanup,
+    TickPeakBallistics { delta_ms: u32 },
+    ResetPeakBallistics,
 }

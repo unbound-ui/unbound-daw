@@ -1,13 +1,16 @@
 use unbound_app::prelude::{
-    BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, ScrollViewConfig, TextStyle,
+    BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, ScrollViewConfig,
 };
 use unbound_app::{Edges, ViewBuilder};
 use unbound_daw_core::freeze_rollback::AbListenSource;
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
-use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+use unbound_ui::theme::{ThemeKind, Token};
+use unbound_ui::widgets::Draw2dCommand;
 
-use crate::views::tracks::is_dark_theme;
+use crate::views::design_system::{
+    CanvasSemanticPalette, ElevationCard, RadiusScale, SpacingScale, TypographyRole,
+    format_db_tabular, format_lufs_tabular, tabular_text_style, text_style, truncate_with_ellipsis,
+};
 
 use super::copy::{
     COPY_AB_LOUDNESS_OFF, COPY_AB_LOUDNESS_ON, COPY_AB_MATCH_OK, COPY_AB_PEAK_WARN,
@@ -53,39 +56,22 @@ pub fn build_ab_meter_comparison_commands(
     canvas_w: f32,
     canvas_h: f32,
 ) -> Vec<Draw2dCommand> {
-    let dark = is_dark_theme(state.theme);
-    let bg = if dark {
-        Draw2dColor::Rgba([22, 27, 37, 255])
-    } else {
-        Draw2dColor::Rgba([235, 240, 248, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([64, 76, 98, 255])
-    } else {
-        Draw2dColor::Rgba([188, 198, 214, 255])
-    };
-    let frozen_bar = if dark {
-        Draw2dColor::Rgba([72, 168, 244, 255])
-    } else {
-        Draw2dColor::Rgba([32, 124, 212, 255])
-    };
-    let live_bar = if dark {
-        Draw2dColor::Rgba([74, 206, 146, 255])
-    } else {
-        Draw2dColor::Rgba([28, 156, 98, 255])
-    };
-    let active_marker = if dark {
-        Draw2dColor::Rgba([250, 198, 68, 255])
-    } else {
-        Draw2dColor::Rgba([214, 134, 16, 255])
-    };
+    let palette = CanvasSemanticPalette::from_theme_kind(state.theme);
+    let bg = palette.meter_track_bg.to_draw2d();
+    let border = palette.border_strong.to_draw2d();
+    let frozen_bar = palette.eq_channel_draw2d(1);
+    let live_bar = palette.meter_green.to_draw2d();
+    let active_marker = palette.playhead.to_draw2d();
+    let peak_hold_color = palette.meter_peak_hold.to_draw2d();
 
     let inner_w = (canvas_w - 8.0).max(12.0);
     let half_h = ((canvas_h - 10.0) * 0.5).max(4.0);
     let frozen_w = (inner_w * lufs_to_ratio(state.ab_state.frozen_lufs)).max(4.0);
     let live_w = (inner_w * lufs_to_ratio(state.ab_state.live_lufs)).max(4.0);
+    let frozen_peak_x = 4.0 + inner_w * state.frozen_peak_hold.normalized_level(-48.0, 0.0);
+    let live_peak_x = 4.0 + inner_w * state.live_peak_hold.normalized_level(-48.0, 0.0);
 
-    let mut cmds = Vec::with_capacity(5);
+    let mut cmds = Vec::with_capacity(7);
     cmds.push(Draw2dCommand::Rect {
         rect: Rect::new(0.0, 0.0, canvas_w, canvas_h),
         fill: bg,
@@ -115,6 +101,20 @@ pub fn build_ab_meter_comparison_commands(
             0.52
         },
     });
+    cmds.push(Draw2dCommand::Line {
+        start: Vec2::new(frozen_peak_x, 3.0),
+        end: Vec2::new(frozen_peak_x, 3.0 + half_h),
+        color: peak_hold_color,
+        width: 2.0,
+        opacity: 1.0,
+    });
+    cmds.push(Draw2dCommand::Line {
+        start: Vec2::new(live_peak_x, 6.0 + half_h),
+        end: Vec2::new(live_peak_x, 6.0 + half_h * 2.0),
+        color: peak_hold_color,
+        width: 2.0,
+        opacity: 1.0,
+    });
     let marker_x = match state.ab_state.active_source {
         AbListenSource::FrozenAudio => 4.0 + frozen_w,
         AbListenSource::LiveSource => 4.0 + live_w,
@@ -134,32 +134,12 @@ pub fn build_slot_freeze_chain_commands(
     canvas_w: f32,
     canvas_h: f32,
 ) -> Vec<Draw2dCommand> {
-    let dark = is_dark_theme(state.theme);
-    let bg = if dark {
-        Draw2dColor::Rgba([20, 25, 34, 255])
-    } else {
-        Draw2dColor::Rgba([238, 242, 248, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([62, 72, 92, 255])
-    } else {
-        Draw2dColor::Rgba([190, 198, 212, 255])
-    };
-    let frozen_fill = if dark {
-        Draw2dColor::Rgba([54, 142, 224, 255])
-    } else {
-        Draw2dColor::Rgba([42, 126, 210, 255])
-    };
-    let live_fill = if dark {
-        Draw2dColor::Rgba([52, 178, 120, 255])
-    } else {
-        Draw2dColor::Rgba([34, 148, 96, 255])
-    };
-    let divider_color = if dark {
-        Draw2dColor::Rgba([248, 186, 60, 255])
-    } else {
-        Draw2dColor::Rgba([212, 128, 18, 255])
-    };
+    let palette = CanvasSemanticPalette::from_theme_kind(state.theme);
+    let bg = palette.canvas_bg.to_draw2d();
+    let border = palette.border_strong.to_draw2d();
+    let frozen_fill = palette.eq_channel_draw2d(1);
+    let live_fill = palette.status_success.to_draw2d();
+    let divider_color = palette.status_warning.to_draw2d();
 
     let mut cmds = Vec::with_capacity(state.fx_slots.len() + 3);
     cmds.push(Draw2dCommand::Rect {
@@ -210,27 +190,11 @@ pub fn build_cache_usage_bar_commands(
     canvas_w: f32,
     canvas_h: f32,
 ) -> Vec<Draw2dCommand> {
-    let dark = is_dark_theme(state.theme);
-    let bg = if dark {
-        Draw2dColor::Rgba([22, 26, 36, 255])
-    } else {
-        Draw2dColor::Rgba([236, 240, 246, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([62, 70, 88, 255])
-    } else {
-        Draw2dColor::Rgba([192, 200, 214, 255])
-    };
-    let active_color = if dark {
-        Draw2dColor::Rgba([74, 154, 238, 255])
-    } else {
-        Draw2dColor::Rgba([38, 118, 204, 255])
-    };
-    let orphan_color = if dark {
-        Draw2dColor::Rgba([236, 128, 72, 255])
-    } else {
-        Draw2dColor::Rgba([206, 92, 34, 255])
-    };
+    let palette = CanvasSemanticPalette::from_theme_kind(state.theme);
+    let bg = palette.canvas_bg.to_draw2d();
+    let border = palette.border_strong.to_draw2d();
+    let active_color = palette.eq_channel_draw2d(1);
+    let orphan_color = palette.status_warning.to_draw2d();
 
     let inner_w = (canvas_w - 4.0).max(0.0);
     let inner_h = (canvas_h - 4.0).max(0.0);
@@ -282,22 +246,20 @@ fn build_ab_comparison_strip(
     view: &mut ViewBuilder<'_>,
 ) {
     let summary = state.ab_state.difference_summary();
-    let strip_desc = RawNodeDesc::container()
-        .column()
-        .width(Dim::percent(100.0))
-        .fill(Token::SURFACE_RAISED.raw())
-        .padding(Edges::ltrb(10.0, 8.0, 10.0, 8.0))
-        .gap(6.0);
-    view.container(KEY_FR_AB_STRIP, strip_desc, |strip| {
+    let strip_card = ElevationCard::raised()
+        .with_width(Dim::percent(100.0))
+        .with_spacing(SpacingScale::Card)
+        .with_radius(RadiusScale::Card);
+    strip_card.build(KEY_FR_AB_STRIP, view, |strip| {
         let top_row = RawNodeDesc::container()
             .row()
             .width(Dim::percent(100.0))
-            .gap(8.0);
+            .gap(SpacingScale::Card.gap_px());
         strip.container(freeze_rollback_key("daw_fr_ab_top_row"), top_row, |row| {
             row.text(
                 freeze_rollback_key("daw_fr_ab_title"),
                 COPY_AB_TITLE,
-                TextStyle::sized(13.0),
+                text_style(TypographyRole::SectionTitle),
             );
             let source_text = match state.ab_state.active_source {
                 AbListenSource::FrozenAudio => COPY_AB_SOURCE_FROZEN,
@@ -341,8 +303,19 @@ fn build_ab_comparison_strip(
         let info_row = RawNodeDesc::container()
             .row()
             .width(Dim::percent(100.0))
-            .gap(8.0);
+            .gap(SpacingScale::Card.gap_px());
         strip.container(freeze_rollback_key("daw_fr_ab_info_row"), info_row, |row| {
+            row.text(
+                freeze_rollback_key("daw_fr_ab_lufs_readout"),
+                format!(
+                    "冻结 {} / 峰值 {} · 实时 {} / 峰值 {}",
+                    format_lufs_tabular(state.ab_state.frozen_lufs),
+                    format_db_tabular(state.frozen_peak_hold.peak_db()),
+                    format_lufs_tabular(state.ab_state.live_lufs),
+                    format_db_tabular(state.live_peak_hold.peak_db()),
+                ),
+                tabular_text_style(TypographyRole::MicroReadout),
+            );
             row.text(
                 freeze_rollback_key("daw_fr_ab_metrics"),
                 format_ab_metrics_summary(
@@ -351,7 +324,7 @@ fn build_ab_comparison_strip(
                     summary.tail_delta_ms,
                     summary.compensation_gain_db,
                 ),
-                TextStyle::sized(11.5),
+                tabular_text_style(TypographyRole::MicroReadout),
             );
             if summary.peak_warning {
                 row.badge(
@@ -380,37 +353,39 @@ pub fn build_rollback_stack_section(
     metrics: FreezeRollbackViewportMetrics,
     view: &mut ViewBuilder<'_>,
 ) {
-    let pad = if metrics.narrow { 8.0 } else { 12.0 };
-    let panel_desc = RawNodeDesc::container()
-        .column()
-        .width(Dim::percent(100.0))
-        .fill(Token::SURFACE_RAISED.raw())
-        .padding(Edges::ltrb(pad, pad, pad, pad))
-        .gap(8.0);
-    view.container(KEY_FR_STACK_PANEL, panel_desc, |panel| {
+    let panel_spacing = if metrics.narrow {
+        SpacingScale::Standard
+    } else {
+        SpacingScale::Modal
+    };
+    let panel_card = ElevationCard::raised()
+        .with_width(Dim::percent(100.0))
+        .with_spacing(panel_spacing)
+        .with_radius(RadiusScale::Card);
+    panel_card.build(KEY_FR_STACK_PANEL, view, |panel| {
         panel.text(
             freeze_rollback_key("daw_fr_stack_title"),
             COPY_STACK_TITLE,
-            TextStyle::sized(14.0),
+            text_style(TypographyRole::PanelTitle),
         );
 
         if state.pending_rollback_confirm.is_some() {
-            let banner_desc = RawNodeDesc::container()
-                .column()
-                .width(Dim::percent(100.0))
-                .fill(Token::ACCENT_SOFT.raw())
-                .padding(Edges::ltrb(10.0, 8.0, 10.0, 8.0))
-                .gap(6.0);
+            let banner_desc = ElevationCard::overlay()
+                .with_width(Dim::percent(100.0))
+                .with_spacing(SpacingScale::Card)
+                .with_radius(RadiusScale::Control)
+                .to_raw_node_desc()
+                .fill(Token::ACCENT_SOFT.raw());
             panel.container(KEY_FR_ROLLBACK_CONFIRM_BANNER, banner_desc, |banner| {
                 banner.text(
                     freeze_rollback_key("daw_fr_confirm_title"),
                     COPY_ROLLBACK_CONFIRM_TITLE,
-                    TextStyle::sized(13.0),
+                    text_style(TypographyRole::SectionTitle),
                 );
                 banner.text(
                     freeze_rollback_key("daw_fr_confirm_desc"),
                     COPY_ROLLBACK_CONFIRM_DESC,
-                    TextStyle::sized(11.5),
+                    text_style(TypographyRole::CaptionLabel),
                 );
                 let btn_row = RawNodeDesc::container().row().gap(8.0);
                 banner.container(freeze_rollback_key("daw_fr_confirm_btns"), btn_row, |row| {
@@ -440,25 +415,27 @@ pub fn build_rollback_stack_section(
             panel.text(
                 freeze_rollback_key("daw_fr_stack_empty"),
                 COPY_STACK_EMPTY,
-                TextStyle::sized(12.0),
+                text_style(TypographyRole::Body),
             );
             return;
         }
 
         for (idx, row_item) in state.rollback_rows.iter().enumerate() {
             let row_key = indexed_freeze_rollback_key(KEY_FR_STACK_ROW_BASE, idx);
-            let row_desc = RawNodeDesc::container()
+            let mut row_desc = ElevationCard::sunken()
                 .row()
-                .width(Dim::percent(100.0))
-                .fill(if row_item.is_active {
-                    Token::ACCENT_SOFT.raw()
-                } else {
-                    Token::SURFACE_SUNKEN.raw()
-                })
-                .padding(Edges::ltrb(8.0, 6.0, 8.0, 6.0))
-                .gap(8.0);
+                .with_width(Dim::percent(100.0))
+                .with_spacing(SpacingScale::Standard)
+                .with_radius(RadiusScale::Control)
+                .to_raw_node_desc();
+            if row_item.is_active {
+                row_desc = row_desc.fill(Token::ACCENT_SOFT.raw());
+            }
             panel.container(row_key, row_desc, |row| {
-                let info_col = RawNodeDesc::container().column().flex_grow(1.0).gap(2.0);
+                let info_col = RawNodeDesc::container()
+                    .column()
+                    .flex_grow(1.0)
+                    .gap(SpacingScale::Compact.gap_px());
                 row.container(
                     indexed_freeze_rollback_key(freeze_rollback_key("daw_fr_stack_info"), idx),
                     info_col,
@@ -468,8 +445,12 @@ pub fn build_rollback_stack_section(
                                 freeze_rollback_key("daw_fr_stack_label"),
                                 idx,
                             ),
-                            row_item.label.clone(),
-                            TextStyle::sized(12.5),
+                            if metrics.narrow {
+                                truncate_with_ellipsis(&row_item.label, 24)
+                            } else {
+                                row_item.label.clone()
+                            },
+                            text_style(TypographyRole::Body),
                         );
                         col.text(
                             indexed_freeze_rollback_key(
@@ -481,7 +462,7 @@ pub fn build_rollback_stack_section(
                                 row_item.midi_clip_count,
                                 row_item.automation_lane_count,
                             ),
-                            TextStyle::sized(11.0),
+                            text_style(TypographyRole::CaptionLabel),
                         );
                     },
                 );
@@ -522,23 +503,25 @@ pub fn build_partial_slot_freeze_section(
     metrics: FreezeRollbackViewportMetrics,
     view: &mut ViewBuilder<'_>,
 ) {
-    let pad = if metrics.narrow { 8.0 } else { 12.0 };
-    let panel_desc = RawNodeDesc::container()
-        .column()
-        .width(Dim::percent(100.0))
-        .fill(Token::SURFACE_RAISED.raw())
-        .padding(Edges::ltrb(pad, pad, pad, pad))
-        .gap(8.0);
-    view.container(KEY_FR_PARTIAL_PANEL, panel_desc, |panel| {
+    let panel_spacing = if metrics.narrow {
+        SpacingScale::Standard
+    } else {
+        SpacingScale::Modal
+    };
+    let panel_card = ElevationCard::raised()
+        .with_width(Dim::percent(100.0))
+        .with_spacing(panel_spacing)
+        .with_radius(RadiusScale::Card);
+    panel_card.build(KEY_FR_PARTIAL_PANEL, view, |panel| {
         panel.text(
             freeze_rollback_key("daw_fr_partial_title"),
             COPY_PARTIAL_TITLE,
-            TextStyle::sized(14.0),
+            text_style(TypographyRole::PanelTitle),
         );
         panel.text(
             freeze_rollback_key("daw_fr_partial_desc"),
             COPY_PARTIAL_DESC,
-            TextStyle::sized(11.5),
+            text_style(TypographyRole::CaptionLabel),
         );
 
         let canvas_w = (metrics.width_px - 48.0).max(260.0);
@@ -555,22 +538,21 @@ pub fn build_partial_slot_freeze_section(
             panel.text(
                 freeze_rollback_key("daw_fr_partial_empty"),
                 COPY_PARTIAL_EMPTY,
-                TextStyle::sized(12.0),
+                text_style(TypographyRole::Body),
             );
             return;
         }
 
         for (idx, slot) in state.fx_slots.iter().enumerate() {
-            let row_desc = RawNodeDesc::container()
+            let mut row_desc = ElevationCard::sunken()
                 .row()
-                .width(Dim::percent(100.0))
-                .fill(if slot.slot_index == state.selected_freeze_slot {
-                    Token::ACCENT_SOFT.raw()
-                } else {
-                    Token::SURFACE_SUNKEN.raw()
-                })
-                .padding(Edges::ltrb(8.0, 5.0, 8.0, 5.0))
-                .gap(8.0);
+                .with_width(Dim::percent(100.0))
+                .with_spacing(SpacingScale::Standard)
+                .with_radius(RadiusScale::Control)
+                .to_raw_node_desc();
+            if slot.slot_index == state.selected_freeze_slot {
+                row_desc = row_desc.fill(Token::ACCENT_SOFT.raw());
+            }
             panel.container(
                 indexed_freeze_rollback_key(freeze_rollback_key("daw_fr_slot_row"), idx),
                 row_desc,
@@ -578,7 +560,7 @@ pub fn build_partial_slot_freeze_section(
                     row.text(
                         indexed_freeze_rollback_key(freeze_rollback_key("daw_fr_slot_name"), idx),
                         format_slot_title(slot.slot_index, &slot.display_name),
-                        TextStyle::sized(12.0),
+                        text_style(TypographyRole::Body),
                     );
                     row.badge(
                         indexed_freeze_rollback_key(freeze_rollback_key("daw_fr_slot_state"), idx),
@@ -648,18 +630,20 @@ pub fn build_batch_and_cache_section(
     metrics: FreezeRollbackViewportMetrics,
     view: &mut ViewBuilder<'_>,
 ) {
-    let pad = if metrics.narrow { 8.0 } else { 12.0 };
-    let panel_desc = RawNodeDesc::container()
-        .column()
-        .width(Dim::percent(100.0))
-        .fill(Token::SURFACE_RAISED.raw())
-        .padding(Edges::ltrb(pad, pad, pad, pad))
-        .gap(8.0);
-    view.container(KEY_FR_BATCH_PANEL, panel_desc, |panel| {
+    let panel_spacing = if metrics.narrow {
+        SpacingScale::Standard
+    } else {
+        SpacingScale::Modal
+    };
+    let panel_card = ElevationCard::raised()
+        .with_width(Dim::percent(100.0))
+        .with_spacing(panel_spacing)
+        .with_radius(RadiusScale::Card);
+    panel_card.build(KEY_FR_BATCH_PANEL, view, |panel| {
         panel.text(
             freeze_rollback_key("daw_fr_batch_title"),
             COPY_BATCH_TITLE,
-            TextStyle::sized(14.0),
+            text_style(TypographyRole::PanelTitle),
         );
 
         let canvas_w = (metrics.width_px - 48.0).max(260.0);
@@ -675,26 +659,27 @@ pub fn build_batch_and_cache_section(
         panel.text(
             freeze_rollback_key("daw_fr_orphan_summary"),
             format_orphan_summary(state.orphan_file_count, state.reclaimable_orphan_bytes),
-            TextStyle::sized(12.0),
+            text_style(TypographyRole::Body),
         );
         panel.text(
             freeze_rollback_key("daw_fr_cache_safe_hint"),
             COPY_CACHE_SAFE_HINT,
-            TextStyle::sized(11.0),
+            text_style(TypographyRole::CaptionLabel),
         );
 
         if state.pending_cleanup_confirm {
-            let confirm_desc = RawNodeDesc::container()
+            let confirm_desc = ElevationCard::overlay()
                 .row()
-                .width(Dim::percent(100.0))
-                .fill(Token::ACCENT_SOFT.raw())
-                .padding(Edges::ltrb(8.0, 6.0, 8.0, 6.0))
-                .gap(8.0);
+                .with_width(Dim::percent(100.0))
+                .with_spacing(SpacingScale::Standard)
+                .with_radius(RadiusScale::Control)
+                .to_raw_node_desc()
+                .fill(Token::ACCENT_SOFT.raw());
             panel.container(KEY_FR_CACHE_CONFIRM_BANNER, confirm_desc, |row| {
                 row.text(
                     freeze_rollback_key("daw_fr_cache_confirm_title"),
                     COPY_CACHE_CONFIRM_TITLE,
-                    TextStyle::sized(12.0),
+                    text_style(TypographyRole::Body),
                 );
                 let yes_btn = ButtonDesc::new(Rect::ZERO, COPY_CACHE_CONFIRM_YES)
                     .with_variant(ButtonVariant::Primary)
@@ -759,22 +744,21 @@ pub fn build_batch_and_cache_section(
             panel.text(
                 freeze_rollback_key("daw_fr_batch_empty"),
                 COPY_BATCH_EMPTY,
-                TextStyle::sized(12.0),
+                text_style(TypographyRole::Body),
             );
             return;
         }
 
         for (idx, row_item) in state.batch_rows.iter().enumerate() {
-            let row_desc = RawNodeDesc::container()
+            let mut row_desc = ElevationCard::sunken()
                 .row()
-                .width(Dim::percent(100.0))
-                .fill(if row_item.selected {
-                    Token::ACCENT_SOFT.raw()
-                } else {
-                    Token::SURFACE_SUNKEN.raw()
-                })
-                .padding(Edges::ltrb(8.0, 5.0, 8.0, 5.0))
-                .gap(8.0);
+                .with_width(Dim::percent(100.0))
+                .with_spacing(SpacingScale::Standard)
+                .with_radius(RadiusScale::Control)
+                .to_raw_node_desc();
+            if row_item.selected {
+                row_desc = row_desc.fill(Token::ACCENT_SOFT.raw());
+            }
             panel.container(
                 indexed_freeze_rollback_key(freeze_rollback_key("daw_fr_batch_row"), idx),
                 row_desc,
@@ -801,8 +785,12 @@ pub fn build_batch_and_cache_section(
                     );
                     row.text(
                         indexed_freeze_rollback_key(freeze_rollback_key("daw_fr_batch_name"), idx),
-                        row_item.track_name.clone(),
-                        TextStyle::sized(12.0),
+                        if metrics.narrow {
+                            truncate_with_ellipsis(&row_item.track_name, 16)
+                        } else {
+                            row_item.track_name.clone()
+                        },
+                        text_style(TypographyRole::Body),
                     );
                     let state_label = if row_item.is_frozen {
                         COPY_BATCH_STATE_FULL
@@ -823,7 +811,7 @@ pub fn build_batch_and_cache_section(
                             format_bytes_human(row_item.rollback_cache_bytes),
                             row_item.snapshot_count
                         ),
-                        TextStyle::sized(11.0),
+                        tabular_text_style(TypographyRole::MicroReadout),
                     );
                 },
             );
@@ -836,39 +824,49 @@ pub fn build_freeze_rollback_panel(
     metrics: FreezeRollbackViewportMetrics,
     view: &mut ViewBuilder<'_>,
 ) {
-    let pad = if metrics.narrow { 8.0 } else { 12.0 };
+    let root_spacing = if metrics.narrow {
+        SpacingScale::Standard
+    } else {
+        SpacingScale::Modal
+    };
     let root_desc = RawNodeDesc::container()
         .column()
         .width(Dim::px(metrics.width_px))
         .height(Dim::px(metrics.height_px))
         .fill(Token::SURFACE.raw())
-        .padding(Edges::ltrb(pad, pad, pad, pad))
-        .gap(8.0);
+        .padding(root_spacing.edges())
+        .gap(SpacingScale::Card.gap_px());
     view.container(KEY_FR_ROOT, root_desc, |root| {
         let header_desc = RawNodeDesc::container()
             .row()
             .width(Dim::percent(100.0))
-            .gap(8.0);
+            .gap(SpacingScale::Card.gap_px());
         root.container(KEY_FR_HEADER, header_desc, |header| {
-            let title_col = RawNodeDesc::container().column().flex_grow(1.0).gap(2.0);
+            let title_col = RawNodeDesc::container()
+                .column()
+                .flex_grow(1.0)
+                .gap(SpacingScale::Compact.gap_px());
             header.container(freeze_rollback_key("daw_fr_title_col"), title_col, |col| {
                 col.text(
                     freeze_rollback_key("daw_fr_title"),
                     format!("{} · {}", COPY_PANEL_TITLE, state.selected_track_name),
-                    TextStyle::sized(16.0),
+                    text_style(if metrics.narrow {
+                        TypographyRole::PanelTitle
+                    } else {
+                        TypographyRole::DisplayStage
+                    }),
                 );
                 col.text(
                     freeze_rollback_key("daw_fr_subtitle"),
                     COPY_PANEL_SUBTITLE,
-                    TextStyle::sized(11.5),
+                    text_style(TypographyRole::CaptionLabel),
                 );
             });
             header.badge(
                 freeze_rollback_key("daw_fr_theme_badge"),
-                BadgeDesc::label(if is_dark_theme(state.theme) {
-                    COPY_THEME_DARK
-                } else {
-                    COPY_THEME_LIGHT
+                BadgeDesc::label(match state.theme {
+                    ThemeKind::Light => COPY_THEME_LIGHT,
+                    _ => COPY_THEME_DARK,
                 }),
             );
         });
@@ -943,7 +941,7 @@ pub fn build_freeze_rollback_panel(
         root.text(
             KEY_FR_STATUS_TEXT,
             state.status_message.clone(),
-            TextStyle::sized(11.5),
+            text_style(TypographyRole::CaptionLabel),
         );
         root.declare_semantic(KEY_FR_ROOT, Role::Group, COPY_ACC_ROOT);
     });

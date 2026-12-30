@@ -1,12 +1,14 @@
-use unbound_app::Edges;
 use unbound_app::ViewBuilder;
 use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, Dim, DividerDesc, RawNodeDesc, Role, TextInputDesc,
-    TextStyle,
 };
 use unbound_ui::math::Rect;
 use unbound_ui::theme::Token;
 use unbound_ui::widgets::text_input::ValidationState;
+
+use crate::views::design_system::{
+    ElevationCard, RadiusScale, SpacingScale, TypographyRole, text_style, truncate_with_ellipsis,
+};
 
 use crate::views::macro_mod_ui::copy::{
     COPY_ACC_MACRO_STRIP, COPY_BADGE_INVERTED_RANGE, COPY_BADGE_NO_BINDINGS,
@@ -35,18 +37,21 @@ pub fn build_track_macro_strip(
     metrics: MacroModViewportMetrics,
     view: &mut ViewBuilder<'_>,
 ) {
-    let strip_desc = RawNodeDesc::container()
-        .column()
-        .width(Dim::percent(100.0))
-        .fill(Token::SURFACE_RAISED.raw())
-        .padding(Edges::ltrb(10.0, 8.0, 10.0, 8.0))
-        .gap(if metrics.compact { 6.0 } else { 8.0 });
+    let strip_spacing = if metrics.compact {
+        SpacingScale::Standard
+    } else {
+        SpacingScale::Card
+    };
+    let strip_card = ElevationCard::raised()
+        .with_width(Dim::percent(100.0))
+        .with_spacing(strip_spacing)
+        .with_radius(RadiusScale::Card);
 
-    view.container(KEY_MACRO_STRIP_ROOT, strip_desc, |strip| {
+    strip_card.build(KEY_MACRO_STRIP_ROOT, view, |strip| {
         let header_desc = RawNodeDesc::container()
             .row()
             .width(Dim::percent(100.0))
-            .gap(8.0);
+            .gap(SpacingScale::Card.gap_px());
         strip.container(
             macro_mod_key("daw_macro_strip_header"),
             header_desc,
@@ -54,7 +59,7 @@ pub fn build_track_macro_strip(
                 hdr.text(
                     macro_mod_key("daw_macro_strip_title"),
                     COPY_SECTION_MACRO_STRIP,
-                    TextStyle::sized(if metrics.compact { 12.5 } else { 13.5 }),
+                    text_style(TypographyRole::SectionTitle),
                 );
                 hdr.badge(
                     macro_mod_key("daw_macro_strip_theme_badge"),
@@ -166,19 +171,18 @@ fn build_macro_slot_card(
     view: &mut ViewBuilder<'_>,
 ) {
     let base_key = macro_mod_key("daw_macro_slot_card") ^ (slot.slot_index as u64 + 1);
-    let card_fill = if is_mapping {
-        Token::ACCENT_SOFT.raw()
-    } else if is_selected {
-        Token::SURFACE.raw()
+    let mut card_desc = if is_selected {
+        ElevationCard::base()
     } else {
-        Token::SURFACE_SUNKEN.raw()
-    };
-    let card_desc = RawNodeDesc::container()
-        .column()
-        .width(Dim::px(card_width))
-        .fill(card_fill)
-        .padding(Edges::ltrb(6.0, 6.0, 6.0, 6.0))
-        .gap(4.0);
+        ElevationCard::sunken()
+    }
+    .with_width(Dim::px(card_width))
+    .with_spacing(SpacingScale::Compact)
+    .with_radius(RadiusScale::Control)
+    .to_raw_node_desc();
+    if is_mapping {
+        card_desc = card_desc.fill(Token::ACCENT_SOFT.raw());
+    }
 
     view.container(base_key, card_desc, |card| {
         let overlay = KnobModulationOverlay {
@@ -240,7 +244,11 @@ fn build_macro_slot_card(
                 );
             });
             if let Some(err) = &slot.rename_error {
-                card.text(base_key ^ 0x1105, err.clone(), TextStyle::sized(10.0));
+                card.text(
+                    base_key ^ 0x1105,
+                    err.clone(),
+                    text_style(TypographyRole::CaptionLabel),
+                );
             }
         } else {
             card.badge(
@@ -297,26 +305,24 @@ fn build_selected_macro_binding_panel(
     metrics: MacroModViewportMetrics,
     view: &mut ViewBuilder<'_>,
 ) {
-    let panel_desc = RawNodeDesc::container()
-        .column()
-        .width(Dim::percent(100.0))
-        .fill(Token::SURFACE_SUNKEN.raw())
-        .padding(Edges::ltrb(8.0, 6.0, 8.0, 6.0))
-        .gap(4.0);
+    let panel_card = ElevationCard::sunken()
+        .with_width(Dim::percent(100.0))
+        .with_spacing(SpacingScale::Standard)
+        .with_radius(RadiusScale::Control);
 
-    view.container(KEY_MACRO_BINDING_PANEL, panel_desc, |panel| {
+    panel_card.build(KEY_MACRO_BINDING_PANEL, view, |panel| {
         let Some(slot) = state.macros.get(state.selected_macro_index) else {
             return;
         };
         let hdr_desc = RawNodeDesc::container()
             .row()
             .width(Dim::percent(100.0))
-            .gap(8.0);
+            .gap(SpacingScale::Card.gap_px());
         panel.container(macro_mod_key("daw_macro_binding_hdr"), hdr_desc, |hdr| {
             hdr.text(
                 macro_mod_key("daw_macro_binding_title"),
                 format!("{} · {}", COPY_SECTION_BINDING_CLAMP, slot.label),
-                TextStyle::sized(if metrics.compact { 11.5 } else { 12.5 }),
+                text_style(TypographyRole::SectionTitle),
             );
             hdr.badge(
                 macro_mod_key("daw_macro_binding_count"),
@@ -328,24 +334,28 @@ fn build_selected_macro_binding_panel(
             panel.text(
                 macro_mod_key("daw_macro_binding_empty"),
                 COPY_BADGE_NO_BINDINGS,
-                TextStyle::sized(11.0),
+                text_style(TypographyRole::CaptionLabel),
             );
             return;
         }
 
         for binding in &slot.bindings {
             let row_key = macro_mod_key("daw_macro_binding_row") ^ binding.binding_id;
-            let row_desc = RawNodeDesc::container()
+            let row_card = ElevationCard::raised()
                 .row()
-                .width(Dim::percent(100.0))
-                .fill(Token::SURFACE_RAISED.raw())
-                .padding(Edges::ltrb(6.0, 4.0, 6.0, 4.0))
-                .gap(6.0);
-            panel.container(row_key, row_desc, |row| {
+                .with_width(Dim::percent(100.0))
+                .with_spacing(SpacingScale::Compact)
+                .with_radius(RadiusScale::Control);
+            row_card.build(row_key, panel, |row| {
+                let target_label = binding.full_target_label();
                 row.text(
                     row_key ^ 0x2001,
-                    binding.full_target_label(),
-                    TextStyle::sized(11.5),
+                    if metrics.compact {
+                        truncate_with_ellipsis(&target_label, 16)
+                    } else {
+                        target_label
+                    },
+                    text_style(TypographyRole::Body),
                 );
                 row.badge(
                     row_key ^ 0x2002,
@@ -483,12 +493,12 @@ fn build_target_knobs_strip(
     let section_desc = RawNodeDesc::container()
         .column()
         .width(Dim::percent(100.0))
-        .gap(6.0);
+        .gap(SpacingScale::Standard.gap_px());
     view.container(KEY_TARGET_KNOBS_PANEL, section_desc, |sec| {
         sec.text(
             macro_mod_key("daw_macro_targets_title"),
             COPY_SECTION_TARGET_KNOBS,
-            TextStyle::sized(if metrics.compact { 11.5 } else { 12.5 }),
+            text_style(TypographyRole::SectionTitle),
         );
         let row_desc = RawNodeDesc::container()
             .row()

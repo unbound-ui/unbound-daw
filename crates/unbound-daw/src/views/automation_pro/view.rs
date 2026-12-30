@@ -1,44 +1,62 @@
-use unbound_app::prelude::{
-    BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, TextStyle,
-};
-use unbound_app::{Edges, ViewBuilder};
+use unbound_app::ViewBuilder;
+use unbound_app::prelude::{BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role};
 use unbound_daw_core::automation_pro::{
     BeatDivision, FollowClipMode, RangeTransformOp, RhythmModifier, StampWaveform,
     TimeStretchAnchor,
 };
 use unbound_ui::math::Rect;
 use unbound_ui::theme::Token;
+use unbound_ui::widgets::button::ButtonTokens;
 
 use crate::views::automation_pro::canvas::build_automation_pro_canvas_commands;
 use crate::views::automation_pro::copy::{
     COPY_ACC_CANVAS, COPY_ACC_STAMP_BAR, COPY_ACC_SUBLANE_LIST, COPY_ACC_TOOLBAR,
     COPY_ACC_TRANSFORM_BAR, COPY_ACC_WORKBENCH_ROOT, COPY_BTN_CANCEL_PREVIEW,
     COPY_BTN_COMMIT_PREVIEW, COPY_BTN_DEPTH_DOWN, COPY_BTN_DEPTH_UP, COPY_BTN_FOLLOW_CLIP_OFF,
-    COPY_BTN_FOLLOW_CLIP_ON, COPY_BTN_STACK_COLLAPSE, COPY_BTN_STACK_EXPAND, COPY_BTN_STAMP_APPLY,
-    COPY_BTN_TOLERANCE_DOWN, COPY_BTN_TOLERANCE_UP, COPY_DIV_EIGHTH, COPY_DIV_HALF,
-    COPY_DIV_QUARTER, COPY_DIV_SIXTEENTH, COPY_DIV_THIRTY_SECOND, COPY_DIV_WHOLE,
-    COPY_RHYTHM_DOTTED, COPY_RHYTHM_STRAIGHT, COPY_RHYTHM_TRIPLET, COPY_SECTION_RANGE_TRANSFORM,
-    COPY_SECTION_SUBLANES, COPY_SECTION_WAVE_STAMP, COPY_TOOL_BEZIER, COPY_TOOL_PENCIL,
-    COPY_TOOL_RANGE_TRANSFORM, COPY_TOOL_S_CURVE, COPY_TOOL_SELECT, COPY_TOOL_WAVE_STAMP,
-    COPY_TRANSFORM_COMPRESS, COPY_TRANSFORM_FLIP, COPY_TRANSFORM_PRUNE, COPY_TRANSFORM_SCALE_DOWN,
-    COPY_TRANSFORM_SCALE_UP, COPY_TRANSFORM_STRETCH, COPY_TRANSFORM_TILT_DOWN,
-    COPY_TRANSFORM_TILT_UP, COPY_TRANSFORM_TRIM_DOWN, COPY_TRANSFORM_TRIM_UP, COPY_WAVE_SAW_DOWN,
-    COPY_WAVE_SAW_UP, COPY_WAVE_SIDECHAIN_PUMP, COPY_WAVE_SINE, COPY_WAVE_SQUARE,
-    COPY_WAVE_TRIANGLE, COPY_WORKBENCH_SUBTITLE, COPY_WORKBENCH_TITLE, format_depth_badge,
-    format_sublane_label, format_thinning_badge, format_tolerance_badge,
+    COPY_BTN_FOLLOW_CLIP_ON, COPY_BTN_RESET_DEPTH, COPY_BTN_RESET_TOLERANCE,
+    COPY_BTN_STACK_COLLAPSE, COPY_BTN_STACK_EXPAND, COPY_BTN_STAMP_APPLY, COPY_BTN_TOLERANCE_DOWN,
+    COPY_BTN_TOLERANCE_UP, COPY_DIV_EIGHTH, COPY_DIV_HALF, COPY_DIV_QUARTER, COPY_DIV_SIXTEENTH,
+    COPY_DIV_THIRTY_SECOND, COPY_DIV_WHOLE, COPY_RHYTHM_DOTTED, COPY_RHYTHM_STRAIGHT,
+    COPY_RHYTHM_TRIPLET, COPY_SECTION_RANGE_TRANSFORM, COPY_SECTION_SUBLANES,
+    COPY_SECTION_WAVE_STAMP, COPY_TOOL_BEZIER, COPY_TOOL_PENCIL, COPY_TOOL_RANGE_TRANSFORM,
+    COPY_TOOL_S_CURVE, COPY_TOOL_SELECT, COPY_TOOL_WAVE_STAMP, COPY_TRANSFORM_COMPRESS,
+    COPY_TRANSFORM_FLIP, COPY_TRANSFORM_PRUNE, COPY_TRANSFORM_SCALE_DOWN, COPY_TRANSFORM_SCALE_UP,
+    COPY_TRANSFORM_STRETCH, COPY_TRANSFORM_TILT_DOWN, COPY_TRANSFORM_TILT_UP,
+    COPY_TRANSFORM_TRIM_DOWN, COPY_TRANSFORM_TRIM_UP, COPY_WAVE_SAW_DOWN, COPY_WAVE_SAW_UP,
+    COPY_WAVE_SIDECHAIN_PUMP, COPY_WAVE_SINE, COPY_WAVE_SQUARE, COPY_WAVE_TRIANGLE,
+    COPY_WORKBENCH_SUBTITLE, COPY_WORKBENCH_TITLE, format_depth_badge, format_sublane_label,
+    format_thinning_badge, format_tolerance_badge,
 };
 use crate::views::automation_pro::state::AutomationProWorkbenchState;
 use crate::views::automation_pro::types::{
     AutomationDrawTool, AutomationProAction, AutomationProViewportMetrics,
     KEY_AUTO_PRO_CANCEL_PREVIEW_BTN, KEY_AUTO_PRO_CANVAS, KEY_AUTO_PRO_COMMIT_PREVIEW_BTN,
     KEY_AUTO_PRO_DEPTH_DOWN_BTN, KEY_AUTO_PRO_DEPTH_UP_BTN, KEY_AUTO_PRO_DIV_BTN_BASE,
-    KEY_AUTO_PRO_FOLLOW_CLIP_BTN, KEY_AUTO_PRO_HEADER, KEY_AUTO_PRO_RHYTHM_BTN_BASE,
-    KEY_AUTO_PRO_ROOT, KEY_AUTO_PRO_STACK_TOGGLE_BTN, KEY_AUTO_PRO_STAMP_APPLY_BTN,
-    KEY_AUTO_PRO_STAMP_BAR, KEY_AUTO_PRO_SUBLANE_BTN_BASE, KEY_AUTO_PRO_SUBLANE_LIST,
-    KEY_AUTO_PRO_TOL_DOWN_BTN, KEY_AUTO_PRO_TOL_UP_BTN, KEY_AUTO_PRO_TOOL_BTN_BASE,
-    KEY_AUTO_PRO_TOOLBAR, KEY_AUTO_PRO_TRANSFORM_BAR, KEY_AUTO_PRO_TRANSFORM_BTN_BASE,
+    KEY_AUTO_PRO_FOLLOW_CLIP_BTN, KEY_AUTO_PRO_HEADER, KEY_AUTO_PRO_RESET_DEPTH_BTN,
+    KEY_AUTO_PRO_RESET_TOL_BTN, KEY_AUTO_PRO_RHYTHM_BTN_BASE, KEY_AUTO_PRO_ROOT,
+    KEY_AUTO_PRO_STACK_TOGGLE_BTN, KEY_AUTO_PRO_STAMP_APPLY_BTN, KEY_AUTO_PRO_STAMP_BAR,
+    KEY_AUTO_PRO_SUBLANE_BTN_BASE, KEY_AUTO_PRO_SUBLANE_LIST, KEY_AUTO_PRO_TOL_DOWN_BTN,
+    KEY_AUTO_PRO_TOL_UP_BTN, KEY_AUTO_PRO_TOOL_BTN_BASE, KEY_AUTO_PRO_TOOLBAR,
+    KEY_AUTO_PRO_TOOLTIP_OVERLAY, KEY_AUTO_PRO_TRANSFORM_BAR, KEY_AUTO_PRO_TRANSFORM_BTN_BASE,
     KEY_AUTO_PRO_WAVE_BTN_BASE, auto_pro_key, indexed_auto_pro_key,
 };
+use crate::views::design_system::{
+    CanvasSemanticPalette, ElevationCard, RadiusScale, SpacingScale, TypographyRole,
+    build_tooltip_overlay, text_style, truncate_with_ellipsis,
+};
+
+fn disabled_button_tokens() -> ButtonTokens {
+    ButtonTokens {
+        fill: Token::CONTROL_DISABLED_BG,
+        fill_hover: Token::CONTROL_DISABLED_BG,
+        fill_pressed: Token::CONTROL_DISABLED_BG,
+        fill_disabled: Token::CONTROL_DISABLED_BG,
+        border: Token::CARD_BORDER,
+        label: Token::ON_DISABLED,
+        label_disabled: Token::ON_DISABLED,
+        focus_ring: Token::NONE,
+    }
+}
 
 pub fn tool_label(tool: AutomationDrawTool) -> &'static str {
     match tool {
@@ -85,17 +103,17 @@ fn build_header_and_toolbar(state: &AutomationProWorkbenchState, panel: &mut Vie
     let header_desc = RawNodeDesc::container()
         .row()
         .width(Dim::percent(100.0))
-        .gap(8.0);
+        .gap(SpacingScale::Card.gap_px());
     panel.container(KEY_AUTO_PRO_HEADER, header_desc, |row| {
         row.text(
             auto_pro_key("daw_auto_pro_title"),
             COPY_WORKBENCH_TITLE,
-            TextStyle::sized(15.0),
+            text_style(TypographyRole::PanelTitle),
         );
         row.text(
             auto_pro_key("daw_auto_pro_subtitle"),
             COPY_WORKBENCH_SUBTITLE,
-            TextStyle::sized(11.0),
+            text_style(TypographyRole::CaptionLabel),
         );
         row.badge(
             auto_pro_key("daw_auto_pro_status_badge"),
@@ -103,13 +121,12 @@ fn build_header_and_toolbar(state: &AutomationProWorkbenchState, panel: &mut Vie
         );
     });
 
-    let toolbar_desc = RawNodeDesc::container()
+    let toolbar_card = ElevationCard::raised()
         .row()
-        .width(Dim::percent(100.0))
-        .fill(Token::SURFACE_RAISED.raw())
-        .padding(Edges::ltrb(8.0, 4.0, 8.0, 4.0))
-        .gap(6.0);
-    panel.container(KEY_AUTO_PRO_TOOLBAR, toolbar_desc, |row| {
+        .with_width(Dim::percent(100.0))
+        .with_spacing(SpacingScale::Compact)
+        .with_radius(RadiusScale::Control);
+    toolbar_card.build(KEY_AUTO_PRO_TOOLBAR, panel, |row| {
         for (idx, tool) in AutomationDrawTool::ALL.iter().copied().enumerate() {
             let label = tool_label(tool);
             let key = indexed_auto_pro_key(KEY_AUTO_PRO_TOOL_BTN_BASE, idx);
@@ -164,17 +181,16 @@ fn build_header_and_toolbar(state: &AutomationProWorkbenchState, panel: &mut Vie
 }
 
 fn build_context_controls(state: &AutomationProWorkbenchState, panel: &mut ViewBuilder<'_>) {
-    let stamp_desc = RawNodeDesc::container()
+    let stamp_card = ElevationCard::raised()
         .row()
-        .width(Dim::percent(100.0))
-        .fill(Token::SURFACE_RAISED.raw())
-        .padding(Edges::ltrb(8.0, 4.0, 8.0, 4.0))
-        .gap(6.0);
-    panel.container(KEY_AUTO_PRO_STAMP_BAR, stamp_desc, |row| {
+        .with_width(Dim::percent(100.0))
+        .with_spacing(SpacingScale::Compact)
+        .with_radius(RadiusScale::Control);
+    stamp_card.build(KEY_AUTO_PRO_STAMP_BAR, panel, |row| {
         row.text(
             auto_pro_key("daw_auto_pro_stamp_title"),
             COPY_SECTION_WAVE_STAMP,
-            TextStyle::sized(12.0),
+            text_style(TypographyRole::Body),
         );
         for (idx, wf) in StampWaveform::ALL.iter().copied().enumerate() {
             let label = waveform_label(wf);
@@ -238,6 +254,15 @@ fn build_context_controls(state: &AutomationProWorkbenchState, panel: &mut ViewB
             depth_up,
             AutomationProAction::AdjustStampDepth(0.1),
         );
+        let reset_depth = ButtonDesc::new(Rect::ZERO, COPY_BTN_RESET_DEPTH)
+            .with_variant(ButtonVariant::Subtle)
+            .compact()
+            .with_accessible_name(COPY_BTN_RESET_DEPTH);
+        row.button_action(
+            KEY_AUTO_PRO_RESET_DEPTH_BTN,
+            reset_depth,
+            AutomationProAction::ResetStampDepth,
+        );
         let apply_btn = ButtonDesc::new(Rect::ZERO, COPY_BTN_STAMP_APPLY)
             .with_variant(ButtonVariant::Primary)
             .compact()
@@ -255,17 +280,16 @@ fn build_context_controls(state: &AutomationProWorkbenchState, panel: &mut ViewB
     });
     panel.declare_semantic(KEY_AUTO_PRO_STAMP_BAR, Role::Group, COPY_ACC_STAMP_BAR);
 
-    let transform_desc = RawNodeDesc::container()
+    let transform_card = ElevationCard::raised()
         .row()
-        .width(Dim::percent(100.0))
-        .fill(Token::SURFACE_RAISED.raw())
-        .padding(Edges::ltrb(8.0, 4.0, 8.0, 4.0))
-        .gap(6.0);
-    panel.container(KEY_AUTO_PRO_TRANSFORM_BAR, transform_desc, |row| {
+        .with_width(Dim::percent(100.0))
+        .with_spacing(SpacingScale::Compact)
+        .with_radius(RadiusScale::Control);
+    transform_card.build(KEY_AUTO_PRO_TRANSFORM_BAR, panel, |row| {
         row.text(
             auto_pro_key("daw_auto_pro_transform_title"),
             COPY_SECTION_RANGE_TRANSFORM,
-            TextStyle::sized(12.0),
+            text_style(TypographyRole::Body),
         );
         let preset_ops: [(&str, RangeTransformOp); 10] = [
             (
@@ -360,6 +384,15 @@ fn build_context_controls(state: &AutomationProWorkbenchState, panel: &mut ViewB
             tol_up,
             AutomationProAction::AdjustThinningTolerance(0.005),
         );
+        let reset_tol = ButtonDesc::new(Rect::ZERO, COPY_BTN_RESET_TOLERANCE)
+            .with_variant(ButtonVariant::Subtle)
+            .compact()
+            .with_accessible_name(COPY_BTN_RESET_TOLERANCE);
+        row.button_action(
+            KEY_AUTO_PRO_RESET_TOL_BTN,
+            reset_tol,
+            AutomationProAction::ResetThinningTolerance,
+        );
 
         if let Some(report) = &state.last_thinning_report {
             row.badge(
@@ -382,11 +415,6 @@ fn build_context_controls(state: &AutomationProWorkbenchState, panel: &mut ViewB
                 commit_btn,
                 AutomationProAction::CommitTransformPreview,
             );
-            row.declare_semantic(
-                KEY_AUTO_PRO_COMMIT_PREVIEW_BTN,
-                Role::Button,
-                COPY_BTN_COMMIT_PREVIEW,
-            );
 
             let cancel_btn = ButtonDesc::new(Rect::ZERO, COPY_BTN_CANCEL_PREVIEW)
                 .with_variant(ButtonVariant::Subtle)
@@ -397,12 +425,30 @@ fn build_context_controls(state: &AutomationProWorkbenchState, panel: &mut ViewB
                 cancel_btn,
                 AutomationProAction::CancelTransformPreview,
             );
-            row.declare_semantic(
-                KEY_AUTO_PRO_CANCEL_PREVIEW_BTN,
-                Role::Button,
-                COPY_BTN_CANCEL_PREVIEW,
-            );
+        } else {
+            let disabled_tokens = disabled_button_tokens();
+            let commit_btn = ButtonDesc::new(Rect::ZERO, COPY_BTN_COMMIT_PREVIEW)
+                .with_tokens(disabled_tokens)
+                .compact()
+                .with_accessible_name(COPY_BTN_COMMIT_PREVIEW);
+            row.button(KEY_AUTO_PRO_COMMIT_PREVIEW_BTN, commit_btn);
+
+            let cancel_btn = ButtonDesc::new(Rect::ZERO, COPY_BTN_CANCEL_PREVIEW)
+                .with_tokens(disabled_tokens)
+                .compact()
+                .with_accessible_name(COPY_BTN_CANCEL_PREVIEW);
+            row.button(KEY_AUTO_PRO_CANCEL_PREVIEW_BTN, cancel_btn);
         }
+        row.declare_semantic(
+            KEY_AUTO_PRO_COMMIT_PREVIEW_BTN,
+            Role::Button,
+            COPY_BTN_COMMIT_PREVIEW,
+        );
+        row.declare_semantic(
+            KEY_AUTO_PRO_CANCEL_PREVIEW_BTN,
+            Role::Button,
+            COPY_BTN_CANCEL_PREVIEW,
+        );
     });
     panel.declare_semantic(
         KEY_AUTO_PRO_TRANSFORM_BAR,
@@ -416,13 +462,18 @@ pub fn build_automation_pro_workbench(
     metrics: AutomationProViewportMetrics,
     view: &mut ViewBuilder<'_>,
 ) {
+    let root_spacing = if metrics.compact {
+        SpacingScale::Standard
+    } else {
+        SpacingScale::Card
+    };
     let root_desc = RawNodeDesc::container()
         .column()
         .width(Dim::px(metrics.width_px))
         .height(Dim::px(metrics.height_px))
         .fill(Token::SURFACE.raw())
-        .padding(Edges::ltrb(10.0, 8.0, 10.0, 8.0))
-        .gap(6.0);
+        .padding(root_spacing.edges())
+        .gap(SpacingScale::Standard.gap_px());
 
     view.container(KEY_AUTO_PRO_ROOT, root_desc, |panel| {
         build_header_and_toolbar(state, panel);
@@ -432,24 +483,27 @@ pub fn build_automation_pro_workbench(
             .row()
             .width(Dim::percent(100.0))
             .flex_grow(1.0)
-            .gap(8.0);
+            .gap(SpacingScale::Card.gap_px());
         panel.container(auto_pro_key("daw_auto_pro_body_row"), body_desc, |row| {
-            let sidebar_desc = RawNodeDesc::container()
-                .column()
-                .width(Dim::px(metrics.sidebar_width_px))
-                .fill(Token::SURFACE_SUNKEN.raw())
-                .padding(Edges::ltrb(8.0, 6.0, 8.0, 6.0))
-                .gap(6.0);
-            row.container(KEY_AUTO_PRO_SUBLANE_LIST, sidebar_desc, |sidebar| {
+            let sidebar_card = ElevationCard::sunken()
+                .with_width(Dim::px(metrics.sidebar_width_px))
+                .with_spacing(SpacingScale::Standard)
+                .with_radius(RadiusScale::Control);
+            sidebar_card.build(KEY_AUTO_PRO_SUBLANE_LIST, row, |sidebar| {
                 sidebar.text(
                     auto_pro_key("daw_auto_pro_sublanes_title"),
                     COPY_SECTION_SUBLANES,
-                    TextStyle::sized(12.0),
+                    text_style(TypographyRole::SectionTitle),
                 );
                 for (idx, lane) in state.sublanes.subtracks.iter().enumerate() {
                     let is_active = state.sublanes.active_lane_id == Some(lane.lane_id);
-                    let label =
+                    let raw_label =
                         format_sublane_label(&lane.display_name, lane.points.len(), lane.visible);
+                    let label = if metrics.compact {
+                        truncate_with_ellipsis(&raw_label, 14)
+                    } else {
+                        raw_label
+                    };
                     let key = indexed_auto_pro_key(KEY_AUTO_PRO_SUBLANE_BTN_BASE, idx);
                     let btn = ButtonDesc::new(Rect::ZERO, label.clone())
                         .with_variant(if is_active {
@@ -481,6 +535,11 @@ pub fn build_automation_pro_workbench(
             row.canvas_draw_list(KEY_AUTO_PRO_CANVAS, Some(metrics.canvas_size), cmds);
             row.declare_semantic(KEY_AUTO_PRO_CANVAS, Role::Canvas, COPY_ACC_CANVAS);
         });
+
+        if let Some(desc) = state.tooltip.active_desc() {
+            let theme_id = CanvasSemanticPalette::from_theme_kind(state.theme).theme_id;
+            build_tooltip_overlay(KEY_AUTO_PRO_TOOLTIP_OVERLAY, desc, theme_id, panel);
+        }
     });
     view.declare_semantic(KEY_AUTO_PRO_ROOT, Role::Group, COPY_ACC_WORKBENCH_ROOT);
 }

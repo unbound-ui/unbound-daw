@@ -48,6 +48,9 @@ pub const COPY_BTN_TOLERANCE_DOWN: &str = "抽稀更细";
 pub const COPY_BTN_TOLERANCE_UP: &str = "抽稀更简";
 pub const COPY_BTN_DEPTH_DOWN: &str = "深度减弱";
 pub const COPY_BTN_DEPTH_UP: &str = "深度增强";
+pub const COPY_BTN_RESET_DEPTH: &str = "复位深度";
+pub const COPY_BTN_RESET_TOLERANCE: &str = "复位容差";
+pub const COPY_HINT_DOUBLE_CLICK_RESET: &str = "双击复位 · 按住 Shift 10× 精调";
 
 pub const COPY_SECTION_TOOLS: &str = "绘制与编辑工具";
 pub const COPY_SECTION_WAVE_STAMP: &str = "节拍同步波形印刻";
@@ -64,6 +67,8 @@ pub const COPY_STATUS_FOLLOW_ON: &str = "已开启自动化跟随片段移动";
 pub const COPY_STATUS_FOLLOW_OFF: &str = "已关闭自动化跟随片段移动";
 pub const COPY_STATUS_NO_ACTIVE_LANE: &str = "当前没有可编辑的自动化通道";
 pub const COPY_STATUS_INVALID_PARAM: &str = "参数超出有效范围，请重新调整";
+pub const COPY_STATUS_DEPTH_RESET: &str = "已复位波形深度至默认值";
+pub const COPY_STATUS_TOLERANCE_RESET: &str = "已复位抽稀容差至默认值";
 
 pub const COPY_ACC_WORKBENCH_ROOT: &str = "高级自动化工作台主面板";
 pub const COPY_ACC_TOOLBAR: &str = "自动化工具栏";
@@ -142,6 +147,9 @@ pub const UI_COPY_CATALOG: &[&str] = &[
     COPY_BTN_TOLERANCE_UP,
     COPY_BTN_DEPTH_DOWN,
     COPY_BTN_DEPTH_UP,
+    COPY_BTN_RESET_DEPTH,
+    COPY_BTN_RESET_TOLERANCE,
+    COPY_HINT_DOUBLE_CLICK_RESET,
     COPY_SECTION_TOOLS,
     COPY_SECTION_WAVE_STAMP,
     COPY_SECTION_RANGE_TRANSFORM,
@@ -156,6 +164,8 @@ pub const UI_COPY_CATALOG: &[&str] = &[
     COPY_STATUS_FOLLOW_OFF,
     COPY_STATUS_NO_ACTIVE_LANE,
     COPY_STATUS_INVALID_PARAM,
+    COPY_STATUS_DEPTH_RESET,
+    COPY_STATUS_TOLERANCE_RESET,
     COPY_ACC_WORKBENCH_ROOT,
     COPY_ACC_TOOLBAR,
     COPY_ACC_CANVAS,

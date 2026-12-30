@@ -8,11 +8,11 @@ pub mod types;
 #[cfg(test)]
 mod tests;
 
-use unbound_app::prelude::{
-    BadgeDesc, Dim, DividerDesc, RawNodeDesc, Role, ScrollViewConfig, TextStyle,
-};
-use unbound_app::{Edges, ViewBuilder};
+use unbound_app::ViewBuilder;
+use unbound_app::prelude::{BadgeDesc, Dim, DividerDesc, RawNodeDesc, Role, ScrollViewConfig};
 use unbound_ui::theme::Token;
+
+use crate::views::design_system::{SpacingScale, TypographyRole, text_style};
 
 pub use crate::views::macro_mod_ui::copy::UI_COPY_CATALOG;
 pub use crate::views::macro_mod_ui::macro_strip::{
@@ -46,25 +46,33 @@ pub fn build_macro_mod_workspace(
     metrics: MacroModViewportMetrics,
     view: &mut ViewBuilder<'_>,
 ) {
-    let pad = if metrics.compact { 8.0 } else { 12.0 };
+    let spacing = if metrics.compact {
+        SpacingScale::Standard
+    } else {
+        SpacingScale::Modal
+    };
     let root_desc = RawNodeDesc::container()
         .column()
         .width(Dim::px(metrics.width_logical))
         .height(Dim::px(metrics.height_logical))
         .fill(Token::SURFACE.raw())
-        .padding(Edges::ltrb(pad, pad, pad, pad))
-        .gap(if metrics.compact { 6.0 } else { 10.0 });
+        .padding(spacing.edges())
+        .gap(spacing.gap_px());
 
     view.container(KEY_MACRO_MOD_WORKSPACE_ROOT, root_desc, |root| {
         let header_desc = RawNodeDesc::container()
             .row()
             .width(Dim::percent(100.0))
-            .gap(8.0);
+            .gap(SpacingScale::Card.gap_px());
         root.container(macro_mod_key("daw_macro_mod_header"), header_desc, |hdr| {
             hdr.text(
                 macro_mod_key("daw_macro_mod_title"),
                 COPY_WORKSPACE_TITLE,
-                TextStyle::sized(if metrics.compact { 14.0 } else { 16.0 }),
+                text_style(if metrics.compact {
+                    TypographyRole::PanelTitle
+                } else {
+                    TypographyRole::DisplayStage
+                }),
             );
             hdr.badge(
                 macro_mod_key("daw_macro_mod_theme_badge"),
@@ -74,7 +82,7 @@ pub fn build_macro_mod_workspace(
         root.text(
             macro_mod_key("daw_macro_mod_subtitle"),
             COPY_WORKSPACE_SUBTITLE,
-            TextStyle::sized(11.0),
+            text_style(TypographyRole::CaptionLabel),
         );
         root.divider(macro_mod_key("daw_macro_mod_div"), DividerDesc::rule());
 

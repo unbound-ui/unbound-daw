@@ -47,6 +47,9 @@ pub const KEY_AUTO_PRO_CANCEL_PREVIEW_BTN: u64 = auto_pro_key("daw_auto_pro_canc
 pub const KEY_AUTO_PRO_SUBLANE_LIST: u64 = auto_pro_key("daw_auto_pro_sublane_list");
 pub const KEY_AUTO_PRO_SUBLANE_BTN_BASE: u64 = auto_pro_key("daw_auto_pro_sublane_btn");
 pub const KEY_AUTO_PRO_CANVAS: u64 = auto_pro_key("daw_auto_pro_canvas");
+pub const KEY_AUTO_PRO_RESET_DEPTH_BTN: u64 = auto_pro_key("daw_auto_pro_reset_depth_btn");
+pub const KEY_AUTO_PRO_RESET_TOL_BTN: u64 = auto_pro_key("daw_auto_pro_reset_tol_btn");
+pub const KEY_AUTO_PRO_TOOLTIP_OVERLAY: u64 = auto_pro_key("daw_auto_pro_tooltip_overlay");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AutomationDrawTool {
@@ -92,7 +95,10 @@ pub enum AutomationProAction {
     SelectRhythm(RhythmModifier),
     AdjustStampDepth(f64),
     SetStampPhase(f64),
-    SetStampFade { fade_in: f64, fade_out: f64 },
+    SetStampFade {
+        fade_in: f64,
+        fade_out: f64,
+    },
     ApplyWaveStamp,
     SetSelectionRange(TickRange),
     PreviewTransform(RangeTransformOp),
@@ -105,6 +111,16 @@ pub enum AutomationProAction {
     ToggleSublaneVisibility(AutomationLaneId),
     HandleNavKey(AutomationProNavKey),
     SetTheme(ThemeKind),
+    ResetStampDepth,
+    ResetThinningTolerance,
+    HoverControl {
+        target_key: u64,
+        param_name: String,
+        formatted_value: String,
+        gesture_hint: Option<String>,
+    },
+    TickTooltip(u64),
+    ClearHover,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

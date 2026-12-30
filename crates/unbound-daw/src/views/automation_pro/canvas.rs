@@ -4,20 +4,21 @@ use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::views::automation_pro::state::AutomationProWorkbenchState;
-use crate::views::tracks::is_dark_theme;
+use crate::views::design_system::{CanvasSemanticPalette, RadiusScale};
 use crate::views::viewmodel::MAX_FRAME_PRIMITIVES_BUDGET;
 
 const CURVE_SUBDIVISIONS: usize = 10;
 
-fn lane_stroke_color(color_index: u8, active: bool, dark: bool) -> Draw2dColor {
-    let alpha = if active { 255 } else { 185 };
-    match (color_index % 3, dark) {
-        (0, true) => Draw2dColor::Rgba([250, 184, 56, alpha]),
-        (1, true) => Draw2dColor::Rgba([88, 196, 224, alpha]),
-        (_, true) => Draw2dColor::Rgba([164, 132, 246, alpha]),
-        (0, false) => Draw2dColor::Rgba([194, 87, 10, alpha]),
-        (1, false) => Draw2dColor::Rgba([22, 114, 168, alpha]),
-        (_, false) => Draw2dColor::Rgba([108, 62, 196, alpha]),
+fn lane_stroke_color(
+    palette: &CanvasSemanticPalette,
+    color_index: u8,
+    active: bool,
+) -> Draw2dColor {
+    let base = palette.eq_channel(color_index as usize);
+    if active {
+        base.to_draw2d()
+    } else {
+        base.with_alpha(185).to_draw2d()
     }
 }
 
@@ -98,38 +99,14 @@ pub fn build_automation_pro_canvas_commands(
 ) -> Vec<Draw2dCommand> {
     let w = canvas_w.max(120.0);
     let h = canvas_h.max(80.0);
-    let dark = is_dark_theme(state.theme);
+    let palette = CanvasSemanticPalette::from_theme_kind(state.theme);
 
-    let bg = if dark {
-        Draw2dColor::Rgba([18, 22, 30, 255])
-    } else {
-        Draw2dColor::Rgba([244, 246, 250, 255])
-    };
-    let grid_bar = if dark {
-        Draw2dColor::Rgba([62, 72, 92, 220])
-    } else {
-        Draw2dColor::Rgba([186, 194, 210, 220])
-    };
-    let grid_beat = if dark {
-        Draw2dColor::Rgba([38, 44, 58, 180])
-    } else {
-        Draw2dColor::Rgba([218, 224, 234, 180])
-    };
-    let lane_divider = if dark {
-        Draw2dColor::Rgba([52, 60, 76, 255])
-    } else {
-        Draw2dColor::Rgba([202, 210, 222, 255])
-    };
-    let selection_fill = if dark {
-        Draw2dColor::Rgba([88, 148, 240, 48])
-    } else {
-        Draw2dColor::Rgba([42, 108, 220, 38])
-    };
-    let selection_border = if dark {
-        Draw2dColor::Rgba([112, 174, 255, 220])
-    } else {
-        Draw2dColor::Rgba([32, 92, 198, 220])
-    };
+    let bg = palette.canvas_bg.to_draw2d();
+    let grid_bar = palette.grid_major.to_draw2d();
+    let grid_beat = palette.grid_minor.to_draw2d();
+    let lane_divider = palette.border_strong.to_draw2d();
+    let selection_fill = palette.selection_fill.to_draw2d();
+    let selection_border = palette.selection_border.to_draw2d();
 
     let mut cmds = Vec::with_capacity(256);
     cmds.push(Draw2dCommand::Rect {
@@ -153,7 +130,7 @@ pub fn build_automation_pro_canvas_commands(
             start: Vec2::new(x, 0.0),
             end: Vec2::new(x, h),
             color: if is_bar { grid_bar } else { grid_beat },
-            width: if is_bar { 1.4 } else { 0.8 },
+            width: if is_bar { 2.0 } else { 1.0 },
             opacity: 1.0,
         });
         tick = tick.saturating_add(ticks_per_beat);
@@ -202,7 +179,7 @@ pub fn build_automation_pro_canvas_commands(
         }
 
         let is_active = state.sublanes.active_lane_id == Some(lane.lane_id);
-        let stroke = lane_stroke_color(lane.color_index, is_active, dark);
+        let stroke = lane_stroke_color(&palette, lane.color_index, is_active);
 
         if is_active && let Some(preview) = &state.transform_preview {
             let ghost_ctx = CurveDrawContext {
@@ -213,13 +190,13 @@ pub fn build_automation_pro_canvas_commands(
                 lane_top,
                 lane_h,
                 color: stroke,
-                width: 1.2,
+                width: 1.0,
                 opacity: 0.35,
             };
             push_curve_polyline(&mut cmds, &preview.original, &ghost_ctx);
             let active_ctx = CurveDrawContext {
                 color: selection_border,
-                width: 2.4,
+                width: 2.0,
                 opacity: 1.0,
                 ..ghost_ctx
             };
@@ -233,7 +210,7 @@ pub fn build_automation_pro_canvas_commands(
                 lane_top,
                 lane_h,
                 color: stroke,
-                width: if is_active { 2.2 } else { 1.5 },
+                width: if is_active { 2.0 } else { 1.0 },
                 opacity: 1.0,
             };
             push_curve_polyline(&mut cmds, &lane.points, &draw_ctx);
@@ -245,7 +222,11 @@ pub fn build_automation_pro_canvas_commands(
             }
             let px = tick_to_x(pt.tick.get(), vis_start, vis_end, w);
             let py = value_to_y(pt.value, lane.bounds, lane_top, lane_h);
-            let r = if is_active { 3.5 } else { 2.5 };
+            let r = if is_active {
+                RadiusScale::Control.px()
+            } else {
+                3.0
+            };
             cmds.push(Draw2dCommand::Rect {
                 rect: Rect::new(px - r, py - r, r * 2.0, r * 2.0),
                 fill: stroke,

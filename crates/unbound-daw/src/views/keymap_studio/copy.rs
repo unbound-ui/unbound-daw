@@ -35,6 +35,8 @@ pub const COPY_CAPTURE_SWAPPED: &str = "已完成冲突键位互换";
 pub const COPY_CAPTURE_REPLACED: &str = "已替换原有快捷键绑定";
 pub const COPY_CAPTURE_COEXISTED: &str = "已按不同作用域共存规则保存绑定";
 pub const COPY_EMPTY_ENTITIES: &str = "当前筛选条件下未找到匹配实体";
+pub const COPY_HINT_DOUBLE_CLICK_RESET_BINDING: &str = "双击复位至默认快捷键";
+pub const COPY_STATUS_BINDING_RESET: &str = "已恢复单条默认快捷键";
 
 pub const COPY_ACC_STUDIO_ROOT: &str = "快捷键与宏映射中心主面板";
 pub const COPY_ACC_PRESET_BAR: &str = "快捷键预设切换栏";
@@ -88,6 +90,8 @@ pub const UI_COPY_CATALOG: &[&str] = &[
     COPY_CAPTURE_REPLACED,
     COPY_CAPTURE_COEXISTED,
     COPY_EMPTY_ENTITIES,
+    COPY_HINT_DOUBLE_CLICK_RESET_BINDING,
+    COPY_STATUS_BINDING_RESET,
     COPY_ACC_STUDIO_ROOT,
     COPY_ACC_PRESET_BAR,
     COPY_ACC_CAPTURE_BANNER,
