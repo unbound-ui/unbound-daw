@@ -61,6 +61,22 @@ impl CompiledNode {
         self.bypass = bypass;
     }
 
+    pub fn latency_samples(&self) -> usize {
+        if self.bypass {
+            0
+        } else {
+            self.processor.latency_samples()
+        }
+    }
+
+    pub fn gain_reduction_db(&self) -> f32 {
+        if self.bypass {
+            0.0
+        } else {
+            self.processor.gain_reduction_db()
+        }
+    }
+
     pub fn process_with_bypass(
         &mut self,
         in_l: &[f64; BLOCK_FRAMES],
@@ -202,6 +218,29 @@ impl CompiledTrack {
 
     pub fn scheduled_midi_event_count(&self) -> usize {
         self.events.len()
+    }
+
+    pub fn latency_samples(&self) -> usize {
+        if self.frozen_bypass.is_some() {
+            return 0;
+        }
+        self.nodes.iter().map(CompiledNode::latency_samples).sum()
+    }
+
+    pub fn gain_reduction_db(&self) -> f32 {
+        if self.frozen_bypass.is_some() {
+            return 0.0;
+        }
+        self.nodes
+            .iter()
+            .map(CompiledNode::gain_reduction_db)
+            .fold(0.0_f32, f32::min)
+    }
+
+    pub fn set_tempo_bpm(&mut self, bpm: f64) {
+        for node in &mut self.nodes {
+            node.processor.set_tempo_bpm(bpm);
+        }
     }
 
     pub fn set_gain_pan(&mut self, gain_db: f64, pan: f64) {
@@ -403,6 +442,23 @@ pub struct CompiledBus {
 }
 
 impl CompiledBus {
+    pub fn latency_samples(&self) -> usize {
+        self.nodes.iter().map(CompiledNode::latency_samples).sum()
+    }
+
+    pub fn gain_reduction_db(&self) -> f32 {
+        self.nodes
+            .iter()
+            .map(CompiledNode::gain_reduction_db)
+            .fold(0.0_f32, f32::min)
+    }
+
+    pub fn set_tempo_bpm(&mut self, bpm: f64) {
+        for node in &mut self.nodes {
+            node.processor.set_tempo_bpm(bpm);
+        }
+    }
+
     pub fn set_gain_pan(&mut self, gain_db: f64, pan: f64) {
         let gain_linear = db_to_linear(gain_db.clamp(-96.0, 12.0));
         let (pan_l, pan_r) = equal_power_pan_gains(pan);
@@ -457,6 +513,23 @@ pub struct CompiledFxChain {
 }
 
 impl CompiledFxChain {
+    pub fn latency_samples(&self) -> usize {
+        self.nodes.iter().map(CompiledNode::latency_samples).sum()
+    }
+
+    pub fn gain_reduction_db(&self) -> f32 {
+        self.nodes
+            .iter()
+            .map(CompiledNode::gain_reduction_db)
+            .fold(0.0_f32, f32::min)
+    }
+
+    pub fn set_tempo_bpm(&mut self, bpm: f64) {
+        for node in &mut self.nodes {
+            node.processor.set_tempo_bpm(bpm);
+        }
+    }
+
     pub fn process_in_place(
         &mut self,
         buf_l: &mut [f64; BLOCK_FRAMES],

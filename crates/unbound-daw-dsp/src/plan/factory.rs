@@ -1,3 +1,27 @@
+use crate::fx_delay_mod::{
+    ChorusVoiceCount, DelayRoutingMode, DelaySyncMode, FeedbackPolarity, FlangerMode,
+    InterpolationMode, MultiStagePhaser, MultiStagePhaserConfig, NoteDivision, PhaserStages,
+    PingPongTapeDelay, PingPongTapeDelayConfig, StereoChorusConfig, StereoChorusEnsemble,
+    StereoFlanger, StereoFlangerConfig,
+};
+use crate::fx_mastering_dynamics::{
+    AnalogSaturator, AnalogSaturatorConfig, LoFiBitcrusher, LoFiBitcrusherConfig, MidSideEq,
+    MidSideEqConfig, MsEqBandConfig, MsEqBandKind, MultibandBandConfig, MultibandCompressor,
+    MultibandCompressorConfig, MultibandMode, OversamplingFactor, SaturationMode, TransientShaper,
+    TransientShaperConfig,
+};
+use crate::fx_pitch_correct::{NoteRoot, PitchCorrectConfig, PitchCorrector, ScalePreset};
+use crate::fx_reverb_suite::{
+    ReverbAlgorithm, ReverbSuite, ReverbSuiteConfig, ReverbSuiteParams, ShimmerInterval,
+};
+use crate::nodes::drum_designer::{DrumDesigner, DrumDesignerParams, DrumRoundRobinMode};
+use crate::nodes::fm_synth::{FmAlgorithm, SynthFm4, SynthFm4Params};
+use crate::nodes::granular::{GranularParams, GranularSynth, GranularWindowKind};
+use crate::nodes::phys_model::SynthPhysModel;
+use crate::nodes::wavetable::{
+    FilterRouting, SynthWavetable, SynthWavetableParams, WarpMode, WavetableBankKind,
+    WavetableFilterMode,
+};
 use crate::nodes::{
     Compressor, CompressorParams, DrumKit, DrumKitParams, NodeProcessor, ParametricEq,
     ParametricEqParams, Reverb, ReverbParams, SoftLimiter, SoftLimiterParams, StereoChorus,
@@ -6,13 +30,18 @@ use crate::nodes::{
     SynthPad, SynthPadParams, SynthPluck, SynthPluckParams, SynthPoly, SynthPolyParams, SynthWind,
     SynthWindParams, Waveform, db_to_linear,
 };
-use crate::smoother::ParamSmoother;
+use crate::smoother::{ParamSmoother, param_key_hash};
 use crate::{
-    DspError, NODE_KIND_DRUM_KIT, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_PARAMETRIC_EQ,
-    NODE_KIND_FX_REVERB, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_STEREO_CHORUS,
-    NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER,
-    NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD,
-    NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WIND, RenderSeed,
+    DspError, NODE_KIND_DRUM_DESIGNER, NODE_KIND_DRUM_KIT, NODE_KIND_FX_ANALOG_SATURATOR,
+    NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_LOFI_BITCRUSHER,
+    NODE_KIND_FX_MID_SIDE_EQ, NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
+    NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB,
+    NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_STEREO_CHORUS,
+    NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER,
+    NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER,
+    NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_FM4, NODE_KIND_SYNTH_GRANULAR,
+    NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PLUCK,
+    NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
 };
 use unbound_daw_core::patch::{ParamKey, ParamValue, PatchNode};
 
@@ -26,6 +55,30 @@ fn param_float(node: &PatchNode, key: &str, default: f64) -> Result<f64, DspErro
             param: key.to_owned(),
         }),
     }
+}
+
+fn param_mix(node: &PatchNode, default: f64) -> Result<f64, DspError> {
+    let mix_key = ParamKey::new("mix")?;
+    if let Some(val) = node.params.get(&mix_key) {
+        return match val {
+            ParamValue::Float(v) => Ok(v.get()),
+            _ => Err(DspError::InvalidParamValue {
+                node_id: node.id,
+                param: "mix".to_owned(),
+            }),
+        };
+    }
+    let dry_wet_key = ParamKey::new("dry_wet")?;
+    if let Some(val) = node.params.get(&dry_wet_key) {
+        return match val {
+            ParamValue::Float(v) => Ok(v.get()),
+            _ => Err(DspError::InvalidParamValue {
+                node_id: node.id,
+                param: "dry_wet".to_owned(),
+            }),
+        };
+    }
+    Ok(default)
 }
 
 fn param_bool(node: &PatchNode, key: &str, default: bool) -> Result<bool, DspError> {
@@ -62,6 +115,106 @@ fn parse_waveform(node: &PatchNode, default: &str) -> Result<Waveform, DspError>
             node_id: node.id,
             param: "waveform".to_owned(),
         }),
+    }
+}
+
+fn apply_float_and_bool_params(node: &PatchNode, processor: &mut NodeProcessor) {
+    for (key, value) in &node.params {
+        let hash = param_key_hash(key.as_str());
+        match value {
+            ParamValue::Float(v) => {
+                let _ = processor.set_float_param_by_hash(hash, v.get());
+            }
+            ParamValue::Int(i) => {
+                let _ = processor.set_float_param_by_hash(hash, *i as f64);
+            }
+            ParamValue::Bool(b) => {
+                let _ = processor.set_float_param_by_hash(hash, if *b { 1.0 } else { 0.0 });
+            }
+            ParamValue::Enum(_) => {}
+        }
+    }
+}
+
+fn parse_wavetable_bank(s: &str) -> Option<WavetableBankKind> {
+    WavetableBankKind::ALL
+        .iter()
+        .copied()
+        .find(|bank| bank.as_str() == s)
+}
+
+fn parse_warp_mode(s: &str) -> Option<WarpMode> {
+    WarpMode::from_name(s)
+}
+
+fn parse_wavetable_filter_mode(s: &str) -> Option<WavetableFilterMode> {
+    match s {
+        "bypass" => Some(WavetableFilterMode::Bypass),
+        "lp12" => Some(WavetableFilterMode::Lp12),
+        "lp24" => Some(WavetableFilterMode::Lp24),
+        "hp12" => Some(WavetableFilterMode::Hp12),
+        "bp12" => Some(WavetableFilterMode::Bp12),
+        "notch" => Some(WavetableFilterMode::Notch),
+        _ => None,
+    }
+}
+
+fn parse_sync_mode(s: &str) -> Option<DelaySyncMode> {
+    match s {
+        "free_ms" => Some(DelaySyncMode::FreeMs),
+        "whole" => Some(DelaySyncMode::TempoSync(NoteDivision::Whole)),
+        "half" => Some(DelaySyncMode::TempoSync(NoteDivision::Half)),
+        "quarter" => Some(DelaySyncMode::TempoSync(NoteDivision::Quarter)),
+        "eighth" => Some(DelaySyncMode::TempoSync(NoteDivision::Eighth)),
+        "sixteenth" => Some(DelaySyncMode::TempoSync(NoteDivision::Sixteenth)),
+        "thirty_second" => Some(DelaySyncMode::TempoSync(NoteDivision::ThirtySecond)),
+        "dotted_half" => Some(DelaySyncMode::TempoSync(NoteDivision::DottedHalf)),
+        "dotted_quarter" => Some(DelaySyncMode::TempoSync(NoteDivision::DottedQuarter)),
+        "dotted_eighth" => Some(DelaySyncMode::TempoSync(NoteDivision::DottedEighth)),
+        "dotted_sixteenth" => Some(DelaySyncMode::TempoSync(NoteDivision::DottedSixteenth)),
+        "triplet_half" => Some(DelaySyncMode::TempoSync(NoteDivision::TripletHalf)),
+        "triplet_quarter" => Some(DelaySyncMode::TempoSync(NoteDivision::TripletQuarter)),
+        "triplet_eighth" => Some(DelaySyncMode::TempoSync(NoteDivision::TripletEighth)),
+        "triplet_sixteenth" => Some(DelaySyncMode::TempoSync(NoteDivision::TripletSixteenth)),
+        _ => None,
+    }
+}
+
+fn parse_note_root(s: &str) -> Option<NoteRoot> {
+    match s {
+        "c" => Some(NoteRoot::C),
+        "cs" => Some(NoteRoot::Cs),
+        "d" => Some(NoteRoot::D),
+        "ds" => Some(NoteRoot::Ds),
+        "e" => Some(NoteRoot::E),
+        "f" => Some(NoteRoot::F),
+        "fs" => Some(NoteRoot::Fs),
+        "g" => Some(NoteRoot::G),
+        "gs" => Some(NoteRoot::Gs),
+        "a" => Some(NoteRoot::A),
+        "as" => Some(NoteRoot::As),
+        "b" => Some(NoteRoot::B),
+        _ => None,
+    }
+}
+
+fn parse_scale_preset(s: &str) -> Option<ScalePreset> {
+    match s {
+        "chromatic" => Some(ScalePreset::Chromatic),
+        "major" => Some(ScalePreset::Major),
+        "natural_minor" => Some(ScalePreset::NaturalMinor),
+        "harmonic_minor" => Some(ScalePreset::HarmonicMinor),
+        "pentatonic" => Some(ScalePreset::Pentatonic),
+        "dorian" => Some(ScalePreset::Dorian),
+        "mixolydian" => Some(ScalePreset::Mixolydian),
+        _ => None,
+    }
+}
+
+fn invalid_param(node: &PatchNode, param: &str) -> DspError {
+    DspError::InvalidParamValue {
+        node_id: node.id,
+        param: param.to_owned(),
     }
 }
 
@@ -213,6 +366,112 @@ pub(super) fn build_node_processor(
                 salt,
             ))))
         }
+        NODE_KIND_SYNTH_WAVETABLE => {
+            let mut params = SynthWavetableParams::default();
+            params.osc_a.bank =
+                parse_wavetable_bank(param_enum(node, "osc_a_bank", "basic_analog")?)
+                    .ok_or_else(|| invalid_param(node, "osc_a_bank"))?;
+            params.osc_a.warp_mode = parse_warp_mode(param_enum(node, "osc_a_warp_mode", "none")?)
+                .ok_or_else(|| invalid_param(node, "osc_a_warp_mode"))?;
+            params.osc_b.bank =
+                parse_wavetable_bank(param_enum(node, "osc_b_bank", "harmonic_series")?)
+                    .ok_or_else(|| invalid_param(node, "osc_b_bank"))?;
+            params.osc_b.warp_mode = parse_warp_mode(param_enum(node, "osc_b_warp_mode", "none")?)
+                .ok_or_else(|| invalid_param(node, "osc_b_warp_mode"))?;
+            params.filter_routing = match param_enum(node, "filter_routing", "serial")? {
+                "serial" => FilterRouting::Serial,
+                "parallel" => FilterRouting::Parallel,
+                _ => return Err(invalid_param(node, "filter_routing")),
+            };
+            params.filter1_mode =
+                parse_wavetable_filter_mode(param_enum(node, "filter1_mode", "lp24")?)
+                    .ok_or_else(|| invalid_param(node, "filter1_mode"))?;
+            params.filter2_mode =
+                parse_wavetable_filter_mode(param_enum(node, "filter2_mode", "bypass")?)
+                    .ok_or_else(|| invalid_param(node, "filter2_mode"))?;
+            let mut processor = NodeProcessor::SynthWavetable(Box::new(SynthWavetable::new(
+                params,
+                sample_rate_hz,
+                seed,
+            )));
+            apply_float_and_bool_params(node, &mut processor);
+            Ok(processor)
+        }
+        NODE_KIND_SYNTH_FM4 => {
+            let mut params = SynthFm4Params::default();
+            if let Some(alg) = param_enum(node, "algorithm", "alg1")
+                .ok()
+                .and_then(|s| s.strip_prefix("alg"))
+                .and_then(|n| n.parse::<usize>().ok())
+                .and_then(|n| n.checked_sub(1))
+                .and_then(FmAlgorithm::from_index)
+            {
+                params.algorithm = alg;
+            }
+            let mut processor = NodeProcessor::SynthFm4(Box::new(SynthFm4::with_seed(
+                params,
+                sample_rate_hz,
+                seed,
+            )));
+            apply_float_and_bool_params(node, &mut processor);
+            Ok(processor)
+        }
+        NODE_KIND_SYNTH_GRANULAR => {
+            let window_kind = match param_enum(node, "window_kind", "hann")? {
+                "hann" => GranularWindowKind::Hann,
+                "tukey" => GranularWindowKind::Tukey,
+                "gaussian" => GranularWindowKind::Gaussian,
+                "triangle" => GranularWindowKind::Triangle,
+                _ => return Err(invalid_param(node, "window_kind")),
+            };
+            let params = GranularParams {
+                density_hz: param_float(node, "density_hz", 24.0)?,
+                grain_size_ms: param_float(node, "grain_size_ms", 80.0)?,
+                position: param_float(node, "position", 0.25)?,
+                scan_speed: param_float(node, "scan_speed", 0.0)?,
+                pitch_semitones: param_float(node, "pitch_semitones", 0.0)?,
+                spray_pos: param_float(node, "spray_pos", 0.08)?,
+                spray_pitch_cents: param_float(node, "spray_pitch_cents", 12.0)?,
+                spray_pan: param_float(node, "spray_pan", 0.45)?,
+                reverse_prob: param_float(node, "reverse_prob", 0.0)?,
+                freeze: param_bool(node, "freeze", false)?,
+                window_kind,
+                attack_ms: param_float(node, "attack_ms", 40.0)?,
+                decay_ms: param_float(node, "decay_ms", 200.0)?,
+                sustain: param_float(node, "sustain", 0.85)?,
+                release_ms: param_float(node, "release_ms", 260.0)?,
+                stereo_width: param_float(node, "stereo_width", 0.85)?,
+                gain: param_float(node, "gain", 0.85)?,
+            };
+            Ok(NodeProcessor::GranularSynth(Box::new(GranularSynth::new(
+                params,
+                sample_rate_hz,
+                seed,
+            ))))
+        }
+        NODE_KIND_SYNTH_PHYS_MODEL => Ok(NodeProcessor::SynthPhysModel(Box::new(
+            SynthPhysModel::from_patch_params(&node.params, sample_rate_hz, seed, salt),
+        ))),
+        NODE_KIND_DRUM_DESIGNER => {
+            let round_robin_mode = match param_enum(node, "round_robin_mode", "sequential")? {
+                "sequential" => DrumRoundRobinMode::Sequential,
+                "deterministic_random" => DrumRoundRobinMode::DeterministicRandom,
+                "no_repeat" => DrumRoundRobinMode::NoRepeat,
+                _ => return Err(invalid_param(node, "round_robin_mode")),
+            };
+            let params = DrumDesignerParams {
+                round_robin_mode,
+                ..DrumDesignerParams::default()
+            };
+            let mut processor = NodeProcessor::DrumDesigner(Box::new(DrumDesigner::new(
+                params,
+                sample_rate_hz,
+                seed,
+                salt,
+            )));
+            apply_float_and_bool_params(node, &mut processor);
+            Ok(processor)
+        }
         NODE_KIND_FX_PARAMETRIC_EQ => {
             let params = ParametricEqParams {
                 low_freq_hz: param_float(node, "low_freq_hz", 100.0)?,
@@ -223,7 +482,7 @@ pub(super) fn build_node_processor(
                 high_freq_hz: param_float(node, "high_freq_hz", 8_000.0)?,
                 high_gain_db: param_float(node, "high_gain_db", 0.0)?,
                 output_gain_db: param_float(node, "output_gain_db", 0.0)?,
-                mix: param_float(node, "mix", 1.0)?,
+                mix: param_mix(node, 1.0)?,
             };
             Ok(NodeProcessor::ParametricEq(Box::new(ParametricEq::new(
                 params,
@@ -236,23 +495,18 @@ pub(super) fn build_node_processor(
                 "highpass" => SvfMode::Highpass,
                 "bandpass" => SvfMode::Bandpass,
                 "notch" => SvfMode::Notch,
-                _ => {
-                    return Err(DspError::InvalidParamValue {
-                        node_id: node.id,
-                        param: "mode".to_owned(),
-                    });
-                }
+                _ => return Err(invalid_param(node, "mode")),
             };
             let params = SvfParams {
                 mode,
                 cutoff_hz: param_float(node, "cutoff_hz", 4_000.0)?,
                 q: param_float(node, "q", 0.707)?,
-                mix: param_float(node, "mix", 1.0)?,
+                mix: param_mix(node, 1.0)?,
             };
-            Ok(NodeProcessor::SvfFilter(SvfFilter::new(
+            Ok(NodeProcessor::SvfFilter(Box::new(SvfFilter::new(
                 params,
                 sample_rate_hz,
-            )))
+            ))))
         }
         NODE_KIND_FX_COMPRESSOR => {
             let params = CompressorParams {
@@ -262,7 +516,7 @@ pub(super) fn build_node_processor(
                 attack_ms: param_float(node, "attack_ms", 10.0)?,
                 release_ms: param_float(node, "release_ms", 120.0)?,
                 makeup_gain_db: param_float(node, "makeup_gain_db", 0.0)?,
-                mix: param_float(node, "mix", 1.0)?,
+                mix: param_mix(node, 1.0)?,
             };
             Ok(NodeProcessor::Compressor(Box::new(Compressor::new(
                 params,
@@ -275,9 +529,9 @@ pub(super) fn build_node_processor(
                 drive_db: param_float(node, "drive_db", 0.0)?,
                 output_gain_db: param_float(node, "output_gain_db", 0.0)?,
             };
-            Ok(NodeProcessor::SoftLimiter(
+            Ok(NodeProcessor::SoftLimiter(Box::new(
                 SoftLimiter::new_with_sample_rate(params, sample_rate_hz),
-            ))
+            )))
         }
         NODE_KIND_FX_STEREO_DELAY => {
             let params = StereoDelayParams {
@@ -286,7 +540,7 @@ pub(super) fn build_node_processor(
                 feedback: param_float(node, "feedback", 0.35)?,
                 ping_pong: param_bool(node, "ping_pong", false)?,
                 damping_hz: param_float(node, "damping_hz", 6_000.0)?,
-                mix: param_float(node, "mix", 0.25)?,
+                mix: param_mix(node, 0.25)?,
             };
             Ok(NodeProcessor::StereoDelay(Box::new(StereoDelay::new(
                 params,
@@ -300,7 +554,7 @@ pub(super) fn build_node_processor(
                 delay_ms: param_float(node, "delay_ms", 10.0)?,
                 feedback: param_float(node, "feedback", 0.15)?,
                 stereo_width: param_float(node, "stereo_width", 1.0)?,
-                mix: param_float(node, "mix", 0.35)?,
+                mix: param_mix(node, 0.35)?,
             };
             Ok(NodeProcessor::StereoChorus(Box::new(StereoChorus::new(
                 params,
@@ -326,12 +580,304 @@ pub(super) fn build_node_processor(
                 pre_delay_ms: param_float(node, "pre_delay_ms", 15.0)?,
                 width: param_float(node, "width", 0.85)?,
                 low_cut_hz: param_float(node, "low_cut_hz", 80.0)?,
-                mix: param_float(node, "mix", 0.25)?,
+                mix: param_mix(node, 0.25)?,
             };
             Ok(NodeProcessor::Reverb(Box::new(Reverb::new(
                 params,
                 sample_rate_hz,
             ))))
+        }
+        NODE_KIND_FX_TAPE_DELAY => {
+            let sync_mode = parse_sync_mode(param_enum(node, "sync_mode", "free_ms")?)
+                .ok_or_else(|| invalid_param(node, "sync_mode"))?;
+            let routing_mode = match param_enum(node, "routing_mode", "ping_pong")? {
+                "stereo" => DelayRoutingMode::Stereo,
+                "ping_pong" => DelayRoutingMode::PingPong,
+                _ => return Err(invalid_param(node, "routing_mode")),
+            };
+            let cfg = PingPongTapeDelayConfig {
+                delay_time_ms: param_float(node, "delay_time_ms", 375.0)?,
+                sync_mode,
+                bpm: 120.0,
+                routing_mode,
+                interpolation: InterpolationMode::Hermite,
+                feedback: param_float(node, "feedback", 0.42)?,
+                tape_drive: param_float(node, "tape_drive", 0.25)?,
+                tape_bias: param_float(node, "tape_bias", 0.0)?,
+                wow_rate_hz: param_float(node, "wow_rate_hz", 0.65)?,
+                wow_depth_ms: param_float(node, "wow_depth_ms", 0.6)?,
+                flutter_rate_hz: param_float(node, "flutter_rate_hz", 7.2)?,
+                flutter_depth_ms: param_float(node, "flutter_depth_ms", 0.15)?,
+                low_cut_hz: param_float(node, "low_cut_hz", 120.0)?,
+                high_cut_hz: param_float(node, "high_cut_hz", 6_500.0)?,
+                dry_wet: param_mix(node, 0.35)?,
+                smoothing_tau_ms: 8.0,
+            };
+            let delay = PingPongTapeDelay::new(cfg, sample_rate_hz)
+                .map_err(|_| invalid_param(node, NODE_KIND_FX_TAPE_DELAY))?;
+            Ok(NodeProcessor::TapeDelay(Box::new(delay)))
+        }
+        NODE_KIND_FX_CHORUS_ENSEMBLE => {
+            let voices = match param_enum(node, "voice_count", "three")? {
+                "two" => ChorusVoiceCount::Two,
+                "three" => ChorusVoiceCount::Three,
+                "four" => ChorusVoiceCount::Four,
+                _ => return Err(invalid_param(node, "voice_count")),
+            };
+            let cfg = StereoChorusConfig {
+                voices,
+                rate_hz: param_float(node, "rate_hz", 0.75)?,
+                depth_ms: param_float(node, "depth_ms", 3.2)?,
+                base_delay_ms: param_float(node, "base_delay_ms", 11.0)?,
+                stereo_spread: param_float(node, "stereo_spread", 0.85)?,
+                feedback: param_float(node, "feedback", 0.12)?,
+                high_pass_hz: param_float(node, "hpf_hz", 120.0)?,
+                dry_wet: param_mix(node, 0.45)?,
+                smoothing_tau_ms: 8.0,
+            };
+            let chorus = StereoChorusEnsemble::new(cfg, sample_rate_hz)
+                .map_err(|_| invalid_param(node, NODE_KIND_FX_CHORUS_ENSEMBLE))?;
+            Ok(NodeProcessor::ChorusEnsemble(Box::new(chorus)))
+        }
+        NODE_KIND_FX_STEREO_FLANGER => {
+            let mode = match param_enum(node, "mode", "classic")? {
+                "classic" => FlangerMode::Classic,
+                "through_zero" => FlangerMode::ThroughZero,
+                _ => return Err(invalid_param(node, "mode")),
+            };
+            let polarity = match param_enum(node, "feedback_polarity", "positive")? {
+                "positive" => FeedbackPolarity::Positive,
+                "negative" => FeedbackPolarity::Negative,
+                _ => return Err(invalid_param(node, "feedback_polarity")),
+            };
+            let cfg = StereoFlangerConfig {
+                mode,
+                polarity,
+                rate_hz: param_float(node, "rate_hz", 0.45)?,
+                depth_ms: param_float(node, "depth_ms", 1.8)?,
+                manual_delay_ms: param_float(node, "manual_ms", 2.5)?,
+                feedback: param_float(node, "feedback", 0.45)?,
+                stereo_phase_deg: param_float(node, "stereo_phase_deg", 90.0)?,
+                dry_wet: param_mix(node, 0.5)?,
+                smoothing_tau_ms: 8.0,
+            };
+            let flanger = StereoFlanger::new(cfg, sample_rate_hz)
+                .map_err(|_| invalid_param(node, NODE_KIND_FX_STEREO_FLANGER))?;
+            Ok(NodeProcessor::StereoFlanger(Box::new(flanger)))
+        }
+        NODE_KIND_FX_MULTI_PHASER => {
+            let stages = match param_enum(node, "stages", "six")? {
+                "four" => PhaserStages::Four,
+                "six" => PhaserStages::Six,
+                "eight" => PhaserStages::Eight,
+                _ => return Err(invalid_param(node, "stages")),
+            };
+            let cfg = MultiStagePhaserConfig {
+                stages,
+                center_freq_hz: param_float(node, "center_hz", 900.0)?,
+                rate_hz: param_float(node, "rate_hz", 0.5)?,
+                depth: param_float(node, "depth", 0.7)?,
+                feedback: param_float(node, "feedback", 0.45)?,
+                stereo_phase_deg: param_float(node, "stereo_phase_deg", 90.0)?,
+                dry_wet: param_mix(node, 0.5)?,
+                smoothing_tau_ms: 8.0,
+            };
+            let phaser = MultiStagePhaser::new(cfg, sample_rate_hz)
+                .map_err(|_| invalid_param(node, NODE_KIND_FX_MULTI_PHASER))?;
+            Ok(NodeProcessor::MultiPhaser(Box::new(phaser)))
+        }
+        NODE_KIND_FX_REVERB_SUITE => {
+            let algorithm = match param_enum(node, "algorithm", "hall")? {
+                "plate" => ReverbAlgorithm::Plate,
+                "hall" => ReverbAlgorithm::Hall,
+                "room" => ReverbAlgorithm::Room,
+                "shimmer" => ReverbAlgorithm::Shimmer,
+                _ => return Err(invalid_param(node, "algorithm")),
+            };
+            let shimmer_interval = match param_enum(node, "shimmer_interval", "octave_up")? {
+                "octave_up" => ShimmerInterval::OctaveUp,
+                "fifth_up" => ShimmerInterval::FifthUp,
+                _ => return Err(invalid_param(node, "shimmer_interval")),
+            };
+            let params = ReverbSuiteParams {
+                algorithm,
+                pre_delay_ms: param_float(node, "pre_delay_ms", 12.0)?,
+                decay_seconds: param_float(node, "decay_seconds", 2.4)?,
+                damping_hz: param_float(node, "damping_hz", 6_500.0)?,
+                mod_rate_hz: param_float(node, "mod_rate_hz", 0.65)?,
+                mod_depth: param_float(node, "mod_depth", 0.35)?,
+                freeze: param_bool(node, "freeze", false)?,
+                low_cut_hz: param_float(node, "low_cut_hz", 80.0)?,
+                high_cut_hz: param_float(node, "high_cut_hz", 12_000.0)?,
+                dry_wet: param_mix(node, 0.35)?,
+                shimmer_interval,
+                shimmer_mix: param_float(node, "shimmer_mix", 0.45)?,
+                shimmer_feedback_lpf_hz: param_float(node, "shimmer_feedback_lpf_hz", 5_500.0)?,
+            };
+            let cfg = ReverbSuiteConfig {
+                sample_rate_hz: sample_rate_hz.round().clamp(8_000.0, 384_000.0) as u32,
+                smoothing_tau_ms: 8.0,
+            };
+            let suite = ReverbSuite::new(cfg, params)
+                .map_err(|_| invalid_param(node, NODE_KIND_FX_REVERB_SUITE))?;
+            Ok(NodeProcessor::ReverbSuite(Box::new(suite)))
+        }
+        NODE_KIND_FX_MULTIBAND_COMP => {
+            let mode = match param_enum(node, "mode", "standard")? {
+                "standard" => MultibandMode::Standard,
+                "ott" => MultibandMode::Ott,
+                _ => return Err(invalid_param(node, "mode")),
+            };
+            let mut bands = [MultibandBandConfig::default(); 3];
+            for (idx, prefix) in ["low", "mid", "high"].into_iter().enumerate() {
+                bands[idx] = MultibandBandConfig {
+                    threshold_db: param_float(node, &format!("{prefix}_threshold_db"), -18.0)?,
+                    ratio: param_float(node, &format!("{prefix}_ratio"), 3.0)?,
+                    upward_threshold_db: param_float(
+                        node,
+                        &format!("{prefix}_upward_threshold_db"),
+                        -36.0,
+                    )?,
+                    upward_ratio: param_float(node, &format!("{prefix}_upward_ratio"), 3.0)?,
+                    max_upward_gain_db: 18.0,
+                    attack_ms: param_float(node, &format!("{prefix}_attack_ms"), 10.0)?,
+                    release_ms: param_float(node, &format!("{prefix}_release_ms"), 100.0)?,
+                    knee_db: param_float(node, &format!("{prefix}_knee_db"), 6.0)?,
+                    makeup_gain_db: param_float(node, &format!("{prefix}_makeup_gain_db"), 0.0)?,
+                    bypass: param_bool(node, &format!("{prefix}_bypass"), false)?,
+                };
+            }
+            let cfg = MultibandCompressorConfig {
+                low_mid_hz: param_float(node, "low_mid_hz", 200.0)?,
+                mid_high_hz: param_float(node, "mid_high_hz", 2_500.0)?,
+                mode,
+                ott_depth: param_float(node, "ott_depth", 0.5)?,
+                bands,
+                output_gain_db: param_float(node, "output_gain_db", 0.0)?,
+                dry_wet: param_mix(node, 1.0)?,
+                smoothing_tau_ms: 8.0,
+            };
+            let comp = MultibandCompressor::new(cfg, sample_rate_hz)
+                .map_err(|_| invalid_param(node, NODE_KIND_FX_MULTIBAND_COMP))?;
+            Ok(NodeProcessor::MultibandCompressor(Box::new(comp)))
+        }
+        NODE_KIND_FX_TRANSIENT_SHAPER => {
+            let release_ms = param_float(node, "release_ms", 250.0)?;
+            let cfg = TransientShaperConfig {
+                attack_amount: param_float(node, "attack_amount", 0.0)?,
+                sustain_amount: param_float(node, "sustain_amount", 0.0)?,
+                fast_attack_ms: param_float(node, "fast_attack_ms", 1.0)?,
+                fast_release_ms: (release_ms * 0.4).clamp(10.0, 500.0),
+                slow_attack_ms: param_float(node, "slow_attack_ms", 40.0)?,
+                slow_release_ms: release_ms,
+                output_clip_protect: param_bool(node, "output_clip_protect", true)?,
+                output_gain_db: param_float(node, "output_gain_db", 0.0)?,
+                dry_wet: param_mix(node, 1.0)?,
+                smoothing_tau_ms: 8.0,
+            };
+            let shaper = TransientShaper::new(cfg, sample_rate_hz)
+                .map_err(|_| invalid_param(node, NODE_KIND_FX_TRANSIENT_SHAPER))?;
+            Ok(NodeProcessor::TransientShaper(Box::new(shaper)))
+        }
+        NODE_KIND_FX_MID_SIDE_EQ => {
+            let mut cfg = MidSideEqConfig {
+                mid_gain_db: param_float(node, "mid_gain_db", 0.0)?,
+                side_gain_db: param_float(node, "side_gain_db", 0.0)?,
+                side_hpf_enabled: param_bool(node, "side_hpf_enabled", false)?,
+                side_hpf_hz: param_float(node, "side_hpf_hz", 120.0)?,
+                ..MidSideEqConfig::default()
+            };
+            cfg.mid_bands[0] = MsEqBandConfig {
+                kind: MsEqBandKind::LowShelf,
+                freq_hz: param_float(node, "mid_low_freq_hz", 120.0)?,
+                q: 0.707,
+                gain_db: param_float(node, "mid_low_gain_db", 0.0)?,
+                enabled: true,
+            };
+            cfg.mid_bands[1] = MsEqBandConfig {
+                kind: MsEqBandKind::HighShelf,
+                freq_hz: param_float(node, "mid_high_freq_hz", 6_000.0)?,
+                q: 0.707,
+                gain_db: param_float(node, "mid_high_gain_db", 0.0)?,
+                enabled: true,
+            };
+            cfg.side_bands[0] = MsEqBandConfig {
+                kind: MsEqBandKind::HighShelf,
+                freq_hz: param_float(node, "side_high_freq_hz", 8_000.0)?,
+                q: 0.707,
+                gain_db: param_float(node, "side_high_gain_db", 0.0)?,
+                enabled: true,
+            };
+            cfg.output_gain_db = param_float(node, "output_gain_db", 0.0)?;
+            cfg.dry_wet = param_mix(node, 1.0)?;
+            let eq = MidSideEq::new(cfg, sample_rate_hz)
+                .map_err(|_| invalid_param(node, NODE_KIND_FX_MID_SIDE_EQ))?;
+            Ok(NodeProcessor::MidSideEq(Box::new(eq)))
+        }
+        NODE_KIND_FX_ANALOG_SATURATOR => {
+            let mode = match param_enum(node, "mode", "tape")? {
+                "tape" => SaturationMode::Tape,
+                "tube" => SaturationMode::Tube,
+                _ => return Err(invalid_param(node, "mode")),
+            };
+            let oversampling = match param_enum(node, "oversampling", "x2")? {
+                "x1" => OversamplingFactor::X1,
+                "x2" => OversamplingFactor::X2,
+                "x4" => OversamplingFactor::X4,
+                _ => return Err(invalid_param(node, "oversampling")),
+            };
+            let cfg = AnalogSaturatorConfig {
+                mode,
+                oversampling,
+                drive_db: param_float(node, "drive_db", 6.0)?,
+                bias: param_float(node, "bias", 0.0)?,
+                tone: param_float(node, "tone", 0.0)?,
+                auto_gain: param_bool(node, "auto_gain", true)?,
+                output_gain_db: param_float(node, "output_gain_db", 0.0)?,
+                dry_wet: param_mix(node, 1.0)?,
+                smoothing_tau_ms: 8.0,
+            };
+            let sat = AnalogSaturator::new(cfg, sample_rate_hz)
+                .map_err(|_| invalid_param(node, NODE_KIND_FX_ANALOG_SATURATOR))?;
+            Ok(NodeProcessor::AnalogSaturator(Box::new(sat)))
+        }
+        NODE_KIND_FX_LOFI_BITCRUSHER => {
+            let cfg = LoFiBitcrusherConfig {
+                bit_depth: param_float(node, "bit_depth", 12.0)?,
+                dither_enabled: param_bool(node, "dither_enabled", true)?,
+                downsample_factor: param_float(node, "downsample_factor", 1.0)?,
+                vintage_lpf_enabled: param_bool(node, "vintage_lpf_enabled", false)?,
+                vintage_lpf_hz: param_float(node, "lowpass_hz", 8_000.0)?,
+                vintage_lpf_q: param_float(node, "lowpass_q", 0.707)?,
+                output_gain_db: param_float(node, "output_gain_db", 0.0)?,
+                dry_wet: param_mix(node, 1.0)?,
+                smoothing_tau_ms: 8.0,
+            };
+            let lofi = LoFiBitcrusher::new(cfg, sample_rate_hz, seed)
+                .map_err(|_| invalid_param(node, NODE_KIND_FX_LOFI_BITCRUSHER))?;
+            Ok(NodeProcessor::LoFiBitcrusher(Box::new(lofi)))
+        }
+        NODE_KIND_FX_PITCH_CORRECT => {
+            let root = parse_note_root(param_enum(node, "root", "c")?)
+                .ok_or_else(|| invalid_param(node, "root"))?;
+            let scale = parse_scale_preset(param_enum(node, "scale", "chromatic")?)
+                .ok_or_else(|| invalid_param(node, "scale"))?;
+            let mut cfg =
+                PitchCorrectConfig::new(sample_rate_hz.round().clamp(8_000.0, 384_000.0) as u32);
+            cfg.root = root;
+            cfg.scale = scale;
+            cfg.reference_a4_hz = param_float(node, "reference_a4_hz", 440.0)?;
+            cfg.retune_speed_ms = param_float(node, "retune_speed_ms", 15.0)?;
+            cfg.humanize = param_float(node, "humanize", 0.0)?;
+            cfg.correction_amount = param_float(node, "correction_amount", 1.0)?;
+            cfg.transpose_semitones = param_float(node, "transpose_semitones", 0.0)?;
+            cfg.detune_cents = param_float(node, "detune_cents", 0.0)?;
+            cfg.preserve_formants = param_bool(node, "preserve_formants", true)?;
+            cfg.formant_shift_semitones = param_float(node, "formant_shift_semitones", 0.0)?;
+            cfg.mix = param_mix(node, 1.0)?;
+            let pitch = PitchCorrector::new(cfg)
+                .map_err(|_| invalid_param(node, NODE_KIND_FX_PITCH_CORRECT))?;
+            Ok(NodeProcessor::PitchCorrector(Box::new(pitch)))
         }
         other => Err(DspError::UnsupportedNodeKind(other.to_owned())),
     }

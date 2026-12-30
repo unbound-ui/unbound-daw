@@ -46,6 +46,11 @@ pub enum EngineCommand {
         param_hash: u64,
         value: f64,
     },
+    SetNodeEnumIndex {
+        node_id: PatchNodeId,
+        param_hash: u64,
+        index: u16,
+    },
     SetNodeBypass {
         node_id: PatchNodeId,
         bypass: bool,

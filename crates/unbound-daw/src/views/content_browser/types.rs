@@ -153,7 +153,15 @@ impl BrowserItem {
     pub fn from_preset_summary(summary: &PresetSummary) -> Self {
         let category_path = summary.category.as_str().to_string();
         let kind = match summary.kind {
-            PresetKind::SynthPatch => BrowserItemKind::InstrumentPreset,
+            PresetKind::SynthPatch => {
+                if category_path.starts_with("fx") || category_path.starts_with("effects") {
+                    BrowserItemKind::FxChainPreset
+                } else if category_path.starts_with("drums") {
+                    BrowserItemKind::DrumKitPreset
+                } else {
+                    BrowserItemKind::InstrumentPreset
+                }
+            }
             PresetKind::DrumSamplerKit => BrowserItemKind::DrumKitPreset,
             PresetKind::MasteringChain => {
                 if category_path.starts_with("fx") || category_path.starts_with("effects") {

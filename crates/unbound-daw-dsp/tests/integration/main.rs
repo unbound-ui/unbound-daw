@@ -38,6 +38,7 @@ mod m7_fx_pitch_correct;
 mod m7_fx_reverb_suite;
 mod m7_granular;
 mod m7_phys_model;
+mod m7_wave3_assembly;
 mod m7_wavetable;
 mod m8_streaming_delivery;
 mod m9_dsp_mod_matrix_rt;

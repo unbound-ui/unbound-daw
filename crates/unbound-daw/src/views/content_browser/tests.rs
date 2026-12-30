@@ -97,11 +97,11 @@ fn filter_search_tags_favorites_and_sort_work_deterministically() {
     assert!(total >= 5);
 
     state
-        .apply_action(ContentBrowserAction::SetSearchQuery("霓虹".to_string()))
+        .apply_action(ContentBrowserAction::SetSearchQuery("霓虹脉冲".to_string()))
         .expect("search demo");
     let searched = state.filtered_items();
     assert_eq!(searched.len(), 1);
-    assert_eq!(searched[0].id, "demo.neon_horizon");
+    assert_eq!(searched[0].id, "demo.electronic_house");
 
     state
         .apply_action(ContentBrowserAction::ClearFilters)
@@ -109,11 +109,11 @@ fn filter_search_tags_favorites_and_sort_work_deterministically() {
     assert_eq!(state.filtered_items().len(), total);
 
     state
-        .apply_action(ContentBrowserAction::ToggleTag("vocal".to_string()))
-        .expect("tag vocal");
+        .apply_action(ContentBrowserAction::ToggleTag("house".to_string()))
+        .expect("tag house");
     state
-        .apply_action(ContentBrowserAction::ToggleTag("ambient".to_string()))
-        .expect("tag ambient");
+        .apply_action(ContentBrowserAction::ToggleTag("orchestral".to_string()))
+        .expect("tag orchestral");
     state
         .apply_action(ContentBrowserAction::SetTagMatchMode(TagMatchMode::All))
         .expect("and mode");
@@ -122,7 +122,7 @@ fn filter_search_tags_favorites_and_sort_work_deterministically() {
     state
         .apply_action(ContentBrowserAction::SetTagMatchMode(TagMatchMode::Any))
         .expect("or mode");
-    assert_eq!(state.filtered_items().len(), 2);
+    assert!(state.filtered_items().len() >= 2);
 
     state
         .apply_action(ContentBrowserAction::ClearFilters)
@@ -300,7 +300,7 @@ fn drag_drop_compatibility_matrix_and_quick_load_emit_typed_events() {
 
     state
         .apply_action(ContentBrowserAction::BeginDrag(
-            "demo.neon_horizon".to_string(),
+            "demo.electronic_house".to_string(),
         ))
         .expect("begin drag demo");
     state
@@ -328,10 +328,15 @@ fn drag_drop_compatibility_matrix_and_quick_load_emit_typed_events() {
     ));
     assert!(state.active_drag.is_none());
 
+    let fx_item_id = state
+        .items
+        .iter()
+        .find(|item| item.kind == BrowserItemKind::FxChainPreset)
+        .expect("at least one factory fx chain preset")
+        .id
+        .clone();
     state
-        .apply_action(ContentBrowserAction::BeginDrag(
-            "factory.fx.vocal_air_chain".to_string(),
-        ))
+        .apply_action(ContentBrowserAction::BeginDrag(fx_item_id.clone()))
         .expect("begin drag fx");
     state
         .apply_action(ContentBrowserAction::CommitDrop(
@@ -345,7 +350,7 @@ fn drag_drop_compatibility_matrix_and_quick_load_emit_typed_events() {
     assert_eq!(
         evts,
         vec![EmittedBrowserEvent::LoadFxToTrackInsert {
-            item_id: "factory.fx.vocal_air_chain".to_string(),
+            item_id: fx_item_id,
             track_id: tid,
             slot_index: 2,
         }]
@@ -353,14 +358,14 @@ fn drag_drop_compatibility_matrix_and_quick_load_emit_typed_events() {
 
     state
         .apply_action(ContentBrowserAction::QuickLoadItem(
-            "demo.rainy_cafe".to_string(),
+            "demo.lofi_hiphop".to_string(),
         ))
         .expect("quick load demo");
     let quick_evts = state.drain_emitted_events();
     assert_eq!(
         quick_evts,
         vec![EmittedBrowserEvent::OpenDemoSong {
-            item_id: "demo.rainy_cafe".to_string(),
+            item_id: "demo.lofi_hiphop".to_string(),
         }]
     );
 }

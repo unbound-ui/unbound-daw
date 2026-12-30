@@ -19,6 +19,11 @@ pub fn sanitize_sample(sample: f32) -> f64 {
 }
 
 #[inline]
+pub fn sanitize_sample_f64(sample: f64) -> f64 {
+    if sample.is_finite() { sample } else { 0.0 }
+}
+
+#[inline]
 pub fn db_to_linear(db: f64) -> f64 {
     10.0_f64.powf(db * 0.05)
 }

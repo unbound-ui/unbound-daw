@@ -14,6 +14,7 @@ use crate::rt_budget::{
     OverloadThresholds, RealtimeBudgetMonitor, StreamBufferConfig, TelemetryPublisher,
 };
 use crate::snapshot::EngineSnapshot;
+use crate::telemetry_fft::TelemetryFftProducer;
 
 pub struct AudioRenderProcessor {
     sample_rate: SampleRate,
@@ -24,6 +25,7 @@ pub struct AudioRenderProcessor {
     cmd_rx: Consumer<EngineCommand>,
     pub(super) snapshot_tx: Input<EngineSnapshot>,
     pub(super) perf_tx: TelemetryPublisher,
+    pub(super) telemetry_fft_tx: TelemetryFftProducer,
     pub(super) rt_budget_monitor: RealtimeBudgetMonitor,
     pub(super) active_voices: u32,
     pub(super) active_plan: Option<Box<CompiledRenderPlan>>,
@@ -60,6 +62,7 @@ impl AudioRenderProcessor {
         cmd_rx: Consumer<EngineCommand>,
         snapshot_tx: Input<EngineSnapshot>,
         perf_tx: TelemetryPublisher,
+        telemetry_fft_tx: TelemetryFftProducer,
         initial_snapshot: EngineSnapshot,
     ) -> Self {
         Self {
@@ -71,6 +74,7 @@ impl AudioRenderProcessor {
             cmd_rx,
             snapshot_tx,
             perf_tx,
+            telemetry_fft_tx,
             rt_budget_monitor: RealtimeBudgetMonitor::new(
                 rt_config,
                 OverloadThresholds::standard(),
@@ -280,6 +284,15 @@ impl AudioRenderProcessor {
                 } => {
                     if let Some(active) = self.active_plan.as_deref_mut() {
                         active.set_node_float_param(node_id, param_hash, value);
+                    }
+                }
+                EngineCommand::SetNodeEnumIndex {
+                    node_id,
+                    param_hash,
+                    index,
+                } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.set_node_enum_index(node_id, param_hash, index);
                     }
                 }
                 EngineCommand::SetNodeBypass { node_id, bypass } => {

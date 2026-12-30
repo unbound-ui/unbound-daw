@@ -317,6 +317,57 @@ impl CompiledRenderPlan {
         self.buses.iter().map(|b| b.meter)
     }
 
+    pub fn track_latency_samples(&self, track_id: TrackId) -> Option<usize> {
+        self.tracks
+            .iter()
+            .find(|t| t.id == track_id)
+            .map(CompiledTrack::latency_samples)
+    }
+
+    pub fn total_latency_samples(&self) -> usize {
+        let max_track = self
+            .tracks
+            .iter()
+            .map(CompiledTrack::latency_samples)
+            .max()
+            .unwrap_or(0);
+        let max_bus = self
+            .buses
+            .iter()
+            .map(CompiledBus::latency_samples)
+            .max()
+            .unwrap_or(0);
+        let master = self
+            .master_fx
+            .as_ref()
+            .map_or(0, CompiledFxChain::latency_samples);
+        max_track.saturating_add(max_bus).saturating_add(master)
+    }
+
+    pub fn master_gain_reduction_db(&self) -> f32 {
+        let fx_gr = self
+            .master_fx
+            .as_ref()
+            .map_or(0.0_f32, CompiledFxChain::gain_reduction_db);
+        fx_gr.min(self.safety_limiter.gain_reduction_db())
+    }
+
+    pub fn track_gain_reductions(&self) -> impl Iterator<Item = (TrackId, f32)> + '_ {
+        self.tracks.iter().map(|t| (t.id, t.gain_reduction_db()))
+    }
+
+    pub fn sync_tempo_bpm(&mut self, bpm: f64) {
+        for track in &mut self.tracks {
+            track.set_tempo_bpm(bpm);
+        }
+        for bus in &mut self.buses {
+            bus.set_tempo_bpm(bpm);
+        }
+        if let Some(master_fx) = &mut self.master_fx {
+            master_fx.set_tempo_bpm(bpm);
+        }
+    }
+
     pub fn set_track_gain_pan(&mut self, track_id: TrackId, gain_db: f64, pan: f64) -> bool {
         for (track_idx, track) in self.tracks.iter_mut().enumerate() {
             if track.id == track_id {
@@ -425,6 +476,36 @@ impl CompiledRenderPlan {
                         value,
                     );
                     return node.processor.set_float_param_by_hash(param_hash, value);
+                }
+            }
+        }
+        false
+    }
+
+    pub fn set_node_enum_index(
+        &mut self,
+        node_id: PatchNodeId,
+        param_hash: u64,
+        index: u16,
+    ) -> bool {
+        for track in &mut self.tracks {
+            for node in &mut track.nodes {
+                if node.node_id == node_id {
+                    return node.processor.set_enum_index_by_hash(param_hash, index);
+                }
+            }
+        }
+        for bus in &mut self.buses {
+            for node in &mut bus.nodes {
+                if node.node_id == node_id {
+                    return node.processor.set_enum_index_by_hash(param_hash, index);
+                }
+            }
+        }
+        if let Some(master) = &mut self.master_fx {
+            for node in &mut master.nodes {
+                if node.node_id == node_id {
+                    return node.processor.set_enum_index_by_hash(param_hash, index);
                 }
             }
         }

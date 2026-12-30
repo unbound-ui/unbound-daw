@@ -99,6 +99,9 @@ use crate::views::command_palette::{
     CommandPaletteMode, CommandPaletteState, CommandPaletteViewportMetrics,
     build_command_palette_layer, resolve_palette_text_input_field_kind,
 };
+use crate::views::content_browser::{
+    ContentBrowserViewState, ContentBrowserViewportMetrics, build_content_browser_view,
+};
 use crate::views::dsp_curves::{
     DspCurvesViewportMetrics, DspCurvesWorkspaceState, build_dsp_curves_workspace,
 };
@@ -297,7 +300,9 @@ pub struct PresetBrowserUiState {
 
 impl Default for PresetBrowserUiState {
     fn default() -> Self {
-        let catalog = PresetCatalog::with_builtins().unwrap_or_else(|_| PresetCatalog::new());
+        let catalog = PresetCatalog::with_factory_m7()
+            .or_else(|_| PresetCatalog::with_builtins())
+            .unwrap_or_else(|_| PresetCatalog::new());
         let selected_preset_id = catalog
             .list_all()
             .first()
@@ -375,6 +380,7 @@ pub struct WorkspaceViewState {
     pub sampler_matrix: SamplerMatrixViewState,
     pub mastering_rack: MasteringRackViewState,
     pub preset_browser: PresetBrowserUiState,
+    pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
     pub streaming_delivery: streaming_delivery::StreamingDeliveryWizardState,
     pub m6: crate::views::groove_pool::M6WorkspaceViewState,
@@ -436,12 +442,14 @@ impl Default for WorkspaceViewState {
             sampler_matrix: SamplerMatrixViewState::default(),
             mastering_rack: MasteringRackViewState::default(),
             preset_browser: PresetBrowserUiState::default(),
+            content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
             m6: crate::views::groove_pool::M6WorkspaceViewState::default(),
         }
     }
 }
 
+#[allow(dead_code)]
 fn preset_kind_label(kind: PresetKind) -> &'static str {
     match kind {
         PresetKind::SynthPatch => "合成音色",
@@ -450,6 +458,7 @@ fn preset_kind_label(kind: PresetKind) -> &'static str {
     }
 }
 
+#[allow(dead_code)]
 fn build_preset_browser_panel(
     state: &PresetBrowserUiState,
     width_px: f32,
@@ -1019,12 +1028,14 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                     });
 
                     if ctx.workspace.layout.preset_browser_active {
-                        build_preset_browser_panel(
-                            &ctx.workspace.preset_browser,
+                        let browser_metrics = ContentBrowserViewportMetrics::from_viewport(
                             (bottom_rect.size.x - 16.0).max(320.0),
-                            (bottom_rect.size.y - 36.0).max(120.0),
-                            bottom_slot,
+                            (bottom_rect.size.y - 36.0).max(160.0),
+                            viewport.scale_factor,
                         );
+                        let mut browser_state = ctx.workspace.content_browser.clone();
+                        browser_state.theme = ctx.app_state.theme;
+                        build_content_browser_view(&browser_state, browser_metrics, bottom_slot);
                         return;
                     }
 

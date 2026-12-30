@@ -3,6 +3,7 @@ pub mod drum_designer;
 pub mod drum_kit;
 pub mod fm_synth;
 pub mod granular;
+pub(crate) mod m7_fx_adapter;
 pub mod parametric_eq;
 pub mod phys_model;
 pub mod reverb;
@@ -20,11 +21,23 @@ pub mod synth_wind;
 pub mod wavetable;
 
 use crate::BLOCK_FRAMES;
+use crate::fx_delay_mod::{
+    MultiStagePhaser, PingPongTapeDelay, StereoChorusEnsemble, StereoFlanger,
+};
+use crate::fx_mastering_dynamics::{
+    AnalogSaturator, LoFiBitcrusher, MidSideEq, MultibandCompressor, TransientShaper,
+};
+use crate::fx_pitch_correct::{PitchCorrectTelemetry, PitchCorrector};
+use crate::fx_reverb_suite::ReverbSuite;
 use crate::smoother::{ParamSmoother, param_key_hash};
 
 pub use compressor::{Compressor, CompressorParams};
+pub use drum_designer::DrumDesigner;
 pub use drum_kit::{DrumKit, DrumKitParams};
+pub use fm_synth::SynthFm4;
+pub use granular::GranularSynth;
 pub use parametric_eq::{ParametricEq, ParametricEqParams};
+pub use phys_model::SynthPhysModel;
 pub use reverb::{Reverb, ReverbParams};
 pub use soft_limiter::{SoftLimiter, SoftLimiterParams};
 pub use stereo_chorus::{StereoChorus, StereoChorusParams};
@@ -37,10 +50,13 @@ pub use synth_pad::{PAD_MAX_VOICES, SynthPad, SynthPadParams};
 pub use synth_pluck::{PLUCK_MAX_VOICES, SynthPluck, SynthPluckParams};
 pub use synth_poly::{POLY_MAX_VOICES, SynthPoly, SynthPolyParams, Waveform};
 pub use synth_wind::{SynthWind, SynthWindParams, WIND_MAX_VOICES};
+pub use wavetable::SynthWavetable;
 
 pub const BYPASS_CROSSFADE_FRAMES: usize = 64;
 
 const HASH_GAIN_DB: u64 = param_key_hash("gain_db");
+const HASH_MIX: u64 = param_key_hash("mix");
+const HASH_DRY_WET: u64 = param_key_hash("dry_wet");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoteSource {
@@ -58,14 +74,30 @@ pub enum NodeProcessor {
     SynthPad(Box<SynthPad>),
     SynthPluck(Box<SynthPluck>),
     SynthWind(Box<SynthWind>),
+    SynthWavetable(Box<SynthWavetable>),
+    SynthFm4(Box<SynthFm4>),
+    GranularSynth(Box<GranularSynth>),
+    SynthPhysModel(Box<SynthPhysModel>),
+    DrumDesigner(Box<DrumDesigner>),
     ParametricEq(Box<ParametricEq>),
-    SvfFilter(SvfFilter),
+    SvfFilter(Box<SvfFilter>),
     Compressor(Box<Compressor>),
-    SoftLimiter(SoftLimiter),
+    SoftLimiter(Box<SoftLimiter>),
     StereoDelay(Box<StereoDelay>),
     StereoChorus(Box<StereoChorus>),
     StereoImager(Box<StereoImager>),
     Reverb(Box<Reverb>),
+    TapeDelay(Box<PingPongTapeDelay>),
+    ChorusEnsemble(Box<StereoChorusEnsemble>),
+    StereoFlanger(Box<StereoFlanger>),
+    MultiPhaser(Box<MultiStagePhaser>),
+    ReverbSuite(Box<ReverbSuite>),
+    MultibandCompressor(Box<MultibandCompressor>),
+    TransientShaper(Box<TransientShaper>),
+    MidSideEq(Box<MidSideEq>),
+    AnalogSaturator(Box<AnalogSaturator>),
+    LoFiBitcrusher(Box<LoFiBitcrusher>),
+    PitchCorrector(Box<PitchCorrector>),
 }
 
 impl NodeProcessor {
@@ -78,16 +110,31 @@ impl NodeProcessor {
             Self::SynthPad(node) => node.active_voice_count(),
             Self::SynthPluck(node) => node.active_voice_count(),
             Self::SynthWind(node) => node.active_voice_count(),
-            Self::Output { .. }
-            | Self::ParametricEq(_)
-            | Self::SvfFilter(_)
-            | Self::Compressor(_)
-            | Self::SoftLimiter(_)
-            | Self::StereoDelay(_)
-            | Self::StereoChorus(_)
-            | Self::StereoImager(_)
-            | Self::Reverb(_) => 0,
+            Self::SynthWavetable(node) => node.active_voice_count(),
+            Self::SynthFm4(node) => node.active_voice_count(),
+            Self::GranularSynth(node) => node.active_voice_count(),
+            Self::SynthPhysModel(node) => node.active_voice_count(),
+            Self::DrumDesigner(node) => node.active_voice_count(),
+            _ => 0,
         }
+    }
+
+    pub fn is_instrument(&self) -> bool {
+        matches!(
+            self,
+            Self::SynthPoly(_)
+                | Self::SynthBass(_)
+                | Self::DrumKit(_)
+                | Self::SynthLead(_)
+                | Self::SynthPad(_)
+                | Self::SynthPluck(_)
+                | Self::SynthWind(_)
+                | Self::SynthWavetable(_)
+                | Self::SynthFm4(_)
+                | Self::GranularSynth(_)
+                | Self::SynthPhysModel(_)
+                | Self::DrumDesigner(_)
+        )
     }
 
     pub fn is_fx(&self) -> bool {
@@ -101,10 +148,67 @@ impl NodeProcessor {
                 | Self::StereoChorus(_)
                 | Self::StereoImager(_)
                 | Self::Reverb(_)
+                | Self::TapeDelay(_)
+                | Self::ChorusEnsemble(_)
+                | Self::StereoFlanger(_)
+                | Self::MultiPhaser(_)
+                | Self::ReverbSuite(_)
+                | Self::MultibandCompressor(_)
+                | Self::TransientShaper(_)
+                | Self::MidSideEq(_)
+                | Self::AnalogSaturator(_)
+                | Self::LoFiBitcrusher(_)
+                | Self::PitchCorrector(_)
         )
     }
 
+    pub fn latency_samples(&self) -> usize {
+        match self {
+            Self::PitchCorrector(node) => node.latency_samples(),
+            Self::AnalogSaturator(node) => node.latency_samples(),
+            _ => 0,
+        }
+    }
+
+    pub fn gain_reduction_db(&self) -> f32 {
+        match self {
+            Self::Compressor(node) => node.gain_reduction_db(),
+            Self::SoftLimiter(node) => node.gain_reduction_db(),
+            Self::MultibandCompressor(node) => {
+                let bands = node.band_gain_reduction_db();
+                let mut worst = 0.0_f64;
+                for gr in bands {
+                    if gr < worst {
+                        worst = gr;
+                    }
+                }
+                worst as f32
+            }
+            _ => 0.0,
+        }
+    }
+
+    pub fn pitch_correct_telemetry(&self) -> Option<PitchCorrectTelemetry> {
+        match self {
+            Self::PitchCorrector(node) => Some(node.last_telemetry()),
+            _ => None,
+        }
+    }
+
+    pub fn set_tempo_bpm(&mut self, bpm: f64) {
+        if let Self::TapeDelay(node) = self
+            && bpm.is_finite()
+        {
+            let _ = node.set_bpm(bpm.clamp(20.0, 300.0));
+        }
+    }
+
     pub fn set_float_param_by_hash(&mut self, param_hash: u64, value: f64) -> bool {
+        let normalized_hash = if param_hash == HASH_DRY_WET {
+            HASH_MIX
+        } else {
+            param_hash
+        };
         match self {
             Self::Output { gain_smoother } => {
                 if param_hash == HASH_GAIN_DB && value.is_finite() {
@@ -121,14 +225,74 @@ impl NodeProcessor {
             Self::SynthPad(node) => node.set_float_param_by_hash(param_hash, value),
             Self::SynthPluck(node) => node.set_float_param_by_hash(param_hash, value),
             Self::SynthWind(node) => node.set_float_param_by_hash(param_hash, value),
-            Self::ParametricEq(node) => node.set_float_param_by_hash(param_hash, value),
-            Self::SvfFilter(node) => node.set_float_param_by_hash(param_hash, value),
-            Self::Compressor(node) => node.set_float_param_by_hash(param_hash, value),
-            Self::SoftLimiter(node) => node.set_float_param_by_hash(param_hash, value),
-            Self::StereoDelay(node) => node.set_float_param_by_hash(param_hash, value),
-            Self::StereoChorus(node) => node.set_float_param_by_hash(param_hash, value),
-            Self::StereoImager(node) => node.set_float_param_by_hash(param_hash, value),
-            Self::Reverb(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::SynthWavetable(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::SynthFm4(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::GranularSynth(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::SynthPhysModel(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::DrumDesigner(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::ParametricEq(node) => node.set_float_param_by_hash(normalized_hash, value),
+            Self::SvfFilter(node) => node.set_float_param_by_hash(normalized_hash, value),
+            Self::Compressor(node) => node.set_float_param_by_hash(normalized_hash, value),
+            Self::SoftLimiter(node) => node.set_float_param_by_hash(normalized_hash, value),
+            Self::StereoDelay(node) => node.set_float_param_by_hash(normalized_hash, value),
+            Self::StereoChorus(node) => node.set_float_param_by_hash(normalized_hash, value),
+            Self::StereoImager(node) => node.set_float_param_by_hash(normalized_hash, value),
+            Self::Reverb(node) => node.set_float_param_by_hash(normalized_hash, value),
+            Self::TapeDelay(node) => m7_fx_adapter::tape_delay_set_float(node, param_hash, value),
+            Self::ChorusEnsemble(node) => {
+                m7_fx_adapter::chorus_ensemble_set_float(node, param_hash, value)
+            }
+            Self::StereoFlanger(node) => m7_fx_adapter::flanger_set_float(node, param_hash, value),
+            Self::MultiPhaser(node) => m7_fx_adapter::phaser_set_float(node, param_hash, value),
+            Self::ReverbSuite(node) => {
+                m7_fx_adapter::reverb_suite_set_float(node, param_hash, value)
+            }
+            Self::MultibandCompressor(node) => {
+                m7_fx_adapter::multiband_comp_set_float(node, param_hash, value)
+            }
+            Self::TransientShaper(node) => {
+                m7_fx_adapter::transient_shaper_set_float(node, param_hash, value)
+            }
+            Self::MidSideEq(node) => m7_fx_adapter::mid_side_eq_set_float(node, param_hash, value),
+            Self::AnalogSaturator(node) => {
+                m7_fx_adapter::analog_saturator_set_float(node, param_hash, value)
+            }
+            Self::LoFiBitcrusher(node) => {
+                m7_fx_adapter::lofi_bitcrusher_set_float(node, param_hash, value)
+            }
+            Self::PitchCorrector(node) => {
+                m7_fx_adapter::pitch_correct_set_float(node, param_hash, value)
+            }
+        }
+    }
+
+    pub fn set_enum_index_by_hash(&mut self, param_hash: u64, index: u16) -> bool {
+        match self {
+            Self::SynthFm4(node) => node.set_float_param_by_hash(param_hash, f64::from(index)),
+            Self::GranularSynth(node) => node.set_float_param_by_hash(param_hash, f64::from(index)),
+            Self::SynthPhysModel(node) => {
+                node.set_float_param_by_hash(param_hash, f64::from(index))
+            }
+            Self::DrumDesigner(node) => node.set_float_param_by_hash(param_hash, f64::from(index)),
+            Self::TapeDelay(node) => m7_fx_adapter::tape_delay_set_enum(node, param_hash, index),
+            Self::ChorusEnsemble(node) => {
+                m7_fx_adapter::chorus_ensemble_set_enum(node, param_hash, index)
+            }
+            Self::StereoFlanger(node) => m7_fx_adapter::flanger_set_enum(node, param_hash, index),
+            Self::MultiPhaser(node) => m7_fx_adapter::phaser_set_enum(node, param_hash, index),
+            Self::ReverbSuite(node) => {
+                m7_fx_adapter::reverb_suite_set_enum(node, param_hash, index)
+            }
+            Self::MultibandCompressor(node) => {
+                m7_fx_adapter::multiband_comp_set_enum(node, param_hash, index)
+            }
+            Self::AnalogSaturator(node) => {
+                m7_fx_adapter::analog_saturator_set_enum(node, param_hash, index)
+            }
+            Self::PitchCorrector(node) => {
+                m7_fx_adapter::pitch_correct_set_enum(node, param_hash, index)
+            }
+            _ => false,
         }
     }
 
@@ -141,15 +305,12 @@ impl NodeProcessor {
             Self::SynthPad(node) => node.note_on(pitch, velocity, source),
             Self::SynthPluck(node) => node.note_on(pitch, velocity, source),
             Self::SynthWind(node) => node.note_on(pitch, velocity, source),
-            Self::Output { .. }
-            | Self::ParametricEq(_)
-            | Self::SvfFilter(_)
-            | Self::Compressor(_)
-            | Self::SoftLimiter(_)
-            | Self::StereoDelay(_)
-            | Self::StereoChorus(_)
-            | Self::StereoImager(_)
-            | Self::Reverb(_) => {}
+            Self::SynthWavetable(node) => node.note_on(pitch, velocity, source),
+            Self::SynthFm4(node) => node.note_on(pitch, velocity, source),
+            Self::GranularSynth(node) => node.note_on(pitch, velocity, source),
+            Self::SynthPhysModel(node) => node.note_on(pitch, velocity, source),
+            Self::DrumDesigner(node) => node.note_on(pitch, velocity, source),
+            _ => {}
         }
     }
 
@@ -161,16 +322,12 @@ impl NodeProcessor {
             Self::SynthPad(node) => node.note_off(pitch, source),
             Self::SynthPluck(node) => node.note_off(pitch, source),
             Self::SynthWind(node) => node.note_off(pitch, source),
-            Self::DrumKit(_)
-            | Self::Output { .. }
-            | Self::ParametricEq(_)
-            | Self::SvfFilter(_)
-            | Self::Compressor(_)
-            | Self::SoftLimiter(_)
-            | Self::StereoDelay(_)
-            | Self::StereoChorus(_)
-            | Self::StereoImager(_)
-            | Self::Reverb(_) => {}
+            Self::SynthWavetable(node) => node.note_off(pitch, source),
+            Self::SynthFm4(node) => node.note_off(pitch, source),
+            Self::GranularSynth(node) => node.note_off(pitch, source),
+            Self::SynthPhysModel(node) => node.note_off(pitch, source),
+            Self::DrumDesigner(node) => node.note_off(pitch, source),
+            _ => {}
         }
     }
 
@@ -182,16 +339,12 @@ impl NodeProcessor {
             Self::SynthPad(node) => node.release_sequence_notes(),
             Self::SynthPluck(node) => node.release_sequence_notes(),
             Self::SynthWind(node) => node.release_sequence_notes(),
-            Self::DrumKit(_)
-            | Self::Output { .. }
-            | Self::ParametricEq(_)
-            | Self::SvfFilter(_)
-            | Self::Compressor(_)
-            | Self::SoftLimiter(_)
-            | Self::StereoDelay(_)
-            | Self::StereoChorus(_)
-            | Self::StereoImager(_)
-            | Self::Reverb(_) => {}
+            Self::SynthWavetable(node) => node.release_sequence_notes(),
+            Self::SynthFm4(node) => node.release_sequence_notes(),
+            Self::GranularSynth(node) => node.release_sequence_notes(),
+            Self::SynthPhysModel(node) => node.release_sequence_notes(),
+            Self::DrumDesigner(node) => node.release_sequence_notes(),
+            _ => {}
         }
     }
 
@@ -204,15 +357,12 @@ impl NodeProcessor {
             Self::SynthPad(node) => node.all_notes_off(),
             Self::SynthPluck(node) => node.all_notes_off(),
             Self::SynthWind(node) => node.all_notes_off(),
-            Self::Output { .. }
-            | Self::ParametricEq(_)
-            | Self::SvfFilter(_)
-            | Self::Compressor(_)
-            | Self::SoftLimiter(_)
-            | Self::StereoDelay(_)
-            | Self::StereoChorus(_)
-            | Self::StereoImager(_)
-            | Self::Reverb(_) => {}
+            Self::SynthWavetable(node) => node.all_notes_off(),
+            Self::SynthFm4(node) => node.all_notes_off(),
+            Self::GranularSynth(node) => node.all_notes_off(),
+            Self::SynthPhysModel(node) => node.all_notes_off(),
+            Self::DrumDesigner(node) => node.all_notes_off(),
+            _ => {}
         }
     }
 
@@ -225,15 +375,12 @@ impl NodeProcessor {
             Self::SynthPad(node) => node.hard_fade(fade_frames),
             Self::SynthPluck(node) => node.hard_fade(fade_frames),
             Self::SynthWind(node) => node.hard_fade(fade_frames),
-            Self::Output { .. }
-            | Self::ParametricEq(_)
-            | Self::SvfFilter(_)
-            | Self::Compressor(_)
-            | Self::SoftLimiter(_)
-            | Self::StereoDelay(_)
-            | Self::StereoChorus(_)
-            | Self::StereoImager(_)
-            | Self::Reverb(_) => {}
+            Self::SynthWavetable(node) => node.hard_fade(fade_frames),
+            Self::SynthFm4(node) => node.hard_fade(fade_frames),
+            Self::GranularSynth(node) => node.hard_fade(fade_frames),
+            Self::SynthPhysModel(node) => node.hard_fade(fade_frames),
+            Self::DrumDesigner(node) => node.hard_fade(fade_frames),
+            _ => {}
         }
     }
 
@@ -268,6 +415,11 @@ impl NodeProcessor {
             Self::SynthPad(node) => node.render_range(out_l, out_r, start, end),
             Self::SynthPluck(node) => node.render_range(out_l, out_r, start, end),
             Self::SynthWind(node) => node.render_range(out_l, out_r, start, end),
+            Self::SynthWavetable(node) => node.render_range(out_l, out_r, start, end),
+            Self::SynthFm4(node) => node.render_range(out_l, out_r, start, end),
+            Self::GranularSynth(node) => node.render_range(out_l, out_r, start, end),
+            Self::SynthPhysModel(node) => node.render_range(out_l, out_r, start, end),
+            Self::DrumDesigner(node) => node.render_range(out_l, out_r, start, end),
             Self::ParametricEq(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::SvfFilter(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::Compressor(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
@@ -276,6 +428,121 @@ impl NodeProcessor {
             Self::StereoChorus(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::StereoImager(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::Reverb(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
+            Self::TapeDelay(node) => {
+                m7_fx_adapter::process_sample_range(
+                    in_l,
+                    in_r,
+                    out_l,
+                    out_r,
+                    start,
+                    end,
+                    |l, r| node.process_sample(l, r),
+                );
+            }
+            Self::ChorusEnsemble(node) => {
+                m7_fx_adapter::process_sample_range(
+                    in_l,
+                    in_r,
+                    out_l,
+                    out_r,
+                    start,
+                    end,
+                    |l, r| node.process_sample(l, r),
+                );
+            }
+            Self::StereoFlanger(node) => {
+                m7_fx_adapter::process_sample_range(
+                    in_l,
+                    in_r,
+                    out_l,
+                    out_r,
+                    start,
+                    end,
+                    |l, r| node.process_sample(l, r),
+                );
+            }
+            Self::MultiPhaser(node) => {
+                m7_fx_adapter::process_sample_range(
+                    in_l,
+                    in_r,
+                    out_l,
+                    out_r,
+                    start,
+                    end,
+                    |l, r| node.process_sample(l, r),
+                );
+            }
+            Self::ReverbSuite(node) => {
+                m7_fx_adapter::process_sample_range(
+                    in_l,
+                    in_r,
+                    out_l,
+                    out_r,
+                    start,
+                    end,
+                    |l, r| node.process_sample(l, r),
+                );
+            }
+            Self::MultibandCompressor(node) => {
+                m7_fx_adapter::process_sample_range(
+                    in_l,
+                    in_r,
+                    out_l,
+                    out_r,
+                    start,
+                    end,
+                    |l, r| node.process_frame_f64(l, r),
+                );
+            }
+            Self::TransientShaper(node) => {
+                m7_fx_adapter::process_sample_range(
+                    in_l,
+                    in_r,
+                    out_l,
+                    out_r,
+                    start,
+                    end,
+                    |l, r| node.process_frame_f64(l, r),
+                );
+            }
+            Self::MidSideEq(node) => {
+                m7_fx_adapter::process_sample_range(
+                    in_l,
+                    in_r,
+                    out_l,
+                    out_r,
+                    start,
+                    end,
+                    |l, r| node.process_frame_f64(l, r),
+                );
+            }
+            Self::AnalogSaturator(node) => {
+                m7_fx_adapter::process_sample_range(
+                    in_l,
+                    in_r,
+                    out_l,
+                    out_r,
+                    start,
+                    end,
+                    |l, r| node.process_frame_f64(l, r),
+                );
+            }
+            Self::LoFiBitcrusher(node) => {
+                m7_fx_adapter::process_sample_range(
+                    in_l,
+                    in_r,
+                    out_l,
+                    out_r,
+                    start,
+                    end,
+                    |l, r| node.process_frame_f64(l, r),
+                );
+            }
+            Self::PitchCorrector(node) => {
+                out_l[start..end].copy_from_slice(&in_l[start..end]);
+                out_r[start..end].copy_from_slice(&in_r[start..end]);
+                node.process_block(&mut out_l[start..end], &mut out_r[start..end]);
+            }
         }
     }
 }

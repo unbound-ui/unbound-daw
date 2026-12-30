@@ -134,3 +134,93 @@ fn m7_content_browser_end_to_end_filter_audition_drag_and_hidpi_render() {
         }
     }
 }
+
+#[test]
+fn m7_wave3_factory_catalog_fx_categorization_and_five_demo_songs_quick_load() {
+    use unbound_daw::app::DawApp;
+    use unbound_daw::config::LaunchConfig;
+    use unbound_daw::views::content_browser::BrowserItemKind;
+
+    let catalog = PresetCatalog::with_factory_m7().expect("factory m7 catalog");
+    let all = catalog.list_all();
+    assert!(
+        all.len() >= 155,
+        "expected >= 155 factory M7 presets, got {}",
+        all.len()
+    );
+
+    let browser = ContentBrowserViewState::with_default_catalog(ThemeKind::Dark);
+    let fx_count = browser
+        .items
+        .iter()
+        .filter(|i| i.kind == BrowserItemKind::FxChainPreset)
+        .count();
+    let mastering_count = browser
+        .items
+        .iter()
+        .filter(|i| i.kind == BrowserItemKind::MasteringStripPreset)
+        .count();
+    assert!(
+        fx_count >= 30 && fx_count + mastering_count >= 40,
+        "expected >= 30 FxChainPreset and >= 40 combined FX/Mastering presets, got fx={fx_count}, mastering={mastering_count}"
+    );
+
+    let app = DawApp::new(LaunchConfig::default()).expect("daw app");
+    let mut runtime = AppRuntime::new(app, Vec2::new(1440.0, 900.0));
+    let _ = runtime.frame(0.0);
+
+    let demo_ids = [
+        "demo.electronic_house",
+        "demo.lofi_hiphop",
+        "demo.synthwave",
+        "demo.cinematic_ambient",
+        "demo.funk_pop",
+    ];
+    for demo_id in demo_ids {
+        let (app, state) = runtime.application_and_state_mut();
+        let dirty = app.apply_content_browser_action(
+            state,
+            ContentBrowserAction::QuickLoadItem(demo_id.to_string()),
+        );
+        assert!(dirty.contains(DirtyFlags::PAINT));
+        assert!(
+            state.snapshot.transport == unbound_daw::bridge::TransportState::Playing,
+            "demo song {demo_id} should autoplay after 1-click load"
+        );
+        assert!(
+            !app.active_project().tracks.is_empty(),
+            "demo song {demo_id} should populate project tracks"
+        );
+    }
+}
+
+#[test]
+fn m7_wave3_content_browser_offscreen_render_dark_and_light() {
+    use std::path::PathBuf;
+    use unbound_app::testing::OffscreenTestHarness;
+    use unbound_ui::math::Rect;
+
+    let out_dir = std::env::var_os("UNBOUND_DAW_M7_VISUAL_DIR").map(PathBuf::from);
+    if let Some(dir) = &out_dir {
+        std::fs::create_dir_all(dir).expect("create visual dir");
+    }
+
+    for (theme, tag) in [(ThemeKind::Dark, "dark"), (ThemeKind::Light, "light")] {
+        let mut state = ContentBrowserViewState::with_default_catalog(theme);
+        let _ = state.apply_action(ContentBrowserAction::SelectItem(
+            "demo.electronic_house".to_string(),
+        ));
+        let metrics = ContentBrowserViewportMetrics::from_viewport(1280.0, 800.0, 1.0);
+        let app = BrowserIntegrationApp { state, metrics };
+        let Ok(mut harness) = OffscreenTestHarness::try_new(app, 1280, 800) else {
+            return;
+        };
+        harness.runtime_mut().set_theme(theme);
+        let img = harness.render_frame(0.0).expect("render frame");
+        assert!(!img.region_is_uniform(Rect::new(0.0, 0.0, 1280.0, 800.0)));
+        if let Some(dir) = &out_dir {
+            img.save_png(dir.join(format!("m7_content_browser_{tag}.png")))
+                .expect("save snapshot png");
+        }
+    }
+}

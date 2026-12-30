@@ -189,6 +189,7 @@ impl DawApp {
         self.workspace.visualizer_suite.theme = state.theme;
         self.workspace.dsp_curves.theme = state.theme;
         self.workspace.audio_widgets.theme = state.theme;
+        self.workspace.content_browser.theme = state.theme;
 
         let browser_items =
             ProjectViewAdapter::build_browser_items_from_presets(&self.workspace.preset_browser);
@@ -231,6 +232,10 @@ impl DawApp {
         }
         self.workspace.track_header_pro.tracks = next_items;
         self.workspace.track_header_pro.selected_track_id = selected_tid;
+        self.workspace
+            .content_browser
+            .quick_load_context
+            .selected_track_id = selected_tid;
 
         let presets_for_palette = self.workspace.preset_browser.catalog.list_all();
         self.workspace
@@ -281,6 +286,7 @@ impl DawApp {
         self.workspace.visualizer_suite.theme = state.theme;
         self.workspace.dsp_curves.theme = state.theme;
         self.workspace.audio_widgets.theme = state.theme;
+        self.workspace.content_browser.theme = state.theme;
         dirty
     }
 
@@ -1152,6 +1158,27 @@ impl DawApp {
 
         let now_ms = self.workspace.studio_transport.monotonic_clock_ms;
         let _ = self.theme_host.poll_persistence_at(now_ms);
+
+        if self.workspace.content_browser.audition.is_playing() {
+            let peak = state
+                .snapshot
+                .meters
+                .left_peak
+                .max(state.snapshot.meters.right_peak);
+            if self
+                .workspace
+                .content_browser
+                .apply_action(
+                    crate::views::content_browser::ContentBrowserAction::TickAudition {
+                        delta_ms: delta_ms as u32,
+                        peak_level: peak,
+                    },
+                )
+                .unwrap_or(false)
+            {
+                dirty |= DirtyFlags::PAINT;
+            }
+        }
 
         dirty
     }

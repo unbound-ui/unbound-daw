@@ -1,3 +1,4 @@
+mod content_browser;
 mod freeze;
 mod m2;
 mod m3;

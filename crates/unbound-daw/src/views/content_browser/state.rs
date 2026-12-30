@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use unbound_app::prelude::{AppRuntime, Application};
 use unbound_daw_core::preset_library::{PresetCatalog, PresetSummary};
+use unbound_daw_dsp::demo_songs::demo_song_catalog;
 use unbound_ui::theme::ThemeKind;
 
 use crate::views::content_browser::audition::{AuditionController, DEFAULT_AUDITION_DURATION_MS};
@@ -21,8 +22,8 @@ use crate::views::content_browser::tree::{
     BrowserTreeNode, VisibleTreeRow, build_category_tree, flatten_visible_tree, navigate_tree,
 };
 use crate::views::content_browser::types::{
-    BrowserItem, BrowserItemKind, BrowserItemSource, BrowserRootKind, ContentBrowserAction,
-    ContentBrowserError, DemoSongMetadata, EmittedBrowserEvent, QuickLoadContext, TreeNodeKey,
+    BrowserItem, BrowserRootKind, ContentBrowserAction, ContentBrowserError, DemoSongMetadata,
+    EmittedBrowserEvent, QuickLoadContext, TreeNodeKey,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -51,15 +52,10 @@ impl Default for ContentBrowserViewState {
 
 impl ContentBrowserViewState {
     pub fn with_default_catalog(theme: ThemeKind) -> Self {
-        let catalog = PresetCatalog::with_builtins().unwrap_or_else(|_| PresetCatalog::new());
+        let catalog = PresetCatalog::with_factory_m7().unwrap_or_else(|_| PresetCatalog::new());
         let presets = catalog.list_all();
         let demos = default_factory_demo_songs();
         let mut state = Self::from_sources(&presets, &demos, theme);
-        for extra in default_factory_fx_items() {
-            if !state.items.iter().any(|existing| existing.id == extra.id) {
-                state.items.push(extra);
-            }
-        }
         state.ensure_valid_selection();
         state
     }
@@ -454,58 +450,23 @@ pub fn apply_content_browser_action<A: Application>(
     result
 }
 
-fn default_factory_fx_items() -> Vec<BrowserItem> {
-    vec![
-        BrowserItem {
-            id: "factory.fx.vocal_air_chain".to_string(),
-            name: "人声空气感效果链".to_string(),
-            kind: BrowserItemKind::FxChainPreset,
-            source: BrowserItemSource::Factory,
-            category_path: "fx/vocal".to_string(),
-            tags: BTreeSet::from(["vocal".to_string(), "bright".to_string(), "pop".to_string()]),
-            author: "原厂音色团队".to_string(),
-            description: "清亮高频空气感与轻柔压缩组合，适合流行与民谣人声".to_string(),
-            bpm: None,
-            duration_sec: Some(3.5),
-            builtin_readonly: true,
-        },
-        BrowserItem {
-            id: "factory.fx.wide_hall_reverb".to_string(),
-            name: "宽阔音乐厅空间混响".to_string(),
-            kind: BrowserItemKind::FxChainPreset,
-            source: BrowserItemSource::Factory,
-            category_path: "fx/reverb".to_string(),
-            tags: BTreeSet::from(["ambient".to_string(), "wide".to_string()]),
-            author: "原厂音色团队".to_string(),
-            description: "自然细腻的立体声空间反射与尾音滤波".to_string(),
-            bpm: None,
-            duration_sec: Some(4.5),
-            builtin_readonly: true,
-        },
-    ]
-}
-
 fn default_factory_demo_songs() -> Vec<DemoSongMetadata> {
-    vec![
-        DemoSongMetadata {
-            id: "demo.neon_horizon".to_string(),
-            title: "霓虹地平线".to_string(),
-            genre: "synthwave".to_string(),
-            bpm: 118,
-            duration_sec: 16.0,
-            track_count: 6,
-            tags: BTreeSet::from(["retro".to_string(), "analog".to_string()]),
-            description: "六轨复古合成波示范工程，包含鼓组、模拟贝斯与铺底音垫".to_string(),
-        },
-        DemoSongMetadata {
-            id: "demo.rainy_cafe".to_string(),
-            title: "雨夜咖啡馆".to_string(),
-            genre: "lofi".to_string(),
-            bpm: 84,
-            duration_sec: 14.0,
-            track_count: 5,
-            tags: BTreeSet::from(["warm".to_string(), "chill".to_string()]),
-            description: "温暖磁带质感低保真节拍与电钢琴和弦示范工程".to_string(),
-        },
-    ]
+    demo_song_catalog()
+        .all()
+        .iter()
+        .map(|meta| {
+            let duration_sec = (meta.bars as f32 * f32::from(meta.time_signature_num) * 60.0)
+                / f32::from(meta.bpm.max(1));
+            DemoSongMetadata {
+                id: format!("demo.{}", meta.id.as_str()),
+                title: meta.title_zh.to_string(),
+                genre: meta.genre.as_str().to_string(),
+                bpm: meta.bpm,
+                duration_sec,
+                track_count: meta.track_count,
+                tags: meta.tags.iter().map(|t| (*t).to_string()).collect(),
+                description: meta.summary_zh.to_string(),
+            }
+        })
+        .collect()
 }

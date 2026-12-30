@@ -6,6 +6,7 @@ use crate::backend::AudioError;
 use crate::command::EngineCommand;
 use crate::rt_budget::{RealtimePerfSnapshot, TelemetrySubscriber};
 use crate::snapshot::EngineSnapshot;
+use crate::telemetry_fft::{TelemetryFftConsumer, TelemetryFftSnapshot};
 
 pub struct AudioEngineController {
     plan_tx: Producer<Box<CompiledRenderPlan>>,
@@ -15,9 +16,11 @@ pub struct AudioEngineController {
     cmd_tx: Producer<EngineCommand>,
     snapshot_rx: Output<EngineSnapshot>,
     perf_rx: TelemetrySubscriber,
+    telemetry_fft_rx: TelemetryFftConsumer,
 }
 
 impl AudioEngineController {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         plan_tx: Producer<Box<CompiledRenderPlan>>,
         retired_rx: Consumer<Box<CompiledRenderPlan>>,
@@ -26,6 +29,7 @@ impl AudioEngineController {
         cmd_tx: Producer<EngineCommand>,
         snapshot_rx: Output<EngineSnapshot>,
         perf_rx: TelemetrySubscriber,
+        telemetry_fft_rx: TelemetryFftConsumer,
     ) -> Self {
         Self {
             plan_tx,
@@ -35,6 +39,7 @@ impl AudioEngineController {
             cmd_tx,
             snapshot_rx,
             perf_rx,
+            telemetry_fft_rx,
         }
     }
 
@@ -103,5 +108,17 @@ impl AudioEngineController {
 
     pub fn perf_snapshot_updated(&self) -> bool {
         self.perf_rx.updated()
+    }
+
+    pub fn latest_telemetry_fft_snapshot(&mut self) -> TelemetryFftSnapshot {
+        self.telemetry_fft_rx.latest()
+    }
+
+    pub fn telemetry_fft_updated(&self) -> bool {
+        self.telemetry_fft_rx.updated()
+    }
+
+    pub fn telemetry_fft_consumer_mut(&mut self) -> &mut TelemetryFftConsumer {
+        &mut self.telemetry_fft_rx
     }
 }

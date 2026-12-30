@@ -165,6 +165,11 @@ impl RenderKernel {
             self.playhead_frame = target_frame.get();
         }
 
+        let block_bpm = plan
+            .tempo_integrator
+            .bpm_at_sample(SampleFrame::new(self.playhead_frame));
+        plan.sync_tempo_bpm(block_bpm);
+
         let has_automation = !plan.automation.is_empty();
         if has_automation {
             fill_block_frames(

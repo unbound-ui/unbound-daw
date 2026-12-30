@@ -70,3 +70,8 @@ pub use snapshot::{
     AudioEngineSnapshot, ChannelMeterSnapshot, EngineSnapshot, M6EngineTelemetry, MAX_METER_BUSES,
     MAX_METER_TRACKS, TrackPerfSnapshot,
 };
+pub use telemetry_fft::{
+    FftSize, LoudnessSnapshot, TelemetryFftConfig, TelemetryFftConsumer, TelemetryFftError,
+    TelemetryFftProducer, TelemetryFftSnapshot, TrackGainReductionSnapshot,
+    create_telemetry_fft_channel,
+};

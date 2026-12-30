@@ -29,6 +29,7 @@ pub struct SoftLimiter {
     drive_smoother: ParamSmoother,
     output_gain_smoother: ParamSmoother,
     hard_ceiling: f64,
+    last_gain_reduction_db: f32,
 }
 
 impl SoftLimiter {
@@ -57,7 +58,12 @@ impl SoftLimiter {
             drive_smoother: ParamSmoother::new(drive_linear, 8.0, sample_rate_hz),
             output_gain_smoother: ParamSmoother::new(output_gain_linear, 8.0, sample_rate_hz),
             hard_ceiling: hard_ceiling.clamp(0.1, 1.0),
+            last_gain_reduction_db: 0.0,
         }
+    }
+
+    pub const fn gain_reduction_db(&self) -> f32 {
+        self.last_gain_reduction_db
     }
 
     pub fn set_float_param_by_hash(&mut self, param_hash: u64, value: f64) -> bool {
@@ -104,13 +110,25 @@ impl SoftLimiter {
         end: usize,
     ) {
         let ceiling = self.hard_ceiling;
+        let mut min_gr_db = 0.0_f64;
         for i in start..end {
             let threshold = self.threshold_smoother.next().max(1e-4);
             let drive = self.drive_smoother.next().max(1.0);
             let out_gain = self.output_gain_smoother.next();
-            out_l[i] = Self::shape_sample(in_l[i], threshold, drive, out_gain, ceiling);
-            out_r[i] = Self::shape_sample(in_r[i], threshold, drive, out_gain, ceiling);
+            let ol = Self::shape_sample(in_l[i], threshold, drive, out_gain, ceiling);
+            let or = Self::shape_sample(in_r[i], threshold, drive, out_gain, ceiling);
+            let in_mag = (in_l[i].abs().max(in_r[i].abs())) * drive;
+            if in_mag > threshold {
+                let out_mag = (ol.abs().max(or.abs()) / out_gain.max(1e-6)).max(1e-9);
+                let gr_db = 20.0 * (out_mag / in_mag).log10();
+                if gr_db < min_gr_db {
+                    min_gr_db = gr_db;
+                }
+            }
+            out_l[i] = ol;
+            out_r[i] = or;
         }
+        self.last_gain_reduction_db = min_gr_db as f32;
     }
 
     #[inline]

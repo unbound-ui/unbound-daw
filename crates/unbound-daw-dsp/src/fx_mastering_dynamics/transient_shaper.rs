@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::fx_mastering_dynamics::common::{
-    DEFAULT_SMOOTHING_TAU_MS, db_to_linear, linear_to_db, sanitize_sample, time_constant_coeff,
+    DEFAULT_SMOOTHING_TAU_MS, db_to_linear, linear_to_db, sanitize_sample_f64, time_constant_coeff,
     validate_finite_range, validate_sample_rate, validate_stereo_io, validate_stereo_slices,
 };
 use crate::fx_mastering_dynamics::error::MasteringDynamicsError;
@@ -184,9 +184,9 @@ impl TransientShaper {
     }
 
     #[inline]
-    pub fn process_frame(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
-        let dry_l = sanitize_sample(in_l);
-        let dry_r = sanitize_sample(in_r);
+    pub fn process_frame_f64(&mut self, in_l: f64, in_r: f64) -> (f64, f64) {
+        let dry_l = sanitize_sample_f64(in_l);
+        let dry_r = sanitize_sample_f64(in_r);
 
         let attack_amt = self.attack_amount.next();
         let sustain_amt = self.sustain_amount.next();
@@ -238,7 +238,13 @@ impl TransientShaper {
             out_r = soft_clip_protect(out_r);
         }
 
-        (flush_denormal(out_l) as f32, flush_denormal(out_r) as f32)
+        (flush_denormal(out_l), flush_denormal(out_r))
+    }
+
+    #[inline]
+    pub fn process_frame(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
+        let (out_l, out_r) = self.process_frame_f64(f64::from(in_l), f64::from(in_r));
+        (out_l as f32, out_r as f32)
     }
 
     pub fn process_block(
