@@ -80,31 +80,46 @@ pub fn sanitize_file_slug(raw: &str) -> String {
     }
 }
 
+enum WavEncodingKind {
+    Float32,
+    Pcm24,
+    Pcm16,
+}
+
 pub fn encode_wav_stereo_bytes(
     left: &[f32],
     right: &[f32],
     sample_rate: SampleRate,
     format: DeliveryAudioFormat,
 ) -> Result<Vec<u8>, DeliveryExportError> {
-    let spec = match format {
-        DeliveryAudioFormat::WavFloat32 => WavSpec {
-            channels: 2,
-            sample_rate: sample_rate.get(),
-            bits_per_sample: 32,
-            sample_format: SampleFormat::Float,
-        },
-        DeliveryAudioFormat::WavPcm24 => WavSpec {
-            channels: 2,
-            sample_rate: sample_rate.get(),
-            bits_per_sample: 24,
-            sample_format: SampleFormat::Int,
-        },
-        DeliveryAudioFormat::WavPcm16 => WavSpec {
-            channels: 2,
-            sample_rate: sample_rate.get(),
-            bits_per_sample: 16,
-            sample_format: SampleFormat::Int,
-        },
+    let (spec, kind) = match format {
+        DeliveryAudioFormat::WavFloat32 => (
+            WavSpec {
+                channels: 2,
+                sample_rate: sample_rate.get(),
+                bits_per_sample: 32,
+                sample_format: SampleFormat::Float,
+            },
+            WavEncodingKind::Float32,
+        ),
+        DeliveryAudioFormat::WavPcm24 => (
+            WavSpec {
+                channels: 2,
+                sample_rate: sample_rate.get(),
+                bits_per_sample: 24,
+                sample_format: SampleFormat::Int,
+            },
+            WavEncodingKind::Pcm24,
+        ),
+        DeliveryAudioFormat::WavPcm16 => (
+            WavSpec {
+                channels: 2,
+                sample_rate: sample_rate.get(),
+                bits_per_sample: 16,
+                sample_format: SampleFormat::Int,
+            },
+            WavEncodingKind::Pcm16,
+        ),
         DeliveryAudioFormat::Flac16 | DeliveryAudioFormat::Flac24 => {
             return Err(DeliveryExportError::InvalidFlacSpec(
                 "wav encoder called for flac format".to_string(),
@@ -116,22 +131,9 @@ pub fn encode_wav_stereo_bytes(
     {
         let mut writer = WavWriter::new(&mut cursor, spec)
             .map_err(|e| DeliveryExportError::Wav(e.to_string()))?;
-        let frames = left.len().min(right.len());
-        match format {
-            DeliveryAudioFormat::WavFloat32 => {
-                for i in 0..frames {
-                    writer
-                        .write_sample(left[i])
-                        .map_err(|e| DeliveryExportError::Wav(e.to_string()))?;
-                    writer
-                        .write_sample(right[i])
-                        .map_err(|e| DeliveryExportError::Wav(e.to_string()))?;
-                }
-            }
-            DeliveryAudioFormat::WavPcm24 => {
-                for i in 0..frames {
-                    let l = (f64::from(left[i]).clamp(-1.0, 1.0) * 8_388_607.0).round() as i32;
-                    let r = (f64::from(right[i]).clamp(-1.0, 1.0) * 8_388_607.0).round() as i32;
+        match kind {
+            WavEncodingKind::Float32 => {
+                for (&l, &r) in left.iter().zip(right.iter()) {
                     writer
                         .write_sample(l)
                         .map_err(|e| DeliveryExportError::Wav(e.to_string()))?;
@@ -140,10 +142,10 @@ pub fn encode_wav_stereo_bytes(
                         .map_err(|e| DeliveryExportError::Wav(e.to_string()))?;
                 }
             }
-            DeliveryAudioFormat::WavPcm16 => {
-                for i in 0..frames {
-                    let l = (f64::from(left[i]).clamp(-1.0, 1.0) * 32_767.0).round() as i16;
-                    let r = (f64::from(right[i]).clamp(-1.0, 1.0) * 32_767.0).round() as i16;
+            WavEncodingKind::Pcm24 => {
+                for (&l_in, &r_in) in left.iter().zip(right.iter()) {
+                    let l = (f64::from(l_in).clamp(-1.0, 1.0) * 8_388_607.0).round() as i32;
+                    let r = (f64::from(r_in).clamp(-1.0, 1.0) * 8_388_607.0).round() as i32;
                     writer
                         .write_sample(l)
                         .map_err(|e| DeliveryExportError::Wav(e.to_string()))?;
@@ -152,7 +154,18 @@ pub fn encode_wav_stereo_bytes(
                         .map_err(|e| DeliveryExportError::Wav(e.to_string()))?;
                 }
             }
-            DeliveryAudioFormat::Flac16 | DeliveryAudioFormat::Flac24 => unreachable!(),
+            WavEncodingKind::Pcm16 => {
+                for (&l_in, &r_in) in left.iter().zip(right.iter()) {
+                    let l = (f64::from(l_in).clamp(-1.0, 1.0) * 32_767.0).round() as i16;
+                    let r = (f64::from(r_in).clamp(-1.0, 1.0) * 32_767.0).round() as i16;
+                    writer
+                        .write_sample(l)
+                        .map_err(|e| DeliveryExportError::Wav(e.to_string()))?;
+                    writer
+                        .write_sample(r)
+                        .map_err(|e| DeliveryExportError::Wav(e.to_string()))?;
+                }
+            }
         }
         writer
             .finalize()
@@ -331,10 +344,13 @@ pub fn render_delivery_export(
             for track in &plan.tracks {
                 if let Some((buf_l, buf_r)) = stems.get_mut(&track.id) {
                     let out_idx = track.output_buffer_idx;
-                    let src_l = &track.scratch_l[out_idx][..take];
-                    let src_r = &track.scratch_r[out_idx][..take];
-                    buf_l.extend(src_l.iter().map(|&v| v as f32));
-                    buf_r.extend(src_r.iter().map(|&v| v as f32));
+                    if let (Some(src_l), Some(src_r)) = (
+                        track.scratch_l.get(out_idx).and_then(|s| s.get(..take)),
+                        track.scratch_r.get(out_idx).and_then(|s| s.get(..take)),
+                    ) {
+                        buf_l.extend(src_l.iter().map(|&v| v as f32));
+                        buf_r.extend(src_r.iter().map(|&v| v as f32));
+                    }
                 }
             }
         }

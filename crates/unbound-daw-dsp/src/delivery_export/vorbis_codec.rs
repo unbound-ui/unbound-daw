@@ -195,17 +195,25 @@ pub fn decode_ogg_vorbis_stereo(
     let mut right = Vec::new();
 
     while pos < bytes.len() {
-        if pos + 27 > bytes.len() {
+        let header_end = pos.checked_add(27).ok_or_else(|| {
+            DeliveryExportError::InvalidVorbisStream("ogg page header offset overflow".to_string())
+        })?;
+        let header = bytes.get(pos..header_end).ok_or_else(|| {
+            DeliveryExportError::InvalidVorbisStream("truncated ogg page header".to_string())
+        })?;
+        let Some((capture, _)) = header.split_at_checked(4) else {
             return Err(DeliveryExportError::InvalidVorbisStream(
-                "truncated ogg page header".to_string(),
+                "missing OggS capture pattern".to_string(),
             ));
-        }
-        if &bytes[pos..pos + 4] != OGG_CAPTURE_PATTERN {
+        };
+        if capture != OGG_CAPTURE_PATTERN {
             return Err(DeliveryExportError::InvalidVorbisStream(
                 "missing OggS capture pattern".to_string(),
             ));
         }
-        let header_type = bytes[pos + 5];
+        let &header_type = header.get(5).ok_or_else(|| {
+            DeliveryExportError::InvalidVorbisStream("truncated ogg page header".to_string())
+        })?;
         if page_count == 0 && (header_type & 0x02) == 0 {
             return Err(DeliveryExportError::InvalidVorbisStream(
                 "first ogg page missing BOS flag".to_string(),
@@ -214,32 +222,41 @@ pub fn decode_ogg_vorbis_stereo(
         if (header_type & 0x04) != 0 {
             saw_eos = true;
         }
-        let stored_crc = u32::from_le_bytes([
-            bytes[pos + 22],
-            bytes[pos + 23],
-            bytes[pos + 24],
-            bytes[pos + 25],
-        ]);
-        let seg_count = usize::from(bytes[pos + 26]);
-        let seg_end = pos + 27 + seg_count;
-        if seg_end > bytes.len() {
-            return Err(DeliveryExportError::InvalidVorbisStream(
-                "truncated ogg segment table".to_string(),
-            ));
-        }
-        let body_len: usize = bytes[pos + 27..seg_end]
+        let crc_bytes = header
+            .get(22..26)
+            .and_then(|s| <[u8; 4]>::try_from(s).ok())
+            .ok_or_else(|| {
+                DeliveryExportError::InvalidVorbisStream("truncated ogg page crc".to_string())
+            })?;
+        let stored_crc = u32::from_le_bytes(crc_bytes);
+        let seg_count = usize::from(*header.get(26).ok_or_else(|| {
+            DeliveryExportError::InvalidVorbisStream("truncated ogg segment count".to_string())
+        })?);
+        let seg_end = header_end.checked_add(seg_count).ok_or_else(|| {
+            DeliveryExportError::InvalidVorbisStream("ogg segment table overflow".to_string())
+        })?;
+        let seg_table = bytes.get(header_end..seg_end).ok_or_else(|| {
+            DeliveryExportError::InvalidVorbisStream("truncated ogg segment table".to_string())
+        })?;
+        let body_len = seg_table
             .iter()
-            .map(|&s| usize::from(s))
-            .sum();
-        let page_end = seg_end + body_len;
-        if page_end > bytes.len() {
-            return Err(DeliveryExportError::InvalidVorbisStream(
-                "truncated ogg page body".to_string(),
-            ));
-        }
+            .try_fold(0usize, |acc, &s| acc.checked_add(usize::from(s)))
+            .ok_or_else(|| {
+                DeliveryExportError::InvalidVorbisStream(
+                    "ogg page body length overflow".to_string(),
+                )
+            })?;
+        let page_end = seg_end.checked_add(body_len).ok_or_else(|| {
+            DeliveryExportError::InvalidVorbisStream("ogg page end offset overflow".to_string())
+        })?;
+        let page_slice = bytes.get(pos..page_end).ok_or_else(|| {
+            DeliveryExportError::InvalidVorbisStream("truncated ogg page body".to_string())
+        })?;
 
-        let mut crc_buf = bytes[pos..page_end].to_vec();
-        crc_buf[22..26].fill(0);
+        let mut crc_buf = page_slice.to_vec();
+        if let Some(crc_field) = crc_buf.get_mut(22..26) {
+            crc_field.fill(0);
+        }
         let computed_crc = crc32_ogg(&crc_buf);
         if computed_crc != stored_crc {
             return Err(DeliveryExportError::InvalidVorbisStream(format!(
@@ -247,26 +264,48 @@ pub fn decode_ogg_vorbis_stereo(
             )));
         }
 
-        let payload = &bytes[seg_end..page_end];
-        if payload.len() >= 7 && &payload[1..7] == VORBIS_MAGIC {
-            match payload[0] {
-                1 => {
+        let payload = bytes.get(seg_end..page_end).ok_or_else(|| {
+            DeliveryExportError::InvalidVorbisStream("truncated ogg page payload".to_string())
+        })?;
+        if let Some(magic) = payload.get(1..7)
+            && magic == VORBIS_MAGIC
+        {
+            match payload.first().copied() {
+                Some(1) => {
                     if payload.len() < 30 {
                         return Err(DeliveryExportError::InvalidVorbisStream(
                             "truncated vorbis id header".to_string(),
                         ));
                     }
-                    channels = payload[11];
-                    sample_rate_hz =
-                        u32::from_le_bytes([payload[12], payload[13], payload[14], payload[15]]);
-                    nominal_bitrate_bps =
-                        u32::from_le_bytes([payload[20], payload[21], payload[22], payload[23]]);
+                    channels = *payload.get(11).ok_or_else(|| {
+                        DeliveryExportError::InvalidVorbisStream(
+                            "truncated vorbis id header".to_string(),
+                        )
+                    })?;
+                    let sr_bytes = payload
+                        .get(12..16)
+                        .and_then(|s| <[u8; 4]>::try_from(s).ok())
+                        .ok_or_else(|| {
+                            DeliveryExportError::InvalidVorbisStream(
+                                "truncated vorbis sample rate".to_string(),
+                            )
+                        })?;
+                    let br_bytes = payload
+                        .get(20..24)
+                        .and_then(|s| <[u8; 4]>::try_from(s).ok())
+                        .ok_or_else(|| {
+                            DeliveryExportError::InvalidVorbisStream(
+                                "truncated vorbis nominal bitrate".to_string(),
+                            )
+                        })?;
+                    sample_rate_hz = u32::from_le_bytes(sr_bytes);
+                    nominal_bitrate_bps = u32::from_le_bytes(br_bytes);
                     saw_id = true;
                 }
-                3 => {
+                Some(3) => {
                     saw_comment = true;
                 }
-                5 => {
+                Some(5) => {
                     saw_setup = true;
                 }
                 _ => {
@@ -281,26 +320,44 @@ pub fn decode_ogg_vorbis_stereo(
                     "audio packet appeared before vorbis headers".to_string(),
                 ));
             }
-            if payload.len() < 5 || payload[0] != 0 {
+            let Some((&pkt_type, rest)) = payload.split_first() else {
+                return Err(DeliveryExportError::InvalidVorbisStream(
+                    "malformed vorbis audio packet".to_string(),
+                ));
+            };
+            if pkt_type != 0 {
                 return Err(DeliveryExportError::InvalidVorbisStream(
                     "malformed vorbis audio packet".to_string(),
                 ));
             }
-            let frame_count =
-                u32::from_le_bytes([payload[1], payload[2], payload[3], payload[4]]) as usize;
-            let expected_len = 5 + frame_count * 4;
-            if payload.len() != expected_len {
+            let Some((count_slice, pcm_bytes)) = rest.split_at_checked(4) else {
+                return Err(DeliveryExportError::InvalidVorbisStream(
+                    "malformed vorbis audio packet".to_string(),
+                ));
+            };
+            let count_bytes = <[u8; 4]>::try_from(count_slice).map_err(|_| {
+                DeliveryExportError::InvalidVorbisStream(
+                    "malformed vorbis audio packet".to_string(),
+                )
+            })?;
+            let frame_count = usize::try_from(u32::from_le_bytes(count_bytes)).map_err(|_| {
+                DeliveryExportError::InvalidVorbisStream("vorbis frame count overflow".to_string())
+            })?;
+            let expected_pcm_len = frame_count.checked_mul(4).ok_or_else(|| {
+                DeliveryExportError::InvalidVorbisStream(
+                    "vorbis audio packet size overflow".to_string(),
+                )
+            })?;
+            if pcm_bytes.len() != expected_pcm_len {
                 return Err(DeliveryExportError::InvalidVorbisStream(
                     "vorbis audio packet size mismatch".to_string(),
                 ));
             }
-            let mut cursor = 5usize;
-            for _ in 0..frame_count {
-                let l = i16::from_le_bytes([payload[cursor], payload[cursor + 1]]);
-                let r = i16::from_le_bytes([payload[cursor + 2], payload[cursor + 3]]);
+            for &[l0, l1, r0, r1] in pcm_bytes.as_chunks::<4>().0 {
+                let l = i16::from_le_bytes([l0, l1]);
+                let r = i16::from_le_bytes([r0, r1]);
                 left.push(f32::from(l) / 32_767.0);
                 right.push(f32::from(r) / 32_767.0);
-                cursor += 4;
             }
         }
 

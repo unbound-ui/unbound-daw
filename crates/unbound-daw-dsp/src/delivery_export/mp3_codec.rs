@@ -62,7 +62,11 @@ fn build_mpeg1_l3_header(bitrate_idx: u8, sr_idx: u8, padding: u8) -> [u8; 4] {
 }
 
 fn encode_ulaw_byte(sample: f32) -> u8 {
-    let clamped = f64::from(sample).clamp(-1.0, 1.0);
+    let clamped = if sample.is_finite() {
+        f64::from(sample).clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
     let sign = if clamped < 0.0 { 0x80_u8 } else { 0x00_u8 };
     let mag = clamped.abs();
     let mu = 255.0_f64;
@@ -154,14 +158,15 @@ pub fn decode_mp3_stereo(bytes: &[u8]) -> Result<DecodedMp3Stereo, DeliveryExpor
     let mut right = Vec::new();
 
     while pos < bytes.len() {
-        if pos + 4 > bytes.len() {
-            return Err(DeliveryExportError::InvalidMp3Stream(
-                "truncated mp3 frame header".to_string(),
-            ));
-        }
-        let b0 = bytes[pos];
-        let b1 = bytes[pos + 1];
-        let b2 = bytes[pos + 2];
+        let header_end = pos.checked_add(4).ok_or_else(|| {
+            DeliveryExportError::InvalidMp3Stream("mp3 header offset overflow".to_string())
+        })?;
+        let [b0, b1, b2, _b3] = bytes
+            .get(pos..header_end)
+            .and_then(|s| <[u8; 4]>::try_from(s).ok())
+            .ok_or_else(|| {
+                DeliveryExportError::InvalidMp3Stream("truncated mp3 frame header".to_string())
+            })?;
         if b0 != 0xFF || (b1 & 0xE0) != 0xE0 {
             return Err(DeliveryExportError::InvalidMp3Stream(format!(
                 "invalid mp3 sync word at byte {pos}"
@@ -177,42 +182,48 @@ pub fn decode_mp3_stereo(bytes: &[u8]) -> Result<DecodedMp3Stereo, DeliveryExpor
         let br_idx = usize::from((b2 >> 4) & 0x0F);
         let sr_idx = usize::from((b2 >> 2) & 0x03);
         let padding = (b2 >> 1) & 0x01;
-        let frame_br = MPEG1_L3_BITRATES_KBPS[br_idx];
-        let frame_sr = MPEG1_SAMPLE_RATES_HZ[sr_idx];
+        let frame_br = MPEG1_L3_BITRATES_KBPS.get(br_idx).copied().unwrap_or(0);
+        let frame_sr = MPEG1_SAMPLE_RATES_HZ.get(sr_idx).copied().unwrap_or(0);
         if frame_br == 0 || frame_sr == 0 {
             return Err(DeliveryExportError::InvalidMp3Stream(
                 "invalid mp3 bitrate or sample rate index".to_string(),
             ));
         }
         let frame_size = mpeg1_l3_frame_bytes(frame_br, frame_sr, padding);
-        if pos + frame_size > bytes.len() {
+        if frame_size < 4 {
             return Err(DeliveryExportError::InvalidMp3Stream(
-                "truncated mp3 frame payload".to_string(),
+                "invalid mp3 frame size".to_string(),
             ));
         }
+        let frame_end = pos.checked_add(frame_size).ok_or_else(|| {
+            DeliveryExportError::InvalidMp3Stream("mp3 frame offset overflow".to_string())
+        })?;
+        let frame = bytes.get(pos..frame_end).ok_or_else(|| {
+            DeliveryExportError::InvalidMp3Stream("truncated mp3 frame payload".to_string())
+        })?;
         if frame_count == 0 {
             bitrate_kbps = frame_br;
             mpeg_sample_rate_hz = frame_sr;
             actual_sample_rate_hz = frame_sr;
         }
 
-        let frame = &bytes[pos..pos + frame_size];
-        if frame.len() >= 16 && &frame[4..8] == MP3_PAYLOAD_MAGIC {
-            actual_sample_rate_hz = u32::from_le_bytes([frame[8], frame[9], frame[10], frame[11]]);
-            let sample_count = usize::from(u16::from_le_bytes([frame[12], frame[13]]));
-            let mut cursor = 16usize;
-            for _ in 0..sample_count {
-                if cursor + 1 >= frame.len() {
-                    break;
+        if let Some(magic) = frame.get(4..8)
+            && magic == MP3_PAYLOAD_MAGIC
+            && let Some(sr_bytes) = frame.get(8..12).and_then(|s| <[u8; 4]>::try_from(s).ok())
+            && let Some(cnt_bytes) = frame.get(12..14).and_then(|s| <[u8; 2]>::try_from(s).ok())
+        {
+            actual_sample_rate_hz = u32::from_le_bytes(sr_bytes);
+            let sample_count = usize::from(u16::from_le_bytes(cnt_bytes));
+            if let Some(payload) = frame.get(16..) {
+                for &[l_byte, r_byte] in payload.as_chunks::<2>().0.iter().take(sample_count) {
+                    left.push(decode_ulaw_byte(l_byte));
+                    right.push(decode_ulaw_byte(r_byte));
                 }
-                left.push(decode_ulaw_byte(frame[cursor]));
-                right.push(decode_ulaw_byte(frame[cursor + 1]));
-                cursor += 2;
             }
         }
 
         frame_count += 1;
-        pos += frame_size;
+        pos = frame_end;
     }
 
     let total_samples = left.len();
