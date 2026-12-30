@@ -24,6 +24,7 @@ mod w2_control_surface_rt;
 mod w2_drum_trigger_rt;
 mod w2_film_scoring_rt;
 mod w2_guitar_tab_rt;
+mod w2_instrument_builder_rt;
 mod w2_microtonal_tuning_rt;
 mod w2_session_launch_rt;
 mod w2_sound_library_rt;

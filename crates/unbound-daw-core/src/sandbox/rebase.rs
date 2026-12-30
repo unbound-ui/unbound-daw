@@ -484,6 +484,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetSpatialStudioState { .. } => {
                 fp.project_metadata.insert("spatial_studio_v1");
             }
+            Command::SetInstrumentBuilderDocument { .. } => {
+                fp.project_metadata.insert("instrument_builder_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }

@@ -214,6 +214,7 @@ pub enum WorkspaceAction {
     SelectFilmScoringStudioTab,
     SelectTuningStudioTab,
     SelectSpatialStudioTab,
+    SelectInstrumentBuilderStudioTab,
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
     SelectModularStudioTab,

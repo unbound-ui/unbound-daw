@@ -17,6 +17,7 @@ pub mod film_scoring_rt;
 pub mod guitar_tab_rt;
 pub mod hardware_prefs;
 pub mod hotplug;
+pub mod instrument_builder_rt;
 pub mod microtonal_tuning_rt;
 pub mod midi_input;
 pub mod midi_ports;
@@ -79,6 +80,11 @@ pub use film_scoring_rt::{
 };
 pub use guitar_tab_rt::{
     GuitarTabRtProcessor, GuitarTabUiTelemetryConsumer, create_guitar_tab_rt_channel,
+};
+pub use instrument_builder_rt::{
+    DEFAULT_INSTRUMENT_BUILDER_CMD_CAPACITY, InstrumentBuilderRtCommand,
+    InstrumentBuilderRtProcessor, InstrumentBuilderRtTelemetry, InstrumentBuilderUiControlHandle,
+    create_instrument_builder_rt_channel,
 };
 pub use microtonal_tuning_rt::{
     MicrotonalTuningRtProcessor, MicrotonalTuningRtSnapshot, MicrotonalTuningUiTelemetryConsumer,

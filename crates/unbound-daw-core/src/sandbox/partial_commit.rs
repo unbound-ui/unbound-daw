@@ -74,6 +74,7 @@ impl DependencyTracker {
             | Command::SetFilmScoringStudioState { .. }
             | Command::SetTuningSystemState { .. }
             | Command::SetSpatialStudioState { .. }
+            | Command::SetInstrumentBuilderDocument { .. }
             | Command::SetTimebase { .. }
             | Command::SetLoopRegion { .. }
             | Command::ApplyTempoWriteOp { .. }
@@ -798,6 +799,7 @@ pub(crate) fn command_primary_track_id(command: &Command) -> Option<TrackId> {
         | Command::SetFilmScoringStudioState { .. }
         | Command::SetTuningSystemState { .. }
         | Command::SetSpatialStudioState { .. }
+        | Command::SetInstrumentBuilderDocument { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddBus { .. }
@@ -977,6 +979,9 @@ fn command_summary(command: &Command) -> String {
         Command::SetFilmScoringStudioState { .. } => "set_film_scoring_studio_state".to_string(),
         Command::SetTuningSystemState { .. } => "set_tuning_system_state".to_string(),
         Command::SetSpatialStudioState { .. } => "set_spatial_studio_state".to_string(),
+        Command::SetInstrumentBuilderDocument { .. } => {
+            "set_instrument_builder_document".to_string()
+        }
         Command::SetTimebase { .. } => "set_timebase".to_string(),
         Command::SetLoopRegion { .. } => "set_loop_region".to_string(),
         Command::AddTrack { track_id, .. } => format!("add_track({})", track_id.get()),
