@@ -267,4 +267,5 @@ pub mod guitar_strum_articulation_dsp;
 
 pub mod drum_trigger_engine_dsp;
 pub mod session_launch_engine_dsp;
+pub mod tape_console_dsp;
 pub mod vocal_harmony_engine_dsp;
