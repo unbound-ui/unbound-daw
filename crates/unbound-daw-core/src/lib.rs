@@ -248,5 +248,6 @@ pub mod notation_layout;
 pub mod notation_model;
 pub mod notation_svg_export;
 pub mod sample_feature_analyzer;
+pub mod scala_exchange;
 pub mod sound_library_index;
 pub mod tuning_system;
