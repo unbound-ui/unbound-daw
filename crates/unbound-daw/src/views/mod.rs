@@ -1486,3 +1486,5 @@ pub mod markov_lsystem_studio_ui;
 pub mod physical_exciter_panel_ui;
 pub mod spectral_eq_resonance_ui;
 pub mod transient_shaper_rack_ui;
+
+pub mod midi_learn_matrix_ui;
