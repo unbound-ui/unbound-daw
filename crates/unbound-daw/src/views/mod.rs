@@ -418,6 +418,7 @@ pub struct WorkspaceViewState {
     pub control_room_studio: control_room_studio_ui::ControlRoomStudioWorkspaceState,
     pub sound_library_studio: sound_library_studio_ui::SoundLibraryStudioWorkspaceState,
     pub expression_map_studio: expression_map_studio_ui::ExpressionMapStudioWorkspaceState,
+    pub tuning_studio: tuning_studio_ui::TuningStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -519,6 +520,7 @@ impl Default for WorkspaceViewState {
                 sound_library_studio_ui::SoundLibraryStudioWorkspaceState::default(),
             expression_map_studio:
                 expression_map_studio_ui::ExpressionMapStudioWorkspaceState::default(),
+            tuning_studio: tuning_studio_ui::TuningStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1622,6 +1624,22 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         return;
                     }
 
+                    if ctx.workspace.layout.tuning_studio_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1440.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(820.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut tuning_state = ctx.workspace.tuning_studio.clone();
+                        tuning_state.set_theme(theme_id);
+                        tuning_studio_ui::build_tuning_studio_view(
+                            &tuning_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     match active_group {
                         BottomDrawerGroup::Arrangement => {
                             if ctx.workspace.layout.expr_drawer_active {
@@ -1995,6 +2013,7 @@ pub mod markov_lsystem_studio_ui;
 pub mod physical_exciter_panel_ui;
 pub mod spectral_eq_resonance_ui;
 pub mod transient_shaper_rack_ui;
+pub mod tuning_studio_ui;
 
 pub mod acoustic_room_floorplan_ui;
 pub mod midi_learn_matrix_ui;

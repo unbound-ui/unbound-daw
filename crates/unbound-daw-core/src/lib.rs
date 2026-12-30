@@ -295,6 +295,7 @@ pub mod spectral_masking_planner;
 pub mod spectral_wavetable_planner;
 pub mod tape_console_model;
 pub mod tape_console_studio_bridge;
+pub mod tuning_studio_bridge;
 pub mod vocal_harmony_model;
 pub mod vocal_voice_leading;
 

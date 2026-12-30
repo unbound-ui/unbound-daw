@@ -18,6 +18,7 @@ pub mod granular;
 pub mod granular_morph_adapter;
 pub mod guitar_tab_studio_adapter;
 pub(crate) mod m7_fx_adapter;
+pub mod microtonal_tuning_studio;
 pub mod multiband_saturator_adapter;
 pub mod multitap_bbd_mod_adapter;
 pub mod parametric_eq;
@@ -84,6 +85,7 @@ pub use fm_synth::SynthFm4;
 pub use granular::GranularSynth;
 pub use granular_morph_adapter::GranularMorphNode;
 pub use guitar_tab_studio_adapter::GuitarTabStudioNode;
+pub use microtonal_tuning_studio::MicrotonalTuningStudioProcessor;
 pub use multitap_bbd_mod_adapter::MultiTapBbdModNode;
 pub use parametric_eq::{ParametricEq, ParametricEqParams};
 pub use phys_model::SynthPhysModel;
@@ -141,6 +143,7 @@ pub enum NodeProcessor {
     AcousticDrumStudio(Box<AcousticDrumStudioNode>),
     ExpressionMapStudio(Box<ExpressionMapStudioNode>),
     FilmScoringCue(Box<FilmScoringCueNode>),
+    MicrotonalTuningStudio(Box<MicrotonalTuningStudioProcessor>),
     DrumDesigner(Box<DrumDesigner>),
     ParametricEq(Box<ParametricEq>),
     SvfFilter(Box<SvfFilter>),
@@ -198,6 +201,7 @@ impl NodeProcessor {
             Self::ElectricPianoStudio(node) => node.active_voice_count(),
             Self::TonewheelOrganStudio(node) => node.active_voice_count(),
             Self::AcousticDrumStudio(node) => node.active_voice_count(),
+            Self::MicrotonalTuningStudio(node) => node.active_voice_count(),
             Self::DrumDesigner(node) => node.active_voice_count(),
             _ => 0,
         }
@@ -223,6 +227,7 @@ impl NodeProcessor {
                 | Self::ElectricPianoStudio(_)
                 | Self::TonewheelOrganStudio(_)
                 | Self::AcousticDrumStudio(_)
+                | Self::MicrotonalTuningStudio(_)
                 | Self::DrumDesigner(_)
         )
     }
@@ -428,6 +433,15 @@ impl NodeProcessor {
         }
     }
 
+    pub fn microtonal_tuning_telemetry(
+        &self,
+    ) -> Option<crate::microtonal_synth_dsp::BeatMonitorSnapshot> {
+        match self {
+            Self::MicrotonalTuningStudio(node) => Some(node.telemetry_snapshot()),
+            _ => None,
+        }
+    }
+
     pub fn control_surface_takeover_telemetry(
         &self,
     ) -> Option<
@@ -545,6 +559,7 @@ impl NodeProcessor {
             Self::AcousticDrumStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::ExpressionMapStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::FilmScoringCue(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::MicrotonalTuningStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::DrumDesigner(node) => node.set_float_param_by_hash(param_hash, value),
             Self::ParametricEq(node) => node.set_float_param_by_hash(normalized_hash, value),
             Self::SvfFilter(node) => node.set_float_param_by_hash(normalized_hash, value),
@@ -624,6 +639,9 @@ impl NodeProcessor {
             Self::AcousticDrumStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::ExpressionMapStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::FilmScoringCue(node) => node.set_enum_index_by_hash(param_hash, index),
+            Self::MicrotonalTuningStudio(node) => {
+                node.set_enum_index_by_hash(param_hash, usize::from(index))
+            }
             Self::DrumDesigner(node) => node.set_float_param_by_hash(param_hash, f64::from(index)),
             Self::TapeDelay(node) => m7_fx_adapter::tape_delay_set_enum(node, param_hash, index),
             Self::ChorusEnsemble(node) => {
@@ -689,6 +707,7 @@ impl NodeProcessor {
             Self::TonewheelOrganStudio(node) => node.note_on(pitch, f64::from(velocity) / 127.0),
             Self::AcousticDrumStudio(node) => node.note_on(pitch, velocity),
             Self::ExpressionMapStudio(node) => node.note_on(pitch, velocity),
+            Self::MicrotonalTuningStudio(node) => node.note_on(pitch, velocity),
             Self::DrumDesigner(node) => node.note_on(pitch, velocity, source),
             _ => {}
         }
@@ -713,6 +732,7 @@ impl NodeProcessor {
             Self::TonewheelOrganStudio(node) => node.note_off(pitch),
             Self::AcousticDrumStudio(node) => node.note_off(pitch),
             Self::ExpressionMapStudio(node) => node.note_off(pitch),
+            Self::MicrotonalTuningStudio(node) => node.note_off(pitch),
             Self::DrumDesigner(node) => node.note_off(pitch, source),
             _ => {}
         }
@@ -756,6 +776,7 @@ impl NodeProcessor {
             Self::TonewheelOrganStudio(node) => node.all_notes_off(),
             Self::AcousticDrumStudio(node) => node.all_notes_off(),
             Self::ExpressionMapStudio(node) => node.all_notes_off(),
+            Self::MicrotonalTuningStudio(node) => node.all_notes_off(),
             Self::DrumDesigner(node) => node.all_notes_off(),
             _ => {}
         }
@@ -825,6 +846,7 @@ impl NodeProcessor {
             Self::FilmScoringCue(node) => {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
+            Self::MicrotonalTuningStudio(node) => node.process_range(out_l, out_r, start..end),
             Self::DrumDesigner(node) => node.render_range(out_l, out_r, start, end),
             Self::ParametricEq(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::SvfFilter(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),

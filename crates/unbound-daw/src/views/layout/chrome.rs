@@ -28,9 +28,10 @@ use crate::views::layout::{
     KEY_BOTTOM_DRAWER_SOUND_MATCH_BTN, KEY_BOTTOM_DRAWER_SPATIAL_REVERB_STUDIO_BTN,
     KEY_BOTTOM_DRAWER_SPECTRAL_DYNAMICS_BTN, KEY_BOTTOM_DRAWER_STEM_TELEMETRY_BTN,
     KEY_BOTTOM_DRAWER_TABS, KEY_BOTTOM_DRAWER_TAPE_CONSOLE_BTN, KEY_BOTTOM_DRAWER_TOGGLE,
-    KEY_BOTTOM_DRAWER_TONEWHEEL_ORGAN_STUDIO_BTN, KEY_BOTTOM_DRAWER_VOCAL_PITCH_HARMONY_BTN,
-    KEY_BOTTOM_DRAWER_VOCODER_STUDIO_BTN, KEY_COLLAB_AB_BTN, KEY_COLLAB_DIFF_BTN,
-    KEY_COLLAB_ROLLBACK_BTN, KEY_RIGHT_INSPECTOR_TOGGLE, WorkspaceLayoutState,
+    KEY_BOTTOM_DRAWER_TONEWHEEL_ORGAN_STUDIO_BTN, KEY_BOTTOM_DRAWER_TUNING_STUDIO_BTN,
+    KEY_BOTTOM_DRAWER_VOCAL_PITCH_HARMONY_BTN, KEY_BOTTOM_DRAWER_VOCODER_STUDIO_BTN,
+    KEY_COLLAB_AB_BTN, KEY_COLLAB_DIFF_BTN, KEY_COLLAB_ROLLBACK_BTN, KEY_RIGHT_INSPECTOR_TOGGLE,
+    WorkspaceLayoutState,
 };
 use crate::views::viewmodel::WorkspaceAction;
 
@@ -307,6 +308,15 @@ pub fn build_bottom_drawer_header(layout: &WorkspaceLayoutState, view: &mut View
             KEY_BOTTOM_DRAWER_SOUND_LIBRARY_STUDIO_BTN,
             library_btn,
             WorkspaceAction::SelectSoundLibraryStudioTab,
+        );
+        let tuning_btn =
+            ButtonDesc::toggle_button("调律工作台", layout.tuning_studio_drawer_active)
+                .compact()
+                .with_accessible_name("打开微分音与传统律制调律工作台面板");
+        row.button_action(
+            KEY_BOTTOM_DRAWER_TUNING_STUDIO_BTN,
+            tuning_btn,
+            WorkspaceAction::SelectTuningStudioTab,
         );
 
         let epno_btn =

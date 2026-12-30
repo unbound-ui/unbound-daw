@@ -31,6 +31,7 @@ use crate::session_studio_bridge::store_project_live_session_optional;
 use crate::sound_library_studio_bridge::store_project_sound_library_optional;
 use crate::spatial_reverb_model::store_project_spatial_reverb_optional;
 use crate::tonewheel_organ_studio_bridge::store_project_organ_studio_optional;
+use crate::tuning_studio_bridge::store_project_tuning_system_optional;
 
 use super::apply_arrangement::apply_arrangement_command;
 use super::command::{Command, Transaction};
@@ -255,6 +256,15 @@ fn apply_command(
             }
             store_project_film_scoring_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidFilmScoringStudioState(err.to_string()))?;
+        }
+        Command::SetTuningSystemState { state } => {
+            if let Some(tuning_state) = state.as_deref() {
+                tuning_state
+                    .validate()
+                    .map_err(|err| BusError::InvalidTuningSystemState(err.to_string()))?;
+            }
+            store_project_tuning_system_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidTuningSystemState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

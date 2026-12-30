@@ -212,6 +212,7 @@ pub enum WorkspaceAction {
     SelectSoundLibraryStudioTab,
     SelectExpressionMapStudioTab,
     SelectFilmScoringStudioTab,
+    SelectTuningStudioTab,
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
     SelectModularStudioTab,

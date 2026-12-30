@@ -478,6 +478,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetFilmScoringStudioState { .. } => {
                 fp.project_metadata.insert("film_scoring_v1");
             }
+            Command::SetTuningSystemState { .. } => {
+                fp.project_metadata.insert("tuning_system_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }
