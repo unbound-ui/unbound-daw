@@ -4,6 +4,7 @@ mod fx_multitap_bbd_mod;
 mod fx_spatial;
 mod fx_spectral_dynamics;
 mod fx_tape_console;
+mod fx_vocal_pitch_harmony;
 mod instruments;
 mod instruments_ext;
 mod synth_fm_additive_studio;
@@ -63,12 +64,13 @@ pub const NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO: &str = "fx.spectral_dynamics_st
 pub const NODE_KIND_SYNTH_PHYS_MODEL_STUDIO: &str = "synth.physical_model_studio";
 pub const NODE_KIND_FX_MULTITAP_BBD_MOD: &str = "fx.multitap_bbd_mod_v1";
 pub const NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO: &str = "synth.fm_additive_studio";
+pub const NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO: &str = "fx.vocal_pitch_harmony_studio";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 38] = [
+const ALL_NODE_KINDS: [&str; 39] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -107,6 +109,7 @@ const ALL_NODE_KINDS: [&str; 38] = [
     NODE_KIND_SYNTH_PHYS_MODEL_STUDIO,
     NODE_KIND_FX_MULTITAP_BBD_MOD,
     NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO,
+    NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -224,6 +227,7 @@ impl DspNodeRegistry {
             synth_physical_model_studio::build_physical_model_studio_descriptor(),
             fx_multitap_bbd_mod::build_multitap_bbd_mod_descriptor(),
             synth_fm_additive_studio::build_fm_additive_studio_descriptor(),
+            fx_vocal_pitch_harmony::build_vocal_pitch_harmony_studio_descriptor(),
         ]
         .into_iter()
         .flatten()

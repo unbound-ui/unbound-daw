@@ -195,6 +195,7 @@ pub enum WorkspaceAction {
     SelectPhysicalModelStudioTab,
     SelectModFxStudioTab,
     SelectFmAdditiveStudioTab,
+    SelectVocalPitchHarmonyStudioTab,
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
     SelectModularStudioTab,

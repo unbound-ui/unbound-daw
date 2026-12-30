@@ -398,6 +398,8 @@ pub struct WorkspaceViewState {
     pub physical_model_studio: physical_model_studio_ui::PhysicalModelStudioWorkspaceState,
     pub modfx_studio: modfx_studio_ui::ModFxStudioWorkspaceState,
     pub fm_additive_studio: fm_additive_studio_ui::FmAdditiveStudioWorkspaceState,
+    pub vocal_pitch_harmony_studio:
+        vocal_pitch_harmony_studio_ui::VocalPitchHarmonyStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -472,6 +474,8 @@ impl Default for WorkspaceViewState {
                 physical_model_studio_ui::PhysicalModelStudioWorkspaceState::default(),
             modfx_studio: modfx_studio_ui::ModFxStudioWorkspaceState::default(),
             fm_additive_studio: fm_additive_studio_ui::FmAdditiveStudioWorkspaceState::default(),
+            vocal_pitch_harmony_studio:
+                vocal_pitch_harmony_studio_ui::VocalPitchHarmonyStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1307,6 +1311,22 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         return;
                     }
 
+                    if ctx.workspace.layout.vocal_pitch_harmony_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1600.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(1080.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut vocal_state = ctx.workspace.vocal_pitch_harmony_studio.clone();
+                        vocal_state.set_theme(theme_id);
+                        vocal_pitch_harmony_studio_ui::build_vocal_pitch_harmony_studio_view(
+                            &vocal_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     match active_group {
                         BottomDrawerGroup::Arrangement => {
                             if ctx.workspace.layout.expr_drawer_active {
@@ -1684,6 +1704,7 @@ pub mod fm_matrix_harmonic_canvas_ui;
 pub mod vocal_harmony_console_ui;
 
 pub mod vocal_pitch_blob_canvas_ui;
+pub mod vocal_pitch_harmony_studio_ui;
 
 pub mod fm_mseg_operator_console_ui;
 pub mod mod_fx_routing_console_ui;

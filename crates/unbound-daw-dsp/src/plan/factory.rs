@@ -24,6 +24,7 @@ use crate::nodes::multitap_bbd_mod_adapter::MultiTapBbdModNode;
 use crate::nodes::phys_model::SynthPhysModel;
 use crate::nodes::physical_model_studio::PhysicalModelStudioProcessor;
 use crate::nodes::spectral_dynamics_adapter::SpectralDynamicsNodeState;
+use crate::nodes::vocal_pitch_harmony_adapter::VocalPitchHarmonyNodeState;
 use crate::nodes::wavetable::{
     FilterRouting, SynthWavetable, SynthWavetableParams, WarpMode, WavetableBankKind,
     WavetableFilterMode,
@@ -44,6 +45,7 @@ use crate::tape_console_dsp::{
     ConsoleTopology, TapeConsoleDspConfig, TapeConsoleStudioProcessor, TapeEqStandard, TapeFormula,
     TapeSpeedIps,
 };
+use crate::vocal_formant_psola_dsp::VocalFormantPsolaParams;
 use crate::{
     DspError, NODE_KIND_DRUM_DESIGNER, NODE_KIND_DRUM_KIT, NODE_KIND_FX_ANALOG_SATURATOR,
     NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_LOFI_BITCRUSHER,
@@ -53,11 +55,11 @@ use crate::{
     NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO, NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY,
     NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER,
     NODE_KIND_FX_TAPE_CONSOLE_STUDIO, NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER,
-    NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO,
-    NODE_KIND_SYNTH_FM4, NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH,
-    NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL,
-    NODE_KIND_SYNTH_PHYS_MODEL_STUDIO, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY,
-    NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
+    NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS,
+    NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4, NODE_KIND_SYNTH_GRANULAR,
+    NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD,
+    NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PHYS_MODEL_STUDIO, NODE_KIND_SYNTH_PLUCK,
+    NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
 };
 use unbound_daw_core::patch::{ParamKey, ParamValue, PatchNode};
 
@@ -960,6 +962,9 @@ pub(super) fn build_node_processor(
         }
         NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO => build_spectral_dynamics_node(node, sample_rate_hz),
         NODE_KIND_FX_MULTITAP_BBD_MOD => build_multitap_bbd_mod_node(node, sample_rate_hz, seed),
+        NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO => {
+            build_vocal_pitch_harmony_node(node, sample_rate_hz, seed)
+        }
         NODE_KIND_FX_LOFI_BITCRUSHER => {
             let cfg = LoFiBitcrusherConfig {
                 bit_depth: param_float(node, "bit_depth", 12.0)?,
@@ -1115,4 +1120,37 @@ fn build_multitap_bbd_mod_node(
     let mut processor = NodeProcessor::MultiTapBbdMod(Box::new(inner));
     apply_float_and_bool_params(node, &mut processor);
     Ok(processor)
+}
+
+#[inline(never)]
+fn build_vocal_pitch_harmony_node(
+    node: &PatchNode,
+    sample_rate_hz: f64,
+    seed: RenderSeed,
+) -> Result<NodeProcessor, DspError> {
+    let mut params = VocalFormantPsolaParams {
+        lead_pitch_shift_cents: param_float(node, "lead_pitch_shift_cents", 0.0)? as f32,
+        lead_formant_shift_cents: param_float(node, "lead_formant_shift_cents", 0.0)? as f32,
+        formant_preserve_amount: param_float(node, "formant_preserve_amount", 1.0)? as f32,
+        unvoiced_passthrough_amount: param_float(node, "unvoiced_passthrough_amount", 0.85)? as f32,
+        sibilance_zcr_threshold: param_float(node, "sibilance_zcr_threshold", 0.16)? as f32,
+        sibilance_hfr_threshold: param_float(node, "sibilance_hfr_threshold", 0.32)? as f32,
+        lead_gain_linear: param_float(node, "lead_gain_linear", 1.0)? as f32,
+        dry_wet: param_mix(node, 1.0)? as f32,
+        ..VocalFormantPsolaParams::default()
+    };
+    params.voices[0].enabled = param_bool(node, "voice1_enabled", false)?;
+    params.voices[0].pitch_shift_cents = param_float(node, "voice1_pitch_cents", 400.0)? as f32;
+    params.voices[0].formant_shift_cents = param_float(node, "voice1_formant_cents", 80.0)? as f32;
+    params.voices[0].gain_linear = param_float(node, "voice1_gain_linear", 0.5)? as f32;
+    params.voices[0].pan = param_float(node, "voice1_pan", -0.4)? as f32;
+    params.voices[1].enabled = param_bool(node, "voice2_enabled", false)?;
+    params.voices[1].pitch_shift_cents = param_float(node, "voice2_pitch_cents", 700.0)? as f32;
+    params.voices[2].enabled = param_bool(node, "voice3_enabled", false)?;
+    params.voices[2].pitch_shift_cents = param_float(node, "voice3_pitch_cents", -500.0)? as f32;
+    params.voices[3].enabled = param_bool(node, "voice4_enabled", false)?;
+    params.voices[3].pitch_shift_cents = param_float(node, "voice4_pitch_cents", -1200.0)? as f32;
+    let bypass = param_bool(node, "bypass", false)?;
+    let state = VocalPitchHarmonyNodeState::new(sample_rate_hz, seed, params, bypass);
+    Ok(NodeProcessor::VocalPitchHarmonyStudio(Box::new(state)))
 }
