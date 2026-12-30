@@ -54,8 +54,9 @@ pub use hit_test::{
     hit_test_loop_brace, hit_test_timeline_audio_clip, hit_test_timeline_clip,
 };
 pub use waveform::{
-    WAVEFORM_MIN_BAR_STEP_PX, compute_fade_curve_points, evaluate_fade_envelope,
-    push_track_audio_clips, select_waveform_peak_level,
+    PeakViewportRenderStats, WAVEFORM_MIN_BAR_STEP_PX, compute_fade_curve_points,
+    evaluate_fade_envelope, push_peak_pyramid_waveform_bars, push_track_audio_clips,
+    push_track_audio_clips_with_pyramids, select_waveform_peak_level,
 };
 
 pub const TIMELINE_RULER_HEIGHT_PX: f32 = 32.0;

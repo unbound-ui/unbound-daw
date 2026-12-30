@@ -21,6 +21,7 @@ mod w2_analog_filterbank_rt;
 mod w2_broadcast_loudness_rt;
 mod w2_control_room_rt;
 mod w2_control_surface_rt;
+mod w2_disk_stream_rt;
 mod w2_drum_trigger_rt;
 mod w2_film_scoring_rt;
 mod w2_guitar_tab_rt;

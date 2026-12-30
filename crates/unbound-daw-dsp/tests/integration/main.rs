@@ -53,6 +53,7 @@ mod w2_broadcast_loudness_dsp;
 mod w2_channel_vocoder_dsp;
 mod w2_control_room_dsp;
 mod w2_control_surface_dsp;
+mod w2_disk_stream_dsp;
 mod w2_dj_stem_dsp;
 mod w2_drum_trigger_studio_dsp;
 mod w2_electric_piano_dsp;

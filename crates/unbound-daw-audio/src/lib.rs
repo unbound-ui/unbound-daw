@@ -12,6 +12,7 @@ pub mod cpal_backend;
 #[cfg(feature = "cpal-backend")]
 pub mod cpal_input;
 pub mod direct_monitor;
+pub mod disk_stream_rt;
 pub mod drum_trigger_rt;
 pub mod film_scoring_rt;
 pub mod guitar_tab_rt;
@@ -72,6 +73,9 @@ pub use cpal_backend::{
 };
 #[cfg(feature = "cpal-backend")]
 pub use cpal_input::{CpalAudioInputBackend, CpalAudioInputStream};
+pub use disk_stream_rt::{
+    DiskStreamRtProcessor, DiskStreamUiTelemetryConsumer, create_disk_stream_rt_channel,
+};
 pub use drum_trigger_rt::{
     DrumTriggerRtProcessor, DrumTriggerUiTelemetryConsumer, create_drum_trigger_rt_channel,
 };

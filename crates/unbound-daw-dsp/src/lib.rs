@@ -292,6 +292,7 @@ pub mod ab_mix_compare_dsp;
 pub mod acoustic_drum_kit_dsp;
 pub mod analog_filterbank_dsp;
 pub mod channel_vocoder_talkbox_dsp;
+pub mod disk_stream_engine_dsp;
 pub mod elastic_quantize;
 pub mod electric_piano_dsp;
 pub mod fm_additive_synth_dsp;
