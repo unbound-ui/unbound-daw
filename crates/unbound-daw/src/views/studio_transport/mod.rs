@@ -9,6 +9,22 @@ pub mod transport_bar;
 #[cfg(test)]
 mod tests;
 
+use unbound_ui::widgets::Draw2dColor;
+
+use crate::views::studio_theme::{DARK_STUDIO_TOKENS, LIGHT_STUDIO_TOKENS, StudioThemeTokens};
+
+pub(crate) const fn transport_theme_tokens(dark: bool) -> &'static StudioThemeTokens {
+    if dark {
+        &DARK_STUDIO_TOKENS
+    } else {
+        &LIGHT_STUDIO_TOKENS
+    }
+}
+
+pub(crate) const fn transparent_draw2d(tokens: &StudioThemeTokens) -> Draw2dColor {
+    tokens.surface.canvas.with_alpha(0).to_draw2d()
+}
+
 pub use copy::UI_COPY_CATALOG;
 pub use metronome::{
     CountInBars, DEFAULT_METRONOME_VOLUME_PERCENT, METRONOME_VOLUME_STEP_PERCENT,

@@ -4,7 +4,9 @@ use unbound_app::prelude::{
 use unbound_app::{Edges, ViewBuilder};
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::Token;
-use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+use unbound_ui::widgets::Draw2dCommand;
+
+use crate::views::studio_transport::{transparent_draw2d, transport_theme_tokens};
 
 use crate::views::studio_transport::copy::{
     COPY_ACC_COUNT_IN, COPY_ACC_METRONOME, COPY_ACC_METRONOME_LEDS, COPY_ACC_METRONOME_VOL_DOWN,
@@ -191,16 +193,10 @@ pub fn build_metronome_led_commands(
     let h = height.max(16.0);
     let mut cmds = Vec::with_capacity(beat_count + 2);
 
-    let bg = if dark {
-        Draw2dColor::Rgba([20, 25, 35, 255])
-    } else {
-        Draw2dColor::Rgba([224, 230, 240, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([54, 62, 80, 255])
-    } else {
-        Draw2dColor::Rgba([180, 190, 206, 255])
-    };
+    let tokens = transport_theme_tokens(dark);
+    let transparent = transparent_draw2d(tokens);
+    let bg = tokens.acoustic_meter.track_bg.to_draw2d();
+    let border = tokens.border.subtle.to_draw2d();
 
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(0.0, 0.0, w, h),
@@ -217,21 +213,9 @@ pub fn build_metronome_led_commands(
     let led_w = ((w - pad * 2.0 - total_gap) / (beat_count as f32)).max(4.0);
     let led_h = (h - pad * 2.0).max(6.0);
 
-    let inactive = if dark {
-        Draw2dColor::Rgba([48, 56, 72, 255])
-    } else {
-        Draw2dColor::Rgba([188, 196, 210, 255])
-    };
-    let downbeat_on = if dark {
-        Draw2dColor::Rgba([248, 178, 54, 255])
-    } else {
-        Draw2dColor::Rgba([212, 128, 14, 255])
-    };
-    let subbeat_on = if dark {
-        Draw2dColor::Rgba([72, 214, 152, 255])
-    } else {
-        Draw2dColor::Rgba([24, 150, 96, 255])
-    };
+    let inactive = tokens.acoustic_meter.segment_off.to_draw2d();
+    let downbeat_on = tokens.acoustic_meter.yellow.to_draw2d();
+    let subbeat_on = tokens.acoustic_meter.green.to_draw2d();
 
     for idx in 0..beat_count {
         let beat_num = (idx + 1) as u8;
@@ -256,7 +240,7 @@ pub fn build_metronome_led_commands(
             rect: Rect::new(x, pad, led_w, led_h),
             radii: [2.5; 4],
             fill,
-            stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+            stroke: transparent,
             stroke_width: 0.0,
             opacity,
         });
