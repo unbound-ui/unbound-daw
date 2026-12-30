@@ -1,4 +1,10 @@
+use std::path::PathBuf;
+
+use unbound_app::prelude::{
+    AppContext, AppEvent, Application, DirtyFlags, EventOutcome, OffscreenTestHarness, ViewBuilder,
+};
 use unbound_ui::math::Rect;
+use unbound_ui::theme::ThemeKind;
 
 use crate::views::a11y_visual_guard::contrast_matrix::{
     A11yContrastSlot, audit_contrast_matrix, compute_a11y_token_override,
@@ -15,7 +21,8 @@ use crate::views::a11y_visual_guard::hit_target::{
     compute_expanded_hit_rect, default_workspace_hit_target_samples,
 };
 use crate::views::a11y_visual_guard::inspector_view::{
-    A11yVisualInspectorState, MAX_INSPECTOR_DRAW2D_PRIMITIVES, build_a11y_inspector_canvas_commands,
+    A11yVisualInspectorState, MAX_INSPECTOR_DRAW2D_PRIMITIVES,
+    build_a11y_inspector_canvas_commands, build_a11y_visual_inspector_view,
 };
 use crate::views::a11y_visual_guard::safe_palette::{
     METER_ADJACENT_MIN_DELTA_E, MeterSegmentRole, STATUS_PAIR_MIN_DELTA_E, TrackControlRole,
@@ -379,5 +386,102 @@ fn ui_copy_zero_internal_jargon_guard() {
                 "动态文案不得包含内部术语或英文缩写 {banned}: {text}"
             );
         }
+    }
+}
+
+struct InspectorHarnessApp {
+    state: A11yVisualInspectorState,
+    width: f32,
+    height: f32,
+}
+
+impl InspectorHarnessApp {
+    fn new(theme_id: DawThemeId, width: f32, height: f32) -> Self {
+        Self {
+            state: A11yVisualInspectorState {
+                theme_id,
+                ..A11yVisualInspectorState::default()
+            },
+            width,
+            height,
+        }
+    }
+}
+
+impl Application for InspectorHarnessApp {
+    type State = A11yVisualInspectorState;
+
+    fn init(&mut self, _ctx: &mut AppContext) -> Self::State {
+        self.state
+    }
+
+    fn reduce(
+        &mut self,
+        _state: &mut Self::State,
+        _event: AppEvent,
+        _ctx: &mut AppContext,
+    ) -> EventOutcome {
+        EventOutcome::new(DirtyFlags::NONE)
+    }
+
+    fn view(&mut self, state: &Self::State, builder: &mut ViewBuilder<'_>) {
+        let samples = default_workspace_hit_target_samples();
+        let bounds = Rect::new(0.0, 0.0, self.width, self.height);
+        let snapshot = audit_theme_visual_guard(state, &samples, Some(bounds));
+        build_a11y_visual_inspector_view(state, &snapshot, self.width, self.height, builder);
+    }
+}
+
+#[test]
+fn offscreen_dark_light_render_and_capture() {
+    let specs = [
+        (
+            DawThemeId::Dark,
+            ThemeKind::Dark,
+            1280u32,
+            800u32,
+            "a11y_visual_guard_dark_1280x800.png",
+        ),
+        (
+            DawThemeId::Light,
+            ThemeKind::Light,
+            1280u32,
+            800u32,
+            "a11y_visual_guard_light_1280x800.png",
+        ),
+    ];
+
+    let mut dark_img = None;
+    let mut light_img = None;
+
+    for (daw_theme, theme_kind, w, h, filename) in specs {
+        let app = InspectorHarnessApp::new(daw_theme, w as f32, h as f32);
+        let Ok(mut harness) = OffscreenTestHarness::try_new(app, w, h) else {
+            return;
+        };
+        harness.runtime_mut().set_theme(theme_kind);
+        let Ok(img) = harness.render_frame(0.0) else {
+            return;
+        };
+        let full_rect = Rect::new(0.0, 0.0, w as f32, h as f32);
+        assert!(!img.region_is_uniform(full_rect));
+
+        if let Ok(out_dir) = std::env::var("A11Y_VISUAL_GUARD_CAPTURE_DIR") {
+            let dir = PathBuf::from(out_dir);
+            if std::fs::create_dir_all(&dir).is_ok() {
+                let _ = img.save_png(dir.join(filename));
+            }
+        }
+
+        if daw_theme == DawThemeId::Dark {
+            dark_img = Some(img);
+        } else {
+            light_img = Some(img);
+        }
+    }
+
+    if let (Some(dark), Some(light)) = (dark_img, light_img) {
+        let full_rect = Rect::new(0.0, 0.0, 1280.0, 800.0);
+        assert!(light.diff_region_ratio(&dark, full_rect, 4) > 0.05);
     }
 }
