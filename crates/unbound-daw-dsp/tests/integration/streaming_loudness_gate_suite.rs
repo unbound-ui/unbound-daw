@@ -1,4 +1,4 @@
-#[path = "../src/streaming_loudness_gate_dsp/mod.rs"]
+#[path = "../../src/streaming_loudness_gate_dsp/mod.rs"]
 mod streaming_loudness_gate_dsp;
 
 use std::f32::consts::TAU;
