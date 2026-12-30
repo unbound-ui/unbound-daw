@@ -20,6 +20,7 @@ pub const fn indexed_key(base: &str, idx: u64) -> u64 {
 pub const KEY_MIDI_FX_ROOT: u64 = midi_fx_key("daw_midi_fx_root");
 pub const KEY_MIDI_FX_HEADER: u64 = midi_fx_key("daw_midi_fx_header");
 pub const KEY_MIDI_FX_GLOBAL_BYPASS_BTN: u64 = midi_fx_key("daw_midi_fx_global_bypass_btn");
+pub const KEY_MIDI_FX_PRINT_BTN: u64 = midi_fx_key("daw_midi_fx_print_btn");
 pub const KEY_MIDI_FX_CLEAR_BTN: u64 = midi_fx_key("daw_midi_fx_clear_btn");
 pub const KEY_MIDI_FX_ADD_ARP_BTN: u64 = midi_fx_key("daw_midi_fx_add_arp_btn");
 pub const KEY_MIDI_FX_ADD_CHORD_BTN: u64 = midi_fx_key("daw_midi_fx_add_chord_btn");
@@ -33,6 +34,7 @@ pub const KEY_MIDI_FX_STATUS_BAR: u64 = midi_fx_key("daw_midi_fx_status_bar");
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MidiFxRackAction {
     ToggleRackBypass,
+    PrintToMidiClip,
     ClearRack,
     AddEffect(MidiFxKind),
     RemoveSlot(MidiFxSlotId),

@@ -63,6 +63,7 @@ pub struct WorkspaceLayoutState {
     pub mastering_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
+    pub m6_drawer_tab: Option<crate::views::groove_pool::M6DrawerTab>,
     pub bottom_drawer_height_px: f32,
     pub track_header_width_px: f32,
     pub right_inspector_open: bool,
@@ -84,6 +85,7 @@ impl Default for WorkspaceLayoutState {
             mastering_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
+            m6_drawer_tab: None,
             bottom_drawer_height_px: DEFAULT_BOTTOM_DRAWER_HEIGHT_PX,
             track_header_width_px: DEFAULT_TRACK_HEADER_WIDTH_PX,
             right_inspector_open: true,
@@ -108,6 +110,7 @@ impl WorkspaceLayoutState {
         self.mastering_drawer_active = false;
         self.preset_browser_active = false;
         self.perf_export_drawer_active = false;
+        self.m6_drawer_tab = None;
     }
 
     pub fn select_bottom_tab(&mut self, tab: BottomDrawerTab) {
@@ -167,6 +170,12 @@ impl WorkspaceLayoutState {
     pub fn select_perf_export_tab(&mut self) {
         self.clear_special_drawers();
         self.perf_export_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_m6_tab(&mut self, tab: crate::views::groove_pool::M6DrawerTab) {
+        self.clear_special_drawers();
+        self.m6_drawer_tab = Some(tab);
         self.bottom_drawer_open = true;
     }
 

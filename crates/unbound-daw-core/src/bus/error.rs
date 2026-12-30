@@ -129,4 +129,20 @@ pub enum BusError {
     Model(#[from] ModelError),
     #[error(transparent)]
     TempoWrite(#[from] TempoWriteError),
+    #[error("session launcher error: {0}")]
+    SessionLauncher(String),
+    #[error("arranger track error: {0}")]
+    ArrangerTrack(String),
+    #[error("folder vca error: {0}")]
+    FolderVca(String),
+    #[error("comping error: {0}")]
+    Comping(String),
+    #[error("step sequencer error: {0}")]
+    StepSequencer(String),
+    #[error("midi fx error: {0}")]
+    MidiFx(String),
+    #[error("groove pool error: {0}")]
+    GroovePool(String),
+    #[error("audio slicing error: {0}")]
+    AudioSlicing(String),
 }

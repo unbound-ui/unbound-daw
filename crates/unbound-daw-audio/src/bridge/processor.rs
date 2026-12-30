@@ -328,6 +328,46 @@ impl AudioRenderProcessor {
                     );
                     self.perf_tx.publish_immediate(perf_snap);
                 }
+                EngineCommand::SetWorkspacePlaybackMode { is_session } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.set_workspace_playback_mode(is_session);
+                    }
+                }
+                EngineCommand::SessionLaunchSlot { track_id, scene_id } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.session_launch_slot(track_id, scene_id);
+                    }
+                }
+                EngineCommand::SessionTriggerScene { scene_id } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.session_trigger_scene(scene_id);
+                    }
+                }
+                EngineCommand::SessionStopTrack { track_id } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.session_stop_track(track_id);
+                    }
+                }
+                EngineCommand::SessionStopAll => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.session_stop_all();
+                    }
+                }
+                EngineCommand::SetMidiFxBypass { track_id, bypass } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.set_midi_fx_bypass(track_id, bypass);
+                    }
+                }
+                EngineCommand::SetVcaGroupGain { group_id, gain_db } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.set_vca_group_gain(group_id, gain_db);
+                    }
+                }
+                EngineCommand::SetCompingAuditionTake { group_id, take_id } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.set_comping_audition_take(group_id, take_id);
+                    }
+                }
             }
         }
 

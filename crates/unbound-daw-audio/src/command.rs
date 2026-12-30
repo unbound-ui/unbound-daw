@@ -1,7 +1,10 @@
+use unbound_daw_core::comping::{TakeLaneGroupId, TakeLaneId};
+use unbound_daw_core::folder_vca::VcaGroupId;
 use unbound_daw_core::id::{
     AutomationLaneId, BusId, ModulationRouteId, ModulatorId, PatchNodeId, SendId, TrackId,
 };
 use unbound_daw_core::model::{MidiPitch, MidiVelocity};
+use unbound_daw_core::session_launcher::SceneId;
 use unbound_daw_core::timebase::SampleFrame;
 use unbound_daw_dsp::LoopRegion;
 
@@ -62,4 +65,30 @@ pub enum EngineCommand {
         enabled: bool,
     },
     ResetRtBudget,
+    SetWorkspacePlaybackMode {
+        is_session: bool,
+    },
+    SessionLaunchSlot {
+        track_id: TrackId,
+        scene_id: SceneId,
+    },
+    SessionTriggerScene {
+        scene_id: SceneId,
+    },
+    SessionStopTrack {
+        track_id: TrackId,
+    },
+    SessionStopAll,
+    SetMidiFxBypass {
+        track_id: TrackId,
+        bypass: bool,
+    },
+    SetVcaGroupGain {
+        group_id: VcaGroupId,
+        gain_db: f64,
+    },
+    SetCompingAuditionTake {
+        group_id: TakeLaneGroupId,
+        take_id: Option<TakeLaneId>,
+    },
 }

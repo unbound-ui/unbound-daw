@@ -613,4 +613,90 @@ pub trait UiEngineBridge: Send {
             "当前桥接未启用模板工程载入".to_string(),
         ))
     }
+
+    fn m6_dispatch_command(
+        &mut self,
+        _label: &str,
+        _command: Command,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用编排与演奏扩展".to_string(),
+        ))
+    }
+
+    fn m6_send_rt_command(
+        &mut self,
+        _command: unbound_daw_audio::EngineCommand,
+    ) -> Result<unbound_daw_audio::M6EngineTelemetry, BridgeError> {
+        Ok(unbound_daw_audio::M6EngineTelemetry::default())
+    }
+
+    fn m6_telemetry(&mut self) -> unbound_daw_audio::M6EngineTelemetry {
+        unbound_daw_audio::M6EngineTelemetry::default()
+    }
+
+    fn m6_print_midi_fx_to_clip(
+        &mut self,
+        _track_id: TrackId,
+        _source_clip_id: Option<ClipId>,
+        _bypass_rack_after_print: bool,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用效果链烘焙".to_string(),
+        ))
+    }
+
+    fn m6_auto_slice_clip(
+        &mut self,
+        _track_id: TrackId,
+        _clip_id: unbound_daw_core::id::AudioClipId,
+        _mode: unbound_daw_core::audio_slicing::SliceMode,
+        _zero_crossing_snap: bool,
+    ) -> Result<unbound_daw_core::audio_slicing::AudioSlicePlan, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用音频切片".to_string(),
+        ))
+    }
+
+    fn m6_slice_audio_to_drum_pad(
+        &mut self,
+        _source_track_id: TrackId,
+        _source_clip_id: unbound_daw_core::id::AudioClipId,
+        _target_track_id: TrackId,
+        _mode: unbound_daw_core::audio_slicing::SliceMode,
+        _zero_crossing_snap: bool,
+        _base_midi_key: u8,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用切片发送鼓垫".to_string(),
+        ))
+    }
+
+    fn m6_sync_step_sequencer_view(
+        &mut self,
+        _track_id: TrackId,
+        _view: &crate::views::step_sequencer::StepSequencerViewState,
+    ) -> Result<
+        (
+            unbound_daw_core::step_sequencer::StepPatternId,
+            EngineSnapshot,
+        ),
+        BridgeError,
+    > {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用步进音序器同步".to_string(),
+        ))
+    }
+
+    fn m6_bake_step_sequencer_view(
+        &mut self,
+        _track_id: TrackId,
+        _view: &crate::views::step_sequencer::StepSequencerViewState,
+        _start_tick: u64,
+        _target_bars: u32,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用步进音序器烘焙".to_string(),
+        ))
+    }
 }

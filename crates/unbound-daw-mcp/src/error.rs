@@ -283,7 +283,15 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         | BusError::TrackAlreadyFrozen(_)
         | BusError::TrackNotFrozen(_)
         | BusError::Model(_)
-        | BusError::TempoWrite(_) => ERR_MODEL_OR_PATCH_INVARIANT,
+        | BusError::TempoWrite(_)
+        | BusError::SessionLauncher(_)
+        | BusError::ArrangerTrack(_)
+        | BusError::FolderVca(_)
+        | BusError::Comping(_)
+        | BusError::StepSequencer(_)
+        | BusError::MidiFx(_)
+        | BusError::GroovePool(_)
+        | BusError::AudioSlicing(_) => ERR_MODEL_OR_PATCH_INVARIANT,
     }
 }
 
@@ -331,6 +339,14 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         BusError::InsufficientAllocatedNoteIds { .. } => "insufficient_allocated_note_ids",
         BusError::Model(_) => "model_invariant_violation",
         BusError::TempoWrite(_) => "tempo_write_violation",
+        BusError::SessionLauncher(_) => "session_launcher_violation",
+        BusError::ArrangerTrack(_) => "arranger_track_violation",
+        BusError::FolderVca(_) => "folder_vca_violation",
+        BusError::Comping(_) => "comping_violation",
+        BusError::StepSequencer(_) => "step_sequencer_violation",
+        BusError::MidiFx(_) => "midi_fx_violation",
+        BusError::GroovePool(_) => "groove_pool_violation",
+        BusError::AudioSlicing(_) => "audio_slicing_violation",
     }
 }
 

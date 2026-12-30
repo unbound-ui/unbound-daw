@@ -445,7 +445,7 @@ pub(super) fn apply_arrangement_command(
         | Command::SetGroupBusMuteSolo { .. } => {
             apply_group_bus_command(project, command)?;
         }
-        _ => unreachable!(),
+        other => super::apply_m6::apply_m6_command(project, other, events)?,
     }
     Ok(())
 }

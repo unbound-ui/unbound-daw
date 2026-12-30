@@ -2,6 +2,7 @@ mod actions;
 mod automix_actions;
 mod collab;
 mod events;
+mod m6_actions;
 mod project_audio;
 mod shortcuts;
 mod tempo_actions;

@@ -158,6 +158,9 @@ impl Application for DawApp {
                 let dirty = self.apply_perf_export_hud_action(state, action);
                 return EventOutcome::new(dirty);
             }
+            if let Some(dirty) = self.try_handle_m6_event(state, &event, ctx) {
+                return EventOutcome::new(dirty);
+            }
             if let Some(dirty) = self.handle_tempo_track_click(state, node) {
                 return EventOutcome::new(dirty);
             }

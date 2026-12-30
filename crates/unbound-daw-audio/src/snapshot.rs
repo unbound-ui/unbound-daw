@@ -1,4 +1,6 @@
-use unbound_daw_dsp::SILENCE_DBFS;
+use unbound_daw_dsp::{M6DspTelemetry, SILENCE_DBFS};
+
+pub type M6EngineTelemetry = M6DspTelemetry;
 
 pub const MAX_METER_TRACKS: usize = 32;
 pub const MAX_METER_BUSES: usize = 16;
@@ -95,6 +97,7 @@ pub struct EngineSnapshot {
     pub active_voices: u32,
     pub track_perf_count: u8,
     pub track_perfs: [TrackPerfSnapshot; MAX_METER_TRACKS],
+    pub m6: M6EngineTelemetry,
 }
 
 pub type AudioEngineSnapshot = EngineSnapshot;
@@ -136,6 +139,7 @@ impl EngineSnapshot {
             active_voices: 0,
             track_perf_count: 0,
             track_perfs: [TrackPerfSnapshot::empty(); MAX_METER_TRACKS],
+            m6: M6EngineTelemetry::initial(),
         }
     }
 }

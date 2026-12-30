@@ -29,6 +29,7 @@ mod m6_midi_fx_rack_views;
 mod m6_step_sequencer_views;
 mod m6_ui_comping;
 mod m6_ui_session_view;
+mod m6_wave3_shell_views;
 mod m7_content_browser;
 mod m8_collab_proposal_review;
 mod m8_hardware_prefs_views;

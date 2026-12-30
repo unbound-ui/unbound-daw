@@ -63,6 +63,8 @@ impl DawApp {
                     .m4_sample_telemetry(&mut self.workspace.perf_export_hud);
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectM6DrawerTab(tab) => self.select_m6_drawer_tab(state, tab),
+            WorkspaceAction::ToggleWorkspaceViewMode => self.toggle_workspace_view_mode(state),
             WorkspaceAction::LoadM3Preset(preset_id) => {
                 let dirty = self.apply_m3_preset_load(state, &preset_id);
                 for row in &mut self.workspace.perf_export_hud.preset_rows {

@@ -15,20 +15,21 @@ use crate::views::midi_fx_rack::copy::{
     COPY_PARAM_MAX_REPEATS, COPY_PARAM_MODE, COPY_PARAM_OCTAVES, COPY_PARAM_OUT_MAX,
     COPY_PARAM_OUT_MIN, COPY_PARAM_RANDOMIZE, COPY_PARAM_RATE, COPY_PARAM_ROOT, COPY_PARAM_SCALE,
     COPY_PARAM_SLOPE, COPY_PARAM_SNAP_MODE, COPY_PARAM_STRUM, COPY_PARAM_STRUM_DIR,
-    COPY_PARAM_SWING, COPY_PARAM_TRIPLET, COPY_REPEAT_UNLIMITED, COPY_SLOT_ACTIVE,
-    COPY_SLOT_BYPASSED, COPY_SLOT_COLLAPSE, COPY_SLOT_EXPAND, COPY_SLOT_MOVE_DOWN,
-    COPY_SLOT_MOVE_UP, COPY_SLOT_REMOVE, COPY_SWITCH_OFF, COPY_SWITCH_ON, COPY_THEME_DARK,
-    COPY_THEME_LIGHT, arp_mode_label, chord_preset_label, effect_kind_label, format_percent,
-    format_signed_percent, format_slot_count_badge, pitch_class_label, scale_snap_mode_label,
-    scale_type_label, strum_direction_label, sync_rate_label, velocity_curve_mode_label,
+    COPY_PARAM_SWING, COPY_PARAM_TRIPLET, COPY_PRINT_TO_CLIP, COPY_REPEAT_UNLIMITED,
+    COPY_SLOT_ACTIVE, COPY_SLOT_BYPASSED, COPY_SLOT_COLLAPSE, COPY_SLOT_EXPAND,
+    COPY_SLOT_MOVE_DOWN, COPY_SLOT_MOVE_UP, COPY_SLOT_REMOVE, COPY_SWITCH_OFF, COPY_SWITCH_ON,
+    COPY_THEME_DARK, COPY_THEME_LIGHT, arp_mode_label, chord_preset_label, effect_kind_label,
+    format_percent, format_signed_percent, format_slot_count_badge, pitch_class_label,
+    scale_snap_mode_label, scale_type_label, strum_direction_label, sync_rate_label,
+    velocity_curve_mode_label,
 };
 use crate::views::midi_fx_rack::state::MidiFxRackViewState;
 use crate::views::midi_fx_rack::types::{
     KEY_MIDI_FX_ADD_ARP_BTN, KEY_MIDI_FX_ADD_CHORD_BTN, KEY_MIDI_FX_ADD_REPEAT_BTN,
     KEY_MIDI_FX_ADD_SCALE_BTN, KEY_MIDI_FX_ADD_VELOCITY_BTN, KEY_MIDI_FX_CHAIN_LIST,
-    KEY_MIDI_FX_CLEAR_BTN, KEY_MIDI_FX_GLOBAL_BYPASS_BTN, KEY_MIDI_FX_HEADER, KEY_MIDI_FX_ROOT,
-    KEY_MIDI_FX_SIGNAL_CANVAS, KEY_MIDI_FX_STATUS_BAR, MidiFxRackAction, MidiFxRackViewportMetrics,
-    indexed_key, midi_fx_key,
+    KEY_MIDI_FX_CLEAR_BTN, KEY_MIDI_FX_GLOBAL_BYPASS_BTN, KEY_MIDI_FX_HEADER,
+    KEY_MIDI_FX_PRINT_BTN, KEY_MIDI_FX_ROOT, KEY_MIDI_FX_SIGNAL_CANVAS, KEY_MIDI_FX_STATUS_BAR,
+    MidiFxRackAction, MidiFxRackViewportMetrics, indexed_key, midi_fx_key,
 };
 use crate::views::tracks::is_dark_theme;
 
@@ -222,6 +223,13 @@ fn build_header(
                 })
                 .compact(),
                 MidiFxRackAction::ToggleRackBypass,
+            );
+            row.button_action(
+                KEY_MIDI_FX_PRINT_BTN,
+                ButtonDesc::new(Rect::ZERO, COPY_PRINT_TO_CLIP)
+                    .with_variant(ButtonVariant::Subtle)
+                    .compact(),
+                MidiFxRackAction::PrintToMidiClip,
             );
             row.button_action(
                 KEY_MIDI_FX_CLEAR_BTN,

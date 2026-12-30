@@ -191,6 +191,8 @@ pub enum WorkspaceAction {
     SelectMasteringRackTab,
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
+    SelectM6DrawerTab(crate::views::groove_pool::M6DrawerTab),
+    ToggleWorkspaceViewMode,
     LoadM3Preset(String),
     FreezePanel(FreezePanelAction),
     ToggleBottomDrawer,

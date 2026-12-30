@@ -23,6 +23,7 @@ mod m6_core_groove_pool;
 mod m6_core_midi_fx;
 mod m6_core_session_launcher;
 mod m6_core_step_sequencer;
+mod m6_wave3_core_bus;
 mod m7_factory_fx_chains;
 mod m7_factory_instruments;
 mod m8_project_archive;

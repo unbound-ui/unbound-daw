@@ -65,6 +65,6 @@ pub use ring_adapter::{
     f32_to_u16_sample,
 };
 pub use snapshot::{
-    AudioEngineSnapshot, ChannelMeterSnapshot, EngineSnapshot, MAX_METER_BUSES, MAX_METER_TRACKS,
-    TrackPerfSnapshot,
+    AudioEngineSnapshot, ChannelMeterSnapshot, EngineSnapshot, M6EngineTelemetry, MAX_METER_BUSES,
+    MAX_METER_TRACKS, TrackPerfSnapshot,
 };

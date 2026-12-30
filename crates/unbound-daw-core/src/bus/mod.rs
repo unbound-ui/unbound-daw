@@ -1,5 +1,6 @@
 mod apply;
 mod apply_arrangement;
+mod apply_m6;
 mod clip_ops;
 mod command;
 mod conflict;

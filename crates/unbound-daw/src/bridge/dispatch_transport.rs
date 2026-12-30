@@ -643,6 +643,87 @@ impl UiEngineBridge for ShellEngineBridge {
         self.sync_after_mutation(true, true)?;
         Ok(self.build_snapshot())
     }
+
+    fn m6_dispatch_command(
+        &mut self,
+        label: &str,
+        command: Command,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.m6_dispatch_command_impl(label, command)
+    }
+
+    fn m6_send_rt_command(
+        &mut self,
+        command: unbound_daw_audio::EngineCommand,
+    ) -> Result<unbound_daw_audio::M6EngineTelemetry, BridgeError> {
+        self.m6_send_rt_command_impl(command)
+    }
+
+    fn m6_telemetry(&mut self) -> unbound_daw_audio::M6EngineTelemetry {
+        self.m6_telemetry_impl()
+    }
+
+    fn m6_print_midi_fx_to_clip(
+        &mut self,
+        track_id: TrackId,
+        source_clip_id: Option<ClipId>,
+        bypass_rack_after_print: bool,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.m6_print_midi_fx_to_clip_impl(track_id, source_clip_id, bypass_rack_after_print)
+    }
+
+    fn m6_auto_slice_clip(
+        &mut self,
+        track_id: TrackId,
+        clip_id: unbound_daw_core::id::AudioClipId,
+        mode: unbound_daw_core::audio_slicing::SliceMode,
+        zero_crossing_snap: bool,
+    ) -> Result<unbound_daw_core::audio_slicing::AudioSlicePlan, BridgeError> {
+        self.m6_auto_slice_clip_impl(track_id, clip_id, mode, zero_crossing_snap)
+    }
+
+    fn m6_slice_audio_to_drum_pad(
+        &mut self,
+        source_track_id: TrackId,
+        source_clip_id: unbound_daw_core::id::AudioClipId,
+        target_track_id: TrackId,
+        mode: unbound_daw_core::audio_slicing::SliceMode,
+        zero_crossing_snap: bool,
+        base_midi_key: u8,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.m6_slice_audio_to_drum_pad_impl(
+            source_track_id,
+            source_clip_id,
+            target_track_id,
+            mode,
+            zero_crossing_snap,
+            base_midi_key,
+        )
+    }
+
+    fn m6_sync_step_sequencer_view(
+        &mut self,
+        track_id: TrackId,
+        view: &crate::views::step_sequencer::StepSequencerViewState,
+    ) -> Result<
+        (
+            unbound_daw_core::step_sequencer::StepPatternId,
+            EngineSnapshot,
+        ),
+        BridgeError,
+    > {
+        self.m6_sync_step_sequencer_view_impl(track_id, view)
+    }
+
+    fn m6_bake_step_sequencer_view(
+        &mut self,
+        track_id: TrackId,
+        view: &crate::views::step_sequencer::StepSequencerViewState,
+        start_tick: u64,
+        target_bars: u32,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.m6_bake_step_sequencer_view_impl(track_id, view, start_tick, target_bars)
+    }
 }
 
 impl ShellEngineBridge {

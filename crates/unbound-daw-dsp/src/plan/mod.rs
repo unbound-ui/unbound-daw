@@ -1,6 +1,7 @@
 mod clip_compile;
 mod compiler;
 mod factory;
+mod m6_compile;
 mod runtime;
 
 use std::collections::BTreeMap;
@@ -28,6 +29,8 @@ use compiler::{
     ResampledStereoCache, compile_bus, compile_fx_chain, compile_track,
     compute_solo_mute_audibility, topo_sort_buses,
 };
+use m6_compile::CompiledM6State;
+pub use m6_compile::{M6DspTelemetry, MAX_M6_TELEMETRY_SLOTS, SessionSlotTelemetry};
 pub use runtime::{
     ChannelBlockMeter, CompiledBus, CompiledFrozenBuffer, CompiledFxChain, CompiledNode,
     CompiledSend, CompiledTrack, MasterDcBlocker, MidiEventKind, ScheduledMidiEvent,
@@ -50,6 +53,7 @@ pub struct CompiledRenderPlan {
     pub(crate) safety_limiter: SoftLimiter,
     pub(crate) group_bus_adapter: Option<GroupBusMixAdapter>,
     pub(crate) use_group_bus_fast_path: bool,
+    pub(crate) m6: CompiledM6State,
 }
 
 impl CompiledRenderPlan {
@@ -161,11 +165,21 @@ impl CompiledRenderPlan {
                 .values()
                 .any(|n| !n.bypass && n.kind.as_str() != crate::NODE_KIND_OUTPUT)
         });
+        let m6 = CompiledM6State::compile(
+            project,
+            &mut tracks,
+            &tempo_integrator,
+            sample_rate,
+            seed,
+            assets,
+            &mut resampled_cache,
+        )?;
         let use_group_bus_fast_path = group_bus_adapter.is_some()
             && !buses.is_empty()
             && tracks.iter().all(|t| t.sends.is_empty())
             && buses.iter().all(|b| b.kind == BusKind::Group)
-            && !has_active_bus_fx;
+            && !has_active_bus_fx
+            && !m6.has_active_m6_stage;
 
         let sr_hz = f64::from(sample_rate.get());
         Ok(Self {
@@ -191,6 +205,7 @@ impl CompiledRenderPlan {
             ),
             group_bus_adapter,
             use_group_bus_fast_path,
+            m6,
         })
     }
 
@@ -495,5 +510,53 @@ impl CompiledRenderPlan {
         for track in &mut self.tracks {
             track.hard_fade(fade_frames);
         }
+    }
+
+    pub fn set_workspace_playback_mode(&mut self, is_session: bool) {
+        self.m6.set_workspace_playback_mode(is_session);
+    }
+
+    pub fn session_launch_slot(
+        &mut self,
+        track_id: TrackId,
+        scene_id: unbound_daw_core::session_launcher::SceneId,
+    ) {
+        self.m6.session_launch_slot(track_id, scene_id);
+    }
+
+    pub fn session_trigger_scene(&mut self, scene_id: unbound_daw_core::session_launcher::SceneId) {
+        self.m6.session_trigger_scene(scene_id);
+    }
+
+    pub fn session_stop_track(&mut self, track_id: TrackId) {
+        self.m6.session_stop_track(track_id);
+    }
+
+    pub fn session_stop_all(&mut self) {
+        self.m6.session_stop_all();
+    }
+
+    pub fn set_midi_fx_bypass(&mut self, track_id: TrackId, bypass: bool) -> bool {
+        self.m6.set_midi_fx_bypass(track_id, bypass)
+    }
+
+    pub fn set_vca_group_gain(
+        &mut self,
+        group_id: unbound_daw_core::folder_vca::VcaGroupId,
+        gain_db: f64,
+    ) -> bool {
+        self.m6.set_vca_group_gain(group_id, gain_db)
+    }
+
+    pub fn set_comping_audition_take(
+        &mut self,
+        group_id: unbound_daw_core::comping::TakeLaneGroupId,
+        take_id: Option<unbound_daw_core::comping::TakeLaneId>,
+    ) -> bool {
+        self.m6.set_comping_audition_take(group_id, take_id)
+    }
+
+    pub fn m6_telemetry_snapshot(&self) -> M6DspTelemetry {
+        self.m6.telemetry_snapshot()
     }
 }

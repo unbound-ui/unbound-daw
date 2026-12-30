@@ -409,6 +409,134 @@ pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef>
             Command::DetachGroupBusMembers { members, .. } => {
                 insert_group_members(&mut set, members);
             }
+            Command::ApplySessionCommand { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "session_launcher".to_string(),
+                    entity_id: "project".to_string(),
+                    path: None,
+                });
+            }
+            Command::ApplyArrangerCommand { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "arranger_track".to_string(),
+                    entity_id: "project".to_string(),
+                    path: None,
+                });
+            }
+            Command::ApplyFolderVcaCommand { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "folder_vca".to_string(),
+                    entity_id: "project".to_string(),
+                    path: None,
+                });
+            }
+            Command::ApplyCompingCommand { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "comping".to_string(),
+                    entity_id: "project".to_string(),
+                    path: None,
+                });
+            }
+            Command::ApplyStepSequencerCommand { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "step_sequencer".to_string(),
+                    entity_id: "project".to_string(),
+                    path: None,
+                });
+            }
+            Command::ApplyMidiFxCommand { command } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "midi_fx".to_string(),
+                    entity_id: command.track_id().get().to_string(),
+                    path: None,
+                });
+            }
+            Command::ApplyGroovePoolCommand { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "groove_pool".to_string(),
+                    entity_id: "project".to_string(),
+                    path: None,
+                });
+            }
+            Command::ApplyAudioSlicingCommand { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "audio_slicing".to_string(),
+                    entity_id: "project".to_string(),
+                    path: None,
+                });
+            }
+            Command::CommitSessionToArrangement { plan } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "session_launcher".to_string(),
+                    entity_id: "project".to_string(),
+                    path: None,
+                });
+                for clip in &plan.midi_clips {
+                    set.insert(ConflictEntityRef {
+                        entity_kind: "track".to_string(),
+                        entity_id: clip.track_id.get().to_string(),
+                        path: None,
+                    });
+                }
+                for clip in &plan.audio_clips {
+                    set.insert(ConflictEntityRef {
+                        entity_kind: "track".to_string(),
+                        entity_id: clip.track_id.get().to_string(),
+                        path: None,
+                    });
+                }
+            }
+            Command::FlattenCompToTrack { group_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "comping".to_string(),
+                    entity_id: group_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::BakeStepPatternToMidiClip { pattern_id, .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "step_sequencer".to_string(),
+                    entity_id: pattern_id.get().to_string(),
+                    path: None,
+                });
+            }
+            Command::PrintMidiFxToClip {
+                track_id, new_clip, ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "midi_fx".to_string(),
+                    entity_id: track_id.get().to_string(),
+                    path: None,
+                });
+                set.insert(ConflictEntityRef {
+                    entity_kind: "clip".to_string(),
+                    entity_id: format!("{}:{}", track_id.get(), new_clip.id.get()),
+                    path: None,
+                });
+            }
+            Command::SliceAudioToDrumPad {
+                source_track_id,
+                source_clip_id,
+                target_track_id,
+                midi_clip,
+                ..
+            } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "audio_slicing".to_string(),
+                    entity_id: format!("{}:{}", source_track_id.get(), source_clip_id.get()),
+                    path: None,
+                });
+                set.insert(ConflictEntityRef {
+                    entity_kind: "track".to_string(),
+                    entity_id: target_track_id.get().to_string(),
+                    path: None,
+                });
+                set.insert(ConflictEntityRef {
+                    entity_kind: "clip".to_string(),
+                    entity_id: format!("{}:{}", target_track_id.get(), midi_clip.id.get()),
+                    path: None,
+                });
+            }
         }
     }
     set.into_iter().collect()
