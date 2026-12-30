@@ -39,6 +39,7 @@ pub mod project_archive;
 pub mod project_bundle;
 pub mod session_studio_bridge;
 pub mod smf_autosave;
+pub mod sound_library_studio_bridge;
 pub mod sound_match;
 pub mod spatial_reverb_ops;
 pub mod spectral_dynamics_bridge;

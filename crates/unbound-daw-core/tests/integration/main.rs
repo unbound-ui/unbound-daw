@@ -55,6 +55,7 @@ mod w2_multiband_saturator_bridge;
 mod w2_physical_model_bridge;
 mod w2_polyrhythm_bridge;
 mod w2_session_studio_bridge;
+mod w2_sound_library_bridge;
 mod w2_spatial_reverb_integration;
 mod w2_spectral_dynamics_bridge;
 mod w2_tape_console_bridge;

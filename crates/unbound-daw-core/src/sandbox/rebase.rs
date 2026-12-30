@@ -469,6 +469,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetControlRoomState { .. } => {
                 fp.project_metadata.insert("control_room_v1");
             }
+            Command::SetSoundLibraryState { .. } => {
+                fp.project_metadata.insert("sound_library_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }

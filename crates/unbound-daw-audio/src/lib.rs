@@ -27,6 +27,7 @@ pub mod rt_budget;
 pub mod rt_safety;
 pub mod session_launch_rt;
 pub mod snapshot;
+pub mod sound_library_rt;
 pub mod telemetry_fft;
 pub mod tonewheel_organ_rt;
 
@@ -101,6 +102,10 @@ pub use session_launch_rt::{
 pub use snapshot::{
     AudioEngineSnapshot, ChannelMeterSnapshot, EngineSnapshot, M6EngineTelemetry, MAX_METER_BUSES,
     MAX_METER_TRACKS, ModularEngineTelemetry, SpatialReverbEngineTelemetry, TrackPerfSnapshot,
+};
+pub use sound_library_rt::{
+    SoundLibraryAuditionRtProcessor, SoundLibraryAuditionUiTelemetryConsumer,
+    create_sound_library_audition_rt_channel,
 };
 pub use telemetry_fft::{
     FftSize, LoudnessSnapshot, TelemetryFftConfig, TelemetryFftConsumer, TelemetryFftError,

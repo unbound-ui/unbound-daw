@@ -251,6 +251,7 @@ pub mod notation_svg_export;
 pub mod sample_feature_analyzer;
 pub mod scala_exchange;
 pub mod sound_library_index;
+pub mod sound_library_studio_bridge;
 pub mod tuning_system;
 
 pub mod acoustic_ir_synthesizer;
