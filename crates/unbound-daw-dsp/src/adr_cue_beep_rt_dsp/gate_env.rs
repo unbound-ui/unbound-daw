@@ -1,4 +1,6 @@
-use super::types::{AdrDspError, PreRollGateState, Q15_ONE, flush_denormal_f32, validate_sample_rate};
+use super::types::{
+    AdrDspError, PreRollGateState, Q15_ONE, flush_denormal_f32, validate_sample_rate,
+};
 
 pub struct PreRollMuteEnvelope {
     gain: f32,
@@ -33,7 +35,9 @@ impl PreRollMuteEnvelope {
 
     pub fn state(&self) -> PreRollGateState {
         let clamped = self.gain.clamp(0.0, 1.0);
-        let q15 = (clamped * f32::from(Q15_ONE)).round().clamp(0.0, f32::from(Q15_ONE)) as u16;
+        let q15 = (clamped * f32::from(Q15_ONE))
+            .round()
+            .clamp(0.0, f32::from(Q15_ONE)) as u16;
         PreRollGateState {
             active: self.muted || clamped < 1.0,
             duck_gain_q15: q15,
