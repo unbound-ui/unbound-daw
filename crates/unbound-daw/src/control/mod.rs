@@ -277,7 +277,9 @@ fn base_control_commands() -> Vec<ControlCommandSpec> {
 
 fn control_execution_mode_for(name: &str) -> ExecutionMode {
     match name {
-        "daw.export.wav" | "daw.m4.export.run" => ExecutionMode::AsyncJob,
+        "daw.export.wav" | "daw.m4.export.run" | "daw.delivery.run" | "daw.m8.delivery.export" => {
+            ExecutionMode::AsyncJob
+        }
         _ => ExecutionMode::Sync,
     }
 }

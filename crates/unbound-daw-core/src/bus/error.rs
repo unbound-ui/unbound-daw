@@ -123,6 +123,8 @@ pub enum BusError {
     },
     #[error("expected revision {} conflicts with current revision {}", .0.expected_revision.get(), .0.actual_revision.get())]
     RevisionConflict(RevisionConflict),
+    #[error("invalid project archive metadata: {0}")]
+    InvalidProjectArchiveMetadata(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]

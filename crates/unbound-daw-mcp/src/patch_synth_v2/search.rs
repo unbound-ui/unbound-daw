@@ -122,7 +122,7 @@ impl DetRng {
 
 fn check_cancelled(cancel: Option<&CancellationToken>) -> Result<(), McpError> {
     if cancel.is_some_and(CancellationToken::is_cancelled) {
-        return Err(McpError::Internal(
+        return Err(McpError::Cancelled(
             "patch_v2_match_audio job cancelled".to_string(),
         ));
     }

@@ -724,6 +724,101 @@ impl UiEngineBridge for ShellEngineBridge {
     ) -> Result<EngineSnapshot, BridgeError> {
         self.m6_bake_step_sequencer_view_impl(track_id, view, start_tick, target_bars)
     }
+
+    fn hardware_prefs_snapshot(
+        &self,
+    ) -> Option<unbound_daw_audio::hardware_prefs::HardwarePrefsSnapshot> {
+        Some(self.hardware_prefs.snapshot(0))
+    }
+
+    fn execute_hardware_prefs_ctl(
+        &mut self,
+        name: &str,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, BridgeError> {
+        let was_playing = self
+            .pending_transport_playing
+            .unwrap_or(self.last_audio_snapshot.is_playing);
+        let transport = unbound_daw_audio::hardware_prefs::TransportStateSnapshot {
+            playing: was_playing,
+            loop_enabled: self.loop_enabled,
+            playhead_frame: self.last_audio_snapshot.playhead_frame,
+        };
+        let result = self
+            .hardware_prefs
+            .execute_control_command(name, params, transport, 0)?;
+        let target_sr = self
+            .hardware_prefs
+            .snapshot(0)
+            .config
+            .audio
+            .sample_rate
+            .as_hz();
+        if target_sr != self.sample_rate.get()
+            && let Ok(next_sr) = unbound_daw_core::timebase::SampleRate::new(target_sr)
+            && let Ok(initialized) =
+                crate::bridge::audio_backend::init_audio_engine(self.audio_output_mode, next_sr)
+        {
+            self.sample_rate = initialized.sample_rate;
+            self.controller = initialized.controller;
+            self.backend = initialized.backend;
+            self.acoustic_analyzer =
+                crate::views::visualizers::telemetry_feed::AcousticTelemetryAnalyzer::new(
+                    self.sample_rate.get(),
+                );
+            let _ = self.sync_after_mutation(true, true);
+        }
+        Ok(result)
+    }
+
+    fn project_archive_metadata(
+        &self,
+    ) -> Result<unbound_daw_core::project_archive::ProjectArchiveMetadata, BridgeError> {
+        ShellEngineBridge::project_archive_metadata(self)
+    }
+
+    fn update_project_archive_metadata(
+        &mut self,
+        metadata: &unbound_daw_core::project_archive::ProjectArchiveMetadata,
+    ) -> Result<unbound_daw_core::project_archive::ProjectArchiveMetadata, BridgeError> {
+        ShellEngineBridge::update_project_archive_metadata(self, metadata)
+    }
+
+    fn collect_all_and_save_archive(
+        &mut self,
+        path: &std::path::Path,
+        options: &unbound_daw_core::project_archive::ArchiveOptions,
+    ) -> Result<crate::bridge::project_archive::BridgeArchiveSaveResult, BridgeError> {
+        ShellEngineBridge::collect_all_and_save_archive(self, path, options)
+    }
+
+    fn load_project_archive(
+        &mut self,
+        path: &std::path::Path,
+        lenient: bool,
+    ) -> Result<crate::bridge::project_archive::BridgeArchiveLoadResult, BridgeError> {
+        ShellEngineBridge::load_project_archive(self, path, lenient)
+    }
+
+    fn scan_missing_asset_candidates(
+        &self,
+        missing: &[unbound_daw_core::project_archive::MissingAssetDescriptor],
+        search_dirs: &[std::path::PathBuf],
+    ) -> Result<unbound_daw_core::project_archive::RelocationScanReport, BridgeError> {
+        ShellEngineBridge::scan_missing_asset_candidates(self, missing, search_dirs)
+    }
+
+    fn apply_missing_asset_relocations(
+        &mut self,
+        missing: &[unbound_daw_core::project_archive::MissingAssetDescriptor],
+        scan_report: Option<&unbound_daw_core::project_archive::RelocationScanReport>,
+        resolutions: &BTreeMap<
+            AudioAssetId,
+            unbound_daw_core::project_archive::RelocationResolution,
+        >,
+    ) -> Result<unbound_daw_core::project_archive::RelocationApplyReport, BridgeError> {
+        ShellEngineBridge::apply_missing_asset_relocations(self, missing, scan_report, resolutions)
+    }
 }
 
 impl ShellEngineBridge {

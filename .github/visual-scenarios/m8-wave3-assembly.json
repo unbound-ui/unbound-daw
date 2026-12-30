@@ -1,0 +1,128 @@
+{
+  "schema_version": 2,
+  "name": "m8-wave3-assembly",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "dwellTiers": {
+    "transition": 260,
+    "milestone": 650
+  },
+  "states": [
+    {
+      "id": "m8_hardware_prefs",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scaleFactor": 1.0,
+      "isolatedInstance": true,
+      "themes": ["dark", "light"],
+      "settleMs": 450,
+      "steps": [
+        { "action": "wait_ready" },
+        {
+          "action": "control",
+          "name": "daw.hardware_prefs.open",
+          "params": {}
+        },
+        {
+          "action": "control",
+          "name": "daw.hardware_prefs.set_sample_rate",
+          "params": { "sample_rate_hz": 48000 }
+        }
+      ]
+    },
+    {
+      "id": "m8_project_archive",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scaleFactor": 1.0,
+      "isolatedInstance": true,
+      "themes": ["dark", "light"],
+      "settleMs": 450,
+      "steps": [
+        { "action": "wait_ready" },
+        {
+          "action": "control",
+          "name": "daw.archive.open",
+          "params": { "tab": "metadata" }
+        },
+        {
+          "action": "control",
+          "name": "daw.archive.metadata_set",
+          "params": {
+            "title": "星河夜航母带工程",
+            "author": "未央工作室",
+            "producer": "林澈"
+          }
+        }
+      ]
+    },
+    {
+      "id": "m8_streaming_delivery",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scaleFactor": 1.0,
+      "isolatedInstance": true,
+      "themes": ["dark", "light"],
+      "settleMs": 450,
+      "steps": [
+        { "action": "wait_ready" },
+        {
+          "action": "control",
+          "name": "daw.delivery.open",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "id": "m8_collab_proposal_review",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scaleFactor": 1.0,
+      "isolatedInstance": true,
+      "themes": ["dark", "light"],
+      "settleMs": 450,
+      "steps": [
+        { "action": "wait_ready" },
+        {
+          "action": "control",
+          "name": "daw.collab.proposal_open",
+          "params": { "load_demo_proposals": true }
+        },
+        {
+          "action": "control",
+          "name": "daw.collab.proposal_audition_slot",
+          "params": { "slot": "proposal_b" }
+        }
+      ]
+    },
+    {
+      "id": "m8_narrow_collab_review",
+      "viewport": {
+        "width": 1024,
+        "height": 768
+      },
+      "scaleFactor": 1.0,
+      "isolatedInstance": true,
+      "themes": ["dark"],
+      "settleMs": 450,
+      "steps": [
+        { "action": "wait_ready" },
+        {
+          "action": "control",
+          "name": "daw.collab.proposal_open",
+          "params": { "load_demo_proposals": true }
+        }
+      ]
+    }
+  ]
+}

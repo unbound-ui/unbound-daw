@@ -54,6 +54,7 @@ impl DependencyTracker {
         let mut deps = BTreeSet::new();
         match command {
             Command::RenameProject { .. }
+            | Command::SetProjectArchiveMetadata { .. }
             | Command::SetTimebase { .. }
             | Command::SetLoopRegion { .. }
             | Command::ApplyTempoWriteOp { .. }
@@ -757,6 +758,7 @@ pub(crate) fn command_primary_track_id(command: &Command) -> Option<TrackId> {
                 .map_or(options.track_id, |track| track.id),
         ),
         Command::RenameProject { .. }
+        | Command::SetProjectArchiveMetadata { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddBus { .. }
@@ -912,6 +914,7 @@ pub(crate) fn command_tick_range(baseline: &Project, command: &Command) -> Optio
 fn command_summary(command: &Command) -> String {
     match command {
         Command::RenameProject { .. } => "rename_project".to_string(),
+        Command::SetProjectArchiveMetadata { .. } => "set_project_archive_metadata".to_string(),
         Command::SetTimebase { .. } => "set_timebase".to_string(),
         Command::SetLoopRegion { .. } => "set_loop_region".to_string(),
         Command::AddTrack { track_id, .. } => format!("add_track({})", track_id.get()),

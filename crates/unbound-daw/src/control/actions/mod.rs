@@ -3,12 +3,14 @@ pub mod e7;
 pub mod e8;
 pub mod edit;
 pub mod file_dialog;
+pub mod hardware_prefs;
 pub mod m2;
 pub mod m3;
 pub mod m4;
 pub mod m5;
 pub mod midi_audio;
 pub mod mix_collab;
+pub mod project_archive;
 pub mod streaming_delivery;
 pub mod transport;
 
@@ -163,6 +165,8 @@ pub fn extra_control_commands() -> Vec<ControlCommandSpec> {
     cmds.extend(m3::m3_control_commands());
     cmds.extend(m4::m4_control_commands());
     cmds.extend(m5::m5_control_commands());
+    cmds.extend(hardware_prefs::hardware_prefs_control_commands());
+    cmds.extend(project_archive::project_archive_control_commands());
     cmds.extend(streaming_delivery::streaming_delivery_control_commands());
     cmds
 }
@@ -270,6 +274,20 @@ pub fn execute_workspace_control_action(
         });
     }
     if let Some(snapshot) = m5::try_execute(bridge, workspace, name, params)? {
+        return Ok(ControlActionResult {
+            snapshot,
+            theme: current_theme,
+        });
+    }
+    if let Some(snapshot) = hardware_prefs::try_execute(bridge, workspace, name, params)? {
+        return Ok(ControlActionResult {
+            snapshot,
+            theme: current_theme,
+        });
+    }
+    if let Some(snapshot) =
+        project_archive::try_execute(bridge, workspace, default_export_dir, name, params)?
+    {
         return Ok(ControlActionResult {
             snapshot,
             theme: current_theme,

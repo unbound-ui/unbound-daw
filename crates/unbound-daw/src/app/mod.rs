@@ -89,6 +89,16 @@ impl DawApp {
         workspace.selected_audio_input_id = bridge.selected_audio_input_id();
         workspace.audio_record_state = bridge.audio_record_state();
         workspace.last_export_summary = bridge.last_export_summary();
+        if let Some(hw_snap) = bridge.hardware_prefs_snapshot() {
+            workspace.hardware_prefs =
+                crate::views::hardware_prefs::HardwarePrefsViewState::from_snapshot(
+                    config.theme,
+                    hw_snap,
+                );
+        }
+        if let Ok(meta) = bridge.project_archive_metadata() {
+            workspace.project_archive.sync_from_metadata(&meta);
+        }
         let browser_items =
             ProjectViewAdapter::build_browser_items_from_presets(&workspace.preset_browser);
         if !browser_items.is_empty() {
@@ -181,6 +191,12 @@ impl DawApp {
         self.workspace.selected_audio_input_id = self.bridge.selected_audio_input_id();
         self.workspace.audio_record_state = self.bridge.audio_record_state();
         self.workspace.last_export_summary = self.bridge.last_export_summary();
+        if let Some(hw_snap) = self.bridge.hardware_prefs_snapshot() {
+            self.workspace.hardware_prefs.sync_snapshot(hw_snap);
+        }
+        if let Ok(meta) = self.bridge.project_archive_metadata() {
+            self.workspace.project_archive.sync_from_metadata(&meta);
+        }
         let has_overlay_source = collab.preview_active
             || self
                 .workspace

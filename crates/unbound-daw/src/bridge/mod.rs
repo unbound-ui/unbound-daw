@@ -42,6 +42,7 @@ use unbound_daw_dsp::{
 };
 use unbound_daw_mcp::McpSessionHost;
 
+use crate::bridge::audio_backend::hardware_prefs::ActiveHardwarePrefsBridge;
 use crate::bridge::audio_backend::{ActiveAudioBackend, init_audio_engine};
 use crate::bridge::audio_capture::AudioCaptureBridgeState;
 use crate::bridge::midi_record::MidiRecordBridgeState;
@@ -108,6 +109,8 @@ pub struct ShellEngineBridge {
     pub(crate) latest_acoustic_frame:
         crate::views::visualizers::telemetry_feed::RealtimeAcousticFrame,
     pub(crate) m6: crate::bridge::m6_ops::M6BridgeState,
+    pub(crate) hardware_prefs: ActiveHardwarePrefsBridge,
+    pub(crate) audio_output_mode: AudioOutputMode,
 }
 
 impl ShellEngineBridge {
@@ -161,6 +164,8 @@ impl ShellEngineBridge {
 
         let autosave_dir = default_autosave_dir();
         let snapshot_dir = autosave_dir.join("m4_snapshots");
+        let hw_config_path = autosave_dir.join("hardware_prefs.json");
+        let hardware_prefs = ActiveHardwarePrefsBridge::new_for_mode(mode, Some(hw_config_path))?;
         let mut bridge = Self {
             host,
             allocator,
@@ -204,6 +209,8 @@ impl ShellEngineBridge {
             latest_acoustic_frame:
                 crate::views::visualizers::telemetry_feed::RealtimeAcousticFrame::default(),
             m6: crate::bridge::m6_ops::M6BridgeState::default(),
+            hardware_prefs,
+            audio_output_mode: mode,
         };
         bridge.sync_after_mutation(true, true)?;
         Ok(bridge)

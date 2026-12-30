@@ -64,6 +64,10 @@ pub struct WorkspaceLayoutState {
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub m6_drawer_tab: Option<crate::views::groove_pool::M6DrawerTab>,
+    pub hardware_prefs_open: bool,
+    pub project_archive_open: bool,
+    pub streaming_delivery_open: bool,
+    pub collab_proposal_review_open: bool,
     pub bottom_drawer_height_px: f32,
     pub track_header_width_px: f32,
     pub right_inspector_open: bool,
@@ -86,6 +90,10 @@ impl Default for WorkspaceLayoutState {
             preset_browser_active: false,
             perf_export_drawer_active: false,
             m6_drawer_tab: None,
+            hardware_prefs_open: false,
+            project_archive_open: false,
+            streaming_delivery_open: false,
+            collab_proposal_review_open: false,
             bottom_drawer_height_px: DEFAULT_BOTTOM_DRAWER_HEIGHT_PX,
             track_header_width_px: DEFAULT_TRACK_HEADER_WIDTH_PX,
             right_inspector_open: true,
@@ -177,6 +185,40 @@ impl WorkspaceLayoutState {
         self.clear_special_drawers();
         self.m6_drawer_tab = Some(tab);
         self.bottom_drawer_open = true;
+    }
+
+    pub fn close_all_m8_modals(&mut self) {
+        self.hardware_prefs_open = false;
+        self.project_archive_open = false;
+        self.streaming_delivery_open = false;
+        self.collab_proposal_review_open = false;
+    }
+
+    pub fn has_open_m8_modal(&self) -> bool {
+        self.hardware_prefs_open
+            || self.project_archive_open
+            || self.streaming_delivery_open
+            || self.collab_proposal_review_open
+    }
+
+    pub fn open_hardware_prefs(&mut self) {
+        self.close_all_m8_modals();
+        self.hardware_prefs_open = true;
+    }
+
+    pub fn open_project_archive(&mut self) {
+        self.close_all_m8_modals();
+        self.project_archive_open = true;
+    }
+
+    pub fn open_streaming_delivery(&mut self) {
+        self.close_all_m8_modals();
+        self.streaming_delivery_open = true;
+    }
+
+    pub fn open_collab_proposal_review(&mut self) {
+        self.close_all_m8_modals();
+        self.collab_proposal_review_open = true;
     }
 
     pub fn resize_bottom_drawer(&mut self, next_height_px: f32) {

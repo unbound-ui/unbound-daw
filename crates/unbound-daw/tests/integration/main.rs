@@ -35,6 +35,7 @@ mod m8_collab_proposal_review;
 mod m8_hardware_prefs_views;
 mod m8_project_archive;
 mod m8_streaming_delivery_views;
+mod m8_wave3_consolidation;
 mod m9_audio_widgets_polish;
 mod m9_automation_pro;
 mod m9_eq_dynamics_panel;

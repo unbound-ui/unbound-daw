@@ -22,6 +22,7 @@ use crate::midi_fx::MidiFxCommand;
 use crate::midi_record::{MidiQuantizeGrid, MidiRecordMode, RecordedMidiNote, TrackRecordArm};
 use crate::model::{BusKind, BusSend, BusTarget, GainDb, MidiClip, MidiNote, Pan, Track};
 use crate::patch::{NonEmptyString, ParamKey, ParamValue, PatchGraph};
+use crate::project_archive::ProjectArchiveMetadata;
 use crate::sampler_mastering::SamplerMatrixSpec;
 use crate::session_launcher::{ArrangementWritePlan, SessionCommand};
 use crate::step_sequencer::{StepPatternId, StepSequencerCommand};
@@ -67,6 +68,9 @@ pub struct HistoryEntrySummary {
 pub enum Command {
     RenameProject {
         name: NonEmptyString,
+    },
+    SetProjectArchiveMetadata {
+        metadata: Box<ProjectArchiveMetadata>,
     },
     SetTimebase {
         timebase: Timebase,

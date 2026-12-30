@@ -54,6 +54,21 @@ pub const COPY_CMD_OPEN_SAMPLER_MATRIX: &str = "打开多声部鼓组采样矩�
 pub const COPY_CMD_OPEN_SAMPLER_MATRIX_DESC: &str = "编辑打击垫分层、包络塑形与静音分组";
 pub const COPY_CMD_OPEN_PERF_EXPORT: &str = "打开性能监视与成品导出";
 pub const COPY_CMD_OPEN_PERF_EXPORT_DESC: &str = "查看实时音频负载并配置无损分轨与母带导出";
+pub const COPY_CMD_OPEN_HARDWARE_PREFS: &str = "打开硬件与音频偏好设置";
+pub const COPY_CMD_OPEN_HARDWARE_PREFS_DESC: &str =
+    "配置音频输出输入设备、采样率、缓冲区延迟与键盘端口";
+pub const COPY_CMD_OPEN_PROJECT_ARCHIVE: &str = "打开工程归档与素材打包";
+pub const COPY_CMD_OPEN_PROJECT_ARCHIVE_DESC: &str =
+    "将外部音频素材收集打包为自包含归档并编辑工程信息";
+pub const COPY_CMD_OPEN_ASSET_RELOCATOR: &str = "打开缺失素材智能重定位";
+pub const COPY_CMD_OPEN_ASSET_RELOCATOR_DESC: &str =
+    "自动扫描磁盘并一键修复工程中缺失的音频素材引用";
+pub const COPY_CMD_OPEN_STREAMING_DELIVERY: &str = "打开流媒体成品导出向导";
+pub const COPY_CMD_OPEN_STREAMING_DELIVERY_DESC: &str =
+    "按平台响度标准导出母带、分轨包并生成合规验收报告";
+pub const COPY_CMD_OPEN_COLLAB_REVIEW: &str = "打开协作方案审阅工作台";
+pub const COPY_CMD_OPEN_COLLAB_REVIEW_DESC: &str =
+    "对比多套混音编曲候选方案、切换试听并选择性采纳变更";
 
 pub const COPY_SUBTITLE_TRANSPORT: &str = "控制工程走带回放、循环与录音状态";
 pub const COPY_SUBTITLE_EDITING: &str = "撤销重做、时间轴缩放与选中项编辑";
@@ -185,6 +200,16 @@ pub const UI_COPY_CATALOG: &[&str] = &[
     COPY_CMD_OPEN_SAMPLER_MATRIX_DESC,
     COPY_CMD_OPEN_PERF_EXPORT,
     COPY_CMD_OPEN_PERF_EXPORT_DESC,
+    COPY_CMD_OPEN_HARDWARE_PREFS,
+    COPY_CMD_OPEN_HARDWARE_PREFS_DESC,
+    COPY_CMD_OPEN_PROJECT_ARCHIVE,
+    COPY_CMD_OPEN_PROJECT_ARCHIVE_DESC,
+    COPY_CMD_OPEN_ASSET_RELOCATOR,
+    COPY_CMD_OPEN_ASSET_RELOCATOR_DESC,
+    COPY_CMD_OPEN_STREAMING_DELIVERY,
+    COPY_CMD_OPEN_STREAMING_DELIVERY_DESC,
+    COPY_CMD_OPEN_COLLAB_REVIEW,
+    COPY_CMD_OPEN_COLLAB_REVIEW_DESC,
     COPY_SUBTITLE_TRANSPORT,
     COPY_SUBTITLE_EDITING,
     COPY_SUBTITLE_VIEW,
