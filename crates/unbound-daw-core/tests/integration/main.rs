@@ -38,6 +38,7 @@ mod m9_recovery_sec2;
 mod model;
 mod patch;
 mod persistence;
+mod podcast_studio_tests;
 mod timebase;
 mod w2_acoustic_drum_studio_bridge;
 mod w2_adaptive_music_studio_bridge;
