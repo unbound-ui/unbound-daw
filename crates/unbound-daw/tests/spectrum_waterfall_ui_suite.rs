@@ -83,7 +83,7 @@ fn leaked_dev_tokens() -> [&'static str; 16] {
 
 fn assert_no_leaked_dev_copy(text: &str) {
     for token in leaked_dev_tokens() {
-        assert!(!text.contains(token), "leaked token '{token}' in: {text}");
+        assert!(!text.contains(token), "文案泄露内部标记 '{token}': {text}");
     }
 }
 
