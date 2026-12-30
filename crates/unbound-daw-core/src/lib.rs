@@ -258,6 +258,7 @@ pub mod adaptive_music_model;
 pub mod adaptive_transition_planner;
 pub mod analog_calibration_planner;
 pub mod broadcast_loudness_spec;
+pub mod control_surface_model;
 pub mod convolution_reverb_studio;
 pub mod dj_sync_harmonic_planner;
 pub mod drum_groove_extractor;
