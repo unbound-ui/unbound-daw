@@ -18,6 +18,7 @@ pub mod midir_backend;
 pub mod null_clock;
 pub mod ring_adapter;
 pub mod rt_budget;
+pub mod rt_safety;
 pub mod snapshot;
 pub mod telemetry_fft;
 
