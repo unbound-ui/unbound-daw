@@ -2211,4 +2211,5 @@ pub mod studio_launcher_hub_ui;
 pub mod interactive_guide_cheatsheet_ui;
 pub mod perspective_nav_bar_ui;
 pub mod quick_command_palette_ui;
+pub mod release_cert_dashboard_ui;
 pub mod startup_launchpad_ui;
