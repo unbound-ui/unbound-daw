@@ -1460,6 +1460,7 @@ pub mod dj_stem_mixer_ui;
 pub mod dj_turntable_deck_ui;
 pub mod drum_trigger_mixer_ui;
 pub mod drum_trigger_waveform_ui;
+pub mod euclidean_polyrhythm_wheel_ui;
 pub mod expression_map_matrix_ui;
 pub mod film_timeline_ruler_ui;
 pub mod guitar_fretboard_canvas_ui;
