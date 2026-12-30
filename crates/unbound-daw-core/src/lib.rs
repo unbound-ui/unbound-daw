@@ -265,5 +265,6 @@ pub mod film_hitpoint_solver;
 pub mod guitar_fingering_tab;
 pub mod guitar_fretboard_model;
 pub mod spatial_bed_model;
+pub mod tape_console_model;
 pub mod vocal_harmony_model;
 pub mod vocal_voice_leading;
