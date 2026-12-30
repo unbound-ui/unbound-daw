@@ -20,6 +20,7 @@ pub mod group_bus;
 pub mod id;
 pub mod midi_fx;
 pub mod midi_record;
+pub mod mod_matrix;
 pub mod model;
 pub mod patch;
 pub mod persistence;
