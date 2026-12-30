@@ -325,6 +325,7 @@ pub mod peak_pyramid;
 pub mod physical_model_patch;
 pub mod physical_model_studio_bridge;
 pub mod project_alternatives;
+pub mod recording_pipeline;
 pub mod recovery_orchestrator;
 pub mod session_merge_review;
 pub mod spatial_reverb_model;
