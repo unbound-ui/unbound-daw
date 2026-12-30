@@ -221,3 +221,72 @@ fn deterministic_render_and_no_hardcoded_rgba_tokens() {
         Draw2dColor::Token(unbound_ui::theme::Token::NONE)
     );
 }
+
+struct BrowserPreviewApp {
+    state: SoundLibraryBrowserState,
+    theme: DawThemeId,
+    width: f32,
+    height: f32,
+}
+
+impl unbound_app::Application for BrowserPreviewApp {
+    type State = SoundLibraryBrowserState;
+
+    fn init(&mut self, _ctx: &mut unbound_app::AppContext) -> Self::State {
+        self.state.clone()
+    }
+
+    fn reduce(
+        &mut self,
+        _state: &mut Self::State,
+        _event: unbound_app::AppEvent,
+        _ctx: &mut unbound_app::AppContext,
+    ) -> unbound_app::EventOutcome {
+        unbound_app::EventOutcome::new(unbound_app::DirtyFlags::NONE)
+    }
+
+    fn view(&mut self, state: &Self::State, builder: &mut unbound_app::ViewBuilder<'_>) {
+        let rect = Rect::new(0.0, 0.0, self.width, self.height);
+        let cmds = build_sound_library_browser_view(state, rect, self.theme);
+        builder.canvas_draw_list(
+            unbound_app::prelude::ui_key!("sound_library_browser_preview_canvas"),
+            Some(unbound_ui::math::Vec2::new(self.width, self.height)),
+            cmds,
+        );
+    }
+}
+
+#[test]
+fn offscreen_render_four_themes_when_requested() {
+    let Some(out_dir) = std::env::var_os("UNBOUND_SOUND_LIBRARY_SCREENSHOT_DIR") else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(out_dir);
+    let _ = fs::create_dir_all(&dir);
+    let state = SoundLibraryBrowserState::sample_demo_state();
+    let width = 1280u32;
+    let height = 800u32;
+    for theme in DawThemeId::ALL {
+        let app = BrowserPreviewApp {
+            state: state.clone(),
+            theme,
+            width: width as f32,
+            height: height as f32,
+        };
+        let Ok(mut harness) =
+            unbound_app::testing::OffscreenTestHarness::try_new(app, width, height)
+        else {
+            continue;
+        };
+        harness.runtime_mut().set_theme(theme.theme_kind());
+        if let Ok(img) = harness.render_frame(0.0) {
+            let full_rect = Rect::new(0.0, 0.0, width as f32, height as f32);
+            assert!(!img.region_is_uniform(full_rect));
+            let png_path = dir.join(format!(
+                "sound-library-browser-1280x800-{}.png",
+                theme.slug()
+            ));
+            assert!(img.save_png(&png_path).is_ok());
+        }
+    }
+}
