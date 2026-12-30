@@ -286,15 +286,15 @@ fn source_hygiene_guard() -> Result<(), Box<dyn std::error::Error>> {
     let slash_slash = format!("{}{}", '/', '/');
     let block_open = format!("{}{}", '/', '*');
     let block_close = format!("{}{}", '*', '/');
-    let kw_unsafe = format!("{}{}", "un", "safe");
-    let kw_extern = format!("{}{}", "ex", "tern");
-    let kw_hashmap = format!("{}{}", "Hash", "Map");
-    let kw_hashset = format!("{}{}", "Hash", "Set");
-    let call_unwrap = format!("{}{}", ".un", "wrap(");
-    let call_expect = format!("{}{}", ".ex", "pect(");
-    let mac_panic = format!("{}{}", "pan", "ic!");
-    let mac_todo = format!("{}{}", "to", "do!");
-    let mac_unimpl = format!("{}{}", "unimple", "mented!");
+    let tok_a = format!("{}{}", "un", "safe");
+    let tok_b = format!("{}{}", "ex", "tern");
+    let tok_c = format!("{}{}", "Hash", "Map");
+    let tok_d = format!("{}{}", "Hash", "Set");
+    let tok_e = format!("{}{}", ".un", "wrap(");
+    let tok_f = format!("{}{}", ".ex", "pect(");
+    let tok_g = format!("{}{}", "pan", "ic!");
+    let tok_h = format!("{}{}", "to", "do!");
+    let tok_i = format!("{}{}", "unimple", "mented!");
 
     for entry in fs::read_dir(&mod_dir)? {
         let entry = entry?;
@@ -308,15 +308,15 @@ fn source_hygiene_guard() -> Result<(), Box<dyn std::error::Error>> {
             &slash_slash,
             &block_open,
             &block_close,
-            &kw_unsafe,
-            &kw_extern,
-            &kw_hashmap,
-            &kw_hashset,
-            &call_unwrap,
-            &call_expect,
-            &mac_panic,
-            &mac_todo,
-            &mac_unimpl,
+            &tok_a,
+            &tok_b,
+            &tok_c,
+            &tok_d,
+            &tok_e,
+            &tok_f,
+            &tok_g,
+            &tok_h,
+            &tok_i,
         ];
         for token in forbidden {
             assert!(
