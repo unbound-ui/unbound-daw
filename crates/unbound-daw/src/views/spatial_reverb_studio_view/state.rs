@@ -1,33 +1,90 @@
 use std::collections::BTreeMap;
 
 use unbound_daw_audio::SpatialReverbEngineTelemetry;
+use unbound_daw_core::acoustic_ir_synthesizer::{Iso3382Metrics, WaterfallSlice};
+use unbound_daw_core::convolution_reverb_studio::ConvolutionReverbProjectState;
 use unbound_daw_core::spatial_reverb_model::{
     AcousticPlacementSpec, DEFAULT_EAR_SPACING_M, EarlyReflectionSpec, FdnTailSpec,
     RoomGeometrySpec, SPATIAL_REVERB_SCHEMA_VERSION_V1, SpatialReverbProjectState,
     WallMaterialPreset as CoreWallMaterialPreset, WallMaterialSpec,
+    sync_room_geometry_to_conv_spec, synthesize_conv_ir_and_iso3382,
     synthesize_spatial_reverb_ir_package,
 };
-use unbound_daw_dsp::SpatialReverbRtParams;
+use unbound_daw_dsp::partitioned_ir_reverb_dsp::ReverbTelemetrySnapshot as DspConvTelemetrySnapshot;
+use unbound_daw_dsp::{SpatialReverbEngineMode, SpatialReverbRtParams};
 
 use crate::views::acoustic_room_floorplan_ui::{
     AcousticRoomFloorplanIntent, AcousticRoomFloorplanState, DECAY_SPECTRUM_BANDS,
     DecaySpectrumSliceMirror, MAX_DECAY_SPECTRUM_SLICES, MAX_EARLY_REFLECTION_RAYS,
     ReflectionRayMirror, WallMaterialPreset as UiWallMaterialPreset,
 };
+use crate::views::ir_envelope_waterfall_ui::{
+    IrCanvasEvent, IrEnvelopeWaterfallViewState,
+    ReverbTelemetrySnapshot as UiConvTelemetrySnapshot, apply_canvas_event,
+    extract_ir_preview_peaks,
+};
 use crate::views::reverb_decay_console_ui::{
     ConsoleFaderId, ReverbDecayConsoleAction, ReverbDecayConsoleState,
     SPATIALREV_COMBINED_MAX_PRIMITIVES, apply_reverb_decay_console_action,
+};
+use crate::views::reverb_room_designer_ui::{
+    ReverbRoomDesignerUiState, RoomDesignerEvent, apply_room_designer_event,
 };
 use crate::views::studio_theme::ssot::DawThemeId;
 
 pub const SPATIAL_REVERB_STUDIO_COMBINED_BUDGET: usize = 2350;
 pub const SPATIAL_REVERB_STUDIO_HARD_CAP: usize = SPATIALREV_COMBINED_MAX_PRIMITIVES;
 
+const CONV_WATERFALL_SLICE_COUNT: usize = 16;
+const CONV_IR_PREVIEW_BINS: usize = 96;
+const CONV_UI_SYNTH_DURATION_S: f64 = 1.6;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SpatialReverbEngineTab {
+    #[default]
+    HybridSpatialRoom,
+    TrueStereoConvIr,
+}
+
+impl SpatialReverbEngineTab {
+    #[must_use]
+    pub const fn label_zh(self) -> &'static str {
+        match self {
+            Self::HybridSpatialRoom => "混合空间厅堂",
+            Self::TrueStereoConvIr => "真立体声卷积与 IR 设计",
+        }
+    }
+
+    #[must_use]
+    pub const fn to_dsp_mode(self) -> SpatialReverbEngineMode {
+        match self {
+            Self::HybridSpatialRoom => SpatialReverbEngineMode::HybridSpatialRoom,
+            Self::TrueStereoConvIr => SpatialReverbEngineMode::TrueStereoConvIr,
+        }
+    }
+
+    #[must_use]
+    pub const fn from_dsp_mode(mode: SpatialReverbEngineMode) -> Self {
+        match mode {
+            SpatialReverbEngineMode::HybridSpatialRoom => Self::HybridSpatialRoom,
+            SpatialReverbEngineMode::TrueStereoConvIr => Self::TrueStereoConvIr,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpatialReverbStudioState {
     pub theme_id: DawThemeId,
+    pub active_tab: SpatialReverbEngineTab,
     pub floorplan: AcousticRoomFloorplanState,
     pub decay_console: ReverbDecayConsoleState,
+    pub conv_state: ConvolutionReverbProjectState,
+    pub conv_waterfall_ui: IrEnvelopeWaterfallViewState,
+    pub conv_room_designer_ui: ReverbRoomDesignerUiState,
+    pub conv_waterfall_slices: Vec<WaterfallSlice>,
+    pub conv_ir_preview_peaks: Vec<(f32, f32)>,
+    pub conv_iso3382: Iso3382Metrics,
+    pub conv_telemetry: DspConvTelemetrySnapshot,
     pub last_telemetry: SpatialReverbEngineTelemetry,
     pub status_message: String,
     pub seed: u64,
@@ -44,13 +101,38 @@ impl SpatialReverbStudioState {
     pub fn new(theme_id: DawThemeId) -> Self {
         let mut studio = Self {
             theme_id,
+            active_tab: SpatialReverbEngineTab::HybridSpatialRoom,
             floorplan: AcousticRoomFloorplanState::demo_full_load(),
             decay_console: ReverbDecayConsoleState::demo_full_load(theme_id),
+            conv_state: ConvolutionReverbProjectState::default_concert_hall(),
+            conv_waterfall_ui: IrEnvelopeWaterfallViewState::default(),
+            conv_room_designer_ui: ReverbRoomDesignerUiState::default(),
+            conv_waterfall_slices: Vec::new(),
+            conv_ir_preview_peaks: Vec::new(),
+            conv_iso3382: Iso3382Metrics {
+                rt60_t20_s: 1.95,
+                rt60_t30_s: 2.02,
+                edt_s: 1.84,
+                clarity_c80_db: 1.2,
+                definition_d50_pct: 52.0,
+                center_time_ts_ms: 118.0,
+                band_rt60_s: [2.25, 2.15, 2.05, 1.98, 1.82, 1.56],
+            },
+            conv_telemetry: DspConvTelemetrySnapshot {
+                wet_peak_l_db: -12.4,
+                wet_peak_r_db: -13.1,
+                ducking_gain_reduction_db: 2.8,
+                active_crossfade_norm: 0.0,
+                active_ir_frames: 76_800,
+                cpu_load_pct: 3.6,
+            },
             last_telemetry: SpatialReverbEngineTelemetry::initial(),
             status_message: String::from("空间混响声学工作室已就绪"),
             seed: 0x0788_2026,
         };
         studio.refresh_synthesized_acoustics(48_000);
+        studio.sync_conv_room_from_floorplan();
+        studio.refresh_conv_acoustics(48_000);
         studio
     }
 
@@ -59,9 +141,40 @@ impl SpatialReverbStudioState {
         self.decay_console.theme_id = theme_id;
     }
 
+    pub fn set_active_tab(&mut self, tab: SpatialReverbEngineTab) {
+        self.active_tab = tab;
+        self.status_message = match tab {
+            SpatialReverbEngineTab::HybridSpatialRoom => String::from("已切换至混合空间厅堂模式"),
+            SpatialReverbEngineTab::TrueStereoConvIr => {
+                String::from("已切换至真立体声卷积与 IR 设计模式")
+            }
+        };
+    }
+
+    #[must_use]
+    pub fn ui_conv_telemetry(&self) -> UiConvTelemetrySnapshot {
+        UiConvTelemetrySnapshot {
+            wet_peak_l_db: self.conv_telemetry.wet_peak_l_db,
+            wet_peak_r_db: self.conv_telemetry.wet_peak_r_db,
+            ducking_gain_reduction_db: self.conv_telemetry.ducking_gain_reduction_db,
+            active_crossfade_norm: self.conv_telemetry.active_crossfade_norm,
+            active_ir_frames: self.conv_telemetry.active_ir_frames,
+            cpu_load_pct: self.conv_telemetry.cpu_load_pct,
+        }
+    }
+
+    pub fn sync_conv_room_from_floorplan(&mut self) {
+        let core_state = self.build_core_state();
+        self.conv_state.room = sync_room_geometry_to_conv_spec(&core_state);
+        self.conv_state.sculpt.pre_delay_ms = core_state.early.pre_delay_ms;
+        let _ = self.conv_state.validate_and_clamp();
+    }
+
     pub fn apply_floorplan_intent(&mut self, intent: &AcousticRoomFloorplanIntent) {
         self.floorplan.apply_intent(intent);
         self.refresh_synthesized_acoustics(48_000);
+        self.sync_conv_room_from_floorplan();
+        self.refresh_conv_acoustics(48_000);
         self.status_message = self.floorplan.status_message.clone();
     }
 
@@ -69,6 +182,18 @@ impl SpatialReverbStudioState {
         apply_reverb_decay_console_action(&mut self.decay_console, action);
         self.refresh_synthesized_acoustics(48_000);
         self.status_message = self.decay_console.status_message.clone();
+    }
+
+    pub fn apply_conv_canvas_event(&mut self, event: &IrCanvasEvent) {
+        apply_canvas_event(&mut self.conv_state, &mut self.conv_waterfall_ui, event);
+        self.refresh_conv_acoustics(48_000);
+        self.status_message = String::from("已更新真立体声脉冲包络与塑形参数");
+    }
+
+    pub fn apply_conv_room_event(&mut self, event: &RoomDesignerEvent) {
+        apply_room_designer_event(&mut self.conv_state, &mut self.conv_room_designer_ui, event);
+        self.refresh_conv_acoustics(48_000);
+        self.status_message = String::from("已更新真立体声厅堂声学与材质配置");
     }
 
     pub fn sync_telemetry(&mut self, telemetry: SpatialReverbEngineTelemetry) {
@@ -79,6 +204,16 @@ impl SpatialReverbStudioState {
             self.floorplan.telemetry.early_peak_db = telemetry.wet_peak_l_db;
             self.floorplan.telemetry.late_peak_db = telemetry.wet_peak_r_db;
             self.floorplan.telemetry.effective_rt60_mid_s = telemetry.effective_rt60_mid_s;
+            if telemetry.conv_active {
+                self.conv_telemetry = DspConvTelemetrySnapshot {
+                    wet_peak_l_db: telemetry.wet_peak_l_db,
+                    wet_peak_r_db: telemetry.wet_peak_r_db,
+                    ducking_gain_reduction_db: telemetry.conv_ducking_gr_db,
+                    active_crossfade_norm: (1.0 - telemetry.mode_crossfade_norm).clamp(0.0, 1.0),
+                    active_ir_frames: telemetry.conv_ir_frames as usize,
+                    cpu_load_pct: telemetry.conv_cpu_load_pct,
+                };
+            }
         }
     }
 
@@ -121,10 +256,29 @@ impl SpatialReverbStudioState {
         }
     }
 
+    pub fn refresh_conv_acoustics(&mut self, sample_rate: u32) {
+        if let Ok(pkg) = synthesize_conv_ir_and_iso3382(
+            &self.conv_state,
+            sample_rate,
+            CONV_UI_SYNTH_DURATION_S,
+            CONV_WATERFALL_SLICE_COUNT,
+        ) {
+            self.conv_iso3382 = pkg.iso3382;
+            self.conv_waterfall_slices = pkg.waterfall_slices;
+            self.conv_ir_preview_peaks = extract_ir_preview_peaks(&pkg.ir, CONV_IR_PREVIEW_BINS);
+            self.conv_telemetry.active_ir_frames = pkg.ir.frame_count;
+        }
+    }
+
     #[must_use]
     pub fn build_rt_params(&self) -> SpatialReverbRtParams {
         let core_state = self.build_core_state();
-        SpatialReverbRtParams::from_core(&core_state.early, &core_state.tail)
+        SpatialReverbRtParams::from_core_with_conv(
+            &core_state.early,
+            &core_state.tail,
+            self.active_tab.to_dsp_mode(),
+            &self.conv_state.modulation,
+        )
     }
 
     #[must_use]
@@ -253,6 +407,14 @@ impl SpatialReverbStudioState {
             .set_fader_value(ConsoleFaderId::DryWet, state.tail.dry_wet_pct as f32);
         active.params.validate_and_clamp();
         self.refresh_synthesized_acoustics(48_000);
+        self.sync_conv_room_from_floorplan();
+        self.refresh_conv_acoustics(48_000);
+    }
+
+    pub fn load_conv_state(&mut self, conv: &ConvolutionReverbProjectState) {
+        self.conv_state = conv.clone();
+        let _ = self.conv_state.validate_and_clamp();
+        self.refresh_conv_acoustics(48_000);
     }
 }
 

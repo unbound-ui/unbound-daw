@@ -216,10 +216,13 @@ pub enum WorkspaceAction {
     ModularMacroBrowserAction(crate::views::modular_macro_browser_ui::ModularMacroBrowserAction),
     ModularCommitPatch,
     SelectSpatialReverbStudioTab,
+    SpatialReverbSelectEngineTab(crate::views::spatial_reverb_studio_view::SpatialReverbEngineTab),
     SpatialReverbFloorplanIntent(
         crate::views::acoustic_room_floorplan_ui::AcousticRoomFloorplanIntent,
     ),
     SpatialReverbConsoleAction(crate::views::reverb_decay_console_ui::ReverbDecayConsoleAction),
+    SpatialReverbConvCanvasEvent(crate::views::ir_envelope_waterfall_ui::IrCanvasEvent),
+    SpatialReverbConvRoomEvent(crate::views::reverb_room_designer_ui::RoomDesignerEvent),
     SpatialReverbCommitState,
     SelectM6DrawerTab(crate::views::groove_pool::M6DrawerTab),
     ToggleWorkspaceViewMode,

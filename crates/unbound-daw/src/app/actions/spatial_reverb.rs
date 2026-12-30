@@ -2,7 +2,10 @@ use unbound_app::prelude::DirtyFlags;
 
 use crate::app::{DawApp, DawAppState};
 use crate::views::acoustic_room_floorplan_ui::AcousticRoomFloorplanIntent;
+use crate::views::ir_envelope_waterfall_ui::IrCanvasEvent;
 use crate::views::reverb_decay_console_ui::ReverbDecayConsoleAction;
+use crate::views::reverb_room_designer_ui::RoomDesignerEvent;
+use crate::views::spatial_reverb_studio_view::SpatialReverbEngineTab;
 
 impl DawApp {
     pub(crate) fn select_spatial_reverb_studio_tab(&mut self) -> DirtyFlags {
@@ -16,6 +19,26 @@ impl DawApp {
         self.workspace
             .spatial_reverb_studio
             .sync_telemetry(telemetry);
+        DirtyFlags::PAINT | DirtyFlags::LAYOUT
+    }
+
+    pub(crate) fn handle_spatial_reverb_select_engine_tab(
+        &mut self,
+        state: &mut DawAppState,
+        tab: SpatialReverbEngineTab,
+    ) -> DirtyFlags {
+        self.workspace.spatial_reverb_studio.set_active_tab(tab);
+        let rt_params = self.workspace.spatial_reverb_studio.build_rt_params();
+        match self.bridge.spatial_reverb_update_tail_rt(rt_params) {
+            Ok(telemetry) => {
+                self.workspace
+                    .spatial_reverb_studio
+                    .sync_telemetry(telemetry);
+            }
+            Err(err) => {
+                state.notice_message = Some(err.to_string());
+            }
+        }
         DirtyFlags::PAINT | DirtyFlags::LAYOUT
     }
 
@@ -94,6 +117,50 @@ impl DawApp {
                 Err(err) => {
                     state.notice_message = Some(err.to_string());
                 }
+            }
+        }
+        DirtyFlags::PAINT | DirtyFlags::LAYOUT
+    }
+
+    pub(crate) fn handle_spatial_reverb_conv_canvas_event(
+        &mut self,
+        state: &mut DawAppState,
+        event: IrCanvasEvent,
+    ) -> DirtyFlags {
+        self.workspace
+            .spatial_reverb_studio
+            .apply_conv_canvas_event(&event);
+        let rt_params = self.workspace.spatial_reverb_studio.build_rt_params();
+        match self.bridge.spatial_reverb_update_tail_rt(rt_params) {
+            Ok(telemetry) => {
+                self.workspace
+                    .spatial_reverb_studio
+                    .sync_telemetry(telemetry);
+            }
+            Err(err) => {
+                state.notice_message = Some(err.to_string());
+            }
+        }
+        DirtyFlags::PAINT | DirtyFlags::LAYOUT
+    }
+
+    pub(crate) fn handle_spatial_reverb_conv_room_event(
+        &mut self,
+        state: &mut DawAppState,
+        event: RoomDesignerEvent,
+    ) -> DirtyFlags {
+        self.workspace
+            .spatial_reverb_studio
+            .apply_conv_room_event(&event);
+        let rt_params = self.workspace.spatial_reverb_studio.build_rt_params();
+        match self.bridge.spatial_reverb_update_tail_rt(rt_params) {
+            Ok(telemetry) => {
+                self.workspace
+                    .spatial_reverb_studio
+                    .sync_telemetry(telemetry);
+            }
+            Err(err) => {
+                state.notice_message = Some(err.to_string());
             }
         }
         DirtyFlags::PAINT | DirtyFlags::LAYOUT

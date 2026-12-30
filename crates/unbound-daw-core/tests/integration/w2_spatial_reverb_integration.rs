@@ -1,11 +1,17 @@
 use unbound_daw_core::bus::{Actor, BusError, Command, HistoryConfig, Transaction, TransactionBus};
+use unbound_daw_core::convolution_reverb_studio::{
+    CONVOLUTION_REVERB_STUDIO_EXTENSION_KEY, ConvolutionReverbProjectState,
+    store_project_convolution_reverb,
+};
 use unbound_daw_core::id::TransactionId;
 use unbound_daw_core::model::Project;
 use unbound_daw_core::patch::{NodeKindId, NodeRegistry, NodeSpec, NonEmptyString};
 use unbound_daw_core::spatial_reverb_model::{
     SPATIAL_REVERB_EXTENSION_KEY, SPATIAL_REVERB_ISOLATED_SIBLING_KEYS, SpatialReverbProjectState,
-    WallFace, WallMaterialPreset, WallMaterialSpec, load_project_spatial_reverb_optional,
+    WallFace, WallMaterialPreset, WallMaterialSpec, analyze_spatial_reverb_iso3382,
+    load_project_spatial_or_conv_reverb, load_project_spatial_reverb_optional,
     spatial_reverb_extension_descriptor, spatial_reverb_health_check,
+    store_project_spatial_and_conv_reverb, sync_room_geometry_to_conv_spec,
     synthesize_spatial_reverb_ir_package,
 };
 use unbound_daw_core::timebase::{BeatUnit, BpmMilli, TimeSignature, Timebase};
@@ -153,6 +159,7 @@ fn w2_spatial_reverb_rejects_invalid_state_and_preserves_siblings() {
     assert!(health.ir_synth_valid);
     assert!(health.ray_count > 0);
     assert!(health.partition_count > 0);
+    assert!(health.iso3382_metrics.is_some());
     assert!(health.diagnostic.is_none());
     assert_eq!(
         health.coexisting_other_keys.len(),
@@ -170,4 +177,62 @@ fn w2_spatial_reverb_rejects_invalid_state_and_preserves_siblings() {
         pkg_b.partitions.partition_count
     );
     assert_eq!(pkg_a.decay_slices.len(), 16);
+}
+
+#[test]
+fn w2_spatial_reverb_dual_key_compat_room_sync_and_iso3382() {
+    let mut spatial = SpatialReverbProjectState::default_concert_hall();
+    spatial.room.length_m = 32.0;
+    spatial.room.width_m = 18.5;
+    spatial.room.height_m = 13.0;
+    spatial.room.wall_materials[WallFace::Back.index()] =
+        WallMaterialSpec::from_preset(WallMaterialPreset::HeavyVelvet);
+
+    let conv_room = sync_room_geometry_to_conv_spec(&spatial);
+    assert!((conv_room.length_m - 32.0).abs() < 1e-6);
+    assert!((conv_room.width_m - 18.5).abs() < 1e-6);
+    assert!((conv_room.height_m - 13.0).abs() < 1e-6);
+    assert!(conv_room.walls[WallFace::Back.index()].alpha[3] > 0.5);
+
+    let iso = analyze_spatial_reverb_iso3382(&spatial, 48_000).expect("iso3382 metrics");
+    assert!(iso.rt60_t30_s.is_finite() && iso.rt60_t30_s > 0.1);
+    assert!(iso.edt_s.is_finite() && iso.edt_s > 0.0);
+    assert!(iso.definition_d50_pct.is_finite());
+
+    let mut legacy_conv_project = Project::new(
+        NonEmptyString::new("仅卷积键旧工程兼容").expect("name"),
+        default_timebase(),
+    );
+    let mut conv_state = ConvolutionReverbProjectState::default_concert_hall();
+    conv_state.room.length_m = 29.0;
+    store_project_convolution_reverb(&mut legacy_conv_project, &conv_state)
+        .expect("store conv only");
+
+    let dual_from_conv = load_project_spatial_or_conv_reverb(&legacy_conv_project)
+        .expect("load dual from conv")
+        .expect("dual present");
+    assert!(dual_from_conv.primary_conv_mode);
+    assert!((dual_from_conv.conv.room.length_m - 29.0).abs() < 1e-6);
+    assert!((dual_from_conv.spatial.room.length_m - 29.0).abs() < 1e-6);
+
+    let mut dual_project = Project::new(
+        NonEmptyString::new("双键同步持久化测试").expect("name"),
+        default_timebase(),
+    );
+    store_project_spatial_and_conv_reverb(&mut dual_project, Some(&spatial), Some(&conv_state))
+        .expect("store dual");
+    assert!(
+        dual_project
+            .extra_fields
+            .contains_key(SPATIAL_REVERB_EXTENSION_KEY)
+    );
+    assert!(
+        dual_project
+            .extra_fields
+            .contains_key(CONVOLUTION_REVERB_STUDIO_EXTENSION_KEY)
+    );
+    let health = spatial_reverb_health_check(&dual_project);
+    assert!(health.present);
+    assert!(health.conv_reverb_present);
+    assert!(health.iso3382_metrics.is_some());
 }
