@@ -384,6 +384,20 @@ impl MixSnapshotLayout {
         let w = safe_dim(bounds.size.x);
         let h = safe_dim(bounds.size.y);
         let root_rect = Rect::new(ox, oy, w, h);
+        if w <= 0.0 || h <= 0.0 {
+            let empty = Rect::new(ox, oy, 0.0, 0.0);
+            return Self {
+                root_rect,
+                header_rect: empty,
+                grid_rect: empty,
+                slot_rects: [empty; SNAPSHOT_COUNT],
+                morph_panel_rect: empty,
+                morph_track_rect: empty,
+                morph_thumb_rect: empty,
+                diff_panel_rect: empty,
+                diff_bar_rects: [empty; DIFF_PARAM_COUNT],
+            };
+        }
 
         let pad = (w.min(h) * 0.02).clamp(0.0, 12.0);
         let gap = (w.min(h) * 0.016).clamp(0.0, 10.0);
@@ -434,23 +448,29 @@ impl MixSnapshotLayout {
             idx += 1;
         }
 
-        let track_h = 10.0_f32.min(morph_panel_rect.size.y * 0.3).max(4.0);
         let track_w = (morph_panel_rect.size.x - inner_pad * 2.0).max(0.0);
         let track_x = morph_panel_rect.origin.x + inner_pad;
-        let track_y = morph_panel_rect.origin.y + (morph_panel_rect.size.y - track_h) * 0.62;
-        let morph_track_rect = Rect::new(track_x, track_y, track_w, track_h);
-
-        let clean_morph = if state.morph.is_finite() {
-            state.morph.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let thumb_w = 18.0_f32.min(track_w.max(1.0));
-        let thumb_h = (track_h + 12.0).min(morph_panel_rect.size.y.max(4.0));
-        let travel = (track_w - thumb_w).max(0.0);
-        let thumb_x = track_x + travel * clean_morph;
-        let thumb_y = track_y + (track_h - thumb_h) * 0.5;
-        let morph_thumb_rect = Rect::new(thumb_x, thumb_y, thumb_w, thumb_h);
+        let (morph_track_rect, morph_thumb_rect) =
+            if track_w <= 0.0 || morph_panel_rect.size.y <= 0.0 {
+                let empty = Rect::new(track_x, morph_panel_rect.origin.y, 0.0, 0.0);
+                (empty, empty)
+            } else {
+                let track_h = 10.0_f32.min(morph_panel_rect.size.y * 0.3).max(4.0);
+                let track_y =
+                    morph_panel_rect.origin.y + (morph_panel_rect.size.y - track_h) * 0.62;
+                let track_rect = Rect::new(track_x, track_y, track_w, track_h);
+                let clean_morph = if state.morph.is_finite() {
+                    state.morph.clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let thumb_w = 18.0_f32.min(track_w);
+                let thumb_h = (track_h + 12.0).min(morph_panel_rect.size.y);
+                let travel = (track_w - thumb_w).max(0.0);
+                let thumb_x = track_x + travel * clean_morph;
+                let thumb_y = track_y + (track_h - thumb_h) * 0.5;
+                (track_rect, Rect::new(thumb_x, thumb_y, thumb_w, thumb_h))
+            };
 
         let diff_title_h = 20.0_f32.min(diff_panel_rect.size.y * 0.3);
         let diff_inner_x = diff_panel_rect.origin.x + inner_pad;
@@ -955,7 +975,13 @@ pub fn hit_test_mix_snapshot_panel(
     point: Vec2,
     state: &MixSnapshotPanelState,
 ) -> Option<MixSnapshotHit> {
-    if !point.x.is_finite() || !point.y.is_finite() {
+    if !point.x.is_finite()
+        || !point.y.is_finite()
+        || !bounds.size.x.is_finite()
+        || !bounds.size.y.is_finite()
+        || bounds.size.x <= 0.0
+        || bounds.size.y <= 0.0
+    {
         return None;
     }
     let clean = state.sanitized();

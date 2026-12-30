@@ -73,6 +73,33 @@ fn zero_bounds_produces_no_draw_commands() {
 }
 
 #[test]
+fn degenerate_bounds_do_not_hit_morph_thumb() {
+    let state = MixSnapshotPanelState::default();
+    let cases = [
+        Rect::new(0.0, 0.0, 0.0, 0.0),
+        Rect::new(10.0, 20.0, 0.0, 0.0),
+        Rect::new(0.0, 0.0, -5.0, 100.0),
+        Rect::new(0.0, 0.0, 100.0, 0.0),
+        Rect::new(0.0, 0.0, f32::NAN, 100.0),
+    ];
+    for bounds in cases {
+        let layout = MixSnapshotLayout::compute(bounds, &state);
+        assert!(layout.morph_thumb_rect.size.x <= 0.0);
+        assert!(layout.morph_thumb_rect.size.y <= 0.0);
+        assert!(layout.morph_track_rect.size.x <= 0.0);
+        assert!(layout.morph_track_rect.size.y <= 0.0);
+        assert_eq!(
+            hit_test_mix_snapshot_panel(bounds, Vec2::new(bounds.origin.x, bounds.origin.y), &state),
+            None
+        );
+        assert_eq!(
+            hit_test_mix_snapshot_panel(bounds, Vec2::new(0.0, 0.0), &state),
+            None
+        );
+    }
+}
+
+#[test]
 fn hit_tests_slots_morph_and_diff_bars() {
     let bounds = Rect::new(0.0, 0.0, 640.0, 420.0);
     let mut state = MixSnapshotPanelState::default();
