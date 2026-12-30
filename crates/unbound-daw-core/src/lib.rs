@@ -9,6 +9,7 @@ pub mod audio_to_patch;
 pub mod automation;
 pub mod automix;
 pub mod autosave;
+pub mod autosave_runtime;
 pub mod bundle;
 pub mod bus;
 pub mod comping;

@@ -20,6 +20,7 @@ const FNV1A_64_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV1A_64_PRIME: u64 = 0x0000_0100_0000_01b3;
 const MANIFEST_FILE_NAME: &str = "manifest.json";
 const BACKUPS_DIR_NAME: &str = "backups";
+const RECOVERED_PROJECT_KEY_FALLBACK: &str = "recovered-session";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AutosavePolicy {
@@ -163,9 +164,9 @@ pub fn write_autosave_slot(
         source,
     })?;
 
-    let mut manifest = match read_manifest_if_exists(slot_dir)? {
-        Some(existing) => existing,
-        None => AutosaveManifest {
+    let mut manifest = match read_manifest_if_exists(slot_dir) {
+        Ok(Some(existing)) => existing,
+        Ok(None) | Err(_) => AutosaveManifest {
             manifest_version: AUTOSAVE_MANIFEST_VERSION_V1,
             project_key: project_key.to_owned(),
             project_name: project.name.as_str().to_owned(),
@@ -241,13 +242,111 @@ pub fn mark_clean_shutdown(
     write_manifest_atomic(slot_dir, &manifest)
 }
 
+pub fn rebuild_autosave_manifest_from_disk(
+    slot_dir: &Path,
+    registry: &dyn NodeRegistry,
+) -> Result<Option<(AutosaveManifest, usize)>, AutosaveError> {
+    let read_dir = match fs::read_dir(slot_dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(AutosaveError::Io {
+                path: slot_dir.to_path_buf(),
+                source,
+            });
+        }
+    };
+
+    let mut disk_slots: Vec<(u64, String)> = Vec::new();
+    for entry in read_dir {
+        let entry = entry.map_err(|source| AutosaveError::Io {
+            path: slot_dir.to_path_buf(),
+            source,
+        })?;
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        if let Some(sequence) = parse_autosave_slot_sequence(name_str) {
+            disk_slots.push((sequence, name_str.to_owned()));
+        }
+    }
+
+    if disk_slots.is_empty() {
+        return Ok(None);
+    }
+
+    disk_slots.sort_by_key(|(seq, _)| *seq);
+
+    let mut valid_slots = Vec::new();
+    let mut skipped_corrupt = 0_usize;
+    let mut max_seq = 0_u64;
+    let mut latest_project_name = String::new();
+
+    for (sequence, relative_file_name) in disk_slots {
+        max_seq = max_seq.max(sequence);
+        let slot_path = slot_dir.join(&relative_file_name);
+        let Ok(bytes) = fs::read(&slot_path) else {
+            skipped_corrupt += 1;
+            continue;
+        };
+        let Ok(text) = std::str::from_utf8(&bytes) else {
+            skipped_corrupt += 1;
+            continue;
+        };
+        let Ok(outcome) = decode_json(text, registry) else {
+            skipped_corrupt += 1;
+            continue;
+        };
+        latest_project_name = outcome.project.name.as_str().to_owned();
+        valid_slots.push(AutosaveSlotEntry {
+            slot_id: sequence,
+            sequence,
+            project_revision: outcome.project.revision,
+            saved_at_unix_ms: 0,
+            byte_len: bytes.len() as u64,
+            fnv1a_64_checksum: fnv1a_64(&bytes),
+            relative_file_name,
+        });
+    }
+
+    if valid_slots.is_empty() {
+        return Ok(None);
+    }
+
+    let manifest = AutosaveManifest {
+        manifest_version: AUTOSAVE_MANIFEST_VERSION_V1,
+        project_key: RECOVERED_PROJECT_KEY_FALLBACK.to_owned(),
+        project_name: latest_project_name,
+        source_project_path: None,
+        clean_shutdown: false,
+        last_clean_revision: None,
+        next_sequence: max_seq.saturating_add(1),
+        slots: valid_slots,
+    };
+
+    Ok(Some((manifest, skipped_corrupt)))
+}
+
 pub fn detect_recovery_candidate(
     slot_dir: &Path,
     registry: &dyn NodeRegistry,
 ) -> Result<Option<RecoveryCandidate>, AutosaveError> {
-    let Some(manifest) = read_manifest_if_exists(slot_dir)? else {
-        return Ok(None);
+    let (manifest, rebuilt_skipped) = match read_manifest_if_exists(slot_dir) {
+        Ok(Some(manifest)) => (manifest, 0_usize),
+        Ok(None) => match rebuild_autosave_manifest_from_disk(slot_dir, registry)? {
+            Some(rebuilt) => rebuilt,
+            None => return Ok(None),
+        },
+        Err(AutosaveError::Json(_) | AutosaveError::UnsupportedManifestVersion { .. }) => {
+            match rebuild_autosave_manifest_from_disk(slot_dir, registry)? {
+                Some(rebuilt) => rebuilt,
+                None => return Ok(None),
+            }
+        }
+        Err(err) => return Err(err),
     };
+
     if manifest.slots.is_empty() {
         return Ok(None);
     }
@@ -264,7 +363,7 @@ pub fn detect_recovery_candidate(
     let mut ordered_slots = manifest.slots.clone();
     ordered_slots.sort_by_key(|a| std::cmp::Reverse(a.sequence));
 
-    let mut skipped_corrupt_slots = 0_usize;
+    let mut skipped_corrupt_slots = rebuilt_skipped;
     for slot in ordered_slots {
         if !is_safe_relative_file_name(&slot.relative_file_name) {
             skipped_corrupt_slots += 1;
@@ -306,7 +405,7 @@ pub fn apply_recovery_action(
             })
         }
         RecoveryAction::Discard => {
-            let Some(mut manifest) = read_manifest_if_exists(slot_dir)? else {
+            let Some(mut manifest) = read_or_rebuild_manifest(slot_dir, registry)? else {
                 return Ok(RecoveryOutcome::Discarded { removed_slots: 0 });
             };
             let removed_slots = clear_active_slots(slot_dir, &mut manifest);
@@ -338,8 +437,8 @@ pub fn apply_recovery_action(
                 source,
             })?;
 
-            let mut manifest =
-                read_manifest_if_exists(slot_dir)?.ok_or(AutosaveError::NoRecoveryCandidate)?;
+            let mut manifest = read_or_rebuild_manifest(slot_dir, registry)?
+                .ok_or(AutosaveError::NoRecoveryCandidate)?;
             let removed_slots = clear_active_slots(slot_dir, &mut manifest);
             manifest.clean_shutdown = true;
             manifest.last_clean_revision = Some(candidate.project_revision);
@@ -351,6 +450,28 @@ pub fn apply_recovery_action(
             })
         }
     }
+}
+
+fn read_or_rebuild_manifest(
+    slot_dir: &Path,
+    registry: &dyn NodeRegistry,
+) -> Result<Option<AutosaveManifest>, AutosaveError> {
+    match read_manifest_if_exists(slot_dir) {
+        Ok(Some(manifest)) => Ok(Some(manifest)),
+        Ok(None)
+        | Err(AutosaveError::Json(_) | AutosaveError::UnsupportedManifestVersion { .. }) => {
+            Ok(rebuild_autosave_manifest_from_disk(slot_dir, registry)?.map(|(m, _)| m))
+        }
+        Err(err) => Err(err),
+    }
+}
+
+fn parse_autosave_slot_sequence(file_name: &str) -> Option<u64> {
+    let rest = file_name.strip_prefix("slot-")?;
+    let stem = rest.strip_suffix(".udaw.autosave.json")?;
+    let (seq_part, rev_part) = stem.split_once("-rev")?;
+    let _rev = rev_part.parse::<u64>().ok()?;
+    seq_part.parse::<u64>().ok()
 }
 
 fn validate_project_key(project_key: &str) -> Result<(), AutosaveError> {

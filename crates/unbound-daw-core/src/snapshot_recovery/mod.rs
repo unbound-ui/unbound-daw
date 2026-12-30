@@ -90,12 +90,17 @@ pub use codec::{
     compress_bytes, compute_json_delta, decompress_bytes, encode_canonical_envelope_bytes,
     encode_frame_bytes,
 };
-pub use journal::{ManifestEntry, RetentionPolicy, SnapshotJournal, SnapshotManifest};
+pub use journal::{
+    ManifestEntry, RetentionPolicy, SnapshotJournal, SnapshotManifest, read_manifest_file,
+    write_manifest_file,
+};
 pub use recovery::{
-    RecoveryReport, recover_and_commit_target, recover_latest_healthy, recover_to_checkpoint,
-    scan_healthy_checkpoints,
+    RecoveryReport, SelfHealedRecoveryReport, recover_and_commit_target, recover_latest_healthy,
+    recover_latest_healthy_with_self_heal, recover_to_checkpoint, scan_healthy_checkpoints,
 };
 pub use verify::{
     ChainScanReport, DecodedFrame, FrameVerificationIssue, HealthyCheckpoint,
-    diagnose_checkpoint_chain, verify_frame_bytes, verify_project_envelope_json,
+    ManifestRebuildReport, diagnose_checkpoint_chain, load_or_rebuild_manifest,
+    parse_frame_file_name, rebuild_manifest_from_disk, verify_frame_bytes,
+    verify_project_envelope_json,
 };
