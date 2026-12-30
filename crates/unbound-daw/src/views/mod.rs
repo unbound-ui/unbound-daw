@@ -1454,6 +1454,7 @@ pub mod tuning_keyboard_panel_ui;
 
 pub mod adaptive_music_graph_ui;
 pub mod articulation_lane_canvas_ui;
+pub mod console_bus_rack_ui;
 pub mod drum_trigger_mixer_ui;
 pub mod drum_trigger_waveform_ui;
 pub mod expression_map_matrix_ui;
