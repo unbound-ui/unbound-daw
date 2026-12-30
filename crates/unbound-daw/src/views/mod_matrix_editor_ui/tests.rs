@@ -87,8 +87,11 @@ fn pagination_and_filtering_behave_deterministically() {
 #[test]
 fn hit_testing_covers_controls_and_slot_actions() {
     let snapshot = build_sample_snapshot(4);
-    let output =
-        render_mod_matrix_editor(&snapshot, Vec2::new(1280.0, 720.0), DawThemeId::HighContrast);
+    let output = render_mod_matrix_editor(
+        &snapshot,
+        Vec2::new(1280.0, 720.0),
+        DawThemeId::HighContrast,
+    );
 
     let target_cases = [
         ModMatrixHitTarget::FilterTab(ModSlotFilter::All),
@@ -112,14 +115,14 @@ fn hit_testing_covers_controls_and_slot_actions() {
         let found = output.hit_regions.iter().find(|r| r.target == target);
         assert!(found.is_some());
         if let Some(region) = found {
-            assert_eq!(hit_test(&output.hit_regions, center_of(region.rect)), Some(target));
+            assert_eq!(
+                hit_test(&output.hit_regions, center_of(region.rect)),
+                Some(target)
+            );
         }
     }
 
-    assert_eq!(
-        hit_test(&output.hit_regions, Vec2::new(-10.0, -10.0)),
-        None
-    );
+    assert_eq!(hit_test(&output.hit_regions, Vec2::new(-10.0, -10.0)), None);
     assert_eq!(
         hit_test(&output.hit_regions, Vec2::new(f32::NAN, 10.0)),
         None

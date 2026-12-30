@@ -18,10 +18,10 @@ use crate::views::mod_matrix_editor_ui::copy::{
     COPY_FILTER_MUTED, COPY_FOOTER_RANGE_MINUS, COPY_FOOTER_RANGE_PLUS, COPY_FOOTER_RANGE_ZERO,
     COPY_PANEL_SUBTITLE, COPY_PANEL_TITLE, COPY_POLARITY_BIPOLAR, COPY_POLARITY_UNIPOLAR,
     COPY_SRC_AFTERTOUCH, COPY_SRC_ENVELOPE, COPY_SRC_LFO, COPY_SRC_MACRO_KNOB, COPY_SRC_MOD_WHEEL,
-    COPY_SRC_SIDECHAIN, COPY_SRC_VELOCITY, COPY_STATE_ENABLED, COPY_STATE_MUTED,
-    COPY_THEME_DARK, COPY_THEME_HIGH_CONTRAST, COPY_THEME_LIGHT, COPY_THEME_WARM,
-    format_budget_readout, format_page_indicator, format_signed_depth_percent, format_slot_number,
-    format_source_label, format_summary_counts,
+    COPY_SRC_SIDECHAIN, COPY_SRC_VELOCITY, COPY_STATE_ENABLED, COPY_STATE_MUTED, COPY_THEME_DARK,
+    COPY_THEME_HIGH_CONTRAST, COPY_THEME_LIGHT, COPY_THEME_WARM, format_budget_readout,
+    format_page_indicator, format_signed_depth_percent, format_slot_number, format_source_label,
+    format_summary_counts,
 };
 use crate::views::studio_theme::ssot::{DawThemeId, StudioThemeTokens};
 
@@ -779,7 +779,12 @@ fn push_slot_row(
             tokens.status.collab_diff.to_draw2d()
         };
         cmds.push(Draw2dCommand::RoundedRect {
-            rect: Rect::new(fill_x, bar_rect.origin.y + 2.0, fill_w, bar_rect.size.y - 4.0),
+            rect: Rect::new(
+                fill_x,
+                bar_rect.origin.y + 2.0,
+                fill_w,
+                bar_rect.size.y - 4.0,
+            ),
             radii: [3.0; 4],
             fill: fill_color,
             stroke: transparent_stroke(),
@@ -801,7 +806,12 @@ fn push_slot_row(
 
     let depth_text = format_signed_depth_percent(effective);
     cmds.push(Draw2dCommand::text(
-        Rect::new(bar_rect.origin.x + bar_rect.size.x + 6.0, pill_y + 4.0, value_w, 16.0),
+        Rect::new(
+            bar_rect.origin.x + bar_rect.size.x + 6.0,
+            pill_y + 4.0,
+            value_w,
+            16.0,
+        ),
         &depth_text,
         10.0,
         text_primary,
@@ -943,9 +953,8 @@ fn push_footer(
         rect: next_rect,
     });
 
-    let legend = format!(
-        "{COPY_FOOTER_RANGE_MINUS} · {COPY_FOOTER_RANGE_ZERO} · {COPY_FOOTER_RANGE_PLUS}"
-    );
+    let legend =
+        format!("{COPY_FOOTER_RANGE_MINUS} · {COPY_FOOTER_RANGE_ZERO} · {COPY_FOOTER_RANGE_PLUS}");
     let budget_text = format_budget_readout(estimated_primitives, MOD_MATRIX_EDITOR_MAX_PRIMITIVES);
     let budget_x = (rect.origin.x + rect.size.x - 126.0).max(next_rect.origin.x + 76.0);
     cmds.push(Draw2dCommand::text(
@@ -1007,7 +1016,13 @@ pub fn render_mod_matrix_editor(
         muted_count,
         snapshot.slots.len().min(MAX_MOD_MATRIX_SLOTS),
     );
-    push_toolbar(&mut commands, &mut hit_regions, &layout, tokens, snapshot.filter);
+    push_toolbar(
+        &mut commands,
+        &mut hit_regions,
+        &layout,
+        tokens,
+        snapshot.filter,
+    );
     push_table_header(&mut commands, &layout, tokens);
 
     commands.push(Draw2dCommand::RoundedRect {
@@ -1044,9 +1059,10 @@ pub fn render_mod_matrix_editor(
         ));
     } else {
         let row_gap = 4.0;
-        let max_row_h = ((layout.body.size.y - 12.0 - row_gap * (MOD_MATRIX_PAGE_SIZE as f32 - 1.0))
-            / MOD_MATRIX_PAGE_SIZE as f32)
-            .clamp(24.0, 46.0);
+        let max_row_h =
+            ((layout.body.size.y - 12.0 - row_gap * (MOD_MATRIX_PAGE_SIZE as f32 - 1.0))
+                / MOD_MATRIX_PAGE_SIZE as f32)
+                .clamp(24.0, 46.0);
         let mut ry = layout.body.origin.y + 6.0;
         for slot in visible {
             let row_rect = Rect::new(
