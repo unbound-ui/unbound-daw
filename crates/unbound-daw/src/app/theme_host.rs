@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use unbound_app::capability::ThemeCapabilityService;
 use unbound_app::theme_editor_window::{
@@ -27,10 +28,44 @@ use unbound_ui::theme::{
 use unbound_ui::theme_editor::create_theme_editor_app_factory;
 
 use crate::app::DawApp;
+use crate::views::studio_theme::ssot::{DawThemeId, StudioThemeTokens, tokens_for};
 
 pub const ENV_UNBOUND_DAW_THEME_FILE: &str = "UNBOUND_DAW_THEME_FILE";
 pub const DAW_APP_DISPLAY_TITLE: &str = "Unbound DAW";
 pub const DAW_THEME_FILE_NAME: &str = "studio-theme.json";
+pub const DAW_THEME_HOST_STATE_SCHEMA_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DawThemeHostState {
+    pub schema_version: u32,
+    pub theme_id: DawThemeId,
+    pub transparency_enabled: bool,
+}
+
+impl Default for DawThemeHostState {
+    fn default() -> Self {
+        Self {
+            schema_version: DAW_THEME_HOST_STATE_SCHEMA_VERSION,
+            theme_id: DawThemeId::Dark,
+            transparency_enabled: true,
+        }
+    }
+}
+
+impl DawThemeHostState {
+    #[must_use]
+    pub const fn new(theme_id: DawThemeId, transparency_enabled: bool) -> Self {
+        Self {
+            schema_version: DAW_THEME_HOST_STATE_SCHEMA_VERSION,
+            theme_id,
+            transparency_enabled: if theme_id.is_high_contrast() {
+                false
+            } else {
+                transparency_enabled
+            },
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DawThemePreset {
@@ -83,6 +118,15 @@ impl DawThemePreset {
             ThemeKind::Dark => Self::MidnightStudio,
             ThemeKind::Light => Self::DaylightStudio,
             ThemeKind::HighContrast => Self::HighContrastSafe,
+        }
+    }
+
+    #[must_use]
+    pub const fn for_daw_theme(id: DawThemeId) -> Self {
+        match id {
+            DawThemeId::Dark | DawThemeId::WarmAnalog => Self::MidnightStudio,
+            DawThemeId::Light => Self::DaylightStudio,
+            DawThemeId::HighContrast => Self::HighContrastSafe,
         }
     }
 
@@ -382,6 +426,7 @@ pub struct DawThemeHost {
     editor_bridge: ThemeEditorBridge,
     capability_service: ThemeCapabilityService,
     owned_windows: OwnedWindowRegistry,
+    active_daw_theme: DawThemeId,
     mutation_pending: Arc<AtomicBool>,
     pending_theme_dirty: Arc<Mutex<ThemeDirtyFlags>>,
     synced_revision: Option<ThemeRevision>,
@@ -451,6 +496,7 @@ impl DawThemeHost {
             editor_bridge,
             capability_service,
             owned_windows: OwnedWindowRegistry::new(),
+            active_daw_theme: DawThemeId::from_theme_kind(initial_theme),
             mutation_pending,
             pending_theme_dirty,
             synced_revision: None,
@@ -552,6 +598,7 @@ impl DawThemeHost {
         preset: DawThemePreset,
     ) -> Result<ThemeUpdateOutcome, ThemeStoreError> {
         let target_kind = preset.theme_kind();
+        self.active_daw_theme = DawThemeId::from_theme_kind(target_kind);
         let mut resolve_ctx = self.store.resolve_context()?;
         resolve_ctx.a11y.theme_kind = target_kind;
         let _ = self.store.set_resolve_context(resolve_ctx)?;
@@ -566,6 +613,7 @@ impl DawThemeHost {
         kind: ThemeKind,
         transparency_enabled: bool,
     ) -> Result<ThemeUpdateOutcome, ThemeStoreError> {
+        self.active_daw_theme = DawThemeId::from_theme_kind(kind);
         let mut resolve_ctx = self.store.resolve_context()?;
         resolve_ctx.a11y = AccessibilityContext::new(kind, transparency_enabled);
         let _ = self.store.set_resolve_context(resolve_ctx)?;
@@ -598,39 +646,77 @@ impl DawThemeHost {
         Ok(outcome)
     }
 
-    pub fn apply_studio_theme_id(
+    #[must_use]
+    pub const fn active_daw_theme(&self) -> DawThemeId {
+        self.active_daw_theme
+    }
+
+    #[must_use]
+    pub const fn active_tokens(&self) -> &'static StudioThemeTokens {
+        tokens_for(self.active_daw_theme)
+    }
+
+    #[must_use]
+    pub fn export_host_state(&self) -> DawThemeHostState {
+        let transparency_enabled = self
+            .store
+            .resolve_context()
+            .map(|ctx| ctx.a11y.system_transparency_enabled)
+            .unwrap_or(!self.active_daw_theme.is_high_contrast());
+        DawThemeHostState::new(self.active_daw_theme, transparency_enabled)
+    }
+
+    pub fn restore_host_state(
         &mut self,
-        id: crate::views::studio_theme::preset::StudioThemeId,
+        state: &DawThemeHostState,
     ) -> Result<(ThemeUpdateOutcome, DirtyFlags), ThemeStoreError> {
-        use crate::views::studio_theme::preset::StudioThemeId;
+        let (outcome, dirty) = self.apply_daw_theme(state.theme_id)?;
+        let mut resolve_ctx = self.store.resolve_context()?;
+        resolve_ctx.a11y = AccessibilityContext::new(
+            state.theme_id.theme_kind(),
+            if state.theme_id.is_high_contrast() {
+                false
+            } else {
+                state.transparency_enabled
+            },
+        );
+        let _ = self.store.set_resolve_context(resolve_ctx)?;
+        Ok((outcome, dirty))
+    }
+
+    pub fn apply_daw_theme(
+        &mut self,
+        id: DawThemeId,
+    ) -> Result<(ThemeUpdateOutcome, DirtyFlags), ThemeStoreError> {
+        let tokens = tokens_for(id);
         let current_kind = self
             .store
             .resolved()
             .map(|r| r.theme_kind)
             .unwrap_or(ThemeKind::Dark);
         let outcome = match id {
-            StudioThemeId::MidnightStudio => {
+            DawThemeId::Dark => {
                 if current_kind == ThemeKind::Dark {
-                    self.apply_color_only_patch(Some([0.19, 0.56, 0.96, 1.0]), BTreeMap::new())?
+                    self.apply_color_only_patch(Some(tokens.accent_srgb_f32()), BTreeMap::new())?
                 } else {
                     self.apply_preset(DawThemePreset::MidnightStudio)?
                 }
             }
-            StudioThemeId::WarmAnalog => {
+            DawThemeId::Light => self.apply_preset(DawThemePreset::DaylightStudio)?,
+            DawThemeId::WarmAnalog => {
                 let mut overrides = BTreeMap::new();
-                overrides.insert("surface".to_string(), [0.11, 0.095, 0.085, 1.0]);
-                overrides.insert("surface_raised".to_string(), [0.15, 0.13, 0.115, 1.0]);
+                overrides.insert("surface".to_string(), tokens.surface_panel_srgb_f32());
+                overrides.insert("surface_raised".to_string(), tokens.surface_card_srgb_f32());
                 if current_kind == ThemeKind::Dark {
-                    self.apply_color_only_patch(Some([0.90, 0.56, 0.24, 1.0]), overrides)?
+                    self.apply_color_only_patch(Some(tokens.accent_srgb_f32()), overrides)?
                 } else {
                     let _ = self.apply_preset(DawThemePreset::MidnightStudio)?;
-                    self.apply_color_only_patch(Some([0.90, 0.56, 0.24, 1.0]), overrides)?
+                    self.apply_color_only_patch(Some(tokens.accent_srgb_f32()), overrides)?
                 }
             }
-            StudioThemeId::DaylightHighContrast => {
-                self.apply_preset(DawThemePreset::DaylightStudio)?
-            }
+            DawThemeId::HighContrast => self.apply_preset(DawThemePreset::HighContrastSafe)?,
         };
+        self.active_daw_theme = id;
         let dirty = if outcome
             .dirty_flags
             .contains(ThemeDirtyFlags::LAYOUT_METRICS)
@@ -640,6 +726,13 @@ impl DawThemeHost {
             DirtyFlags::THEME_LUT | DirtyFlags::PAINT
         };
         Ok((outcome, dirty))
+    }
+
+    pub fn apply_studio_theme_id(
+        &mut self,
+        id: crate::views::studio_theme::preset::StudioThemeId,
+    ) -> Result<(ThemeUpdateOutcome, DirtyFlags), ThemeStoreError> {
+        self.apply_daw_theme(DawThemeId::from_studio_theme_id(id))
     }
 
     pub fn invoke_theme_capability(
