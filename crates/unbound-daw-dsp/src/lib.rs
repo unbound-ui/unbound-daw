@@ -274,3 +274,4 @@ pub mod truepeak_limiter_dsp;
 pub mod vocal_harmony_engine_dsp;
 
 pub mod modular_rack_engine_dsp;
+pub mod waveguide_string_dsp;
