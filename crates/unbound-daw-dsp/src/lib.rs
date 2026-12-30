@@ -271,3 +271,5 @@ pub mod session_launch_engine_dsp;
 pub mod tape_console_dsp;
 pub mod truepeak_limiter_dsp;
 pub mod vocal_harmony_engine_dsp;
+
+pub mod modular_rack_engine_dsp;
