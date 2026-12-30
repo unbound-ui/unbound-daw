@@ -9,6 +9,7 @@ use crate::audio_slicing::{AudioSlicePlan, AudioSlicingCommand};
 use crate::automation::{AutomationLane, AutomationPoint, ModulationRoute, Modulator};
 use crate::comping::{CompingCommand, TakeLaneGroupId};
 use crate::diff::ProjectDiff;
+use crate::dj_deck_model::DjStemStudioState;
 use crate::fm_additive_synth_model::FmAdditiveProjectState;
 use crate::folder_vca::FolderVcaCommand;
 use crate::freeze::{BounceInPlaceOptions, FreezeAssetMeta};
@@ -83,6 +84,9 @@ pub enum Command {
     },
     SetFmAdditiveState {
         state: Option<Box<FmAdditiveProjectState>>,
+    },
+    SetDjStemState {
+        state: Option<Box<DjStemStudioState>>,
     },
     SetTimebase {
         timebase: Timebase,

@@ -15,6 +15,7 @@ use crate::fx_reverb_suite::{
     ReverbAlgorithm, ReverbSuite, ReverbSuiteConfig, ReverbSuiteParams, ShimmerInterval,
 };
 use crate::granular_morph_dsp::{GrainWindowKind, GranularMorphDspConfig, GranularMorphParamBlock};
+use crate::nodes::dj_stem_studio::DjStemStudioProcessor;
 use crate::nodes::drum_designer::{DrumDesigner, DrumDesignerParams, DrumRoundRobinMode};
 use crate::nodes::drum_trigger_studio_adapter::DrumTriggerStudioNode;
 use crate::nodes::fm_additive_studio::FmAdditiveStudioProcessor;
@@ -49,19 +50,19 @@ use crate::tape_console_dsp::{
 use crate::vocal_formant_psola_dsp::VocalFormantPsolaParams;
 use crate::{
     DspError, NODE_KIND_DRUM_DESIGNER, NODE_KIND_DRUM_KIT, NODE_KIND_FX_ANALOG_SATURATOR,
-    NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_DRUM_TRIGGER_STUDIO,
-    NODE_KIND_FX_LOFI_BITCRUSHER, NODE_KIND_FX_MID_SIDE_EQ, NODE_KIND_FX_MULTI_PHASER,
-    NODE_KIND_FX_MULTIBAND_COMP, NODE_KIND_FX_MULTITAP_BBD_MOD, NODE_KIND_FX_PARAMETRIC_EQ,
-    NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB, NODE_KIND_FX_REVERB_SUITE,
-    NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO, NODE_KIND_FX_STEREO_CHORUS,
-    NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER,
-    NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_CONSOLE_STUDIO, NODE_KIND_FX_TAPE_DELAY,
-    NODE_KIND_FX_TRANSIENT_SHAPER, NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT,
-    NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4,
-    NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD,
-    NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PHYS_MODEL_STUDIO,
-    NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND,
-    RenderSeed,
+    NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_DJ_STEM_STUDIO,
+    NODE_KIND_FX_DRUM_TRIGGER_STUDIO, NODE_KIND_FX_LOFI_BITCRUSHER, NODE_KIND_FX_MID_SIDE_EQ,
+    NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP, NODE_KIND_FX_MULTITAP_BBD_MOD,
+    NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB,
+    NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO,
+    NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER,
+    NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_CONSOLE_STUDIO,
+    NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER,
+    NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS,
+    NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4, NODE_KIND_SYNTH_GRANULAR,
+    NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD,
+    NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PHYS_MODEL_STUDIO, NODE_KIND_SYNTH_PLUCK,
+    NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
 };
 use unbound_daw_core::patch::{ParamKey, ParamValue, PatchNode};
 
@@ -483,6 +484,12 @@ pub(super) fn build_node_processor(
             let mut processor = NodeProcessor::FmAdditiveStudio(Box::new(
                 FmAdditiveStudioProcessor::new(sample_rate_hz, seed),
             ));
+            apply_float_and_bool_params(node, &mut processor);
+            Ok(processor)
+        }
+        NODE_KIND_FX_DJ_STEM_STUDIO => {
+            let mut processor =
+                NodeProcessor::DjStemStudio(Box::new(DjStemStudioProcessor::new(sample_rate_hz)));
             apply_float_and_bool_params(node, &mut processor);
             Ok(processor)
         }

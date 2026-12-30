@@ -131,6 +131,8 @@ pub enum BusError {
     InvalidSpatialReverbState(String),
     #[error("invalid fm additive state: {0}")]
     InvalidFmAdditiveState(String),
+    #[error("invalid dj stem state: {0}")]
+    InvalidDjStemState(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]

@@ -38,6 +38,7 @@ mod model;
 mod patch;
 mod persistence;
 mod timebase;
+mod w2_dj_stem_bridge;
 mod w2_drum_trigger_studio_bridge;
 mod w2_fm_additive_bridge;
 mod w2_granular_morph_bridge;
