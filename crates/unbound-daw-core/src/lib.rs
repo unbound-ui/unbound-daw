@@ -241,6 +241,7 @@ pub use timebase::{
     TimebaseError,
 };
 pub mod foley_ucs_batch;
+pub mod instrument_builder;
 pub mod keymap_matrix;
 pub mod notation_layout;
 pub mod notation_model;
