@@ -2208,6 +2208,7 @@ pub mod spectral_repair_canvas_ui;
 pub mod studio_dock_host_ui;
 pub mod studio_launcher_hub_ui;
 
+pub mod drum_step_sequencer_ui;
 pub mod forensic_custody_audit_view;
 pub mod forensic_enf_timeline_view;
 pub mod glacier_rift_bubble_monitor_ui;
