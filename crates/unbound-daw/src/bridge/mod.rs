@@ -36,6 +36,7 @@ pub mod streaming_delivery;
 pub mod tape_console_bridge;
 pub mod types;
 pub mod vocal_pitch_harmony_bridge;
+pub mod vocoder_studio_bridge;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

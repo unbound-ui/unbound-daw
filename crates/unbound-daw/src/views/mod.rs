@@ -404,6 +404,7 @@ pub struct WorkspaceViewState {
     pub dj_stem_studio: dj_stem_studio_ui::DjStemStudioWorkspaceState,
     pub multiband_saturator_studio:
         multiband_saturator_studio_ui::MultibandSaturatorStudioWorkspaceState,
+    pub vocoder_studio: vocoder_studio_ui::VocoderStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -484,6 +485,7 @@ impl Default for WorkspaceViewState {
             dj_stem_studio: dj_stem_studio_ui::DjStemStudioWorkspaceState::default(),
             multiband_saturator_studio:
                 multiband_saturator_studio_ui::MultibandSaturatorStudioWorkspaceState::default(),
+            vocoder_studio: vocoder_studio_ui::VocoderStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1383,6 +1385,22 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         return;
                     }
 
+                    if ctx.workspace.layout.vocoder_studio_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1600.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(1080.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut vocoder_state = ctx.workspace.vocoder_studio.clone();
+                        vocoder_state.set_theme(theme_id);
+                        vocoder_studio_ui::build_vocoder_studio_view(
+                            &vocoder_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     match active_group {
                         BottomDrawerGroup::Arrangement => {
                             if ctx.workspace.layout.expr_drawer_active {
@@ -1764,6 +1782,7 @@ pub mod vocal_harmony_console_ui;
 
 pub mod vocal_pitch_blob_canvas_ui;
 pub mod vocal_pitch_harmony_studio_ui;
+pub mod vocoder_studio_ui;
 
 pub mod acoustic_drum_bleed_console_ui;
 pub mod acoustic_drum_kit_stage_ui;

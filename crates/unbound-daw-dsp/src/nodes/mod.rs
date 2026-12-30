@@ -1,3 +1,4 @@
+pub mod channel_vocoder_studio_adapter;
 pub mod compressor;
 pub mod dj_stem_studio;
 pub mod drum_designer;
@@ -31,6 +32,7 @@ pub mod vocal_pitch_harmony_adapter;
 pub mod wavetable;
 
 use crate::BLOCK_FRAMES;
+use crate::channel_vocoder_talkbox_dsp::VocoderMeterSnapshot;
 use crate::drum_trigger_engine_dsp::DrumTriggerTelemetryFrame;
 use crate::fx_delay_mod::{
     MultiStagePhaser, PingPongTapeDelay, StereoChorusEnsemble, StereoFlanger,
@@ -133,6 +135,7 @@ pub enum NodeProcessor {
     DrumTriggerStudio(Box<DrumTriggerStudioNode>),
     DjStemStudio(Box<DjStemStudioProcessor>),
     MultibandSaturatorStudio(Box<multiband_saturator_adapter::MultibandSaturatorNodeState>),
+    ChannelVocoderStudio(Box<channel_vocoder_studio_adapter::ChannelVocoderStudioNodeState>),
 }
 
 impl NodeProcessor {
@@ -207,6 +210,7 @@ impl NodeProcessor {
                 | Self::DrumTriggerStudio(_)
                 | Self::DjStemStudio(_)
                 | Self::MultibandSaturatorStudio(_)
+                | Self::ChannelVocoderStudio(_)
         )
     }
 
@@ -318,6 +322,13 @@ impl NodeProcessor {
         }
     }
 
+    pub fn channel_vocoder_studio_telemetry(&self) -> Option<VocoderMeterSnapshot> {
+        match self {
+            Self::ChannelVocoderStudio(node) => Some(node.telemetry()),
+            _ => None,
+        }
+    }
+
     pub fn set_tempo_bpm(&mut self, bpm: f64) {
         if !bpm.is_finite() {
             return;
@@ -412,6 +423,11 @@ impl NodeProcessor {
             Self::DjStemStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::MultibandSaturatorStudio(node) => {
                 multiband_saturator_adapter::multiband_saturator_set_float(node, param_hash, value)
+            }
+            Self::ChannelVocoderStudio(node) => {
+                channel_vocoder_studio_adapter::channel_vocoder_studio_set_float(
+                    node, param_hash, value,
+                )
             }
         }
     }
@@ -787,6 +803,24 @@ impl NodeProcessor {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
             Self::MultibandSaturatorStudio(node) => {
+                let mut offset = start;
+                let mut buf_l = [0.0_f32; crate::BLOCK_FRAMES];
+                let mut buf_r = [0.0_f32; crate::BLOCK_FRAMES];
+                while offset < end {
+                    let chunk = (end - offset).min(crate::BLOCK_FRAMES);
+                    for i in 0..chunk {
+                        buf_l[i] = in_l[offset + i] as f32;
+                        buf_r[i] = in_r[offset + i] as f32;
+                    }
+                    node.process_chunk_in_place(&mut buf_l[..chunk], &mut buf_r[..chunk]);
+                    for i in 0..chunk {
+                        out_l[offset + i] = f64::from(buf_l[i]);
+                        out_r[offset + i] = f64::from(buf_r[i]);
+                    }
+                    offset += chunk;
+                }
+            }
+            Self::ChannelVocoderStudio(node) => {
                 let mut offset = start;
                 let mut buf_l = [0.0_f32; crate::BLOCK_FRAMES];
                 let mut buf_r = [0.0_f32; crate::BLOCK_FRAMES];

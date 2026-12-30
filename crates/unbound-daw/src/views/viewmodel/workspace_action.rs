@@ -199,6 +199,7 @@ pub enum WorkspaceAction {
     SelectDrumTriggerStudioTab,
     SelectDjStemStudioTab,
     SelectMultibandSaturatorStudioTab,
+    SelectVocoderStudioTab,
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
     SelectModularStudioTab,
