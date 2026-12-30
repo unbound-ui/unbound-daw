@@ -366,6 +366,15 @@ impl NodeProcessor {
         }
     }
 
+    pub fn vocal_choir_harmony_telemetry(
+        &self,
+    ) -> Option<crate::vocal_harmony_engine_dsp::VocalHarmonyTelemetrySnapshot> {
+        match self {
+            Self::VocalPitchHarmonyStudio(node) => Some(node.choir_telemetry()),
+            _ => None,
+        }
+    }
+
     pub fn drum_trigger_studio_telemetry(&self) -> Option<DrumTriggerTelemetryFrame> {
         match self {
             Self::DrumTriggerStudio(node) => Some(node.telemetry()),

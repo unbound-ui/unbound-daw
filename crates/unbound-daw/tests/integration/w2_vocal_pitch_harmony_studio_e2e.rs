@@ -6,23 +6,34 @@ use unbound_app::prelude::{
 };
 use unbound_app::testing::OffscreenTestHarness;
 use unbound_daw::bridge::vocal_pitch_harmony_bridge::{
-    VocalPitchHarmonyLockFreeBridge, build_dsp_params_from_vocal_doc,
-    dispatch_blob_canvas_action_bridged, dispatch_harmony_console_action_bridged,
-    feed_telemetry_to_vocal_views, sync_views_from_vocal_doc,
+    VocalPitchHarmonyLockFreeBridge, build_choir_dsp_config_from_studio_state,
+    build_dsp_params_from_vocal_doc, dispatch_blob_canvas_action_bridged,
+    dispatch_choir_mixer_action_bridged, dispatch_choir_stage_action_bridged,
+    dispatch_harmony_console_action_bridged, feed_telemetry_to_vocal_views,
+    sync_choir_views_from_studio_state, sync_views_from_vocal_doc,
 };
 use unbound_daw::bridge::{ShellEngineBridge, UiEngineBridge};
 use unbound_daw::control::inspect::ControlInspectSummary;
 use unbound_daw::views::WorkspaceViewState;
 use unbound_daw::views::studio_theme::DawThemeId;
+use unbound_daw::views::vocal_choir_stage_ui::{
+    VOCAL_CHOIR_STAGE_MAX_PRIMITIVES, VocalChoirStageAction,
+};
 use unbound_daw::views::vocal_harmony_console_ui::VocalHarmonyConsoleAction;
+use unbound_daw::views::vocal_harmony_mixer_ui::{
+    VOCALHARM_MIXER_MAX_PRIMITIVES, VocalHarmonyMixerAction,
+};
 use unbound_daw::views::vocal_pitch_blob_canvas_ui::VocalPitchBlobCanvasAction;
 use unbound_daw::views::vocal_pitch_harmony_studio_ui::{
     COPY_STUDIO_ACC_HEADER_ZH, COPY_STUDIO_ACC_ROOT_ZH, COPY_STUDIO_SUBTITLE_ZH,
-    COPY_STUDIO_TITLE_ZH, KEY_VOCAL_PITCH_HARMONY_STUDIO_BODY,
-    KEY_VOCAL_PITCH_HARMONY_STUDIO_HEADER, KEY_VOCAL_PITCH_HARMONY_STUDIO_ROOT,
-    VOCAL_PITCH_HARMONY_STUDIO_HARD_CEILING, VOCAL_PITCH_HARMONY_STUDIO_TARGET_BUDGET,
-    VocalPitchHarmonyStudioWorkspaceState, build_vocal_pitch_harmony_studio_view,
-    measure_vocal_pitch_harmony_studio_render_stats,
+    COPY_STUDIO_TITLE_ZH, COPY_SUBTAB_CHOIR_STAGE_ZH, COPY_SUBTAB_PITCH_BLOB_ZH,
+    KEY_VOCAL_PITCH_HARMONY_STUDIO_BODY, KEY_VOCAL_PITCH_HARMONY_STUDIO_HEADER,
+    KEY_VOCAL_PITCH_HARMONY_STUDIO_ROOT, STUDIO_HEADER_HEIGHT_PX,
+    VOCAL_PITCH_HARMONY_STUDIO_CHOIR_TARGET_BUDGET, VOCAL_PITCH_HARMONY_STUDIO_HARD_CEILING,
+    VOCAL_PITCH_HARMONY_STUDIO_HEADER_BUDGET, VOCAL_PITCH_HARMONY_STUDIO_TARGET_BUDGET,
+    VocalPitchHarmonyStudioWorkspaceState, VocalStudioSubTab,
+    build_vocal_pitch_harmony_studio_view, hit_test_studio_header_tab,
+    measure_vocal_pitch_harmony_studio_render_stats, subtab_capsule_rects,
 };
 use unbound_daw_core::NonEmptyString;
 use unbound_daw_core::id::TrackId;
@@ -221,14 +232,41 @@ fn shell_workspace_tab_registration_and_primitive_budget_gate() {
     assert_eq!(summary.active_drawer_tab, "vocal_pitch_harmony_studio");
 
     let viewport = Vec2::new(1600.0, 1080.0);
+    let header_size = Vec2::new(viewport.x, STUDIO_HEADER_HEIGHT_PX);
+    let (_, pitch_pill, choir_pill) = subtab_capsule_rects(header_size);
+    assert_eq!(
+        hit_test_studio_header_tab(
+            header_size,
+            Vec2::new(
+                pitch_pill.origin.x + pitch_pill.size.x * 0.5,
+                pitch_pill.origin.y + pitch_pill.size.y * 0.5,
+            ),
+        ),
+        Some(VocalStudioSubTab::PitchBlobAndAlign)
+    );
+    assert_eq!(
+        hit_test_studio_header_tab(
+            header_size,
+            Vec2::new(
+                choir_pill.origin.x + choir_pill.size.x * 0.5,
+                choir_pill.origin.y + choir_pill.size.y * 0.5,
+            ),
+        ),
+        Some(VocalStudioSubTab::ChoirHarmonyStage)
+    );
+
     for theme_id in [
         DawThemeId::Dark,
         DawThemeId::Light,
         DawThemeId::WarmAnalog,
         DawThemeId::HighContrast,
     ] {
-        let state = VocalPitchHarmonyStudioWorkspaceState::showcase_for_theme(theme_id);
+        let mut state = VocalPitchHarmonyStudioWorkspaceState::showcase_for_theme(theme_id);
         let stats = measure_vocal_pitch_harmony_studio_render_stats(&state, viewport, theme_id);
+        assert_eq!(stats.active_sub_tab, VocalStudioSubTab::PitchBlobAndAlign);
+        assert!(stats.choir_stage_stats.is_none());
+        assert!(stats.choir_mixer_stats.is_none());
+        assert!(stats.header_primitives <= VOCAL_PITCH_HARMONY_STUDIO_HEADER_BUDGET);
         assert!(stats.total_primitives > 0);
         assert!(
             stats.total_primitives <= VOCAL_PITCH_HARMONY_STUDIO_TARGET_BUDGET,
@@ -237,6 +275,164 @@ fn shell_workspace_tab_registration_and_primitive_budget_gate() {
             stats.total_primitives
         );
         assert!(stats.total_primitives <= VOCAL_PITCH_HARMONY_STUDIO_HARD_CEILING);
+
+        state.set_active_sub_tab(VocalStudioSubTab::ChoirHarmonyStage);
+        state.set_theme(theme_id);
+        assert_eq!(state.canvas_state.theme_id, theme_id);
+        assert_eq!(state.console_state.theme_id, theme_id);
+        assert_eq!(state.choir_stage_state.theme_id, theme_id);
+        assert_eq!(state.choir_mixer_state.theme_id, theme_id);
+
+        let choir_stats =
+            measure_vocal_pitch_harmony_studio_render_stats(&state, viewport, theme_id);
+        assert_eq!(
+            choir_stats.active_sub_tab,
+            VocalStudioSubTab::ChoirHarmonyStage
+        );
+        assert_eq!(choir_stats.canvas_stats.total_primitives, 0);
+        assert_eq!(choir_stats.console_stats.total_primitives, 0);
+        let stage_s = choir_stats
+            .choir_stage_stats
+            .expect("sub-tab 2 must render choir stage");
+        let mixer_s = choir_stats
+            .choir_mixer_stats
+            .expect("sub-tab 2 must render choir mixer");
+        assert!(stage_s.total_primitives > 0);
+        assert!(stage_s.total_primitives <= VOCAL_CHOIR_STAGE_MAX_PRIMITIVES);
+        assert!(mixer_s.total_primitives > 0);
+        assert!(mixer_s.total_primitives <= VOCALHARM_MIXER_MAX_PRIMITIVES);
+        assert!(choir_stats.header_primitives <= VOCAL_PITCH_HARMONY_STUDIO_HEADER_BUDGET);
+        assert!(
+            choir_stats.total_primitives <= VOCAL_PITCH_HARMONY_STUDIO_CHOIR_TARGET_BUDGET,
+            "theme {:?} sub-tab 2 exceeded 2374 combined budget: {}",
+            theme_id,
+            choir_stats.total_primitives
+        );
+        assert!(choir_stats.total_primitives <= VOCAL_PITCH_HARMONY_STUDIO_HARD_CEILING);
+    }
+
+    let mut choir_ws = VocalPitchHarmonyStudioWorkspaceState::showcase_for_theme_and_tab(
+        DawThemeId::Dark,
+        VocalStudioSubTab::ChoirHarmonyStage,
+    );
+    let cfg_stage = dispatch_choir_stage_action_bridged(
+        &mut choir_ws.choir_document,
+        &mut choir_ws.choir_stage_state,
+        &mut choir_ws.choir_mixer_state,
+        &VocalChoirStageAction::MoveVoiceStage {
+            slot: 0,
+            pan_norm: -0.65,
+            depth_norm: 0.40,
+        },
+    );
+    assert!((cfg_stage.voices[0].pan - (-0.65)).abs() < 0.02);
+
+    let cfg_mixer = dispatch_choir_mixer_action_bridged(
+        &mut choir_ws.choir_document,
+        &mut choir_ws.choir_stage_state,
+        &mut choir_ws.choir_mixer_state,
+        &VocalHarmonyMixerAction::ToggleBreathProtection,
+    );
+    assert_eq!(
+        cfg_mixer.breath_protection.enabled,
+        choir_ws.choir_document.breath_protection.enabled
+    );
+    let rebuilt = build_choir_dsp_config_from_studio_state(
+        &choir_ws.choir_document,
+        choir_ws.choir_mixer_state.lead_reference_midi,
+    );
+    assert_eq!(
+        rebuilt.breath_protection.enabled,
+        cfg_mixer.breath_protection.enabled
+    );
+    let snap = choir_ws.choir_mixer_state.telemetry;
+    sync_choir_views_from_studio_state(
+        &choir_ws.choir_document,
+        &snap,
+        &mut choir_ws.choir_stage_state,
+        &mut choir_ws.choir_mixer_state,
+    );
+    assert_eq!(
+        choir_ws.choir_stage_state.protection.enabled,
+        choir_ws.choir_document.breath_protection.enabled
+    );
+}
+
+#[test]
+fn offscreen_render_four_themes_choir_stage_subtab_visual_acceptance() {
+    let capture_dir = std::env::var_os("VOCAL_PITCH_HARMONY_STUDIO_CAPTURE_DIR").map(PathBuf::from);
+    if let Some(dir) = &capture_dir {
+        fs::create_dir_all(dir).expect("create vocal choir stage subtab capture dir");
+    }
+
+    let width = 1600_u32;
+    let height = 1080_u32;
+    let full_rect = Rect::new(0.0, 0.0, width as f32, height as f32);
+    let cases = [
+        (
+            "vocal_pitch_harmony_choir_stage_dark_1600x1080",
+            DawThemeId::Dark,
+        ),
+        (
+            "vocal_pitch_harmony_choir_stage_light_1600x1080",
+            DawThemeId::Light,
+        ),
+        (
+            "vocal_pitch_harmony_choir_stage_warm_analog_1600x1080",
+            DawThemeId::WarmAnalog,
+        ),
+        (
+            "vocal_pitch_harmony_choir_stage_high_contrast_1600x1080",
+            DawThemeId::HighContrast,
+        ),
+    ];
+
+    let mut rendered = Vec::new();
+    for (name, theme_id) in cases {
+        let state = VocalPitchHarmonyStudioWorkspaceState::showcase_for_theme_and_tab(
+            theme_id,
+            VocalStudioSubTab::ChoirHarmonyStage,
+        );
+        let app = VocalPitchHarmonyStudioHarnessApp::new(state, width as f32, height as f32);
+        let Ok(mut harness) = OffscreenTestHarness::try_new(app, width, height) else {
+            return;
+        };
+        harness.runtime_mut().set_theme(theme_id.theme_kind());
+        let img = harness
+            .render_frame(0.0)
+            .expect("render vocal choir stage subtab workspace");
+
+        assert!(
+            harness
+                .runtime_mut()
+                .widget_rect(KEY_VOCAL_PITCH_HARMONY_STUDIO_ROOT)
+                .is_some()
+        );
+        assert!(
+            harness
+                .runtime_mut()
+                .widget_rect(KEY_VOCAL_PITCH_HARMONY_STUDIO_HEADER)
+                .is_some()
+        );
+        assert!(
+            harness
+                .runtime_mut()
+                .widget_rect(KEY_VOCAL_PITCH_HARMONY_STUDIO_BODY)
+                .is_some()
+        );
+        assert!(!img.region_is_uniform(full_rect));
+
+        if let Some(dir) = &capture_dir {
+            let png_path = dir.join(format!("{name}.png"));
+            img.save_png(&png_path)
+                .expect("save vocal choir stage subtab png");
+        }
+        rendered.push(img);
+    }
+
+    if rendered.len() == 4 {
+        assert!(rendered[0].diff_region_ratio(&rendered[1], full_rect, 4) > 0.15);
+        assert!(rendered[0].diff_region_ratio(&rendered[3], full_rect, 4) > 0.05);
     }
 }
 
@@ -385,6 +581,8 @@ fn source_hygiene_and_copy_guard_for_w2_vocal_pitch_harmony_files() {
         COPY_STUDIO_SUBTITLE_ZH,
         COPY_STUDIO_ACC_ROOT_ZH,
         COPY_STUDIO_ACC_HEADER_ZH,
+        COPY_SUBTAB_PITCH_BLOB_ZH,
+        COPY_SUBTAB_CHOIR_STAGE_ZH,
     ] {
         assert!(!copy.is_empty());
         assert!(copy.chars().any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c)));

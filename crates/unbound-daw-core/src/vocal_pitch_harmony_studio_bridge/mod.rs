@@ -8,10 +8,18 @@ use crate::vocal_harmony_align_planner::{
     VocalTrackAnalysis, extract_pitch_contour_yin_mpm, plan_multitrack_vocal_alignment,
     plan_scale_and_harmony, segment_pitch_blobs,
 };
+use crate::vocal_harmony_model::{
+    HarmonyDriveMode, MAJOR_SCALE_MASK_12, MAX_HARMONY_VOICES, NATURAL_MINOR_SCALE_MASK_12,
+    VOCAL_HARMONY_SCHEMA_KEY, VocalHarmonyError, VocalHarmonyStudioState, VoiceRole,
+    load_vocal_harmony_from_project, save_vocal_harmony_to_project, vocal_harmony_fingerprint,
+};
 use crate::vocal_pitch_blob_model::{
     BreathSibilanceMask, HarmonyVoiceSlotConfig, MAX_Q12, ScaleCorrectionMacro, TimeAlignWarpPoint,
     VOCAL_HARMONY_VOICE_COUNT, VOCAL_PITCH_HARMONY_SCHEMA_KEY, VocalPitchBlob,
     VocalPitchBlobModelError, VocalPitchHarmonyDocument, load_from_project,
+};
+use crate::vocal_voice_leading::{
+    VoiceLeadingError, VoiceLeadingRequest, VoiceLeadingSolution, VoicePart, solve_voice_leading,
 };
 
 pub const DEFAULT_VOCAL_STUDIO_SAMPLE_RATE_HZ: u32 = 48_000;
@@ -61,12 +69,23 @@ pub enum VocalPitchHarmonyEdit {
     SnapTrackBlobsToScale {
         track_id: TrackId,
     },
+    UpdateChoirHarmonyState(VocalHarmonyStudioState),
+    ApplySatbVoiceLeading {
+        request: VoiceLeadingRequest,
+        lead_reference_midi: u8,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct VocalStudioHistorySnapshot {
+    doc: VocalPitchHarmonyDocument,
+    choir: VocalHarmonyStudioState,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VocalPitchHarmonyHistory {
-    undo_stack: Vec<VocalPitchHarmonyDocument>,
-    redo_stack: Vec<VocalPitchHarmonyDocument>,
+    undo_stack: Vec<VocalStudioHistorySnapshot>,
+    redo_stack: Vec<VocalStudioHistorySnapshot>,
     max_depth: usize,
 }
 
@@ -111,9 +130,22 @@ impl VocalPitchHarmonyHistory {
         doc: &mut VocalPitchHarmonyDocument,
         edit: VocalPitchHarmonyEdit,
     ) -> Result<bool, VocalPitchBlobModelError> {
-        let before = doc.clone();
-        let before_fp = before.canonical_fingerprint();
-        let mut next = before.clone();
+        let mut choir = VocalHarmonyStudioState::default();
+        self.apply_studio_edit(doc, &mut choir, edit)
+    }
+
+    pub fn apply_studio_edit(
+        &mut self,
+        doc: &mut VocalPitchHarmonyDocument,
+        choir: &mut VocalHarmonyStudioState,
+        edit: VocalPitchHarmonyEdit,
+    ) -> Result<bool, VocalPitchBlobModelError> {
+        let before_doc = doc.clone();
+        let before_choir = choir.clone();
+        let before_doc_fp = before_doc.canonical_fingerprint();
+        let before_choir_fp = before_choir.fingerprint_fnv1a_64().unwrap_or(0);
+        let mut next = before_doc.clone();
+        let mut next_choir = before_choir.clone();
 
         match edit {
             VocalPitchHarmonyEdit::UpdateMacro(macro_ctrl) => {
@@ -203,46 +235,204 @@ impl VocalPitchHarmonyHistory {
             VocalPitchHarmonyEdit::SnapTrackBlobsToScale { track_id } => {
                 apply_scale_snap_to_document(&mut next, track_id);
             }
+            VocalPitchHarmonyEdit::UpdateChoirHarmonyState(state) => {
+                next_choir = state;
+            }
+            VocalPitchHarmonyEdit::ApplySatbVoiceLeading {
+                request,
+                lead_reference_midi,
+            } => {
+                apply_satb_voice_leading_to_choir_state(
+                    &mut next_choir,
+                    &request,
+                    lead_reference_midi,
+                )
+                .map_err(|err| VocalPitchBlobModelError::InvalidJson {
+                    reason: format!("satb voice leading failed: {err:?}"),
+                })?;
+            }
         }
 
         next.clamp_valid();
         next.validate()?;
-        if next.canonical_fingerprint() == before_fp {
+        next_choir.clamp_valid();
+        let after_doc_fp = next.canonical_fingerprint();
+        let after_choir_fp = next_choir.fingerprint_fnv1a_64().unwrap_or(0);
+        if after_doc_fp == before_doc_fp && after_choir_fp == before_choir_fp {
             return Ok(false);
         }
 
         if self.undo_stack.len() >= self.max_depth {
             self.undo_stack.remove(0);
         }
-        self.undo_stack.push(before);
+        self.undo_stack.push(VocalStudioHistorySnapshot {
+            doc: before_doc,
+            choir: before_choir,
+        });
         self.redo_stack.clear();
         *doc = next;
+        *choir = next_choir;
         Ok(true)
     }
 
     pub fn undo(&mut self, doc: &mut VocalPitchHarmonyDocument) -> bool {
-        let Some(previous) = self.undo_stack.pop() else {
-            return false;
-        };
-        let current = std::mem::replace(doc, previous);
-        if self.redo_stack.len() >= self.max_depth {
-            self.redo_stack.remove(0);
-        }
-        self.redo_stack.push(current);
-        true
+        let mut choir = VocalHarmonyStudioState::default();
+        self.undo_studio(doc, &mut choir)
     }
 
     pub fn redo(&mut self, doc: &mut VocalPitchHarmonyDocument) -> bool {
+        let mut choir = VocalHarmonyStudioState::default();
+        self.redo_studio(doc, &mut choir)
+    }
+
+    pub fn undo_studio(
+        &mut self,
+        doc: &mut VocalPitchHarmonyDocument,
+        choir: &mut VocalHarmonyStudioState,
+    ) -> bool {
+        let Some(previous) = self.undo_stack.pop() else {
+            return false;
+        };
+        let current_doc = std::mem::replace(doc, previous.doc);
+        let current_choir = std::mem::replace(choir, previous.choir);
+        if self.redo_stack.len() >= self.max_depth {
+            self.redo_stack.remove(0);
+        }
+        self.redo_stack.push(VocalStudioHistorySnapshot {
+            doc: current_doc,
+            choir: current_choir,
+        });
+        true
+    }
+
+    pub fn redo_studio(
+        &mut self,
+        doc: &mut VocalPitchHarmonyDocument,
+        choir: &mut VocalHarmonyStudioState,
+    ) -> bool {
         let Some(next) = self.redo_stack.pop() else {
             return false;
         };
-        let current = std::mem::replace(doc, next);
+        let current_doc = std::mem::replace(doc, next.doc);
+        let current_choir = std::mem::replace(choir, next.choir);
         if self.undo_stack.len() >= self.max_depth {
             self.undo_stack.remove(0);
         }
-        self.undo_stack.push(current);
+        self.undo_stack.push(VocalStudioHistorySnapshot {
+            doc: current_doc,
+            choir: current_choir,
+        });
         true
     }
+}
+
+const fn voice_part_to_role(part: VoicePart, slot: u8) -> VoiceRole {
+    match part {
+        VoicePart::SopranoHigh => VoiceRole::DoubleHigh,
+        VoicePart::Soprano => VoiceRole::Soprano,
+        VoicePart::Alto => VoiceRole::Alto,
+        VoicePart::AltoLow => VoiceRole::Custom(slot),
+        VoicePart::Tenor => VoiceRole::Tenor,
+        VoicePart::TenorLow => VoiceRole::Custom(slot),
+        VoicePart::Bass => VoiceRole::Bass,
+        VoicePart::BassLow => VoiceRole::DoubleLow,
+    }
+}
+
+pub fn apply_satb_voice_leading_to_choir_state(
+    choir: &mut VocalHarmonyStudioState,
+    request: &VoiceLeadingRequest,
+    lead_reference_midi: u8,
+) -> Result<VoiceLeadingSolution, VoiceLeadingError> {
+    let solution = solve_voice_leading(request)?;
+    choir.drive_mode = HarmonyDriveMode::AutoSatbSolver;
+    if let Some(key) = request.key {
+        choir.scale.root_pc = key.tonic_pc % 12;
+        choir.scale.scale_mask_12 = if key.is_minor {
+            NATURAL_MINOR_SCALE_MASK_12
+        } else {
+            MAJOR_SCALE_MASK_12
+        };
+        choir.scale.clamp_valid();
+    }
+    if let Some(first_voicing) = solution.voicings.first() {
+        for slot in 0..MAX_HARMONY_VOICES {
+            let slot_u8 = slot as u8;
+            if let Some(voice) = choir.voices.get_mut(&slot_u8) {
+                if slot < first_voicing.midi_notes.len() && slot < solution.voice_parts.len() {
+                    let midi = first_voicing.midi_notes[slot];
+                    let delta = (i16::from(midi) - i16::from(lead_reference_midi)).clamp(-24, 24);
+                    voice.enabled = true;
+                    voice.mute = false;
+                    voice.role = voice_part_to_role(solution.voice_parts[slot], slot_u8);
+                    voice.interval_semitones = delta as i8;
+                } else {
+                    voice.enabled = false;
+                }
+            }
+        }
+    }
+    choir.clamp_valid();
+    Ok(solution)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VocalStudioDualDigest {
+    pub pitch_harmony_fnv1a: u64,
+    pub choir_harmony_fnv1a: u64,
+}
+
+#[must_use]
+pub fn project_has_vocal_harmony_studio_extension(project: &Project) -> bool {
+    project.extra_fields.contains_key(VOCAL_HARMONY_SCHEMA_KEY)
+}
+
+pub fn save_and_verify_vocal_harmony_choir_project(
+    project: &mut Project,
+    choir: &VocalHarmonyStudioState,
+) -> Result<u64, VocalHarmonyError> {
+    let expected = vocal_harmony_fingerprint(choir)?;
+    let saved = save_vocal_harmony_to_project(project, choir)?;
+    let reloaded = load_vocal_harmony_from_project(project)?;
+    let actual = vocal_harmony_fingerprint(&reloaded)?;
+    if expected != saved || expected != actual {
+        return Err(VocalHarmonyError::SerializationFailed {
+            reason: format!(
+                "choir fingerprint mismatch after roundtrip: {expected:#x} != {actual:#x}"
+            ),
+        });
+    }
+    Ok(actual)
+}
+
+pub fn save_and_verify_vocal_studio_dual_keys(
+    project: &mut Project,
+    doc: &VocalPitchHarmonyDocument,
+    choir: &VocalHarmonyStudioState,
+) -> Result<VocalStudioDualDigest, VocalPitchBlobModelError> {
+    let pitch_harmony_fnv1a = save_and_verify_vocal_pitch_harmony_project(project, doc)?;
+    let choir_harmony_fnv1a =
+        save_and_verify_vocal_harmony_choir_project(project, choir).map_err(|err| {
+            VocalPitchBlobModelError::InvalidJson {
+                reason: format!("vocal_harmony_studio_v1 roundtrip failed: {err:?}"),
+            }
+        })?;
+    Ok(VocalStudioDualDigest {
+        pitch_harmony_fnv1a,
+        choir_harmony_fnv1a,
+    })
+}
+
+pub fn load_vocal_studio_dual_keys(
+    project: &Project,
+) -> Result<(VocalPitchHarmonyDocument, VocalHarmonyStudioState), VocalPitchBlobModelError> {
+    let doc = load_or_default_vocal_pitch_harmony_project(project)?;
+    let choir = load_vocal_harmony_from_project(project).map_err(|err| {
+        VocalPitchBlobModelError::InvalidJson {
+            reason: format!("vocal_harmony_studio_v1 load failed: {err:?}"),
+        }
+    })?;
+    Ok((doc, choir))
 }
 
 pub fn save_and_verify_vocal_pitch_harmony_project(

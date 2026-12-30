@@ -1255,8 +1255,21 @@ fn build_vocal_pitch_harmony_node(
     params.voices[2].pitch_shift_cents = param_float(node, "voice3_pitch_cents", -500.0)? as f32;
     params.voices[3].enabled = param_bool(node, "voice4_enabled", false)?;
     params.voices[3].pitch_shift_cents = param_float(node, "voice4_pitch_cents", -1200.0)? as f32;
+    let choir_bypass = param_bool(node, "choir_bypass", true)?;
+    let mut choir_config = crate::vocal_harmony_engine_dsp::VocalHarmonyConfig::default();
+    choir_config.humanize.seed = seed;
+    choir_config.dry_mix = param_float(node, "choir_dry_mix", 0.85)?;
+    choir_config.wet_mix = param_float(node, "choir_wet_mix", 0.75)?;
+    choir_config.breath_protection.enabled = param_bool(node, "choir_breath_protect", true)?;
     let bypass = param_bool(node, "bypass", false)?;
-    let state = VocalPitchHarmonyNodeState::new(sample_rate_hz, seed, params, bypass);
+    let state = VocalPitchHarmonyNodeState::new_with_choir(
+        sample_rate_hz,
+        seed,
+        params,
+        choir_config,
+        bypass,
+        choir_bypass,
+    );
     Ok(NodeProcessor::VocalPitchHarmonyStudio(Box::new(state)))
 }
 
