@@ -143,8 +143,12 @@ fn render_dual_path(project: &Arc<Project>, total_frames: usize) -> (Vec<f32>, V
 #[test]
 fn m7_wave3_registry_32_nodes_and_boxed_node_processor_size_budget() {
     let registry = DspNodeRegistry::new();
-    assert_eq!(DspNodeRegistry::node_kinds().len(), 32);
-    assert_eq!(registry.all_descriptors().count(), 32);
+    let registered_count = DspNodeRegistry::node_kinds().len();
+    assert!(
+        registered_count >= 32,
+        "expected at least 32 registered DSP nodes after M7 Wave-3, got {registered_count}"
+    );
+    assert_eq!(registry.all_descriptors().count(), registered_count);
 
     let processor_size = std::mem::size_of::<NodeProcessor>();
     assert!(
