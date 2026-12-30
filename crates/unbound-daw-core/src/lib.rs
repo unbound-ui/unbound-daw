@@ -332,3 +332,5 @@ pub mod vocoder_filterbank_planner;
 pub mod vocoder_studio_bridge;
 
 pub mod ai_session_journal;
+pub mod studio_registry;
+pub mod window_layout_model;

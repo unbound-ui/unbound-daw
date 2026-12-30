@@ -306,3 +306,5 @@ pub mod stream_prefetch_dsp;
 pub mod tonewheel_rotary_dsp;
 pub mod vocal_formant_psola_dsp;
 pub mod waveguide_string_dsp;
+
+pub mod studio_chain_router_dsp;

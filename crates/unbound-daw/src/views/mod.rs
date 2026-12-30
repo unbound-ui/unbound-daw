@@ -2014,3 +2014,6 @@ pub mod sound_library_studio_ui;
 pub mod tonewheel_organ_studio_ui;
 pub mod vocoder_carrier_console_ui;
 pub mod vocoder_filterbank_canvas_ui;
+
+pub mod studio_dock_host_ui;
+pub mod studio_launcher_hub_ui;
