@@ -5,6 +5,7 @@ pub mod audio_to_midi;
 pub mod automation;
 pub mod cab_convolver;
 pub mod comping_render;
+pub mod console_strip_dsp;
 pub mod delivery_export;
 pub mod demo;
 pub mod demo_songs;
