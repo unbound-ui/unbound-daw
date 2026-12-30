@@ -432,6 +432,7 @@ pub struct WorkspaceViewState {
     pub spatial_studio: spatial_studio_ui::SpatialStudioWorkspaceState,
     pub instrument_builder_studio:
         instrument_builder_studio_ui::InstrumentBuilderStudioWorkspaceState,
+    pub adaptive_music_studio: adaptive_music_studio_ui::AdaptiveMusicStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -546,6 +547,8 @@ impl Default for WorkspaceViewState {
             spatial_studio: spatial_studio_ui::SpatialStudioWorkspaceState::default(),
             instrument_builder_studio:
                 instrument_builder_studio_ui::InstrumentBuilderStudioWorkspaceState::default(),
+            adaptive_music_studio:
+                adaptive_music_studio_ui::AdaptiveMusicStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1665,6 +1668,21 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         );
                         return;
                     }
+                    if ctx.workspace.layout.adaptive_music_studio_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1600.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(960.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut adaptive_state = ctx.workspace.adaptive_music_studio.clone();
+                        adaptive_state.set_theme(theme_id);
+                        adaptive_music_studio_ui::build_adaptive_music_studio_view(
+                            &adaptive_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
 
                     if ctx.workspace.layout.spatial_studio_drawer_active {
                         let panel_w = (bottom_rect.size.x - 16.0).max(1680.0);
@@ -2089,6 +2107,7 @@ pub mod film_scoring_studio_ui;
 pub mod tuning_keyboard_panel_ui;
 
 pub mod adaptive_music_graph_ui;
+pub mod adaptive_music_studio_ui;
 pub mod articulation_lane_canvas_ui;
 pub mod console_bus_rack_ui;
 pub mod delivery_qc_checklist_ui;

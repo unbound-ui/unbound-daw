@@ -487,6 +487,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetInstrumentBuilderDocument { .. } => {
                 fp.project_metadata.insert("instrument_builder_v1");
             }
+            Command::SetAdaptiveMusicStudioState { .. } => {
+                fp.project_metadata.insert("adaptive_music_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }

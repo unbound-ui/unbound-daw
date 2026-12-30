@@ -1,4 +1,5 @@
 pub mod acoustic_drum_studio_adapter;
+pub mod adaptive_music_studio_adapter;
 pub mod analog_filterbank_studio;
 pub mod broadcast_loudness_qc;
 pub mod channel_vocoder_studio_adapter;
@@ -48,6 +49,7 @@ pub mod wavetable;
 
 use crate::BLOCK_FRAMES;
 use crate::acoustic_drum_kit_dsp::AcousticDrumMeterSnapshot;
+use crate::adaptive_music_rt_dsp::RtAdaptiveMusicTelemetry;
 use crate::channel_vocoder_talkbox_dsp::VocoderMeterSnapshot;
 use crate::drum_trigger_engine_dsp::DrumTriggerTelemetryFrame;
 use crate::expression_map_rt_dsp::BlockProcessTelemetry;
@@ -70,6 +72,7 @@ use crate::tape_console_dsp::{TapeConsoleStudioProcessor, TapeConsoleTelemetryFr
 use crate::vocal_formant_psola_dsp::VocalFormantTelemetry;
 
 pub use acoustic_drum_studio_adapter::AcousticDrumStudioNode;
+pub use adaptive_music_studio_adapter::AdaptiveMusicStudioNode;
 pub use analog_filterbank_studio::AnalogFilterbankStudioProcessor;
 pub use broadcast_loudness_qc::{BroadcastLoudnessQcProcessor, BroadcastLoudnessTelemetrySnapshot};
 pub use compressor::{Compressor, CompressorParams};
@@ -148,6 +151,7 @@ pub enum NodeProcessor {
     ExpressionMapStudio(Box<ExpressionMapStudioNode>),
     FilmScoringCue(Box<FilmScoringCueNode>),
     MicrotonalTuningStudio(Box<MicrotonalTuningStudioProcessor>),
+    AdaptiveMusicStudio(Box<AdaptiveMusicStudioNode>),
     DrumDesigner(Box<DrumDesigner>),
     ParametricEq(Box<ParametricEq>),
     SvfFilter(Box<SvfFilter>),
@@ -530,6 +534,13 @@ impl NodeProcessor {
         }
     }
 
+    pub fn adaptive_music_telemetry(&self) -> Option<RtAdaptiveMusicTelemetry> {
+        match self {
+            Self::AdaptiveMusicStudio(node) => Some(node.last_telemetry()),
+            _ => None,
+        }
+    }
+
     pub fn set_tempo_bpm(&mut self, bpm: f64) {
         if !bpm.is_finite() {
             return;
@@ -585,6 +596,7 @@ impl NodeProcessor {
             Self::ExpressionMapStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::FilmScoringCue(node) => node.set_float_param_by_hash(param_hash, value),
             Self::MicrotonalTuningStudio(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::AdaptiveMusicStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::DrumDesigner(node) => node.set_float_param_by_hash(param_hash, value),
             Self::ParametricEq(node) => node.set_float_param_by_hash(normalized_hash, value),
             Self::SvfFilter(node) => node.set_float_param_by_hash(normalized_hash, value),
@@ -669,6 +681,7 @@ impl NodeProcessor {
             Self::MicrotonalTuningStudio(node) => {
                 node.set_enum_index_by_hash(param_hash, usize::from(index))
             }
+            Self::AdaptiveMusicStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::DrumDesigner(node) => node.set_float_param_by_hash(param_hash, f64::from(index)),
             Self::TapeDelay(node) => m7_fx_adapter::tape_delay_set_enum(node, param_hash, index),
             Self::ChorusEnsemble(node) => {
@@ -880,6 +893,9 @@ impl NodeProcessor {
             }
             Self::MicrotonalTuningStudio(node) => node.process_range(out_l, out_r, start..end),
             Self::MultisampleBuilder(node) => node.process_range(out_l, out_r, start..end),
+            Self::AdaptiveMusicStudio(node) => {
+                node.process_range(in_l, in_r, out_l, out_r, start..end)
+            }
             Self::DrumDesigner(node) => node.render_range(out_l, out_r, start, end),
             Self::ParametricEq(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::SvfFilter(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),

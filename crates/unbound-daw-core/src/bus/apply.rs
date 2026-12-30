@@ -3,6 +3,9 @@ use std::collections::BTreeMap;
 use crate::acoustic_drum_studio_bridge::{
     store_project_acoustic_drum_optional, validate_acoustic_drum_studio_state,
 };
+use crate::adaptive_music_studio_bridge::{
+    store_project_adaptive_music_optional, validate_adaptive_music_document,
+};
 use crate::analog_filterbank_studio_bridge::store_project_analog_filterbank_optional;
 use crate::broadcast_loudness_studio_bridge::store_project_broadcast_loudness_optional;
 use crate::control_room_studio_bridge::store_project_control_room_optional;
@@ -285,6 +288,14 @@ fn apply_command(
             }
             store_project_instrument_builder_optional(project, document.as_deref())
                 .map_err(|err| BusError::InvalidInstrumentBuilderDocument(err.to_string()))?;
+        }
+        Command::SetAdaptiveMusicStudioState { state } => {
+            if let Some(adaptive_doc) = state {
+                validate_adaptive_music_document(adaptive_doc)
+                    .map_err(|err| BusError::InvalidAdaptiveMusicStudioState(err.to_string()))?;
+            }
+            store_project_adaptive_music_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidAdaptiveMusicStudioState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

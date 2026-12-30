@@ -173,6 +173,7 @@ pub struct ControlInspectSummary {
     pub tuning_studio_drawer_active: bool,
     pub spatial_studio_drawer_active: bool,
     pub instrument_builder_studio_drawer_active: bool,
+    pub adaptive_music_studio_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub perf_cpu_load_pct: f32,
@@ -325,6 +326,7 @@ impl ControlInspectSummary {
             tuning_studio_drawer_active: false,
             spatial_studio_drawer_active: false,
             instrument_builder_studio_drawer_active: false,
+            adaptive_music_studio_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             perf_cpu_load_pct: 0.0,
@@ -418,6 +420,8 @@ impl ControlInspectSummary {
         summary.spatial_studio_drawer_active = workspace.layout.spatial_studio_drawer_active;
         summary.instrument_builder_studio_drawer_active =
             workspace.layout.instrument_builder_studio_drawer_active;
+        summary.adaptive_music_studio_drawer_active =
+            workspace.layout.adaptive_music_studio_drawer_active;
         summary.preset_browser_active = workspace.layout.preset_browser_active;
         summary.perf_export_drawer_active = workspace.layout.perf_export_drawer_active;
         summary.perf_cpu_load_pct = workspace.perf_export_hud.telemetry.cpu_load_percent;
@@ -496,6 +500,8 @@ impl ControlInspectSummary {
             "spatial_studio".to_string()
         } else if workspace.layout.instrument_builder_studio_drawer_active {
             "instrument_builder_studio".to_string()
+        } else if workspace.layout.adaptive_music_studio_drawer_active {
+            "adaptive_music_studio".to_string()
         } else if workspace.layout.preset_browser_active {
             "preset_library".to_string()
         } else if workspace.layout.perf_export_drawer_active {

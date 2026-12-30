@@ -1,4 +1,5 @@
 use crate::acoustic_drum_kit_dsp::AcousticDrumDspParams;
+use crate::adaptive_music_rt_dsp::CrossfadeCurveKind as AdaptiveCrossfadeCurveKind;
 use crate::channel_vocoder_talkbox_dsp::DspVocoderParams;
 use crate::expression_map_rt_dsp::{CrossfadeLaw, DynamicLayerConfig, ExpressionMapRtConfig};
 use crate::film_cue_audio_dsp::{CueAudioConfig, LtcFrameRate, SignalRouting};
@@ -26,6 +27,7 @@ use crate::multiband_adaa_saturator_dsp::{
     DspAdaaOrder, DspCrossoverMode, DspSaturatorParams, DspTopology,
 };
 use crate::nodes::acoustic_drum_studio_adapter::AcousticDrumStudioNode;
+use crate::nodes::adaptive_music_studio_adapter::AdaptiveMusicStudioNode;
 use crate::nodes::analog_filterbank_studio::AnalogFilterbankStudioProcessor;
 use crate::nodes::broadcast_loudness_qc::BroadcastLoudnessQcProcessor;
 use crate::nodes::channel_vocoder_studio_adapter::{
@@ -78,14 +80,14 @@ use crate::tape_console_dsp::{
 };
 use crate::vocal_formant_psola_dsp::VocalFormantPsolaParams;
 use crate::{
-    DspError, NODE_KIND_DRUM_DESIGNER, NODE_KIND_DRUM_KIT, NODE_KIND_FX_ANALOG_FILTERBANK_STUDIO,
-    NODE_KIND_FX_ANALOG_SATURATOR, NODE_KIND_FX_BROADCAST_LOUDNESS_QC,
-    NODE_KIND_FX_CHANNEL_VOCODER_STUDIO, NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR,
-    NODE_KIND_FX_CONTROL_ROOM_MONITOR, NODE_KIND_FX_CONTROL_SURFACE_TAKEOVER,
-    NODE_KIND_FX_DJ_STEM_STUDIO, NODE_KIND_FX_DRUM_TRIGGER_STUDIO,
-    NODE_KIND_FX_EXPRESSION_MAP_STUDIO, NODE_KIND_FX_FILM_SCORING_CUE,
-    NODE_KIND_FX_GUITAR_TAB_STUDIO, NODE_KIND_FX_LOFI_BITCRUSHER, NODE_KIND_FX_MID_SIDE_EQ,
-    NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
+    DspError, NODE_KIND_DRUM_DESIGNER, NODE_KIND_DRUM_KIT, NODE_KIND_FX_ADAPTIVE_MUSIC_STUDIO,
+    NODE_KIND_FX_ANALOG_FILTERBANK_STUDIO, NODE_KIND_FX_ANALOG_SATURATOR,
+    NODE_KIND_FX_BROADCAST_LOUDNESS_QC, NODE_KIND_FX_CHANNEL_VOCODER_STUDIO,
+    NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_CONTROL_ROOM_MONITOR,
+    NODE_KIND_FX_CONTROL_SURFACE_TAKEOVER, NODE_KIND_FX_DJ_STEM_STUDIO,
+    NODE_KIND_FX_DRUM_TRIGGER_STUDIO, NODE_KIND_FX_EXPRESSION_MAP_STUDIO,
+    NODE_KIND_FX_FILM_SCORING_CUE, NODE_KIND_FX_GUITAR_TAB_STUDIO, NODE_KIND_FX_LOFI_BITCRUSHER,
+    NODE_KIND_FX_MID_SIDE_EQ, NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
     NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO, NODE_KIND_FX_MULTITAP_BBD_MOD,
     NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB,
     NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SESSION_LAUNCH_STUDIO, NODE_KIND_FX_SOFT_LIMITER,
@@ -547,6 +549,9 @@ pub(super) fn build_node_processor(
             build_expression_map_studio_node(node, sample_rate_hz)
         }
         NODE_KIND_FX_FILM_SCORING_CUE => build_film_scoring_cue_node(node, sample_rate_hz),
+        NODE_KIND_FX_ADAPTIVE_MUSIC_STUDIO => {
+            build_adaptive_music_studio_node(node, sample_rate_hz)
+        }
         NODE_KIND_FX_DJ_STEM_STUDIO => {
             let mut processor =
                 NodeProcessor::DjStemStudio(Box::new(DjStemStudioProcessor::new(sample_rate_hz)));
@@ -1620,6 +1625,36 @@ fn build_film_scoring_cue_node(
         cfg,
         bypass,
     )));
+    apply_float_and_bool_params(node, &mut processor);
+    Ok(processor)
+}
+
+fn build_adaptive_music_studio_node(
+    node: &PatchNode,
+    sample_rate_hz: f64,
+) -> Result<NodeProcessor, DspError> {
+    let crossfade_curve = match param_enum(node, "crossfade_curve", "equal_power")? {
+        "equal_power" => AdaptiveCrossfadeCurveKind::EqualPowerCosSin,
+        "linear" => AdaptiveCrossfadeCurveKind::Linear,
+        "logarithmic" => AdaptiveCrossfadeCurveKind::Logarithmic,
+        "s_curve" => AdaptiveCrossfadeCurveKind::SCurve,
+        _ => return Err(invalid_param(node, "crossfade_curve")),
+    };
+    let layer_smooth_ms = param_float(node, "layer_smooth_ms", 24.0)?;
+    let duck_smooth_ms = param_float(node, "duck_smooth_ms", 18.0)?;
+    let stinger_duck_db = param_float(node, "stinger_duck_db", -6.0)? as f32;
+    let bypass = param_bool(node, "bypass", false)?;
+    let studio_node = AdaptiveMusicStudioNode::new(
+        sample_rate_hz,
+        crate::RenderSeed::new(0xAD49_0650),
+        crossfade_curve,
+        layer_smooth_ms,
+        duck_smooth_ms,
+        stinger_duck_db,
+        bypass,
+    )
+    .map_err(|_| invalid_param(node, "layer_smooth_ms"))?;
+    let mut processor = NodeProcessor::AdaptiveMusicStudio(Box::new(studio_node));
     apply_float_and_bool_params(node, &mut processor);
     Ok(processor)
 }

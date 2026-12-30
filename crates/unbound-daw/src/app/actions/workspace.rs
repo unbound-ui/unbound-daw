@@ -157,6 +157,10 @@ impl DawApp {
                 self.workspace.layout.select_instrument_builder_studio_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectAdaptiveMusicStudioTab => {
+                self.workspace.layout.select_adaptive_music_studio_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::SelectPresetLibraryTab => {
                 self.workspace.layout.select_presets_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT

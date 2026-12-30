@@ -87,6 +87,7 @@ pub struct WorkspaceLayoutState {
     pub tuning_studio_drawer_active: bool,
     pub spatial_studio_drawer_active: bool,
     pub instrument_builder_studio_drawer_active: bool,
+    pub adaptive_music_studio_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub modular_studio_drawer_active: bool,
@@ -142,6 +143,7 @@ impl Default for WorkspaceLayoutState {
             tuning_studio_drawer_active: false,
             spatial_studio_drawer_active: false,
             instrument_builder_studio_drawer_active: false,
+            adaptive_music_studio_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             modular_studio_drawer_active: false,
@@ -200,6 +202,7 @@ impl WorkspaceLayoutState {
         self.tuning_studio_drawer_active = false;
         self.spatial_studio_drawer_active = false;
         self.instrument_builder_studio_drawer_active = false;
+        self.adaptive_music_studio_drawer_active = false;
         self.preset_browser_active = false;
         self.perf_export_drawer_active = false;
         self.modular_studio_drawer_active = false;
@@ -409,6 +412,12 @@ impl WorkspaceLayoutState {
     pub fn select_instrument_builder_studio_tab(&mut self) {
         self.clear_special_drawers();
         self.instrument_builder_studio_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_adaptive_music_studio_tab(&mut self) {
+        self.clear_special_drawers();
+        self.adaptive_music_studio_drawer_active = true;
         self.bottom_drawer_open = true;
     }
 

@@ -1,5 +1,7 @@
 pub mod acoustic_drum_studio_bridge;
 pub mod acoustic_drum_studio_ops;
+pub mod adaptive_music_bridge;
+pub mod adaptive_music_studio_ops;
 pub mod analog_filterbank_studio_bridge;
 pub mod audio_backend;
 pub mod audio_capture;
