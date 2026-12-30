@@ -1454,3 +1454,4 @@ pub mod tuning_keyboard_panel_ui;
 
 pub mod film_timeline_ruler_ui;
 pub mod ir_envelope_waterfall_ui;
+pub mod reverb_room_designer_ui;
