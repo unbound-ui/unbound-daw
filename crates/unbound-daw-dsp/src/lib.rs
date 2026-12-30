@@ -1,6 +1,7 @@
 pub mod amp_sim;
 pub mod audio_clip;
 pub mod audio_slicing;
+pub mod audio_to_harmony;
 pub mod audio_to_midi;
 pub mod automation;
 pub mod cab_convolver;
