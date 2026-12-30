@@ -819,6 +819,38 @@ impl UiEngineBridge for ShellEngineBridge {
     ) -> Result<unbound_daw_core::project_archive::RelocationApplyReport, BridgeError> {
         ShellEngineBridge::apply_missing_asset_relocations(self, missing, scan_report, resolutions)
     }
+
+    fn modular_patch_load(
+        &self,
+    ) -> Result<Option<unbound_daw_core::modular_patch_graph::ModularPatch>, BridgeError> {
+        self.modular_patch_load_impl()
+    }
+
+    fn modular_commit_patch(
+        &mut self,
+        label: &str,
+        patch: Option<unbound_daw_core::modular_patch_graph::ModularPatch>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.modular_commit_patch_impl(label, patch)
+    }
+
+    fn modular_set_macro_rt(
+        &mut self,
+        slot: u8,
+        value: f32,
+    ) -> Result<unbound_daw_audio::ModularEngineTelemetry, BridgeError> {
+        self.modular_set_macro_rt_impl(slot, value)
+    }
+
+    fn modular_telemetry(&mut self) -> unbound_daw_audio::ModularEngineTelemetry {
+        self.modular_telemetry_impl()
+    }
+
+    fn modular_health_check(
+        &self,
+    ) -> unbound_daw_core::modular_patch_graph::ModularExtensionHealth {
+        self.modular_health_check_impl()
+    }
 }
 
 impl ShellEngineBridge {

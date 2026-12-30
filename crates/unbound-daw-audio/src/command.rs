@@ -96,4 +96,8 @@ pub enum EngineCommand {
         group_id: TakeLaneGroupId,
         take_id: Option<TakeLaneId>,
     },
+    SetModularMacro {
+        slot: u8,
+        value: f32,
+    },
 }

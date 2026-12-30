@@ -2,6 +2,7 @@ mod clip_compile;
 mod compiler;
 mod factory;
 mod m6_compile;
+mod modular_compile;
 mod runtime;
 
 use std::collections::BTreeMap;
@@ -31,6 +32,11 @@ use compiler::{
 };
 use m6_compile::CompiledM6State;
 pub use m6_compile::{M6DspTelemetry, MAX_M6_TELEMETRY_SLOTS, SessionSlotTelemetry};
+pub use modular_compile::{
+    CompiledModularState, MODULAR_PORT_PEAK_LEN, MODULAR_SCOPE_PREVIEW_LEN, ModularDspTelemetry,
+    build_cv_units_from_patch, build_plan_layout_from_core, map_core_macro_curve,
+    map_core_module_kind, map_core_signal_domain,
+};
 pub use runtime::{
     ChannelBlockMeter, CompiledBus, CompiledFrozenBuffer, CompiledFxChain, CompiledNode,
     CompiledSend, CompiledTrack, MasterDcBlocker, MidiEventKind, ScheduledMidiEvent,
@@ -54,6 +60,7 @@ pub struct CompiledRenderPlan {
     pub(crate) group_bus_adapter: Option<GroupBusMixAdapter>,
     pub(crate) use_group_bus_fast_path: bool,
     pub(crate) m6: CompiledM6State,
+    pub(crate) modular: CompiledModularState,
 }
 
 impl CompiledRenderPlan {
@@ -174,6 +181,7 @@ impl CompiledRenderPlan {
             assets,
             &mut resampled_cache,
         )?;
+        let modular = CompiledModularState::compile(project, sample_rate, seed);
         let use_group_bus_fast_path = group_bus_adapter.is_some()
             && !buses.is_empty()
             && tracks.iter().all(|t| t.sends.is_empty())
@@ -206,6 +214,7 @@ impl CompiledRenderPlan {
             group_bus_adapter,
             use_group_bus_fast_path,
             m6,
+            modular,
         })
     }
 
@@ -639,5 +648,27 @@ impl CompiledRenderPlan {
 
     pub fn m6_telemetry_snapshot(&self) -> M6DspTelemetry {
         self.m6.telemetry_snapshot()
+    }
+
+    pub fn set_modular_macro(&mut self, slot: u8, value: f32) {
+        self.modular.set_macro_value(slot, value);
+    }
+
+    pub fn modular_telemetry_snapshot(
+        &self,
+    ) -> crate::modular_rack_engine_dsp::ModularTelemetrySnapshot {
+        self.modular.telemetry_snapshot()
+    }
+
+    pub fn modular_dsp_telemetry(&self) -> ModularDspTelemetry {
+        self.modular.dsp_telemetry()
+    }
+
+    pub fn modular_state(&self) -> &CompiledModularState {
+        &self.modular
+    }
+
+    pub fn modular_state_mut(&mut self) -> &mut CompiledModularState {
+        &mut self.modular
     }
 }

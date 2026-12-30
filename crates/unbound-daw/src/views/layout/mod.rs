@@ -55,6 +55,7 @@ pub const KEY_BOTTOM_DRAWER_MASTERING_BTN: u64 = 0xD2A0_0013;
 pub const KEY_BOTTOM_DRAWER_PRESETS_BTN: u64 = 0xD2A0_0014;
 pub const KEY_BOTTOM_DRAWER_PERF_EXPORT_BTN: u64 = 0xD2A0_0015;
 pub const KEY_BOTTOM_DRAWER_TAPE_CONSOLE_BTN: u64 = 0xD2A0_0016;
+pub const KEY_BOTTOM_DRAWER_MODULAR_STUDIO_BTN: u64 = 0xD2A0_0017;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum BottomDrawerTab {

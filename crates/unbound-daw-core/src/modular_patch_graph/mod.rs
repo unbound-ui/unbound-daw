@@ -1,6 +1,7 @@
 pub mod codec;
 pub mod compiler;
 pub mod diff;
+pub mod extension;
 pub mod macros;
 pub mod model;
 
@@ -15,6 +16,10 @@ pub use compiler::{
     compile_patch_plan, compile_patch_plan_with_constraints,
 };
 pub use diff::{CableChange, MacroSlotChange, ModuleChange, ParamDelta, PatchDiff, diff_patches};
+pub use extension::{
+    MODULAR_ISOLATED_SIBLING_KEYS, ModularExtensionDescriptor, ModularExtensionHealth,
+    modular_cv_extension_descriptor, modular_cv_health_check,
+};
 pub use macros::{
     EvaluatedMacroTarget, MacroError, evaluate_all_macros, evaluate_macro_binding,
     evaluate_macro_curve, evaluate_macro_slot, normalize_macro_input, validate_macro_bank,

@@ -381,6 +381,11 @@ impl AudioRenderProcessor {
                         active.set_comping_audition_take(group_id, take_id);
                     }
                 }
+                EngineCommand::SetModularMacro { slot, value } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.set_modular_macro(slot, value);
+                    }
+                }
             }
         }
 

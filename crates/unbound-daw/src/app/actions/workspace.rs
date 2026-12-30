@@ -67,6 +67,14 @@ impl DawApp {
                     .m4_sample_telemetry(&mut self.workspace.perf_export_hud);
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectModularStudioTab => self.select_modular_studio_tab(),
+            WorkspaceAction::ModularPatchbayIntent(intent) => {
+                self.handle_modular_patchbay_intent(state, intent)
+            }
+            WorkspaceAction::ModularMacroBrowserAction(action) => {
+                self.handle_modular_macro_browser_action(state, action)
+            }
+            WorkspaceAction::ModularCommitPatch => self.handle_modular_commit_patch(state),
             WorkspaceAction::SelectM6DrawerTab(tab) => self.select_m6_drawer_tab(state, tab),
             WorkspaceAction::ToggleWorkspaceViewMode => self.toggle_workspace_view_mode(state),
             WorkspaceAction::LoadM3Preset(preset_id) => {

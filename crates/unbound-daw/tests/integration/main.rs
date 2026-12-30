@@ -50,4 +50,5 @@ mod m9_track_batch;
 mod shell_smoke;
 mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;
+mod w2_modular_integration;
 mod w2_tape_console_studio_e2e;

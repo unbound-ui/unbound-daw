@@ -395,6 +395,7 @@ pub struct WorkspaceViewState {
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
+    pub modular_studio: modular_studio_view::ModularStudioState,
     pub streaming_delivery: streaming_delivery::StreamingDeliveryWizardState,
     pub m6: crate::views::groove_pool::M6WorkspaceViewState,
     pub hardware_prefs: hardware_prefs::HardwarePrefsViewState,
@@ -458,6 +459,7 @@ impl Default for WorkspaceViewState {
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
+            modular_studio: modular_studio_view::ModularStudioState::default(),
             m6: crate::views::groove_pool::M6WorkspaceViewState::default(),
         }
     }
@@ -1041,6 +1043,28 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                             .or_else(|| track.clips.values().next())
                     });
 
+                    if ctx.workspace.layout.modular_studio_drawer_active {
+                        let mut studio_state = ctx.workspace.modular_studio.clone();
+                        let mapped_theme = match ctx.app_state.theme {
+                            ThemeKind::Dark => crate::views::studio_theme::ssot::DawThemeId::Dark,
+                            ThemeKind::Light => crate::views::studio_theme::ssot::DawThemeId::Light,
+                            ThemeKind::HighContrast => {
+                                crate::views::studio_theme::ssot::DawThemeId::HighContrast
+                            }
+                        };
+                        if studio_state.theme_id.theme_kind() != ctx.app_state.theme {
+                            studio_state.set_theme(mapped_theme);
+                        }
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1288.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(480.0);
+                        modular_studio_view::build_modular_studio_view(
+                            &studio_state,
+                            Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     if ctx.workspace.layout.preset_browser_active {
                         let browser_metrics = ContentBrowserViewportMetrics::from_viewport(
                             (bottom_rect.size.x - 16.0).max(320.0),
@@ -1487,6 +1511,7 @@ pub mod guitar_tablature_editor_ui;
 pub mod ir_envelope_waterfall_ui;
 pub mod modular_macro_browser_ui;
 pub mod modular_patchbay_canvas_ui;
+pub mod modular_studio_view;
 pub mod physical_resonator_ui;
 pub mod reverb_room_designer_ui;
 pub mod rtpc_transition_panel_ui;

@@ -116,6 +116,7 @@ pub(super) fn guard_frozen_track_write(
         },
         Command::RenameProject { .. }
         | Command::SetProjectArchiveMetadata { .. }
+        | Command::SetModularPatch { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddTrack { .. }

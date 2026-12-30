@@ -4,6 +4,7 @@ use crate::diff::{ProjectDiff, compute_project_diff};
 use crate::freeze::TrackFreezeState;
 use crate::midi_record::TrackRecordArm;
 use crate::model::{BusTarget, MixerBus, Project, Track};
+use crate::modular_patch_graph::{compile_patch_plan, store_project_modular_patch};
 use crate::patch::{NodeRegistry, PatchGraph};
 use crate::project_archive::store_project_archive_metadata;
 
@@ -81,6 +82,14 @@ fn apply_command(
         Command::SetProjectArchiveMetadata { metadata } => {
             store_project_archive_metadata(project, metadata)
                 .map_err(|err| BusError::InvalidProjectArchiveMetadata(err.to_string()))?;
+        }
+        Command::SetModularPatch { patch } => {
+            if let Some(patch_ref) = patch.as_deref() {
+                compile_patch_plan(patch_ref)
+                    .map_err(|err| BusError::InvalidModularPatch(err.to_string()))?;
+            }
+            store_project_modular_patch(project, patch.as_deref())
+                .map_err(|err| BusError::InvalidModularPatch(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

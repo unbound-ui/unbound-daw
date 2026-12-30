@@ -64,6 +64,7 @@ pub struct WorkspaceLayoutState {
     pub tape_console_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
+    pub modular_studio_drawer_active: bool,
     pub m6_drawer_tab: Option<crate::views::groove_pool::M6DrawerTab>,
     pub hardware_prefs_open: bool,
     pub project_archive_open: bool,
@@ -91,6 +92,7 @@ impl Default for WorkspaceLayoutState {
             tape_console_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
+            modular_studio_drawer_active: false,
             m6_drawer_tab: None,
             hardware_prefs_open: false,
             project_archive_open: false,
@@ -121,6 +123,7 @@ impl WorkspaceLayoutState {
         self.tape_console_drawer_active = false;
         self.preset_browser_active = false;
         self.perf_export_drawer_active = false;
+        self.modular_studio_drawer_active = false;
         self.m6_drawer_tab = None;
     }
 
@@ -187,6 +190,12 @@ impl WorkspaceLayoutState {
     pub fn select_perf_export_tab(&mut self) {
         self.clear_special_drawers();
         self.perf_export_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_modular_studio_tab(&mut self) {
+        self.clear_special_drawers();
+        self.modular_studio_drawer_active = true;
         self.bottom_drawer_open = true;
     }
 
