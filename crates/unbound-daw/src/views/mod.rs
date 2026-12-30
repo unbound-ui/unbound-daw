@@ -1442,4 +1442,5 @@ pub mod a11y_keymap_panel;
 pub mod a11y_visual_guard;
 pub mod foley_timeline_canvas_ui;
 pub mod keyzone_mapper_ui;
+pub mod notation_canvas_ui;
 pub mod notation_toolbox_ui;
