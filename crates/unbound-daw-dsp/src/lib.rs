@@ -313,6 +313,7 @@ pub mod tonewheel_rotary_dsp;
 pub mod vocal_formant_psola_dsp;
 pub mod waveguide_string_dsp;
 
+pub mod adr_cue_beep_rt_dsp;
 pub mod audio_restoration_dsp;
 pub mod auto_ducking_dsp;
 pub mod broadcast_voice_dsp;

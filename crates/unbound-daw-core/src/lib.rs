@@ -362,6 +362,7 @@ pub mod command_palette_index;
 pub mod drum_beat_studio;
 pub mod hot_backup_vault;
 pub mod orchestral_divisi;
+pub mod podcast_denoise_profile_model;
 pub mod release_package_updater;
 pub mod vocal_align_comping;
 pub mod workspace_perspective;
