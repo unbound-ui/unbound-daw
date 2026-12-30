@@ -361,5 +361,6 @@ pub mod adaptive_layout_solver;
 pub mod command_palette_index;
 pub mod hot_backup_vault;
 pub mod orchestral_divisi;
+pub mod release_package_updater;
 pub mod vocal_align_comping;
 pub mod workspace_perspective;
