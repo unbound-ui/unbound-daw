@@ -8,6 +8,7 @@ pub mod collab_proposal_review;
 pub mod command_palette;
 pub mod comping;
 pub mod content_browser;
+pub mod design_system;
 pub mod dsp_curves;
 pub mod eq_dynamics_panel;
 pub mod file_dialog;
