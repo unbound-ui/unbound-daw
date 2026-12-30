@@ -36,7 +36,7 @@ use crate::views::studio_theme::ssot::{DawThemeId, StudioThemeTokens};
 
 const TRADITIONAL_ONLY_CHARS: [char; 20] = [
     '網', '塊', '異', '數', '獨', '項', '體', '點', '換', '設', '預', '對', '調', '軌', '聲', '響',
-    '標', '採', '降', '濾',
+    '標', '採', '濾', '關',
 ];
 
 fn make_full_load_state() -> PodcastDenoiseBreathViewState {
