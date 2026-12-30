@@ -17,6 +17,7 @@ pub mod autosave_runtime;
 pub mod bundle;
 pub mod bus;
 pub mod comping;
+pub mod control_room;
 pub mod diff;
 pub mod folder_vca;
 pub mod freeze;
