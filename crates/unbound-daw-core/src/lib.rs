@@ -19,6 +19,7 @@ pub mod freeze;
 pub mod groove_pool;
 pub mod group_bus;
 pub mod id;
+pub mod keymap;
 pub mod midi_fx;
 pub mod midi_record;
 pub mod mod_matrix;
