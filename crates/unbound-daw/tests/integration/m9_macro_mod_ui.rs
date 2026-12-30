@@ -1,12 +1,17 @@
+use std::fs;
+use std::path::PathBuf;
+
 use unbound_app::prelude::{
     AppContext, AppEvent, AppRuntime, Application, DirtyFlags, EventOutcome, ViewBuilder,
 };
+use unbound_app::testing::OffscreenTestHarness;
 use unbound_daw::views::macro_mod_ui::{
     MacroModAction, MacroModViewportMetrics, MacroModWorkspaceState, TRACK_MACRO_SLOT_COUNT,
     UI_COPY_CATALOG, apply_macro_mod_action, build_macro_mod_workspace,
 };
 use unbound_daw::views::studio_theme::preset::StudioThemeId;
-use unbound_ui::math::Vec2;
+use unbound_ui::math::{Rect, Vec2};
+use unbound_ui::theme::ThemeKind;
 
 struct MacroModIntegrationApp {
     state: MacroModWorkspaceState,
@@ -195,4 +200,65 @@ fn macro_mod_ui_end_to_end_mapping_inverted_clamp_and_mod_route_overlay() {
             .all(|t| !t.overlay.mapping_target_highlight)
     );
     assert!(!UI_COPY_CATALOG.is_empty());
+}
+
+#[test]
+fn offscreen_gpu_renders_three_themes_and_exports_visual_evidence() {
+    let mut state =
+        MacroModWorkspaceState::new(StudioThemeId::MidnightStudio).expect("init workspace");
+    state
+        .apply_action(MacroModAction::ToggleMappingMode(0))
+        .expect("enable mapping highlight");
+    state
+        .apply_action(MacroModAction::AdvancePulsePhase(0.25))
+        .expect("advance pulse phase");
+
+    let metrics = MacroModViewportMetrics::from_viewport(1280.0, 800.0, 1.5);
+    let app = MacroModIntegrationApp { state, metrics };
+    let Ok(mut harness) = OffscreenTestHarness::try_new(app, 1280, 800) else {
+        return;
+    };
+    let full = Rect::new(0.0, 0.0, 1280.0, 800.0);
+
+    let dark_img = harness.render_frame(0.0).expect("render dark frame");
+    assert!(!dark_img.region_is_uniform(full));
+
+    harness.runtime_mut().set_theme(ThemeKind::Dark);
+    let _ = harness
+        .runtime_mut()
+        .state_mut()
+        .apply_action(MacroModAction::SetTheme(StudioThemeId::WarmAnalog));
+    harness.runtime_mut().invalidate();
+    let warm_img = harness
+        .render_frame(1.0 / 60.0)
+        .expect("render warm analog frame");
+    assert!(!warm_img.region_is_uniform(full));
+
+    harness.runtime_mut().set_theme(ThemeKind::Light);
+    let _ = harness
+        .runtime_mut()
+        .state_mut()
+        .apply_action(MacroModAction::SetTheme(
+            StudioThemeId::DaylightHighContrast,
+        ));
+    harness.runtime_mut().invalidate();
+    let light_img = harness
+        .render_frame(2.0 / 60.0)
+        .expect("render high contrast light frame");
+    assert!(!light_img.region_is_uniform(full));
+    assert!(light_img.diff_region_ratio(&dark_img, full, 4) > 0.05);
+
+    if let Ok(dump_dir) = std::env::var("UNBOUND_M9_MACRO_MOD_DUMP_DIR") {
+        let dir = PathBuf::from(dump_dir);
+        let _ = fs::create_dir_all(&dir);
+        dark_img
+            .save_png(dir.join("m9-macro-mod-dark-1280x800.png"))
+            .expect("save dark png");
+        warm_img
+            .save_png(dir.join("m9-macro-mod-warm-1280x800.png"))
+            .expect("save warm png");
+        light_img
+            .save_png(dir.join("m9-macro-mod-light-1280x800.png"))
+            .expect("save light png");
+    }
 }
