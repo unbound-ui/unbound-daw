@@ -7,6 +7,7 @@ pub mod audio_record;
 pub mod audio_slicing;
 pub mod audio_to_patch;
 pub mod automation;
+pub mod automation_pro;
 pub mod automix;
 pub mod autosave;
 pub mod autosave_runtime;
