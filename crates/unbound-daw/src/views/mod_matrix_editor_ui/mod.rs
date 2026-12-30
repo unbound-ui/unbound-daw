@@ -798,6 +798,7 @@ fn push_slot_row(
         end: Vec2::new(mid_x, bar_rect.origin.y + bar_rect.size.y),
         color: tokens.border.strong.to_draw2d(),
         width: 1.5,
+        opacity: 1.0,
     });
     hit_regions.push(ModMatrixHitRegion {
         target: ModMatrixHitTarget::DepthBar(slot.slot_id),
