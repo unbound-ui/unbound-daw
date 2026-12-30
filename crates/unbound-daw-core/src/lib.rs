@@ -18,6 +18,7 @@ pub mod bundle;
 pub mod bus;
 pub mod comping;
 pub mod control_room;
+pub mod crash_telemetry_bundle;
 pub mod diff;
 pub mod folder_vca;
 pub mod freeze;
