@@ -1,5 +1,6 @@
 pub mod acoustic;
 pub mod amp_pedalboard;
+pub mod analog_tape_console;
 pub mod arrangement;
 pub mod arrangement_ergonomics;
 pub mod arranger_track;
