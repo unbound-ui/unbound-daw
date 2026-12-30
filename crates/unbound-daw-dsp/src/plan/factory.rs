@@ -50,6 +50,7 @@ use crate::nodes::multitap_bbd_mod_adapter::MultiTapBbdModNode;
 use crate::nodes::phys_model::SynthPhysModel;
 use crate::nodes::physical_model_studio::PhysicalModelStudioProcessor;
 use crate::nodes::session_launch_studio::SessionLaunchStudioProcessor;
+use crate::nodes::spatial_studio_processor::SpatialStudioProcessor;
 use crate::nodes::spectral_dynamics_adapter::SpectralDynamicsNodeState;
 use crate::nodes::sync_audition::SyncAuditionProcessor;
 use crate::nodes::tonewheel_organ_studio::TonewheelOrganStudioProcessor;
@@ -87,10 +88,11 @@ use crate::{
     NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO, NODE_KIND_FX_MULTITAP_BBD_MOD,
     NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB,
     NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SESSION_LAUNCH_STUDIO, NODE_KIND_FX_SOFT_LIMITER,
-    NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO, NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY,
-    NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER,
-    NODE_KIND_FX_SYNC_AUDITION, NODE_KIND_FX_TAPE_CONSOLE_STUDIO, NODE_KIND_FX_TAPE_DELAY,
-    NODE_KIND_FX_TRANSIENT_SHAPER, NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT,
+    NODE_KIND_FX_SPATIAL_STUDIO, NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO, NODE_KIND_FX_STEREO_CHORUS,
+    NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER,
+    NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_SYNC_AUDITION, NODE_KIND_FX_TAPE_CONSOLE_STUDIO,
+    NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER,
+    NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO, NODE_KIND_SYNTH_BASS,
     NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO, NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4,
     NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD,
@@ -544,6 +546,7 @@ pub(super) fn build_node_processor(
             build_expression_map_studio_node(node, sample_rate_hz)
         }
         NODE_KIND_FX_FILM_SCORING_CUE => build_film_scoring_cue_node(node, sample_rate_hz),
+        NODE_KIND_FX_SPATIAL_STUDIO => build_spatial_studio_node(node, sample_rate_hz),
         NODE_KIND_FX_DJ_STEM_STUDIO => {
             let mut processor =
                 NodeProcessor::DjStemStudio(Box::new(DjStemStudioProcessor::new(sample_rate_hz)));
@@ -1604,6 +1607,17 @@ fn build_film_scoring_cue_node(
         cfg,
         bypass,
     )));
+    apply_float_and_bool_params(node, &mut processor);
+    Ok(processor)
+}
+
+#[inline(never)]
+fn build_spatial_studio_node(
+    node: &PatchNode,
+    sample_rate_hz: f64,
+) -> Result<NodeProcessor, DspError> {
+    let mut processor =
+        NodeProcessor::SpatialStudio(Box::new(SpatialStudioProcessor::new(sample_rate_hz)));
     apply_float_and_bool_params(node, &mut processor);
     Ok(processor)
 }

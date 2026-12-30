@@ -29,7 +29,9 @@ use crate::patch::{NodeRegistry, PatchGraph};
 use crate::project_archive::store_project_archive_metadata;
 use crate::session_studio_bridge::store_project_live_session_optional;
 use crate::sound_library_studio_bridge::store_project_sound_library_optional;
+use crate::spatial_bed_model::validate_spatial_studio_state;
 use crate::spatial_reverb_model::store_project_spatial_reverb_optional;
+use crate::spatial_studio_bridge::store_project_spatial_studio_optional;
 use crate::tonewheel_organ_studio_bridge::store_project_organ_studio_optional;
 use crate::tuning_studio_bridge::store_project_tuning_system_optional;
 
@@ -265,6 +267,14 @@ fn apply_command(
             }
             store_project_tuning_system_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidTuningSystemState(err.to_string()))?;
+        }
+        Command::SetSpatialStudioState { state } => {
+            if let Some(spatial_state) = state.as_deref() {
+                validate_spatial_studio_state(spatial_state)
+                    .map_err(|err| BusError::InvalidSpatialStudioState(err.to_string()))?;
+            }
+            store_project_spatial_studio_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidSpatialStudioState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

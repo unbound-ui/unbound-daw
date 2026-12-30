@@ -481,6 +481,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetTuningSystemState { .. } => {
                 fp.project_metadata.insert("tuning_system_v1");
             }
+            Command::SetSpatialStudioState { .. } => {
+                fp.project_metadata.insert("spatial_studio_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }

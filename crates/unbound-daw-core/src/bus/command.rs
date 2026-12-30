@@ -143,6 +143,9 @@ pub enum Command {
     SetTuningSystemState {
         state: Option<Box<TuningSystemState>>,
     },
+    SetSpatialStudioState {
+        state: Option<Box<crate::spatial_bed_model::SpatialStudioProjectState>>,
+    },
     SetTimebase {
         timebase: Timebase,
     },

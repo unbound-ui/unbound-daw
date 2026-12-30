@@ -429,6 +429,7 @@ pub struct WorkspaceViewState {
     pub sound_library_studio: sound_library_studio_ui::SoundLibraryStudioWorkspaceState,
     pub expression_map_studio: expression_map_studio_ui::ExpressionMapStudioWorkspaceState,
     pub tuning_studio: tuning_studio_ui::TuningStudioWorkspaceState,
+    pub spatial_studio: spatial_studio_ui::SpatialStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -540,6 +541,7 @@ impl Default for WorkspaceViewState {
             expression_map_studio:
                 expression_map_studio_ui::ExpressionMapStudioWorkspaceState::default(),
             tuning_studio: tuning_studio_ui::TuningStudioWorkspaceState::default(),
+            spatial_studio: spatial_studio_ui::SpatialStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1657,6 +1659,21 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                             unbound_app::prelude::Vec2::new(panel_w, panel_h),
                             bottom_slot,
                         );
+                    }
+
+                    if ctx.workspace.layout.spatial_studio_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1680.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(760.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut spatial_state = ctx.workspace.spatial_studio.clone();
+                        spatial_state.set_theme(theme_id);
+                        spatial_studio_ui::build_spatial_studio_view(
+                            &spatial_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
                         return;
                     }
 
@@ -2081,6 +2098,7 @@ pub mod session_clip_matrix_ui;
 pub mod session_launch_inspector_ui;
 pub mod spatial_dome_ui;
 pub mod spatial_reverb_studio_view;
+pub mod spatial_studio_ui;
 pub mod spectral_dynamics_studio_ui;
 pub mod surround_matrix_ui;
 pub mod tape_console_studio_ui;
