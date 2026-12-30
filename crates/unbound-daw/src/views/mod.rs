@@ -52,6 +52,7 @@ pub mod sampler_matrix;
 pub mod session_view;
 pub mod shortcuts;
 pub mod sidechain_routing;
+pub mod sound_library_browser_ui;
 pub mod stage_mode;
 pub mod step_sequencer;
 pub mod streaming_delivery;
