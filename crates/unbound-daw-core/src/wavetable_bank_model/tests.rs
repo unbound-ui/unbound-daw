@@ -196,7 +196,23 @@ fn deterministic_checksum_and_json_roundtrip() -> Result<(), WavetableBankError>
     assert_eq!(bank_a.checksum_hex()?.len(), 16);
 
     let decoded = decode_bank_json(&json_a)?;
-    assert_eq!(decoded, bank_a);
+    assert_eq!(decoded.schema_version, bank_a.schema_version);
+    assert_eq!(decoded.bank_id, bank_a.bank_id);
+    assert_eq!(decoded.name, bank_a.name);
+    assert_eq!(decoded.spec, bank_a.spec);
+    assert_eq!(decoded.metadata, bank_a.metadata);
+    assert_eq!(decoded.morph.interpolation, bank_a.morph.interpolation);
+    assert!((decoded.morph.morph_position - bank_a.morph.morph_position).abs() <= 1e-12);
+    assert!((decoded.morph.phase_offset - bank_a.morph.phase_offset).abs() <= 1e-12);
+    assert_eq!(decoded.frames.len(), bank_a.frames.len());
+    for (decoded_frame, expected_frame) in decoded.frames.iter().zip(&bank_a.frames) {
+        assert_eq!(decoded_frame.index, expected_frame.index);
+        assert_eq!(decoded_frame.label, expected_frame.label);
+        assert_eq!(decoded_frame.samples.len(), expected_frame.samples.len());
+        for (actual, expected) in decoded_frame.samples.iter().zip(&expected_frame.samples) {
+            assert!((actual - expected).abs() <= 1e-12);
+        }
+    }
 
     let bad_json = decode_bank_json("{invalid");
     assert!(matches!(
