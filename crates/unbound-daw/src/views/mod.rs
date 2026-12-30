@@ -1450,3 +1450,5 @@ pub mod tuning_wheel_ui;
 
 pub mod a11y_dpi_layout;
 pub mod tuning_keyboard_panel_ui;
+
+pub mod film_timeline_ruler_ui;
