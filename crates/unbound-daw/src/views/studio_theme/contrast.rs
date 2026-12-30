@@ -1,5 +1,6 @@
 use crate::views::studio_theme::palette::{Rgba8, StudioThemePalette};
 use crate::views::studio_theme::preset::StudioThemeId;
+use crate::views::studio_theme::ssot::{DawThemeId, StudioThemeTokens};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContrastCheckCategory {
@@ -342,6 +343,295 @@ pub fn audit_palette(palette: &StudioThemePalette) -> ContrastAuditReport {
         theme_id: palette.id,
         checks,
         min_observed_body_ratio,
+        min_observed_ui_ratio,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ThemeTokenContrastReport {
+    pub theme_id: DawThemeId,
+    pub checks: Vec<ContrastCheckItem>,
+    pub min_observed_primary_text_ratio: f64,
+    pub min_observed_body_ratio: f64,
+    pub min_observed_control_border_ratio: f64,
+    pub min_observed_ui_ratio: f64,
+}
+
+impl ThemeTokenContrastReport {
+    #[must_use]
+    pub fn all_passed(&self) -> bool {
+        self.checks.iter().all(|item| item.passed)
+    }
+
+    #[must_use]
+    pub fn failures(&self) -> Vec<&ContrastCheckItem> {
+        self.checks.iter().filter(|item| !item.passed).collect()
+    }
+}
+
+#[must_use]
+pub fn audit_theme_tokens(tokens: &StudioThemeTokens) -> ThemeTokenContrastReport {
+    let body_min = tokens.id.min_body_contrast_ratio();
+    let border_min = tokens.id.min_control_border_contrast_ratio();
+    let ui_min = tokens.id.min_ui_contrast_ratio();
+    let mut checks = Vec::with_capacity(56);
+
+    let surfaces = [
+        ("surface.canvas", tokens.surface.canvas),
+        ("surface.panel", tokens.surface.panel),
+        ("surface.card", tokens.surface.card),
+        ("surface.overlay", tokens.surface.overlay),
+    ];
+
+    let mut min_primary_text = f64::INFINITY;
+    for (surface_name, bg) in surfaces {
+        let primary_ratio = contrast_ratio(tokens.text.primary, bg);
+        if primary_ratio < min_primary_text {
+            min_primary_text = primary_ratio;
+        }
+        push_check(
+            &mut checks,
+            format!("text.primary/{surface_name}"),
+            ContrastCheckCategory::BodyText,
+            tokens.text.primary,
+            bg,
+            body_min,
+        );
+        push_check(
+            &mut checks,
+            format!("text.secondary/{surface_name}"),
+            ContrastCheckCategory::BodyText,
+            tokens.text.secondary,
+            bg,
+            body_min,
+        );
+    }
+
+    push_check(
+        &mut checks,
+        "text.on_accent/accent.primary",
+        ContrastCheckCategory::AccentText,
+        tokens.text.on_accent,
+        tokens.accent.primary,
+        body_min,
+    );
+    push_check(
+        &mut checks,
+        "text.on_accent/accent.hover",
+        ContrastCheckCategory::AccentText,
+        tokens.text.on_accent,
+        tokens.accent.hover,
+        body_min,
+    );
+    push_check(
+        &mut checks,
+        "timeline.ruler_text/timeline.ruler_bg",
+        ContrastCheckCategory::BodyText,
+        tokens.timeline.ruler_text,
+        tokens.timeline.ruler_bg,
+        body_min,
+    );
+    push_check(
+        &mut checks,
+        "acoustic_meter.scale_text/surface.panel",
+        ContrastCheckCategory::BodyText,
+        tokens.acoustic_meter.scale_text,
+        tokens.surface.panel,
+        body_min,
+    );
+    push_check(
+        &mut checks,
+        "lcd.primary_digits/lcd.background",
+        ContrastCheckCategory::LargeReadout,
+        tokens.lcd.primary_digits,
+        tokens.lcd.background,
+        body_min,
+    );
+    push_check(
+        &mut checks,
+        "lcd.secondary_label/lcd.background",
+        ContrastCheckCategory::LargeReadout,
+        tokens.lcd.secondary_label,
+        tokens.lcd.background,
+        body_min,
+    );
+
+    let mut min_control_border = f64::INFINITY;
+    for (surface_name, bg) in [
+        ("surface.canvas", tokens.surface.canvas),
+        ("surface.panel", tokens.surface.panel),
+        ("surface.card", tokens.surface.card),
+    ] {
+        let cb_ratio = contrast_ratio(tokens.border.control_border, bg);
+        if cb_ratio < min_control_border {
+            min_control_border = cb_ratio;
+        }
+        push_check(
+            &mut checks,
+            format!("border.control_border/{surface_name}"),
+            ContrastCheckCategory::UiComponentBorder,
+            tokens.border.control_border,
+            bg,
+            border_min,
+        );
+        push_check(
+            &mut checks,
+            format!("border.strong/{surface_name}"),
+            ContrastCheckCategory::UiComponentBorder,
+            tokens.border.strong,
+            bg,
+            border_min,
+        );
+        push_check(
+            &mut checks,
+            format!("border.focus_ring/{surface_name}"),
+            ContrastCheckCategory::UiComponentBorder,
+            tokens.border.focus_ring,
+            bg,
+            border_min,
+        );
+    }
+
+    push_check(
+        &mut checks,
+        "timeline.playhead/surface.canvas",
+        ContrastCheckCategory::UiComponentBorder,
+        tokens.timeline.playhead,
+        tokens.surface.canvas,
+        ui_min,
+    );
+    push_check(
+        &mut checks,
+        "waveform.peak_stroke/surface.canvas",
+        ContrastCheckCategory::UiComponentBorder,
+        tokens.waveform.peak_stroke,
+        tokens.surface.canvas,
+        ui_min,
+    );
+    push_check(
+        &mut checks,
+        "waveform.envelope_line/surface.canvas",
+        ContrastCheckCategory::UiComponentBorder,
+        tokens.waveform.envelope_line,
+        tokens.surface.canvas,
+        ui_min,
+    );
+
+    push_check(
+        &mut checks,
+        "acoustic_meter.green/track_bg",
+        ContrastCheckCategory::MeterIndicator,
+        tokens.acoustic_meter.green,
+        tokens.acoustic_meter.track_bg,
+        ui_min,
+    );
+    push_check(
+        &mut checks,
+        "acoustic_meter.yellow/track_bg",
+        ContrastCheckCategory::MeterIndicator,
+        tokens.acoustic_meter.yellow,
+        tokens.acoustic_meter.track_bg,
+        ui_min,
+    );
+    push_check(
+        &mut checks,
+        "acoustic_meter.red/track_bg",
+        ContrastCheckCategory::MeterIndicator,
+        tokens.acoustic_meter.red,
+        tokens.acoustic_meter.track_bg,
+        ui_min,
+    );
+    push_check(
+        &mut checks,
+        "acoustic_meter.clip/track_bg",
+        ContrastCheckCategory::MeterIndicator,
+        tokens.acoustic_meter.clip,
+        tokens.acoustic_meter.track_bg,
+        ui_min,
+    );
+    push_check(
+        &mut checks,
+        "acoustic_meter.peak_hold/track_bg",
+        ContrastCheckCategory::MeterIndicator,
+        tokens.acoustic_meter.peak_hold,
+        tokens.acoustic_meter.track_bg,
+        ui_min,
+    );
+
+    for (idx, swatch) in tokens.tracks.iter().enumerate() {
+        push_check(
+            &mut checks,
+            format!("tracks[{idx}].label_on_fill/fill"),
+            ContrastCheckCategory::TrackLabel,
+            swatch.label_on_fill,
+            swatch.fill,
+            body_min,
+        );
+    }
+
+    push_check(
+        &mut checks,
+        "status.success/surface.card",
+        ContrastCheckCategory::SemanticStatus,
+        tokens.status.success,
+        tokens.surface.card,
+        ui_min,
+    );
+    push_check(
+        &mut checks,
+        "status.warning/surface.card",
+        ContrastCheckCategory::SemanticStatus,
+        tokens.status.warning,
+        tokens.surface.card,
+        ui_min,
+    );
+    push_check(
+        &mut checks,
+        "status.error/surface.card",
+        ContrastCheckCategory::SemanticStatus,
+        tokens.status.error,
+        tokens.surface.card,
+        ui_min,
+    );
+    push_check(
+        &mut checks,
+        "status.collab_diff/surface.card",
+        ContrastCheckCategory::SemanticStatus,
+        tokens.status.collab_diff,
+        tokens.surface.card,
+        ui_min,
+    );
+
+    let min_observed_body_ratio = checks
+        .iter()
+        .filter(|c| {
+            matches!(
+                c.category,
+                ContrastCheckCategory::BodyText | ContrastCheckCategory::AccentText
+            )
+        })
+        .map(|c| c.ratio)
+        .fold(f64::INFINITY, f64::min);
+
+    let min_observed_ui_ratio = checks
+        .iter()
+        .filter(|c| {
+            matches!(
+                c.category,
+                ContrastCheckCategory::UiComponentBorder
+                    | ContrastCheckCategory::MeterIndicator
+                    | ContrastCheckCategory::SemanticStatus
+            )
+        })
+        .map(|c| c.ratio)
+        .fold(f64::INFINITY, f64::min);
+
+    ThemeTokenContrastReport {
+        theme_id: tokens.id,
+        checks,
+        min_observed_primary_text_ratio: min_primary_text,
+        min_observed_body_ratio,
+        min_observed_control_border_ratio: min_control_border,
         min_observed_ui_ratio,
     }
 }

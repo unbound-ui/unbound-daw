@@ -1,13 +1,26 @@
 use unbound_ui::theme::Token;
 use unbound_ui::widgets::Draw2dColor;
 
-pub const TRACK_COLOR_COUNT: usize = 12;
-pub const MAX_TRACK_COLOR_INDEX: u8 = 11;
-pub const PAD_CYAN_COLOR_INDEX: u8 = 3;
-pub const PAD_CYAN_DARK_RGBA: [u8; 4] = [56, 199, 214, 255];
-pub const PAD_CYAN_DARK_TOP_RGBA: [u8; 4] = [115, 230, 240, 255];
-pub const PAD_CYAN_LIGHT_RGBA: [u8; 4] = [15, 143, 163, 255];
-pub const PAD_CYAN_LIGHT_TOP_RGBA: [u8; 4] = [41, 173, 194, 255];
+use crate::views::studio_theme::ssot::{
+    DARK_STUDIO_TOKENS, DawThemeId, LIGHT_STUDIO_TOKENS, SSOT_PAD_CYAN_INDEX,
+    SSOT_TRACK_SWATCH_COUNT, tokens_for,
+};
+
+pub const TRACK_COLOR_COUNT: usize = SSOT_TRACK_SWATCH_COUNT;
+pub const MAX_TRACK_COLOR_INDEX: u8 = (TRACK_COLOR_COUNT - 1) as u8;
+pub const PAD_CYAN_COLOR_INDEX: u8 = SSOT_PAD_CYAN_INDEX as u8;
+pub const PAD_CYAN_DARK_RGBA: [u8; 4] = DARK_STUDIO_TOKENS.tracks[SSOT_PAD_CYAN_INDEX]
+    .fill
+    .to_rgba_array();
+pub const PAD_CYAN_DARK_TOP_RGBA: [u8; 4] = DARK_STUDIO_TOKENS.tracks[SSOT_PAD_CYAN_INDEX]
+    .accent_bar
+    .to_rgba_array();
+pub const PAD_CYAN_LIGHT_RGBA: [u8; 4] = LIGHT_STUDIO_TOKENS.tracks[SSOT_PAD_CYAN_INDEX]
+    .fill
+    .to_rgba_array();
+pub const PAD_CYAN_LIGHT_TOP_RGBA: [u8; 4] = LIGHT_STUDIO_TOKENS.tracks[SSOT_PAD_CYAN_INDEX]
+    .accent_bar
+    .to_rgba_array();
 pub const DEFAULT_PIXELS_PER_TICK: f32 = 0.06;
 pub const MIN_PIXELS_PER_TICK: f32 = 0.01;
 pub const MAX_PIXELS_PER_TICK: f32 = 0.5;
@@ -75,19 +88,26 @@ pub fn track_accent_bar_draw(color_index: u8, is_dark: bool) -> Draw2dColor {
     }
 }
 
+pub fn track_color_draw_for_theme(color_index: u8, theme: DawThemeId) -> Draw2dColor {
+    tokens_for(theme)
+        .track_swatch(usize::from(color_index))
+        .fill_draw2d()
+}
+
+pub fn track_accent_bar_draw_for_theme(color_index: u8, theme: DawThemeId) -> Draw2dColor {
+    tokens_for(theme)
+        .track_swatch(usize::from(color_index))
+        .accent_bar_draw2d()
+}
+
+pub fn track_label_on_fill_for_theme(color_index: u8, theme: DawThemeId) -> Draw2dColor {
+    tokens_for(theme)
+        .track_swatch(usize::from(color_index))
+        .label_draw2d()
+}
+
 pub fn track_color_label(color_index: u8) -> &'static str {
-    match usize::from(color_index) % TRACK_COLOR_COUNT {
-        0 => "主色蓝",
-        1 => "翠绿",
-        2 => "琥珀",
-        3 => "强调青",
-        4 => "珊瑚红",
-        5 => "次要紫",
-        6 => "深钴蓝",
-        7 => "柔绿",
-        8 => "柔金",
-        9 => "柔青",
-        10 => "柔红",
-        _ => "柔紫",
-    }
+    DARK_STUDIO_TOKENS
+        .track_swatch(usize::from(color_index))
+        .name
 }

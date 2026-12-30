@@ -3,7 +3,16 @@ pub mod copy;
 pub mod palette;
 pub mod persistence;
 pub mod preset;
+pub mod preview_view;
+pub mod ssot;
 pub mod switcher_view;
+
+pub use ssot::{
+    AcousticMeterTokens, DARK_STUDIO_TOKENS, DawThemeId, HIGH_CONTRAST_STUDIO_TOKENS,
+    LIGHT_STUDIO_TOKENS, SSOT_PAD_CYAN_INDEX, SSOT_TRACK_SWATCH_COUNT, StudioThemeTokens,
+    ThemeBorderFocusTokens, ThemeSurfaceTokens, TrackTokenSwatch, WARM_ANALOG_STUDIO_TOKENS,
+    tokens_for,
+};
 
 #[cfg(test)]
 mod tests;
