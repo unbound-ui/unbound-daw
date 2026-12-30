@@ -56,6 +56,7 @@ pub mod viewmodel;
 pub mod visualizers;
 pub mod welcome_hub;
 pub mod whitebox;
+pub mod workspace_ergonomics;
 pub mod workspace_shell;
 
 use std::collections::BTreeMap;
