@@ -280,6 +280,7 @@ pub mod spatial_bed_model;
 pub mod spectral_dynamics_model;
 pub mod spectral_masking_planner;
 pub mod tape_console_model;
+pub mod tape_console_studio_bridge;
 pub mod vocal_harmony_model;
 pub mod vocal_voice_leading;
 

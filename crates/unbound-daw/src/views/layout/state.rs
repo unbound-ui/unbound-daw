@@ -61,6 +61,7 @@ pub struct WorkspaceLayoutState {
     pub elastic_drawer_active: bool,
     pub sampler_drawer_active: bool,
     pub mastering_drawer_active: bool,
+    pub tape_console_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub m6_drawer_tab: Option<crate::views::groove_pool::M6DrawerTab>,
@@ -87,6 +88,7 @@ impl Default for WorkspaceLayoutState {
             elastic_drawer_active: false,
             sampler_drawer_active: false,
             mastering_drawer_active: false,
+            tape_console_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             m6_drawer_tab: None,
@@ -116,6 +118,7 @@ impl WorkspaceLayoutState {
         self.elastic_drawer_active = false;
         self.sampler_drawer_active = false;
         self.mastering_drawer_active = false;
+        self.tape_console_drawer_active = false;
         self.preset_browser_active = false;
         self.perf_export_drawer_active = false;
         self.m6_drawer_tab = None;
@@ -166,6 +169,12 @@ impl WorkspaceLayoutState {
     pub fn select_mastering_tab(&mut self) {
         self.clear_special_drawers();
         self.mastering_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_tape_console_tab(&mut self) {
+        self.clear_special_drawers();
+        self.tape_console_drawer_active = true;
         self.bottom_drawer_open = true;
     }
 

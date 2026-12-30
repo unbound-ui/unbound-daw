@@ -391,6 +391,7 @@ pub struct WorkspaceViewState {
     pub timeline_elastic: TimelineElasticState,
     pub sampler_matrix: SamplerMatrixViewState,
     pub mastering_rack: MasteringRackViewState,
+    pub tape_console_studio: tape_console_studio_ui::TapeConsoleStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -453,6 +454,7 @@ impl Default for WorkspaceViewState {
             timeline_elastic: TimelineElasticState::default(),
             sampler_matrix: SamplerMatrixViewState::default(),
             mastering_rack: MasteringRackViewState::default(),
+            tape_console_studio: tape_console_studio_ui::TapeConsoleStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1128,6 +1130,24 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         return;
                     }
 
+                    if ctx.workspace.layout.tape_console_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1600.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(860.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut tc_state = ctx.workspace.tape_console_studio.clone();
+                        tc_state.theme_id = theme_id;
+                        tc_state.deck_state.theme_id = theme_id;
+                        tc_state.rack_state.theme_id = theme_id;
+                        tape_console_studio_ui::build_tape_console_studio_view(
+                            &tc_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     match active_group {
                         BottomDrawerGroup::Arrangement => {
                             if ctx.workspace.layout.expr_drawer_active {
@@ -1474,6 +1494,7 @@ pub mod session_clip_matrix_ui;
 pub mod session_launch_inspector_ui;
 pub mod spatial_dome_ui;
 pub mod surround_matrix_ui;
+pub mod tape_console_studio_ui;
 pub mod tape_transport_deck_ui;
 pub mod vocal_choir_stage_ui;
 pub mod vocal_harmony_mixer_ui;

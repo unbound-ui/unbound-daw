@@ -47,4 +47,5 @@ mod m9_perf_bench_matrix;
 mod mixer_bus_routing;
 mod offline_wav_gate;
 mod registry_and_telemetry;
+mod w2_tape_console_dsp;
 mod whitebox_instruments_and_fx;

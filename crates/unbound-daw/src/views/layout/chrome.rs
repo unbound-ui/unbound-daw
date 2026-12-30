@@ -15,8 +15,9 @@ use crate::views::layout::{
     KEY_BOTTOM_DRAWER_MASTERING_BTN, KEY_BOTTOM_DRAWER_PERF_EXPORT_BTN,
     KEY_BOTTOM_DRAWER_PRESETS_BTN, KEY_BOTTOM_DRAWER_RESIZE_HANDLE, KEY_BOTTOM_DRAWER_SAMPLER_BTN,
     KEY_BOTTOM_DRAWER_SOUND_MATCH_BTN, KEY_BOTTOM_DRAWER_STEM_TELEMETRY_BTN,
-    KEY_BOTTOM_DRAWER_TABS, KEY_BOTTOM_DRAWER_TOGGLE, KEY_COLLAB_AB_BTN, KEY_COLLAB_DIFF_BTN,
-    KEY_COLLAB_ROLLBACK_BTN, KEY_RIGHT_INSPECTOR_TOGGLE, WorkspaceLayoutState,
+    KEY_BOTTOM_DRAWER_TABS, KEY_BOTTOM_DRAWER_TAPE_CONSOLE_BTN, KEY_BOTTOM_DRAWER_TOGGLE,
+    KEY_COLLAB_AB_BTN, KEY_COLLAB_DIFF_BTN, KEY_COLLAB_ROLLBACK_BTN, KEY_RIGHT_INSPECTOR_TOGGLE,
+    WorkspaceLayoutState,
 };
 use crate::views::viewmodel::WorkspaceAction;
 
@@ -140,6 +141,16 @@ pub fn build_bottom_drawer_header(layout: &WorkspaceLayoutState, view: &mut View
             KEY_BOTTOM_DRAWER_MASTERING_BTN,
             mastering_btn,
             WorkspaceAction::SelectMasteringRackTab,
+        );
+
+        let tape_console_btn =
+            ButtonDesc::toggle_button("磁带控台", layout.tape_console_drawer_active)
+                .compact()
+                .with_accessible_name("打开模拟磁带与控台工作室面板");
+        row.button_action(
+            KEY_BOTTOM_DRAWER_TAPE_CONSOLE_BTN,
+            tape_console_btn,
+            WorkspaceAction::SelectTapeConsoleStudioTab,
         );
 
         let presets_btn = ButtonDesc::toggle_button("预设库", layout.preset_browser_active)
