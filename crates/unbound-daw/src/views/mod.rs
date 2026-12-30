@@ -1480,4 +1480,5 @@ pub mod vocal_harmony_mixer_ui;
 
 pub mod control_surface_deck_ui;
 pub mod granular_mod_matrix_ui;
+pub mod markov_lsystem_studio_ui;
 pub mod physical_exciter_panel_ui;
