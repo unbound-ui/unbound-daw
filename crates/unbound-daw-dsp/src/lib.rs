@@ -2,6 +2,7 @@ pub mod amp_sim;
 pub mod audio_clip;
 pub mod audio_slicing;
 pub mod automation;
+pub mod cab_convolver;
 pub mod comping_render;
 pub mod delivery_export;
 pub mod demo;
