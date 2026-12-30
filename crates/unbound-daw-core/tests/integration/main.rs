@@ -26,6 +26,7 @@ mod m6_core_step_sequencer;
 mod m7_factory_fx_chains;
 mod m7_factory_instruments;
 mod m8_project_archive;
+mod m9_core_mod_matrix;
 mod model;
 mod patch;
 mod persistence;
