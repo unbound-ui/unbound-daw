@@ -1,0 +1,32 @@
+pub mod error;
+pub mod persistence;
+pub mod presets;
+pub mod types;
+
+#[cfg(test)]
+mod tests;
+
+pub use error::VocalHarmonyError;
+pub use persistence::{
+    VOCAL_HARMONY_SCHEMA_KEY, VOCAL_HARMONY_SCHEMA_VERSION, decode_vocal_harmony_json,
+    encode_vocal_harmony_json, load_vocal_harmony_from_project, save_vocal_harmony_to_project,
+    vocal_harmony_fingerprint,
+};
+pub use presets::{
+    PRESET_ID_EIGHT_VOICE_WIDE_CHOIR, PRESET_ID_GENDER_FORMANT_SWAP, PRESET_ID_MODERN_POP_DOUBLE,
+    PRESET_ID_SATB_CHORALE, VocalHarmonyPreset, builtin_presets, find_builtin_preset,
+};
+pub use types::{
+    BreathProtection, CHROMATIC_SCALE_MASK_12, DEFAULT_BREATH_FLOOR_DBFS_Q8,
+    DEFAULT_THROAT_LENGTH_RATIO_Q12, DORIAN_SCALE_MASK_12, HARMONIC_MINOR_SCALE_MASK_12,
+    HarmonyDriveMode, HarmonyVoiceConfig, HumanizeParams, MAJOR_SCALE_MASK_12,
+    MAX_BREATH_FLOOR_DBFS_Q8, MAX_DEPTH_Q12, MAX_DETUNE_CENTS, MAX_DRY_WET_Q12,
+    MAX_FORMANT_DRIFT_CENTS, MAX_FORMANT_SHIFT_CENTS, MAX_GAIN_DBFS_Q8, MAX_HARMONY_VOICES,
+    MAX_INTERVAL_SEMITONES, MAX_MICRO_DELAY_MS_Q4, MAX_PAN_Q12, MAX_PITCH_CENTS_SPREAD,
+    MAX_THROAT_LENGTH_RATIO_Q12, MAX_TIMING_MS_SPREAD, MIN_BREATH_FLOOR_DBFS_Q8, MIN_DEPTH_Q12,
+    MIN_DETUNE_CENTS, MIN_DRY_WET_Q12, MIN_FORMANT_DRIFT_CENTS, MIN_FORMANT_SHIFT_CENTS,
+    MIN_GAIN_DBFS_Q8, MIN_INTERVAL_SEMITONES, MIN_MICRO_DELAY_MS_Q4, MIN_PAN_Q12,
+    MIN_PITCH_CENTS_SPREAD, MIN_THROAT_LENGTH_RATIO_Q12, MIN_TIMING_MS_SPREAD,
+    NATURAL_MINOR_SCALE_MASK_12, PENTATONIC_MAJOR_SCALE_MASK_12, SCALE_MASK_12_BITS,
+    ScaleConstraint, VocalHarmonySnapshot, VocalHarmonyStudioState, VoiceRole,
+};
