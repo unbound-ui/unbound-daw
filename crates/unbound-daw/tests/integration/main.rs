@@ -34,6 +34,7 @@ mod m8_collab_proposal_review;
 mod m8_hardware_prefs_views;
 mod m8_project_archive;
 mod m8_streaming_delivery_views;
+mod m9_eq_dynamics_panel;
 mod m9_macro_mod_ui;
 mod shell_smoke;
 mod views_mixer_ruler_ghost;
