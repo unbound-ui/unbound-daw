@@ -347,6 +347,7 @@ pub mod ai_session_journal;
 pub mod offline_bounce_queue;
 pub mod onboarding_journey_engine;
 pub mod orchestral_ensemble;
+pub mod podcast_studio;
 pub mod project_template_foundry;
 pub mod release_stress_harness;
 pub mod restoration_chain_model;
