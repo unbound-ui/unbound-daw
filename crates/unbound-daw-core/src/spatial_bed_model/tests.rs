@@ -167,6 +167,26 @@ fn spherical_cartesian_roundtrip_precision_within_1e_12() {
         cartesian_to_spherical(CartesianPosition::new(0.0, 0.0, 0.0)),
         Err(SpatialBedError::InvalidCartesianZeroVector)
     );
+
+    let near_min = cartesian_to_spherical(CartesianPosition::new(0.0, 0.25 - 1e-14, 0.0));
+    assert!(near_min.is_ok());
+    if let Ok(sp) = near_min {
+        assert_eq!(sp.distance_m, 0.25);
+        assert!(spherical_to_cartesian(sp).is_ok());
+    }
+
+    let near_max = cartesian_to_spherical(CartesianPosition::new(0.0, 30.0 + 1e-14, 0.0));
+    assert!(near_max.is_ok());
+    if let Ok(sp) = near_max {
+        assert_eq!(sp.distance_m, 30.0);
+        assert!(spherical_to_cartesian(sp).is_ok());
+    }
+
+    let out_of_range = cartesian_to_spherical(CartesianPosition::new(0.0, 30.0 + 1e-6, 0.0));
+    assert!(out_of_range.is_ok());
+    if let Ok(sp) = out_of_range {
+        assert!(spherical_to_cartesian(sp).is_err());
+    }
 }
 
 #[test]

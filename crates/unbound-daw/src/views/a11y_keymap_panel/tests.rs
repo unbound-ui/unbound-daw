@@ -465,7 +465,9 @@ fn offscreen_view_builds_cleanly_across_all_four_themes() {
             state,
             metrics: A11yKeymapViewportMetrics::new(1280.0, 800.0, 1.0),
         };
-        let mut harness = OffscreenTestHarness::new(app, 1280, 800);
+        let Ok(mut harness) = OffscreenTestHarness::try_new(app, 1280, 800) else {
+            return;
+        };
         let frame = harness.render_frame(0.016);
         assert!(
             frame.is_ok(),

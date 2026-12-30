@@ -259,8 +259,10 @@ fn studio_state_bridge_and_pointer_interaction() {
     studio
         .apply_builtin_preset(PRESET_ID_EIGHT_VOICE_WIDE_CHOIR)
         .expect("apply eight voice preset");
-    let mut telemetry = VocalHarmonyTelemetrySnapshot::default();
-    telemetry.sibilance_bypass_active = 0.64;
+    let mut telemetry = VocalHarmonyTelemetrySnapshot {
+        sibilance_bypass_active: 0.64,
+        ..Default::default()
+    };
     telemetry.voice_rms_db[0] = -8.5;
     telemetry.dry_formant_env[12] = 0.78;
     telemetry.shifted_formant_env[16] = 0.85;
