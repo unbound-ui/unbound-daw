@@ -42,6 +42,7 @@ use super::PerfBenchError;
 
 pub const DEFAULT_BENCH_SEED: RenderSeed = RenderSeed::new(0x5045_5246_0000_0215);
 pub const SUPPORTED_SAMPLE_RATES_HZ: [u32; 2] = [44_100, 48_000];
+pub const COMMERCIAL_SAMPLE_RATES_HZ: [u32; 3] = [44_100, 48_000, 96_000];
 pub const SUPPORTED_BLOCK_SIZES: [usize; 4] = [64, 128, 256, 512];
 const BENCH_BARS: u64 = 4;
 const BENCH_TOTAL_TICKS: u64 = PPQ * 4 * BENCH_BARS;
@@ -49,6 +50,7 @@ const BENCH_TOTAL_TICKS: u64 = PPQ * 4 * BENCH_BARS;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum StressProfile {
     Smoke16Mixed,
+    Tracks32Mixed,
     Tracks64Mixed,
     Tracks128Heavy,
 }
@@ -57,6 +59,7 @@ impl StressProfile {
     pub const fn track_count(self) -> usize {
         match self {
             Self::Smoke16Mixed => 16,
+            Self::Tracks32Mixed => 32,
             Self::Tracks64Mixed => 64,
             Self::Tracks128Heavy => 128,
         }
@@ -65,6 +68,7 @@ impl StressProfile {
     pub const fn sampler_matrix_count(self) -> usize {
         match self {
             Self::Smoke16Mixed => 1,
+            Self::Tracks32Mixed => 2,
             Self::Tracks64Mixed => 2,
             Self::Tracks128Heavy => 4,
         }
@@ -73,6 +77,7 @@ impl StressProfile {
     pub const fn elastic_stretch_count(self) -> usize {
         match self {
             Self::Smoke16Mixed => 1,
+            Self::Tracks32Mixed => 2,
             Self::Tracks64Mixed => 2,
             Self::Tracks128Heavy => 4,
         }
@@ -81,6 +86,7 @@ impl StressProfile {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Smoke16Mixed => "smoke_16_mixed",
+            Self::Tracks32Mixed => "tracks_32_mixed",
             Self::Tracks64Mixed => "tracks_64_mixed",
             Self::Tracks128Heavy => "tracks_128_heavy",
         }
@@ -119,7 +125,7 @@ impl PerfBenchConfig {
     }
 
     pub fn validate(&self) -> Result<(), PerfBenchError> {
-        if !SUPPORTED_SAMPLE_RATES_HZ.contains(&self.sample_rate_hz) {
+        if !COMMERCIAL_SAMPLE_RATES_HZ.contains(&self.sample_rate_hz) {
             return Err(PerfBenchError::UnsupportedSampleRate {
                 sample_rate_hz: self.sample_rate_hz,
             });

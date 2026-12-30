@@ -35,6 +35,106 @@ pub struct BenchGateVerdict {
     pub acoustic_verdict: AcousticGateVerdict,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BudgetTier {
+    DebugSmoke,
+    DistCommercial,
+}
+
+impl BudgetTier {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::DebugSmoke => "debug_smoke",
+            Self::DistCommercial => "dist_commercial",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CommercialRtBudgetRow {
+    pub sample_rate_hz: u32,
+    pub block_frames: usize,
+    pub deadline_us: f64,
+    pub tracks32_max_rtf: f64,
+    pub tracks64_max_rtf: f64,
+    pub tracks64_p99_us: f64,
+    pub tracks64_max_us: f64,
+    pub max_xrun_count: u64,
+}
+
+pub const COMMERCIAL_RT_BUDGET_TABLE: [CommercialRtBudgetRow; 6] = [
+    CommercialRtBudgetRow {
+        sample_rate_hz: 44_100,
+        block_frames: 128,
+        deadline_us: 2_902.0,
+        tracks32_max_rtf: 0.25,
+        tracks64_max_rtf: 0.45,
+        tracks64_p99_us: 1_350.0,
+        tracks64_max_us: 1_900.0,
+        max_xrun_count: 0,
+    },
+    CommercialRtBudgetRow {
+        sample_rate_hz: 48_000,
+        block_frames: 128,
+        deadline_us: 2_667.0,
+        tracks32_max_rtf: 0.28,
+        tracks64_max_rtf: 0.48,
+        tracks64_p99_us: 1_300.0,
+        tracks64_max_us: 1_800.0,
+        max_xrun_count: 0,
+    },
+    CommercialRtBudgetRow {
+        sample_rate_hz: 48_000,
+        block_frames: 64,
+        deadline_us: 1_333.0,
+        tracks32_max_rtf: 0.32,
+        tracks64_max_rtf: 0.55,
+        tracks64_p99_us: 780.0,
+        tracks64_max_us: 1_000.0,
+        max_xrun_count: 0,
+    },
+    CommercialRtBudgetRow {
+        sample_rate_hz: 96_000,
+        block_frames: 256,
+        deadline_us: 2_667.0,
+        tracks32_max_rtf: 0.42,
+        tracks64_max_rtf: 0.68,
+        tracks64_p99_us: 1_850.0,
+        tracks64_max_us: 2_200.0,
+        max_xrun_count: 0,
+    },
+    CommercialRtBudgetRow {
+        sample_rate_hz: 96_000,
+        block_frames: 128,
+        deadline_us: 1_333.0,
+        tracks32_max_rtf: 0.45,
+        tracks64_max_rtf: 0.72,
+        tracks64_p99_us: 960.0,
+        tracks64_max_us: 1_120.0,
+        max_xrun_count: 0,
+    },
+    CommercialRtBudgetRow {
+        sample_rate_hz: 96_000,
+        block_frames: 64,
+        deadline_us: 667.0,
+        tracks32_max_rtf: 0.55,
+        tracks64_max_rtf: 0.80,
+        tracks64_p99_us: 520.0,
+        tracks64_max_us: 580.0,
+        max_xrun_count: 0,
+    },
+];
+
+pub fn lookup_commercial_rt_budget(
+    sample_rate_hz: u32,
+    block_frames: usize,
+) -> Option<CommercialRtBudgetRow> {
+    COMMERCIAL_RT_BUDGET_TABLE
+        .iter()
+        .copied()
+        .find(|row| row.sample_rate_hz == sample_rate_hz && row.block_frames == block_frames)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PerfBenchBudget {
     pub max_rtf: f64,
@@ -49,6 +149,7 @@ impl PerfBenchBudget {
     pub fn default_for_profile(profile: StressProfile) -> Self {
         let (max_rtf, max_block_p99_us, max_block_max_us) = match profile {
             StressProfile::Smoke16Mixed => (12.0, 120_000.0, 250_000.0),
+            StressProfile::Tracks32Mixed => (18.0, 180_000.0, 360_000.0),
             StressProfile::Tracks64Mixed => (24.0, 250_000.0, 500_000.0),
             StressProfile::Tracks128Heavy => (48.0, 500_000.0, 1_000_000.0),
         };
@@ -59,6 +160,59 @@ impl PerfBenchBudget {
             max_parity_abs_diff: DEFAULT_PARITY_MAX_ABS_DIFF,
             max_parity_rms_diff: DEFAULT_PARITY_MAX_RMS_DIFF,
             acoustic_policy: default_perf_acoustic_policy(),
+        }
+    }
+
+    pub fn commercial_dist_for(
+        profile: StressProfile,
+        sample_rate_hz: u32,
+        block_frames: usize,
+    ) -> Option<Self> {
+        let row = lookup_commercial_rt_budget(sample_rate_hz, block_frames)?;
+        let (max_rtf, max_block_p99_us, max_block_max_us) = match profile {
+            StressProfile::Smoke16Mixed => (
+                row.tracks32_max_rtf * 0.6,
+                row.tracks64_p99_us * 0.5,
+                row.tracks64_max_us * 0.5,
+            ),
+            StressProfile::Tracks32Mixed => (
+                row.tracks32_max_rtf,
+                row.tracks64_p99_us * 0.75,
+                row.tracks64_max_us * 0.75,
+            ),
+            StressProfile::Tracks64Mixed => (
+                row.tracks64_max_rtf,
+                row.tracks64_p99_us,
+                row.tracks64_max_us,
+            ),
+            StressProfile::Tracks128Heavy => (
+                row.tracks64_max_rtf * 1.6,
+                row.tracks64_p99_us * 1.5,
+                row.tracks64_max_us * 1.5,
+            ),
+        };
+        Some(Self {
+            max_rtf,
+            max_block_p99_us,
+            max_block_max_us,
+            max_parity_abs_diff: DEFAULT_PARITY_MAX_ABS_DIFF,
+            max_parity_rms_diff: DEFAULT_PARITY_MAX_RMS_DIFF,
+            acoustic_policy: default_perf_acoustic_policy(),
+        })
+    }
+
+    pub fn for_tier(
+        tier: BudgetTier,
+        profile: StressProfile,
+        sample_rate_hz: u32,
+        block_frames: usize,
+    ) -> Self {
+        match tier {
+            BudgetTier::DebugSmoke => Self::default_for_profile(profile),
+            BudgetTier::DistCommercial => {
+                Self::commercial_dist_for(profile, sample_rate_hz, block_frames)
+                    .unwrap_or_else(|| Self::default_for_profile(profile))
+            }
         }
     }
 

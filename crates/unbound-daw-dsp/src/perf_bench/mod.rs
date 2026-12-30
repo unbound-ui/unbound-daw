@@ -1,5 +1,6 @@
 mod fixtures;
 mod gate;
+mod matrix;
 mod report;
 mod runner;
 
@@ -11,17 +12,25 @@ use crate::sampler_matrix::SamplerMatrixError;
 use crate::stretch::StretchError;
 
 pub use fixtures::{
-    DEFAULT_BENCH_SEED, ElasticStretchFixture, PerfBenchConfig, SUPPORTED_BLOCK_SIZES,
-    SUPPORTED_SAMPLE_RATES_HZ, StressFixture, StressProfile, SubsystemTrackCounts,
-    build_stress_fixture,
+    COMMERCIAL_SAMPLE_RATES_HZ, DEFAULT_BENCH_SEED, ElasticStretchFixture, PerfBenchConfig,
+    SUPPORTED_BLOCK_SIZES, SUPPORTED_SAMPLE_RATES_HZ, StressFixture, StressProfile,
+    SubsystemTrackCounts, build_stress_fixture,
 };
 pub use gate::{
-    BenchGateVerdict, BenchGateViolation, DEFAULT_PARITY_MAX_ABS_DIFF, DEFAULT_PARITY_MAX_RMS_DIFF,
-    ParityMetrics, PerfBenchBudget, compute_stereo_parity, default_perf_acoustic_policy,
-    enforce_perf_gate, evaluate_perf_gate,
+    BenchGateVerdict, BenchGateViolation, BudgetTier, COMMERCIAL_RT_BUDGET_TABLE,
+    CommercialRtBudgetRow, DEFAULT_PARITY_MAX_ABS_DIFF, DEFAULT_PARITY_MAX_RMS_DIFF, ParityMetrics,
+    PerfBenchBudget, compute_stereo_parity, default_perf_acoustic_policy, enforce_perf_gate,
+    evaluate_perf_gate, lookup_commercial_rt_budget,
+};
+pub use matrix::{
+    CommercialScenarioId, CommercialScenarioSpec, LadderTrackTier, MatrixRunMode,
+    all_commercial_scenarios, commercial_scenario_spec, run_commercial_scenario,
+    run_commercial_scenario_with_block_hook, run_ladder_matrix, run_ladder_matrix_with_block_hook,
+    verify_kernel_vs_offline_parity,
 };
 pub use report::{
-    AcousticSummary, BlockTimingStats, HotspotCategory, HotspotEntry, PerfBenchReport,
+    AcousticSummary, BlockTimingStats, HotspotCategory, HotspotEntry, MatrixScenarioEntry,
+    PerfBenchMatrixReport, PerfBenchReport,
 };
 pub use runner::{
     PerfBenchSession, render_offline_reference, run_benchmark, run_benchmark_with_block_hook,
@@ -29,7 +38,7 @@ pub use runner::{
 
 #[derive(Debug, Error)]
 pub enum PerfBenchError {
-    #[error("unsupported sample rate {sample_rate_hz} Hz; expected 44100 or 48000")]
+    #[error("unsupported sample rate {sample_rate_hz} Hz; expected 44100, 48000, or 96000")]
     UnsupportedSampleRate { sample_rate_hz: u32 },
     #[error("unsupported block size {block_frames}; expected one of 64, 128, 256, 512")]
     UnsupportedBlockSize { block_frames: usize },
