@@ -67,6 +67,13 @@ pub fn capability_risk_for(canonical_name: &str) -> CommandRisk {
         | "daw.timbre_list_style_macros"
         | "daw.ref_extract_acoustic_profile"
         | "daw.ref_compare_acoustic_report"
+        | "daw.query_project_outline"
+        | "daw.query_track_slice"
+        | "daw.query_clip_window"
+        | "daw.query_revision_delta"
+        | "daw.journal_list"
+        | "daw.journal_replay_verify"
+        | "daw.batch_plan_preview"
         | "job.status"
         | "job.list" => CommandRisk::ReadOnly,
         "daw.remove_track"
@@ -77,7 +84,8 @@ pub fn capability_risk_for(canonical_name: &str) -> CommandRisk {
         | "daw.audio_to_patch_rollback"
         | "daw.automix_rollback"
         | "daw.proposal_rollback"
-        | "daw.sampler_mastering_rollback" => CommandRisk::Destructive,
+        | "daw.sampler_mastering_rollback"
+        | "daw.journal_rollback" => CommandRisk::Destructive,
         _ => CommandRisk::Mutating,
     }
 }

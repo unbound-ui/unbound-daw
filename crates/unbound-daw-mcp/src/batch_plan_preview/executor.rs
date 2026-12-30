@@ -1,7 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
+use unbound_app::CommandRisk;
 use unbound_daw_core::acoustic::GateVerdictStatus;
-use unbound_daw_core::bus::{Actor, TransactionBus};
+use unbound_daw_core::ai_session_journal::JournalAcousticDelta;
+use unbound_daw_core::bus::{Actor, Command, TransactionBus};
 use unbound_daw_core::id::{ProjectRevision, TrackId};
 use unbound_daw_core::patch::NonEmptyString;
 use unbound_daw_core::sandbox::{
@@ -20,14 +23,25 @@ use super::window_selector::select_preview_window;
 struct PendingPlanEntry {
     manager: PlanSandboxManager,
     slot: ProposalSlot,
+    effective_risk: CommandRisk,
     approval_ready: bool,
     gate_failed: bool,
     affected_tracks: BTreeSet<TrackId>,
+    staged_commands: Vec<Command>,
+    acoustic_delta: Option<JournalAcousticDelta>,
 }
 
 #[derive(Default)]
 pub struct BatchPlanGateway {
     pending: BTreeMap<String, PendingPlanEntry>,
+}
+
+impl fmt::Debug for BatchPlanGateway {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BatchPlanGateway")
+            .field("pending_count", &self.pending.len())
+            .finish()
+    }
 }
 
 impl BatchPlanGateway {
@@ -45,6 +59,29 @@ impl BatchPlanGateway {
 
     pub fn discard_plan(&mut self, plan_id: &str) -> bool {
         self.pending.remove(plan_id).is_some()
+    }
+
+    pub fn pending_risk(&self, plan_id: &str) -> Option<CommandRisk> {
+        self.pending.get(plan_id).map(|entry| entry.effective_risk)
+    }
+
+    pub fn pending_commands(&self, plan_id: &str) -> Option<Vec<Command>> {
+        self.pending
+            .get(plan_id)
+            .map(|entry| entry.staged_commands.clone())
+    }
+
+    pub fn pending_acoustic_delta(&self, plan_id: &str) -> Option<JournalAcousticDelta> {
+        self.pending
+            .get(plan_id)
+            .and_then(|entry| entry.acoustic_delta.clone())
+    }
+
+    pub fn active_sandbox(&self) -> Option<&PlanSandboxManager> {
+        self.pending
+            .values()
+            .next_back()
+            .map(|entry| &entry.manager)
     }
 
     pub fn preview(
@@ -155,14 +192,45 @@ impl BatchPlanGateway {
             MacroPlanPhase::Previewed
         };
 
+        let staged_commands: Vec<Command> = submission
+            .steps
+            .iter()
+            .flat_map(|step| step.commands.iter().cloned())
+            .collect();
+        let acoustic_delta = acoustic_preview.as_ref().map(|snap| {
+            let baseline_centroid = snap
+                .baseline
+                .acoustic_features
+                .as_ref()
+                .map(|f| f.spectral_centroid_hz)
+                .unwrap_or(0.0);
+            let candidate_centroid = snap
+                .candidate
+                .acoustic_features
+                .as_ref()
+                .map(|f| f.spectral_centroid_hz)
+                .unwrap_or(0.0);
+            JournalAcousticDelta {
+                delta_lufs: snap.delta.delta_integrated_lufs,
+                delta_true_peak_dbtp: snap.delta.delta_true_peak_dbtp,
+                delta_spectral_centroid_hz: candidate_centroid - baseline_centroid,
+                clip_count_before: snap.baseline.core.clip_sample_count,
+                clip_count_after: snap.candidate.core.clip_sample_count,
+                gate_verdict_status: snap.candidate_verdict.status,
+            }
+        });
+
         self.pending.insert(
             submission.plan_id.clone(),
             PendingPlanEntry {
                 manager,
                 slot,
+                effective_risk: validated.effective_risk,
                 approval_ready,
                 gate_failed,
                 affected_tracks: affected_tracks_set,
+                staged_commands,
+                acoustic_delta,
             },
         );
 

@@ -206,5 +206,8 @@ pub fn all_tool_descriptors() -> Vec<ToolDescriptor> {
     tools.extend(crate::patch_synth_v2::patch_synth_v2_tool_descriptors());
     tools.extend(crate::semantic_timbre::semantic_timbre_tool_descriptors());
     tools.extend(crate::ref_master_mix::ref_master_mix_tool_descriptors());
+    tools.extend(crate::tiered_query::tiered_query_tool_descriptors());
+    tools.extend(crate::batch_plan_preview::batch_plan_tool_descriptors());
+    tools.extend(crate::tools::mcp_v2::journal_tool_descriptors());
     tools
 }
