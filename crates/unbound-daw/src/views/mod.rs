@@ -1453,5 +1453,6 @@ pub mod film_conformer_cuesheet_ui;
 pub mod tuning_keyboard_panel_ui;
 
 pub mod film_timeline_ruler_ui;
+pub mod guitar_fretboard_canvas_ui;
 pub mod ir_envelope_waterfall_ui;
 pub mod reverb_room_designer_ui;
