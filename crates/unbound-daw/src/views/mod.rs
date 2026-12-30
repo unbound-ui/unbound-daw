@@ -2209,4 +2209,5 @@ pub mod studio_dock_host_ui;
 pub mod studio_launcher_hub_ui;
 
 pub mod perspective_nav_bar_ui;
+pub mod podcast_chapter_publish_ui;
 pub mod quick_command_palette_ui;
