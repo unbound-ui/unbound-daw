@@ -265,6 +265,7 @@ pub mod ambisonics_hoa_dsp;
 pub mod expression_map_rt_dsp;
 pub mod guitar_strum_articulation_dsp;
 
+pub mod dj_stem_remix_dsp;
 pub mod drum_trigger_engine_dsp;
 pub mod ebu_r128_meter_dsp;
 pub mod modal_resonator_dsp;
