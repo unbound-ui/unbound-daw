@@ -255,6 +255,7 @@ pub mod tuning_system;
 
 pub mod acoustic_ir_synthesizer;
 pub mod adaptive_music_model;
+pub mod adaptive_transition_planner;
 pub mod convolution_reverb_studio;
 pub mod film_hitpoint_solver;
 pub mod guitar_fretboard_model;
