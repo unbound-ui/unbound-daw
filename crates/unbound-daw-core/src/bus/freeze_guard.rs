@@ -135,6 +135,7 @@ pub(super) fn guard_frozen_track_write(
         | Command::SetFilmScoringStudioState { .. }
         | Command::SetTuningSystemState { .. }
         | Command::SetSpatialStudioState { .. }
+        | Command::SetInstrumentBuilderDocument { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddTrack { .. }

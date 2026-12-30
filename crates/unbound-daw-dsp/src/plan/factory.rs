@@ -46,6 +46,7 @@ use crate::nodes::granular_morph_adapter::GranularMorphNode;
 use crate::nodes::guitar_tab_studio_adapter::GuitarTabStudioNode;
 use crate::nodes::microtonal_tuning_studio::MicrotonalTuningStudioProcessor;
 use crate::nodes::multiband_saturator_adapter::MultibandSaturatorNodeState;
+use crate::nodes::multisample_builder::MultisampleBuilderProcessor;
 use crate::nodes::multitap_bbd_mod_adapter::MultiTapBbdModNode;
 use crate::nodes::phys_model::SynthPhysModel;
 use crate::nodes::physical_model_studio::PhysicalModelStudioProcessor;
@@ -92,7 +93,7 @@ use crate::{
     NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER,
     NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_SYNC_AUDITION, NODE_KIND_FX_TAPE_CONSOLE_STUDIO,
     NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER,
-    NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT,
+    NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_INST_MULTISAMPLE_BUILDER, NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO, NODE_KIND_SYNTH_BASS,
     NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO, NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4,
     NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD,
@@ -583,6 +584,13 @@ pub(super) fn build_node_processor(
         NODE_KIND_SYNTH_MICROTONAL_TUNING_STUDIO => {
             let mut processor = NodeProcessor::MicrotonalTuningStudio(
                 MicrotonalTuningStudioProcessor::new_boxed(sample_rate_hz),
+            );
+            apply_float_and_bool_params(node, &mut processor);
+            Ok(processor)
+        }
+        NODE_KIND_INST_MULTISAMPLE_BUILDER => {
+            let mut processor = NodeProcessor::MultisampleBuilder(
+                MultisampleBuilderProcessor::new_boxed(sample_rate_hz, seed),
             );
             apply_float_and_bool_params(node, &mut processor);
             Ok(processor)

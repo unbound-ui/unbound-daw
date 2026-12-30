@@ -27,6 +27,7 @@ pub mod freeze_ops;
 pub mod granular_morph_bridge;
 pub mod guitar_tab_studio_bridge;
 pub mod guitar_tab_studio_ops;
+pub mod instrument_builder_bridge;
 pub mod m2_ops;
 pub mod m3_ops;
 pub mod m4_ops;

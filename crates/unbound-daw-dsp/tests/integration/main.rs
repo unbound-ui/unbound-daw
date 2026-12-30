@@ -61,6 +61,7 @@ mod w2_film_scoring_dsp;
 mod w2_fm_additive_dsp;
 mod w2_granular_morph_dsp;
 mod w2_guitar_tab_studio_dsp;
+mod w2_instrument_builder_dsp;
 mod w2_microtonal_tuning_dsp;
 mod w2_modfx_studio_dsp;
 mod w2_modular_integration;

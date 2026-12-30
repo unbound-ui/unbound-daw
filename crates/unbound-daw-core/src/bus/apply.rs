@@ -21,6 +21,7 @@ use crate::freeze::TrackFreezeState;
 use crate::guitar_tab_studio_bridge::{
     store_project_guitar_tab_optional, validate_guitar_tab_studio_state,
 };
+use crate::instrument_builder_studio_bridge::store_project_instrument_builder_optional;
 use crate::midi_record::TrackRecordArm;
 use crate::model::{BusTarget, MixerBus, Project, Track};
 use crate::modular_patch_graph::{compile_patch_plan, store_project_modular_patch};
@@ -276,6 +277,14 @@ fn apply_command(
                 state.as_deref(),
             )
             .map_err(|err| BusError::InvalidSpatialStudioState(err.to_string()))?;
+        }
+        Command::SetInstrumentBuilderDocument { document } => {
+            if let Some(doc) = document.as_deref() {
+                doc.validate()
+                    .map_err(|err| BusError::InvalidInstrumentBuilderDocument(err.to_string()))?;
+            }
+            store_project_instrument_builder_optional(project, document.as_deref())
+                .map_err(|err| BusError::InvalidInstrumentBuilderDocument(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

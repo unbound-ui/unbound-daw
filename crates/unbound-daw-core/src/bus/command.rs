@@ -28,6 +28,7 @@ use crate::id::{
     ModulationRouteId, ModulatorId, NoteId, PatchNodeId, ProjectRevision, SendId, TrackId,
     TransactionId,
 };
+use crate::instrument_builder::InstrumentBuilderDocument;
 use crate::midi_fx::MidiFxCommand;
 use crate::midi_record::{MidiQuantizeGrid, MidiRecordMode, RecordedMidiNote, TrackRecordArm};
 use crate::model::{BusKind, BusSend, BusTarget, GainDb, MidiClip, MidiNote, Pan, Track};
@@ -145,6 +146,9 @@ pub enum Command {
     },
     SetSpatialStudioState {
         state: Option<Box<crate::spatial_bed_model::SpatialStudioProjectState>>,
+    },
+    SetInstrumentBuilderDocument {
+        document: Option<Box<InstrumentBuilderDocument>>,
     },
     SetTimebase {
         timebase: Timebase,

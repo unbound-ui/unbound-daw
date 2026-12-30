@@ -19,6 +19,7 @@ mod fx_spectral_dynamics;
 mod fx_sync_audition;
 mod fx_tape_console;
 mod fx_vocal_pitch_harmony;
+mod inst_multisample_builder;
 mod instruments;
 mod instruments_ext;
 mod synth_acoustic_drum_studio;
@@ -101,12 +102,13 @@ pub const NODE_KIND_FX_EXPRESSION_MAP_STUDIO: &str = "fx.expression_map_studio";
 pub const NODE_KIND_FX_FILM_SCORING_CUE: &str = "fx.film_scoring_cue";
 pub const NODE_KIND_SYNTH_MICROTONAL_TUNING_STUDIO: &str = "synth.microtonal_tuning_studio_v1";
 pub const NODE_KIND_FX_SPATIAL_STUDIO: &str = "fx.spatial_studio_v1";
+pub const NODE_KIND_INST_MULTISAMPLE_BUILDER: &str = "inst.multisample_builder";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 57] = [
+const ALL_NODE_KINDS: [&str; 58] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -164,6 +166,7 @@ const ALL_NODE_KINDS: [&str; 57] = [
     NODE_KIND_FX_FILM_SCORING_CUE,
     NODE_KIND_SYNTH_MICROTONAL_TUNING_STUDIO,
     NODE_KIND_FX_SPATIAL_STUDIO,
+    NODE_KIND_INST_MULTISAMPLE_BUILDER,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -300,6 +303,7 @@ impl DspNodeRegistry {
             fx_film_scoring_cue::build_film_scoring_cue_descriptor(),
             synth_microtonal_tuning_studio::build_microtonal_tuning_studio_descriptor(),
             fx_spatial_studio::build_spatial_studio_descriptor(),
+            inst_multisample_builder::build_multisample_builder_descriptor(),
         ]
         .into_iter()
         .flatten()
