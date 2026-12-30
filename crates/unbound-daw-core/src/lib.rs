@@ -289,6 +289,7 @@ pub mod vocal_harmony_model;
 pub mod vocal_voice_leading;
 
 pub mod channel_vocoder_model;
+pub mod fm_additive_studio_bridge;
 pub mod fm_additive_synth_model;
 pub mod fm_harmonic_resynth_planner;
 pub mod harmonic_exciter_planner;

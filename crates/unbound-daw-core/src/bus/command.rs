@@ -9,6 +9,7 @@ use crate::audio_slicing::{AudioSlicePlan, AudioSlicingCommand};
 use crate::automation::{AutomationLane, AutomationPoint, ModulationRoute, Modulator};
 use crate::comping::{CompingCommand, TakeLaneGroupId};
 use crate::diff::ProjectDiff;
+use crate::fm_additive_synth_model::FmAdditiveProjectState;
 use crate::folder_vca::FolderVcaCommand;
 use crate::freeze::{BounceInPlaceOptions, FreezeAssetMeta};
 use crate::groove_pool::GroovePoolCommand;
@@ -79,6 +80,9 @@ pub enum Command {
     },
     SetSpatialReverbState {
         state: Option<Box<SpatialReverbProjectState>>,
+    },
+    SetFmAdditiveState {
+        state: Option<Box<FmAdditiveProjectState>>,
     },
     SetTimebase {
         timebase: Timebase,

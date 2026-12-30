@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::diff::{ProjectDiff, compute_project_diff};
+use crate::fm_additive_studio_bridge::store_project_fm_additive_optional;
 use crate::freeze::TrackFreezeState;
 use crate::midi_record::TrackRecordArm;
 use crate::model::{BusTarget, MixerBus, Project, Track};
@@ -101,6 +102,15 @@ fn apply_command(
             }
             store_project_spatial_reverb_optional(project, validated.as_ref())
                 .map_err(|err| BusError::InvalidSpatialReverbState(err.to_string()))?;
+        }
+        Command::SetFmAdditiveState { state } => {
+            if let Some(fm_state) = state.as_deref() {
+                fm_state
+                    .validate()
+                    .map_err(|err| BusError::InvalidFmAdditiveState(err.to_string()))?;
+            }
+            store_project_fm_additive_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidFmAdditiveState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

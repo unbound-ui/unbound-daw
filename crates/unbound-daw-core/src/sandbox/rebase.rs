@@ -432,6 +432,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetSpatialReverbState { .. } => {
                 fp.project_metadata.insert("spatial_reverb_v1");
             }
+            Command::SetFmAdditiveState { .. } => {
+                fp.project_metadata.insert("fm_additive_synth_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }

@@ -9,6 +9,7 @@ pub mod dispatch_tracks;
 pub mod dispatch_transport;
 pub mod export;
 pub mod file_dialog;
+pub mod fm_additive_bridge;
 pub mod freeze_ops;
 pub mod granular_morph_bridge;
 pub mod m2_ops;

@@ -1,6 +1,7 @@
 pub mod compressor;
 pub mod drum_designer;
 pub mod drum_kit;
+pub mod fm_additive_studio;
 pub mod fm_synth;
 pub mod granular;
 pub mod granular_morph_adapter;
@@ -43,6 +44,7 @@ use crate::tape_console_dsp::{TapeConsoleStudioProcessor, TapeConsoleTelemetryFr
 pub use compressor::{Compressor, CompressorParams};
 pub use drum_designer::DrumDesigner;
 pub use drum_kit::{DrumKit, DrumKitParams};
+pub use fm_additive_studio::FmAdditiveStudioProcessor;
 pub use fm_synth::SynthFm4;
 pub use granular::GranularSynth;
 pub use granular_morph_adapter::GranularMorphNode;
@@ -94,6 +96,7 @@ pub enum NodeProcessor {
     GranularMorph(Box<GranularMorphNode>),
     SynthPhysModel(Box<SynthPhysModel>),
     PhysicalModelStudio(Box<PhysicalModelStudioProcessor>),
+    FmAdditiveStudio(Box<FmAdditiveStudioProcessor>),
     DrumDesigner(Box<DrumDesigner>),
     ParametricEq(Box<ParametricEq>),
     SvfFilter(Box<SvfFilter>),
@@ -135,6 +138,7 @@ impl NodeProcessor {
             Self::GranularMorph(node) => node.active_voice_count(),
             Self::SynthPhysModel(node) => node.active_voice_count(),
             Self::PhysicalModelStudio(node) => node.active_voice_count(),
+            Self::FmAdditiveStudio(node) => node.active_voice_count(),
             Self::DrumDesigner(node) => node.active_voice_count(),
             _ => 0,
         }
@@ -156,6 +160,7 @@ impl NodeProcessor {
                 | Self::GranularMorph(_)
                 | Self::SynthPhysModel(_)
                 | Self::PhysicalModelStudio(_)
+                | Self::FmAdditiveStudio(_)
                 | Self::DrumDesigner(_)
         )
     }
@@ -257,6 +262,15 @@ impl NodeProcessor {
         }
     }
 
+    pub fn fm_additive_studio_telemetry(
+        &self,
+    ) -> Option<crate::fm_additive_synth_dsp::FmAdditiveMeterSnapshot> {
+        match self {
+            Self::FmAdditiveStudio(node) => Some(node.last_telemetry()),
+            _ => None,
+        }
+    }
+
     pub fn set_tempo_bpm(&mut self, bpm: f64) {
         if !bpm.is_finite() {
             return;
@@ -268,6 +282,7 @@ impl NodeProcessor {
             Self::MultiTapBbdMod(node) => {
                 node.set_tempo_bpm(bpm.clamp(20.0, 300.0));
             }
+            Self::FmAdditiveStudio(node) => node.set_tempo_bpm(bpm),
             _ => {}
         }
     }
@@ -299,6 +314,7 @@ impl NodeProcessor {
             Self::GranularSynth(node) => node.set_float_param_by_hash(param_hash, value),
             Self::SynthPhysModel(node) => node.set_float_param_by_hash(param_hash, value),
             Self::PhysicalModelStudio(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::FmAdditiveStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::DrumDesigner(node) => node.set_float_param_by_hash(param_hash, value),
             Self::ParametricEq(node) => node.set_float_param_by_hash(normalized_hash, value),
             Self::SvfFilter(node) => node.set_float_param_by_hash(normalized_hash, value),
@@ -352,6 +368,7 @@ impl NodeProcessor {
                 node.set_float_param_by_hash(param_hash, f64::from(index))
             }
             Self::PhysicalModelStudio(node) => node.set_enum_index_by_hash(param_hash, index),
+            Self::FmAdditiveStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::DrumDesigner(node) => node.set_float_param_by_hash(param_hash, f64::from(index)),
             Self::TapeDelay(node) => m7_fx_adapter::tape_delay_set_enum(node, param_hash, index),
             Self::ChorusEnsemble(node) => {
@@ -398,6 +415,7 @@ impl NodeProcessor {
             Self::GranularMorph(node) => node.note_on(pitch, velocity, source),
             Self::SynthPhysModel(node) => node.note_on(pitch, velocity, source),
             Self::PhysicalModelStudio(node) => node.note_on(pitch, velocity),
+            Self::FmAdditiveStudio(node) => node.note_on(pitch, velocity),
             Self::DrumDesigner(node) => node.note_on(pitch, velocity, source),
             _ => {}
         }
@@ -417,6 +435,7 @@ impl NodeProcessor {
             Self::GranularMorph(node) => node.note_off(pitch, source),
             Self::SynthPhysModel(node) => node.note_off(pitch, source),
             Self::PhysicalModelStudio(node) => node.note_off(pitch),
+            Self::FmAdditiveStudio(node) => node.note_off(pitch),
             Self::DrumDesigner(node) => node.note_off(pitch, source),
             _ => {}
         }
@@ -455,6 +474,7 @@ impl NodeProcessor {
             Self::GranularMorph(node) => node.all_notes_off(),
             Self::SynthPhysModel(node) => node.all_notes_off(),
             Self::PhysicalModelStudio(node) => node.all_notes_off(),
+            Self::FmAdditiveStudio(node) => node.all_notes_off(),
             Self::DrumDesigner(node) => node.all_notes_off(),
             _ => {}
         }
@@ -514,6 +534,7 @@ impl NodeProcessor {
             Self::GranularSynth(node) => node.render_range(out_l, out_r, start, end),
             Self::SynthPhysModel(node) => node.render_range(out_l, out_r, start, end),
             Self::PhysicalModelStudio(node) => node.process_range(out_l, out_r, start..end),
+            Self::FmAdditiveStudio(node) => node.process_range(out_l, out_r, start..end),
             Self::DrumDesigner(node) => node.render_range(out_l, out_r, start, end),
             Self::ParametricEq(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::SvfFilter(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),

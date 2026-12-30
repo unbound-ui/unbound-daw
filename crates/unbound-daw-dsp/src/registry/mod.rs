@@ -6,6 +6,7 @@ mod fx_spectral_dynamics;
 mod fx_tape_console;
 mod instruments;
 mod instruments_ext;
+mod synth_fm_additive_studio;
 mod synth_granular_morph;
 mod synth_physical_model_studio;
 
@@ -61,12 +62,13 @@ pub const NODE_KIND_SYNTH_GRANULAR_MORPH: &str = "synth.granular_morph_v1";
 pub const NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO: &str = "fx.spectral_dynamics_studio";
 pub const NODE_KIND_SYNTH_PHYS_MODEL_STUDIO: &str = "synth.physical_model_studio";
 pub const NODE_KIND_FX_MULTITAP_BBD_MOD: &str = "fx.multitap_bbd_mod_v1";
+pub const NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO: &str = "synth.fm_additive_studio";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 37] = [
+const ALL_NODE_KINDS: [&str; 38] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -104,6 +106,7 @@ const ALL_NODE_KINDS: [&str; 37] = [
     NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO,
     NODE_KIND_SYNTH_PHYS_MODEL_STUDIO,
     NODE_KIND_FX_MULTITAP_BBD_MOD,
+    NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -220,6 +223,7 @@ impl DspNodeRegistry {
             fx_spectral_dynamics::build_spectral_dynamics_studio_descriptor(),
             synth_physical_model_studio::build_physical_model_studio_descriptor(),
             fx_multitap_bbd_mod::build_multitap_bbd_mod_descriptor(),
+            synth_fm_additive_studio::build_fm_additive_studio_descriptor(),
         ]
         .into_iter()
         .flatten()

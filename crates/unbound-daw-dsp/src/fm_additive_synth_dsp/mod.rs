@@ -90,6 +90,7 @@ impl DcBlockerStereo {
     }
 }
 
+#[derive(Clone, Debug)]
 pub struct FmAdditiveSynthEngine {
     sample_rate: f32,
     plan: FmAdditiveCompiledPlan,

@@ -12,11 +12,11 @@ use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 use crate::views::layout::{
     BOTTOM_DRAWER_RESIZE_HANDLE_PX, BottomDrawerTab, CollabToastLayoutBudget,
     KEY_BOTTOM_DRAWER_AUTOMIX_BTN, KEY_BOTTOM_DRAWER_ELASTIC_BTN, KEY_BOTTOM_DRAWER_EXPR_BTN,
-    KEY_BOTTOM_DRAWER_GRANULAR_MORPH_BTN, KEY_BOTTOM_DRAWER_MASTERING_BTN,
-    KEY_BOTTOM_DRAWER_MODFX_STUDIO_BTN, KEY_BOTTOM_DRAWER_MODULAR_STUDIO_BTN,
-    KEY_BOTTOM_DRAWER_PERF_EXPORT_BTN, KEY_BOTTOM_DRAWER_PHYSICAL_MODEL_BTN,
-    KEY_BOTTOM_DRAWER_POLYRHYTHM_STUDIO_BTN, KEY_BOTTOM_DRAWER_PRESETS_BTN,
-    KEY_BOTTOM_DRAWER_RESIZE_HANDLE, KEY_BOTTOM_DRAWER_SAMPLER_BTN,
+    KEY_BOTTOM_DRAWER_FM_ADDITIVE_BTN, KEY_BOTTOM_DRAWER_GRANULAR_MORPH_BTN,
+    KEY_BOTTOM_DRAWER_MASTERING_BTN, KEY_BOTTOM_DRAWER_MODFX_STUDIO_BTN,
+    KEY_BOTTOM_DRAWER_MODULAR_STUDIO_BTN, KEY_BOTTOM_DRAWER_PERF_EXPORT_BTN,
+    KEY_BOTTOM_DRAWER_PHYSICAL_MODEL_BTN, KEY_BOTTOM_DRAWER_POLYRHYTHM_STUDIO_BTN,
+    KEY_BOTTOM_DRAWER_PRESETS_BTN, KEY_BOTTOM_DRAWER_RESIZE_HANDLE, KEY_BOTTOM_DRAWER_SAMPLER_BTN,
     KEY_BOTTOM_DRAWER_SOUND_MATCH_BTN, KEY_BOTTOM_DRAWER_SPATIAL_REVERB_STUDIO_BTN,
     KEY_BOTTOM_DRAWER_SPECTRAL_DYNAMICS_BTN, KEY_BOTTOM_DRAWER_STEM_TELEMETRY_BTN,
     KEY_BOTTOM_DRAWER_TABS, KEY_BOTTOM_DRAWER_TAPE_CONSOLE_BTN, KEY_BOTTOM_DRAWER_TOGGLE,
@@ -185,6 +185,16 @@ pub fn build_bottom_drawer_header(layout: &WorkspaceLayoutState, view: &mut View
             KEY_BOTTOM_DRAWER_MODFX_STUDIO_BTN,
             modfx_studio_btn,
             WorkspaceAction::SelectModFxStudioTab,
+        );
+
+        let fm_additive_btn =
+            ButtonDesc::toggle_button("调频加性", layout.fm_additive_drawer_active)
+                .compact()
+                .with_accessible_name("打开通零调频与加性合成器工作室面板");
+        row.button_action(
+            KEY_BOTTOM_DRAWER_FM_ADDITIVE_BTN,
+            fm_additive_btn,
+            WorkspaceAction::SelectFmAdditiveStudioTab,
         );
 
         let presets_btn = ButtonDesc::toggle_button("预设库", layout.preset_browser_active)
