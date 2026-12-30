@@ -19,6 +19,7 @@ pub mod freeze_panel;
 pub mod freeze_rollback;
 pub mod groove_pool;
 pub mod hardware_prefs;
+pub mod harmony_studio_ui;
 pub mod i18n;
 pub mod keymap_studio;
 pub mod layout;
