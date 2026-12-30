@@ -257,6 +257,7 @@ pub mod acoustic_ir_synthesizer;
 pub mod adaptive_music_model;
 pub mod adaptive_transition_planner;
 pub mod convolution_reverb_studio;
+pub mod drum_groove_extractor;
 pub mod drum_trigger_model;
 pub mod expression_map_compiler;
 pub mod expression_map_model;
