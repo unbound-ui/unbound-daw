@@ -47,6 +47,7 @@ pub mod release_hub;
 pub mod render_culling_lod;
 pub mod render_hidpi_snap;
 pub mod render_layer_cache;
+pub mod render_perf_inspector;
 pub mod sampler_matrix;
 pub mod session_view;
 pub mod shortcuts;
