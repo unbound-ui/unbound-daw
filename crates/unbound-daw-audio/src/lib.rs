@@ -5,6 +5,7 @@ pub mod backend;
 pub mod bridge;
 pub mod broadcast_loudness_rt;
 pub mod command;
+pub mod control_room_rt;
 pub mod control_surface_rt;
 #[cfg(feature = "cpal-backend")]
 pub mod cpal_backend;
@@ -52,6 +53,9 @@ pub use broadcast_loudness_rt::{
     create_broadcast_loudness_rt_channel,
 };
 pub use command::EngineCommand;
+pub use control_room_rt::{
+    ControlRoomRtProcessor, ControlRoomUiTelemetryConsumer, create_control_room_rt_channel,
+};
 pub use control_surface_rt::{
     ControlSurfaceRtProcessor, ControlSurfaceRtSnapshot, ControlSurfaceUiTelemetryConsumer,
     create_control_surface_rt_channel,

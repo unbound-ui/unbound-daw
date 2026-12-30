@@ -3,6 +3,7 @@ pub mod analog_filterbank_studio;
 pub mod broadcast_loudness_qc;
 pub mod channel_vocoder_studio_adapter;
 pub mod compressor;
+pub mod control_room_monitor;
 pub mod control_surface_takeover;
 pub mod dj_stem_studio;
 pub mod drum_designer;
@@ -64,6 +65,7 @@ pub use acoustic_drum_studio_adapter::AcousticDrumStudioNode;
 pub use analog_filterbank_studio::AnalogFilterbankStudioProcessor;
 pub use broadcast_loudness_qc::{BroadcastLoudnessQcProcessor, BroadcastLoudnessTelemetrySnapshot};
 pub use compressor::{Compressor, CompressorParams};
+pub use control_room_monitor::{ControlRoomMonitorProcessor, ControlRoomMonitorTelemetrySnapshot};
 pub use control_surface_takeover::ControlSurfaceTakeoverProcessor;
 pub use dj_stem_studio::DjStemStudioProcessor;
 pub use drum_designer::DrumDesigner;
@@ -162,6 +164,7 @@ pub enum NodeProcessor {
     BroadcastLoudnessQc(Box<BroadcastLoudnessQcProcessor>),
     SessionLaunchStudio(Box<SessionLaunchStudioProcessor>),
     GuitarTabStudio(Box<GuitarTabStudioNode>),
+    ControlRoomMonitor(Box<ControlRoomMonitorProcessor>),
 }
 
 impl NodeProcessor {
@@ -248,6 +251,7 @@ impl NodeProcessor {
                 | Self::BroadcastLoudnessQc(_)
                 | Self::SessionLaunchStudio(_)
                 | Self::GuitarTabStudio(_)
+                | Self::ControlRoomMonitor(_)
         )
     }
 
@@ -437,6 +441,13 @@ impl NodeProcessor {
         }
     }
 
+    pub fn control_room_monitor_telemetry(&self) -> Option<ControlRoomMonitorTelemetrySnapshot> {
+        match self {
+            Self::ControlRoomMonitor(node) => Some(node.telemetry_snapshot()),
+            _ => None,
+        }
+    }
+
     pub fn set_tempo_bpm(&mut self, bpm: f64) {
         if !bpm.is_finite() {
             return;
@@ -547,6 +558,7 @@ impl NodeProcessor {
             Self::BroadcastLoudnessQc(node) => node.set_float_param_by_hash(param_hash, value),
             Self::SessionLaunchStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::GuitarTabStudio(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::ControlRoomMonitor(node) => node.set_float_param_by_hash(param_hash, value),
         }
     }
 
@@ -601,6 +613,7 @@ impl NodeProcessor {
             Self::BroadcastLoudnessQc(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::SessionLaunchStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::GuitarTabStudio(node) => node.set_enum_index_by_hash(param_hash, index),
+            Self::ControlRoomMonitor(node) => node.set_enum_index_by_hash(param_hash, index),
             _ => false,
         }
     }
@@ -991,6 +1004,9 @@ impl NodeProcessor {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
             Self::GuitarTabStudio(node) => {
+                node.process_range(in_l, in_r, out_l, out_r, start, end);
+            }
+            Self::ControlRoomMonitor(node) => {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
         }

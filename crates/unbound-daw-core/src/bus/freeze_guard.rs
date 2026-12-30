@@ -129,6 +129,7 @@ pub(super) fn guard_frozen_track_write(
         | Command::SetBroadcastLoudnessConfig { .. }
         | Command::SetLiveSessionMatrixState { .. }
         | Command::SetGuitarTabStudioState { .. }
+        | Command::SetControlRoomState { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddTrack { .. }

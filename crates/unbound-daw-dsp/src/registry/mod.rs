@@ -2,6 +2,7 @@ mod fx;
 mod fx_analog_filterbank_studio;
 mod fx_broadcast_loudness_qc;
 mod fx_channel_vocoder_studio;
+mod fx_control_room_monitor;
 mod fx_control_surface_takeover;
 mod fx_dj_stem_studio;
 mod fx_drum_trigger_studio;
@@ -89,12 +90,13 @@ pub const NODE_KIND_FX_CONTROL_SURFACE_TAKEOVER: &str = "fx.control_surface_take
 pub const NODE_KIND_FX_BROADCAST_LOUDNESS_QC: &str = "fx.broadcast_loudness_qc_v1";
 pub const NODE_KIND_FX_SESSION_LAUNCH_STUDIO: &str = "fx.session_launch_studio_v1";
 pub const NODE_KIND_FX_GUITAR_TAB_STUDIO: &str = "fx.guitar_tab_studio";
+pub const NODE_KIND_FX_CONTROL_ROOM_MONITOR: &str = "fx.control_room_monitor_v1";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 51] = [
+const ALL_NODE_KINDS: [&str; 52] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -146,6 +148,7 @@ const ALL_NODE_KINDS: [&str; 51] = [
     NODE_KIND_FX_BROADCAST_LOUDNESS_QC,
     NODE_KIND_FX_SESSION_LAUNCH_STUDIO,
     NODE_KIND_FX_GUITAR_TAB_STUDIO,
+    NODE_KIND_FX_CONTROL_ROOM_MONITOR,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -276,6 +279,7 @@ impl DspNodeRegistry {
             fx_broadcast_loudness_qc::build_broadcast_loudness_qc_descriptor(),
             fx_session_launch_studio::build_session_launch_studio_descriptor(),
             fx_guitar_tab_studio::build_guitar_tab_studio_descriptor(),
+            fx_control_room_monitor::build_control_room_monitor_descriptor(),
         ]
         .into_iter()
         .flatten()
