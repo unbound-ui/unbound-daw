@@ -1454,6 +1454,7 @@ pub mod tuning_keyboard_panel_ui;
 
 pub mod film_timeline_ruler_ui;
 pub mod guitar_fretboard_canvas_ui;
+pub mod guitar_tablature_editor_ui;
 pub mod ir_envelope_waterfall_ui;
 pub mod reverb_room_designer_ui;
 pub mod spatial_dome_ui;
