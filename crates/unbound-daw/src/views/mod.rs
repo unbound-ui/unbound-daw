@@ -1,6 +1,7 @@
 pub mod a11y_keyboard;
 pub mod amp_pedalboard_studio;
 pub mod arranger_track;
+pub mod audio_to_midi_preview_ui;
 pub mod audio_to_patch;
 pub mod audio_widgets;
 pub mod automation_pro;
