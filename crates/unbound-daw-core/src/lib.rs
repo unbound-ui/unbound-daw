@@ -328,3 +328,5 @@ pub mod vocal_pitch_blob_model;
 pub mod vocal_pitch_harmony_studio_bridge;
 pub mod vocoder_filterbank_planner;
 pub mod vocoder_studio_bridge;
+
+pub mod ai_session_journal;
