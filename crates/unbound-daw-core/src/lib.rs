@@ -17,6 +17,7 @@ pub mod comping;
 pub mod diff;
 pub mod folder_vca;
 pub mod freeze;
+pub mod freeze_rollback;
 pub mod groove_pool;
 pub mod group_bus;
 pub mod id;

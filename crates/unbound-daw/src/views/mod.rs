@@ -12,6 +12,7 @@ pub mod eq_dynamics_panel;
 pub mod file_dialog;
 pub mod folder_vca;
 pub mod freeze_panel;
+pub mod freeze_rollback;
 pub mod hardware_prefs;
 pub mod keymap_studio;
 pub mod layout;
