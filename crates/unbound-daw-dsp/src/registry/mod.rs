@@ -11,6 +11,7 @@ mod fx_tape_console;
 mod fx_vocal_pitch_harmony;
 mod instruments;
 mod instruments_ext;
+mod synth_electric_piano_studio;
 mod synth_fm_additive_studio;
 mod synth_granular_morph;
 mod synth_physical_model_studio;
@@ -73,12 +74,13 @@ pub const NODE_KIND_FX_DRUM_TRIGGER_STUDIO: &str = "fx.drum_trigger_studio_v1";
 pub const NODE_KIND_FX_DJ_STEM_STUDIO: &str = "fx.dj_stem_studio";
 pub const NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO: &str = "fx.multiband_saturator_studio";
 pub const NODE_KIND_FX_CHANNEL_VOCODER_STUDIO: &str = "fx.channel_vocoder_studio";
+pub const NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO: &str = "synth.electric_piano_studio";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 43] = [
+const ALL_NODE_KINDS: [&str; 44] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -122,6 +124,7 @@ const ALL_NODE_KINDS: [&str; 43] = [
     NODE_KIND_FX_DJ_STEM_STUDIO,
     NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO,
     NODE_KIND_FX_CHANNEL_VOCODER_STUDIO,
+    NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -244,6 +247,7 @@ impl DspNodeRegistry {
             fx_dj_stem_studio::build_dj_stem_studio_descriptor(),
             fx_multiband_saturator::build_multiband_saturator_studio_descriptor(),
             fx_channel_vocoder_studio::build_channel_vocoder_studio_descriptor(),
+            synth_electric_piano_studio::build_electric_piano_studio_descriptor(),
         ]
         .into_iter()
         .flatten()

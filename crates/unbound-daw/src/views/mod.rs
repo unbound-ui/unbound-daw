@@ -405,6 +405,7 @@ pub struct WorkspaceViewState {
     pub multiband_saturator_studio:
         multiband_saturator_studio_ui::MultibandSaturatorStudioWorkspaceState,
     pub vocoder_studio: vocoder_studio_ui::VocoderStudioWorkspaceState,
+    pub electric_piano_studio: electric_piano_studio_ui::ElectricPianoStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -486,6 +487,8 @@ impl Default for WorkspaceViewState {
             multiband_saturator_studio:
                 multiband_saturator_studio_ui::MultibandSaturatorStudioWorkspaceState::default(),
             vocoder_studio: vocoder_studio_ui::VocoderStudioWorkspaceState::default(),
+            electric_piano_studio:
+                electric_piano_studio_ui::ElectricPianoStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1401,6 +1404,22 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         return;
                     }
 
+                    if ctx.workspace.layout.electric_piano_studio_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1280.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(920.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut epno_state = ctx.workspace.electric_piano_studio.clone();
+                        epno_state.set_theme(theme_id);
+                        electric_piano_studio_ui::build_electric_piano_studio_view(
+                            &epno_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     match active_group {
                         BottomDrawerGroup::Arrangement => {
                             if ctx.workspace.layout.expr_drawer_active {
@@ -1788,6 +1807,7 @@ pub mod acoustic_drum_bleed_console_ui;
 pub mod acoustic_drum_kit_stage_ui;
 pub mod analog_filter_mod_console_ui;
 pub mod analog_filter_response_canvas_ui;
+pub mod electric_piano_studio_ui;
 pub mod epno_pickup_action_canvas_ui;
 pub mod epno_voicing_console_ui;
 pub mod fm_mseg_operator_console_ui;

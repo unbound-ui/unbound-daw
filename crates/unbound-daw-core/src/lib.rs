@@ -297,6 +297,7 @@ pub mod analog_filterbank_planner;
 pub mod channel_vocoder_model;
 pub mod electric_piano_model;
 pub mod electric_piano_planner;
+pub mod electric_piano_studio_bridge;
 pub mod fm_additive_studio_bridge;
 pub mod fm_additive_synth_model;
 pub mod fm_harmonic_resynth_planner;

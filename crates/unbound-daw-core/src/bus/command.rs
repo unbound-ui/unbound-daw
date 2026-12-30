@@ -10,6 +10,7 @@ use crate::automation::{AutomationLane, AutomationPoint, ModulationRoute, Modula
 use crate::comping::{CompingCommand, TakeLaneGroupId};
 use crate::diff::ProjectDiff;
 use crate::dj_deck_model::DjStemStudioState;
+use crate::electric_piano_model::ElectricPianoStudioState;
 use crate::fm_additive_synth_model::FmAdditiveProjectState;
 use crate::folder_vca::FolderVcaCommand;
 use crate::freeze::{BounceInPlaceOptions, FreezeAssetMeta};
@@ -91,6 +92,9 @@ pub enum Command {
     },
     SetMultibandSaturatorState {
         state: Option<Box<SaturatorStudioState>>,
+    },
+    SetElectricPianoState {
+        state: Option<Box<ElectricPianoStudioState>>,
     },
     SetTimebase {
         timebase: Timebase,

@@ -25,6 +25,7 @@ use crate::nodes::channel_vocoder_studio_adapter::{
 use crate::nodes::dj_stem_studio::DjStemStudioProcessor;
 use crate::nodes::drum_designer::{DrumDesigner, DrumDesignerParams, DrumRoundRobinMode};
 use crate::nodes::drum_trigger_studio_adapter::DrumTriggerStudioNode;
+use crate::nodes::electric_piano_studio::ElectricPianoStudioProcessor;
 use crate::nodes::fm_additive_studio::FmAdditiveStudioProcessor;
 use crate::nodes::fm_synth::{FmAlgorithm, SynthFm4, SynthFm4Params};
 use crate::nodes::granular::{GranularParams, GranularSynth, GranularWindowKind};
@@ -68,10 +69,11 @@ use crate::{
     NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_CONSOLE_STUDIO,
     NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER,
     NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS,
-    NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4, NODE_KIND_SYNTH_GRANULAR,
-    NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD,
-    NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PHYS_MODEL_STUDIO, NODE_KIND_SYNTH_PLUCK,
-    NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
+    NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO, NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4,
+    NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD,
+    NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PHYS_MODEL_STUDIO,
+    NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND,
+    RenderSeed,
 };
 use unbound_daw_core::patch::{ParamKey, ParamValue, PatchNode};
 
@@ -492,6 +494,13 @@ pub(super) fn build_node_processor(
         NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO => {
             let mut processor = NodeProcessor::FmAdditiveStudio(Box::new(
                 FmAdditiveStudioProcessor::new(sample_rate_hz, seed),
+            ));
+            apply_float_and_bool_params(node, &mut processor);
+            Ok(processor)
+        }
+        NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO => {
+            let mut processor = NodeProcessor::ElectricPianoStudio(Box::new(
+                ElectricPianoStudioProcessor::new(sample_rate_hz, seed),
             ));
             apply_float_and_bool_params(node, &mut processor);
             Ok(processor)

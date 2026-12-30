@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::diff::{ProjectDiff, compute_project_diff};
 use crate::dj_stem_studio_bridge::store_project_dj_stem_optional;
+use crate::electric_piano_studio_bridge::store_project_electric_piano_optional;
 use crate::fm_additive_studio_bridge::store_project_fm_additive_optional;
 use crate::freeze::TrackFreezeState;
 use crate::midi_record::TrackRecordArm;
@@ -131,6 +132,15 @@ fn apply_command(
             }
             store_project_saturator_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidMultibandSaturatorState(err.to_string()))?;
+        }
+        Command::SetElectricPianoState { state } => {
+            if let Some(epno_state) = state.as_deref() {
+                epno_state
+                    .validate()
+                    .map_err(|err| BusError::InvalidElectricPianoState(err.to_string()))?;
+            }
+            store_project_electric_piano_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidElectricPianoState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;
