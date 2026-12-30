@@ -16,6 +16,11 @@ pub const COPY_KNOB_MIX_LABEL: &str = "干湿比";
 pub const COPY_KNOB_PAN_LABEL: &str = "声像";
 pub const COPY_KNOB_EQ_GAIN_LABEL: &str = "均衡增益";
 
+pub const COPY_VALUE_BUBBLE_FINE_BADGE: &str = "精调 ×0.1";
+pub const COPY_VALUE_BUBBLE_DELTA_PREFIX: &str = "Δ";
+pub const COPY_MODULATION_ACTIVE_HINT: &str = "调制已激活";
+pub const COPY_AUTOMATION_ACTIVE_HINT: &str = "自动化已激活";
+
 pub const COPY_INLINE_EDIT_PLACEHOLDER: &str = "如 -6.5 dB / 1.2 kHz / L35 / 45%";
 pub const COPY_INLINE_EDIT_COMMIT: &str = "确定";
 pub const COPY_INLINE_EDIT_CANCEL: &str = "取消";
@@ -29,6 +34,7 @@ pub const COPY_FADER_UNITY_LABEL: &str = "0 dB 基准";
 pub const COPY_FADER_NEG_INF: &str = "-∞";
 pub const COPY_FADER_NEG_INF_DB: &str = "-∞ dB";
 pub const COPY_FADER_DIFF_PREFIX: &str = "差异对照";
+pub const COPY_FADER_DOUBLE_CLICK_RESET_HINT: &str = "双击推子帽或槽位复位至 0.0 dB";
 
 pub const COPY_METER_STEREO_LABEL: &str = "立体声电平 L/R";
 pub const COPY_METER_MONO_LABEL: &str = "单声道电平";
@@ -37,6 +43,8 @@ pub const COPY_METER_CHANNEL_RIGHT: &str = "R";
 pub const COPY_METER_CHANNEL_MONO: &str = "M";
 pub const COPY_METER_CLIP_IDLE: &str = "未削波";
 pub const COPY_METER_CLIP_LATCHED: &str = "已削波 · 点击复位";
+pub const COPY_METER_CLIP_LAMP_IDLE: &str = "正常";
+pub const COPY_METER_CLIP_LAMP_ACTIVE: &str = "削波";
 pub const COPY_METER_PEAK_LABEL: &str = "峰值";
 pub const COPY_METER_RMS_LABEL: &str = "均方根";
 
@@ -72,6 +80,10 @@ pub const UI_COPY_CATALOG: &[&str] = &[
     COPY_KNOB_MIX_LABEL,
     COPY_KNOB_PAN_LABEL,
     COPY_KNOB_EQ_GAIN_LABEL,
+    COPY_VALUE_BUBBLE_FINE_BADGE,
+    COPY_VALUE_BUBBLE_DELTA_PREFIX,
+    COPY_MODULATION_ACTIVE_HINT,
+    COPY_AUTOMATION_ACTIVE_HINT,
     COPY_INLINE_EDIT_PLACEHOLDER,
     COPY_INLINE_EDIT_COMMIT,
     COPY_INLINE_EDIT_CANCEL,
@@ -84,10 +96,13 @@ pub const UI_COPY_CATALOG: &[&str] = &[
     COPY_FADER_NEG_INF,
     COPY_FADER_NEG_INF_DB,
     COPY_FADER_DIFF_PREFIX,
+    COPY_FADER_DOUBLE_CLICK_RESET_HINT,
     COPY_METER_STEREO_LABEL,
     COPY_METER_MONO_LABEL,
     COPY_METER_CLIP_IDLE,
     COPY_METER_CLIP_LATCHED,
+    COPY_METER_CLIP_LAMP_IDLE,
+    COPY_METER_CLIP_LAMP_ACTIVE,
     COPY_METER_PEAK_LABEL,
     COPY_METER_RMS_LABEL,
     COPY_BYPASS_ACTIVE,
@@ -166,6 +181,60 @@ pub fn format_knob_value(value: f64, unit: ParamUnit, min_value: f64, max_value:
     }
 }
 
+pub fn format_value_delta(delta: f64, unit: ParamUnit, max_value: f64) -> String {
+    if !delta.is_finite() {
+        return format!("{COPY_VALUE_BUBBLE_DELTA_PREFIX} 0");
+    }
+    match unit {
+        ParamUnit::Decibel => {
+            if delta.abs() < 0.05 {
+                format!("{COPY_VALUE_BUBBLE_DELTA_PREFIX} 0.0 dB")
+            } else {
+                format!("{COPY_VALUE_BUBBLE_DELTA_PREFIX} {delta:+.1} dB")
+            }
+        }
+        ParamUnit::Hertz => {
+            if delta.abs() >= 1000.0 {
+                format!(
+                    "{COPY_VALUE_BUBBLE_DELTA_PREFIX} {:+.2} kHz",
+                    delta / 1000.0
+                )
+            } else if delta.abs() < 0.5 {
+                format!("{COPY_VALUE_BUBBLE_DELTA_PREFIX} 0 Hz")
+            } else {
+                format!("{COPY_VALUE_BUBBLE_DELTA_PREFIX} {delta:+.0} Hz")
+            }
+        }
+        ParamUnit::Pan => {
+            let pct = (delta * 100.0).round() as i32;
+            if pct == 0 {
+                format!("{COPY_VALUE_BUBBLE_DELTA_PREFIX} 0")
+            } else {
+                format!("{COPY_VALUE_BUBBLE_DELTA_PREFIX} {pct:+}")
+            }
+        }
+        ParamUnit::Percent => {
+            let scaled = if max_value <= 1.0 + 1e-6 {
+                delta * 100.0
+            } else {
+                delta
+            };
+            if scaled.abs() < 0.5 {
+                format!("{COPY_VALUE_BUBBLE_DELTA_PREFIX} 0%")
+            } else {
+                format!("{COPY_VALUE_BUBBLE_DELTA_PREFIX} {scaled:+.0}%")
+            }
+        }
+        ParamUnit::Raw => {
+            if delta.abs() < 0.005 {
+                format!("{COPY_VALUE_BUBBLE_DELTA_PREFIX} 0.00")
+            } else {
+                format!("{COPY_VALUE_BUBBLE_DELTA_PREFIX} {delta:+.2}")
+            }
+        }
+    }
+}
+
 pub fn format_inline_out_of_range(min: f64, max: f64, unit: ParamUnit) -> String {
     let min_text = format_knob_value(min, unit, min, max);
     let max_text = format_knob_value(max, unit, min, max);
@@ -178,6 +247,10 @@ pub fn format_fader_diff_badge(before_db: f64, after_db: f64, floor_db: f64) -> 
         format_decibel(before_db, floor_db),
         format_decibel(after_db, floor_db)
     )
+}
+
+pub fn format_fader_edit_accessible_name(label: &str, value_text: &str) -> String {
+    format!("编辑{label}增益数值，当前为 {value_text}")
 }
 
 pub fn format_knob_accessible_name(label: &str, value_text: &str, fine_mode: bool) -> String {
