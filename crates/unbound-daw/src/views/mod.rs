@@ -1449,3 +1449,4 @@ pub mod notation_toolbox_ui;
 pub mod tuning_wheel_ui;
 
 pub mod a11y_dpi_layout;
+pub mod tuning_keyboard_panel_ui;
