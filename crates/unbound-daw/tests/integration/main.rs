@@ -10,6 +10,7 @@ mod e7_wave2_consolidation;
 mod e8_w1_bridge_freeze;
 mod e8_w1_freeze_views;
 mod e8_wave2_consolidation;
+mod m14a_nav_ui_e2e;
 mod m2_piano_roll_expr_views;
 mod m2_shell_wiring;
 mod m2_timeline_elastic_views;

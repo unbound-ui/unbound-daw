@@ -216,6 +216,12 @@ impl ControlRoomMonitorProcessor {
         }
     }
 
+    #[inline(never)]
+    #[must_use]
+    pub fn new_boxed(sample_rate_hz: f64) -> Box<Self> {
+        Box::new(Self::new(sample_rate_hz))
+    }
+
     #[must_use]
     pub fn from_core_state(sample_rate_hz: f64, state: &MonitorControllerState) -> Self {
         let mut proc = Self::new(sample_rate_hz);
@@ -405,11 +411,8 @@ impl ControlRoomMonitorProcessor {
             self.scratch_l[i] = sanitize_f32(out.main_out.0);
             self.scratch_r[i] = sanitize_f32(out.main_out.1);
         }
-        if route_headphones {
-            if let Some(hp) = &mut self.headphone {
-                let _ =
-                    hp.process_block(&mut self.scratch_l[..chunk], &mut self.scratch_r[..chunk]);
-            }
+        if route_headphones && let Some(hp) = &mut self.headphone {
+            let _ = hp.process_block(&mut self.scratch_l[..chunk], &mut self.scratch_r[..chunk]);
         }
     }
 
@@ -428,10 +431,8 @@ impl ControlRoomMonitorProcessor {
             return;
         }
         if self.offline_bypass {
-            for i in start..safe_end {
-                out_l[i] = in_l[i];
-                out_r[i] = in_r[i];
-            }
+            out_l[start..safe_end].copy_from_slice(&in_l[start..safe_end]);
+            out_r[start..safe_end].copy_from_slice(&in_r[start..safe_end]);
             return;
         }
         let mut offset = start;

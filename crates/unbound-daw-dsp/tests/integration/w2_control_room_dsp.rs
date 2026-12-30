@@ -42,9 +42,11 @@ fn registry_contains_control_room_monitor_descriptor() {
 fn rt_128_vs_offline_render_parity_within_1e_6_and_zero_alloc() {
     let frames = BLOCK_FRAMES * 24;
     let (in_l, in_r) = make_stereo_program(frames, 48_000.0, 0.72);
-    let mut state = MonitorControllerState::default();
-    state.active_slot = MonitorSlotId::Headphones;
-    state.master_level_db = -3.0;
+    let mut state = MonitorControllerState {
+        active_slot: MonitorSlotId::Headphones,
+        master_level_db: -3.0,
+        ..MonitorControllerState::default()
+    };
     state
         .headphone_suite
         .apply_preset(CrossfeedPreset::StandardStudio);
@@ -83,12 +85,14 @@ fn rt_128_vs_offline_render_parity_within_1e_6_and_zero_alloc() {
 fn offline_export_bypass_is_bit_exact_and_nan_inf_denormal_immune() {
     let frames = BLOCK_FRAMES * 8;
     let (in_l, in_r) = make_stereo_program(frames, 48_000.0, 0.85);
-    let mut state = MonitorControllerState::default();
-    state.active_slot = MonitorSlotId::Headphones;
-    state.mute_active = true;
-    state.dim_active = true;
-    state.dim_amount_db = -20.0;
-    state.channel_check = ChannelCheckMode::MonoSum;
+    let mut state = MonitorControllerState {
+        active_slot: MonitorSlotId::Headphones,
+        mute_active: true,
+        dim_active: true,
+        dim_amount_db: -20.0,
+        channel_check: ChannelCheckMode::MonoSum,
+        ..MonitorControllerState::default()
+    };
     state.headphone_suite.speaker_sim = SpeakerSimProfile::Smartphone;
 
     let mut proc = ControlRoomMonitorProcessor::from_core_state(48_000.0, &state);
