@@ -1,6 +1,7 @@
 pub mod acoustic;
 pub mod amp_pedalboard;
 pub mod arrangement;
+pub mod arrangement_ergonomics;
 pub mod arranger_track;
 pub mod audio_clip;
 pub mod audio_elastic;

@@ -1,5 +1,6 @@
 pub mod a11y_keyboard;
 pub mod amp_pedalboard_studio;
+pub mod arrangement_ergonomics;
 pub mod arranger_track;
 pub mod audio_to_patch;
 pub mod audio_widgets;
