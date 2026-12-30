@@ -20,16 +20,19 @@ use crate::views::hardware_prefs::HardwarePrefsViewAction;
 use crate::views::mastering_rack::MasteringRackAction;
 use crate::views::mixer::MixerPanoramaAction;
 use crate::views::perf_export_hud::PerfExportHudAction;
+use crate::views::piano_roll::KEY_PIANO_ROLL_LAYER_CACHE_ID;
 use crate::views::piano_roll_compose::PianoRollComposeAction;
 use crate::views::piano_roll_expr::PianoRollExprAction;
 use crate::views::piano_roll_lanes::PianoRollLanesAction;
 use crate::views::project_archive::ProjectArchiveAction;
+use crate::views::render_perf_inspector::RenderPerfInspectorAction;
 use crate::views::sampler_matrix::SamplerMatrixAction;
 use crate::views::shortcuts::NativeFocusEvent;
 use crate::views::streaming_delivery::StreamingDeliveryAction;
 use crate::views::studio_theme::StudioThemeAction;
 use crate::views::studio_theme::preset::StudioThemeId;
 use crate::views::studio_transport::StudioTransportAction;
+use crate::views::timeline::KEY_TIMELINE_LAYER_CACHE_ID;
 use crate::views::timeline_elastic::TimelineElasticAction;
 use crate::views::timeline_nav::TimelineNavAction;
 use crate::views::track_header_pro::TrackHeaderProAction;
@@ -51,6 +54,7 @@ impl Application for DawApp {
     fn init(&mut self, ctx: &mut AppContext) -> Self::State {
         let _ = self.theme_host.sync_to_context(ctx);
         let synced_theme = ctx.theme();
+        let _ = self.sync_effective_scale(ctx.effective_scale());
         self.sync_workspace_from_bridge();
         let state = DawAppState {
             snapshot: self.bridge.snapshot(),
@@ -161,6 +165,10 @@ impl Application for DawApp {
             }
             if let Some(action) = event.action::<PerfExportHudAction>(ctx) {
                 let dirty = self.apply_perf_export_hud_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<RenderPerfInspectorAction>(ctx) {
+                let dirty = self.apply_render_perf_inspector_action(state, action);
                 return EventOutcome::new(dirty);
             }
             if let Some(dirty) = self.try_handle_m6_event(state, &event, ctx) {
@@ -336,8 +344,36 @@ impl Application for DawApp {
                     || self.workspace.meter_hold.is_active()
                     || optimizer_stepped
                     || device_changed;
+                let scale_changed = self.sync_effective_scale(ctx.effective_scale());
+                let meters_active = state.snapshot.meters.left_peak > 0.0
+                    || state.snapshot.meters.right_peak > 0.0
+                    || self.workspace.meter_hold.is_active();
+                let (_tick_dirty, layer_mask) = self.workspace.invalidation.evaluate_tick_layered(
+                    state.snapshot.transport,
+                    state.snapshot.playhead_tick,
+                    meters_active,
+                );
+                if layer_mask.has_static() {
+                    self.workspace.render_cache.invalidate_all();
+                } else if layer_mask.has_dynamic() {
+                    let dynamic_rect = unbound_ui::math::Rect::new(
+                        0.0,
+                        0.0,
+                        self.viewport.x.max(640.0),
+                        self.viewport.y.max(480.0),
+                    );
+                    self.workspace
+                        .invalidation
+                        .mark_dynamic_region(dynamic_rect);
+                    self.workspace
+                        .render_cache
+                        .mark_dirty_region(KEY_TIMELINE_LAYER_CACHE_ID, dynamic_rect);
+                    self.workspace
+                        .render_cache
+                        .mark_dirty_region(KEY_PIANO_ROLL_LAYER_CACHE_ID, dynamic_rect);
+                }
                 let mut dirty = m5_dirty;
-                if device_changed {
+                if device_changed || scale_changed {
                     dirty |= DirtyFlags::PAINT | DirtyFlags::LAYOUT;
                 } else if was_active || is_active {
                     dirty |= DirtyFlags::PAINT;
@@ -410,6 +446,7 @@ impl Application for DawApp {
         layout: &LayoutQuery<'_>,
         ctx: &mut AppContext,
     ) -> DirtyFlags {
+        let scale_changed = self.sync_effective_scale(ctx.effective_scale());
         if let Some(rect) = layout.widget_rect(KEY_SHELL_ROOT)
             && rect.size.x >= 320.0
             && rect.size.y >= 240.0
@@ -417,14 +454,27 @@ impl Application for DawApp {
                 || (rect.size.y - self.viewport.y).abs() > 1.0)
         {
             self.viewport = rect.size;
-            let vp = ViewportSpec::new(rect.size.x, rect.size.y, ctx.effective_scale());
+            self.workspace
+                .invalidation
+                .resize_canvas_bounds(unbound_ui::math::Rect::new(
+                    0.0,
+                    0.0,
+                    rect.size.x,
+                    rect.size.y,
+                ));
+            self.workspace.render_cache.invalidate_all();
+            let vp = ViewportSpec::new(rect.size.x, rect.size.y, self.effective_scale);
             let _ = self.workspace.shell.auto_collapse_for_compact_viewport(vp);
+            return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
+        }
+        if scale_changed {
             return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
         }
         DirtyFlags::NONE
     }
 
     fn view(&mut self, state: &Self::State, view: &mut ViewBuilder<'_>) {
+        let frame_start = std::time::Instant::now();
         let project = self.bridge.active_project();
         let ctx = WorkspaceShellContext {
             app_state: state,
@@ -432,8 +482,11 @@ impl Application for DawApp {
             workspace: &self.workspace,
             viewport_width: self.viewport.x,
             viewport_height: self.viewport.y,
+            effective_scale: self.effective_scale,
         };
         build_workspace_shell(&ctx, view);
+        let elapsed_ms = frame_start.elapsed().as_secs_f32() * 1000.0;
+        self.record_render_frame_metrics(elapsed_ms, self.last_frame_primitives);
     }
 
     fn register_capabilities(&self, registrar: &mut CapabilityRegistrar) {

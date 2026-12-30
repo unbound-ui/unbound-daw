@@ -2,7 +2,6 @@ use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::ThemeKind;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
-use crate::views::tracks::is_dark_theme;
 use crate::views::visualizers::copy::{
     COPY_SLOPE_FLAT, COPY_SLOPE_MODERN, COPY_SLOPE_PINK, COPY_SMOOTHING_BALANCED,
     COPY_SMOOTHING_FAST, COPY_SMOOTHING_SLOW, format_hover_readout,
@@ -281,11 +280,35 @@ pub fn freq_to_nearest_note_name(freq_hz: f32) -> String {
     format!("{}{}", NOTE_NAMES[note_idx], octave)
 }
 
+use crate::views::render_culling_lod::WaterfallBandLod;
+use crate::views::render_hidpi_snap::{
+    BaselineAligner, HiDpiScaleContext, PixelSnapper, TextAnchorKind,
+};
+use unbound_ui::theme::Token;
+
 pub fn build_fft_spectrum_draw_commands(
     state: &FftSpectrumState,
     canvas_w: f32,
     canvas_h: f32,
     theme: ThemeKind,
+) -> Vec<Draw2dCommand> {
+    build_fft_spectrum_draw_commands_scaled(
+        state,
+        canvas_w,
+        canvas_h,
+        theme,
+        1.0,
+        MAX_SPECTRUM_DRAW_COMMANDS,
+    )
+}
+
+pub fn build_fft_spectrum_draw_commands_scaled(
+    state: &FftSpectrumState,
+    canvas_w: f32,
+    canvas_h: f32,
+    _theme: ThemeKind,
+    scale_factor: f32,
+    primitive_budget: usize,
 ) -> Vec<Draw2dCommand> {
     let w = if canvas_w.is_finite() {
         canvas_w.max(120.0)
@@ -297,55 +320,26 @@ pub fn build_fft_spectrum_draw_commands(
     } else {
         180.0
     };
-    let is_dark = is_dark_theme(theme);
+    let scale_ctx = HiDpiScaleContext::from_raw_sanitized(scale_factor);
+    let snapper = PixelSnapper::new(scale_ctx);
+    let aligner = BaselineAligner::new(scale_ctx);
+    let budget = primitive_budget.clamp(24, MAX_SPECTRUM_DRAW_COMMANDS);
 
-    let bg = if is_dark {
-        Draw2dColor::Rgba([16, 20, 30, 255])
-    } else {
-        Draw2dColor::Rgba([244, 247, 251, 255])
-    };
-    let border = if is_dark {
-        Draw2dColor::Rgba([50, 60, 82, 255])
-    } else {
-        Draw2dColor::Rgba([203, 213, 225, 255])
-    };
-    let grid_color = if is_dark {
-        Draw2dColor::Rgba([38, 46, 66, 255])
-    } else {
-        Draw2dColor::Rgba([218, 226, 236, 255])
-    };
-    let label_color = if is_dark {
-        Draw2dColor::Rgba([148, 163, 184, 255])
-    } else {
-        Draw2dColor::Rgba([71, 85, 105, 255])
-    };
-    let curve_color = if is_dark {
-        Draw2dColor::Rgba([56, 189, 248, 255])
-    } else {
-        Draw2dColor::Rgba([2, 132, 199, 255])
-    };
-    let peak_color = if is_dark {
-        Draw2dColor::Rgba([251, 191, 36, 235])
-    } else {
-        Draw2dColor::Rgba([217, 119, 6, 235])
-    };
-    let fill_color = if is_dark {
-        Draw2dColor::Rgba([56, 189, 248, 42])
-    } else {
-        Draw2dColor::Rgba([2, 132, 199, 34])
-    };
-    let crosshair_color = if is_dark {
-        Draw2dColor::Rgba([226, 232, 240, 180])
-    } else {
-        Draw2dColor::Rgba([30, 41, 59, 180])
-    };
+    let bg = Draw2dColor::Token(Token::SURFACE_SUNKEN);
+    let border = Draw2dColor::Token(Token::OUTLINE);
+    let grid_color = Draw2dColor::Token(Token::GRID);
+    let label_color = Draw2dColor::Token(Token::ON_SURFACE_MUTED);
+    let curve_color = Draw2dColor::Token(Token::PRIMARY);
+    let peak_color = Draw2dColor::Token(Token::WARNING);
+    let fill_color = Draw2dColor::Token(Token::ACCENT_SOFT);
+    let crosshair_color = Draw2dColor::Token(Token::ON_SURFACE);
 
     let plot_x = PAD_LEFT;
     let plot_y = PAD_TOP;
     let plot_w = (w - PAD_LEFT - PAD_RIGHT).max(40.0);
     let plot_h = (h - PAD_TOP - PAD_BOTTOM).max(40.0);
 
-    let mut cmds = Vec::with_capacity(64);
+    let mut cmds = Vec::with_capacity(budget);
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(0.0, 0.0, w, h),
         radii: [6.0; 4],
@@ -361,13 +355,20 @@ pub fn build_fft_spectrum_draw_commands(
             start: Vec2::new(plot_x, y),
             end: Vec2::new(plot_x + plot_w, y),
             color: grid_color,
-            width: if db.abs() < 0.1 { 1.2 } else { 0.8 },
+            width: 1.0,
             opacity: 0.85,
         });
-        cmds.push(Draw2dCommand::text(
-            Rect::new(2.0, (y - 6.0).clamp(1.0, h - 12.0), PAD_LEFT - 4.0, 12.0),
-            format!("{:.0}", db),
+        let aligned = aligner.align_text_box(
+            Vec2::new(2.0, (y - 6.0).clamp(1.0, h - 12.0)),
+            PAD_LEFT - 4.0,
+            12.0,
             9.0,
+            TextAnchorKind::SpectrumAxis,
+        );
+        cmds.push(Draw2dCommand::text(
+            aligned.bounds,
+            format!("{:.0}", db),
+            aligned.font_size,
             label_color,
         ));
     }
@@ -381,57 +382,76 @@ pub fn build_fft_spectrum_draw_commands(
             start: Vec2::new(x, plot_y),
             end: Vec2::new(x, plot_y + plot_h),
             color: grid_color,
-            width: if (freq - 1_000.0).abs() < 1.0 {
-                1.2
-            } else {
-                0.8
-            },
+            width: 1.0,
             opacity: 0.78,
         });
-        cmds.push(Draw2dCommand::text(
-            Rect::new((x - 12.0).clamp(plot_x, w - 24.0), h - 16.0, 26.0, 13.0),
-            label,
+        let aligned = aligner.align_text_box(
+            Vec2::new((x - 12.0).clamp(plot_x, w - 24.0), h - 16.0),
+            26.0,
+            13.0,
             9.0,
+            TextAnchorKind::SpectrumAxis,
+        );
+        cmds.push(Draw2dCommand::text(
+            aligned.bounds,
+            label,
+            aligned.font_size,
             label_color,
         ));
     }
 
     let mut spectrum_pts = Vec::with_capacity(SPECTRUM_BIN_COUNT);
     let mut peak_pts = Vec::with_capacity(SPECTRUM_BIN_COUNT);
+    let mut displayed_bins = Vec::with_capacity(SPECTRUM_BIN_COUNT);
     for i in 0..SPECTRUM_BIN_COUNT {
         let freq = bin_index_to_freq_hz(i);
         let x = plot_x + freq_hz_to_norm_x(freq) * plot_w;
-        let y = plot_y + db_to_norm_y(state.displayed_db_at_bin(i)) * plot_h;
+        let db = state.displayed_db_at_bin(i);
+        displayed_bins.push(db);
+        let y = plot_y + db_to_norm_y(db) * plot_h;
         let py = plot_y + db_to_norm_y(state.displayed_peak_db_at_bin(i)) * plot_h;
         spectrum_pts.push(Vec2::new(x, y));
         peak_pts.push(Vec2::new(x, py));
     }
 
-    let bar_stride = 4;
-    let bar_w = (plot_w / (SPECTRUM_BIN_COUNT / bar_stride) as f32 - 2.0).max(2.0);
-    for idx in (0..SPECTRUM_BIN_COUNT).step_by(bar_stride) {
-        let pt = spectrum_pts[idx];
-        let bar_h = ((plot_y + plot_h) - pt.y).max(0.0);
-        if bar_h > 0.5 && cmds.len() + 10 < MAX_SPECTRUM_DRAW_COMMANDS {
-            cmds.push(Draw2dCommand::Rect {
-                rect: Rect::new(
-                    pt.x,
-                    pt.y,
-                    bar_w.min(plot_x + plot_w - pt.x).max(1.0),
-                    bar_h,
-                ),
-                fill: fill_color,
-                stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
-                stroke_width: 0.0,
-                opacity: 0.72,
-            });
+    let protected_slots = if state.hover.is_some() {
+        8usize
+    } else {
+        3usize
+    };
+    let available_bar_slots = budget
+        .saturating_sub(cmds.len())
+        .saturating_sub(protected_slots);
+    let target_bands = available_bar_slots.min(16);
+    if target_bands > 0 {
+        let bands =
+            WaterfallBandLod::downsample_row_log_bands(&displayed_bins, target_bands, -90.0);
+        let band_w = (plot_w / bands.len().max(1) as f32).max(2.0);
+        for (idx, (peak_db, _avg_db)) in bands.into_iter().enumerate() {
+            let bx = plot_x + idx as f32 * band_w;
+            let by = plot_y + db_to_norm_y(peak_db) * plot_h;
+            let bar_h = ((plot_y + plot_h) - by).max(0.0);
+            if bar_h > 0.5 {
+                cmds.push(Draw2dCommand::Rect {
+                    rect: Rect::new(
+                        bx,
+                        by,
+                        (band_w - 1.0).min(plot_x + plot_w - bx).max(1.0),
+                        bar_h,
+                    ),
+                    fill: fill_color,
+                    stroke: Draw2dColor::Token(Token::NONE),
+                    stroke_width: 0.0,
+                    opacity: 0.72,
+                });
+            }
         }
     }
 
     cmds.push(Draw2dCommand::Polyline {
         points: peak_pts,
         color: peak_color,
-        width: 1.3,
+        width: 1.0,
         closed: false,
         opacity: 0.88,
     });
@@ -465,7 +485,7 @@ pub fn build_fft_spectrum_draw_commands(
             radius: 3.5,
             fill: curve_color,
             stroke: crosshair_color,
-            stroke_width: 1.2,
+            stroke_width: 1.0,
             opacity: 1.0,
         });
         if let Some(readout) = state.hover_readout() {
@@ -480,15 +500,21 @@ pub fn build_fft_spectrum_draw_commands(
                 stroke_width: 1.0,
                 opacity: 0.94,
             });
-            cmds.push(Draw2dCommand::text(
-                Rect::new(box_x + 4.0, box_y + 2.0, box_w - 8.0, 14.0),
-                readout.formatted,
+            let aligned = aligner.align_text_box(
+                Vec2::new(box_x + 4.0, box_y + 2.0),
+                box_w - 8.0,
+                14.0,
                 9.5,
+                TextAnchorKind::InlineBadge,
+            );
+            cmds.push(Draw2dCommand::text(
+                aligned.bounds,
+                readout.formatted,
+                aligned.font_size,
                 label_color,
             ));
         }
     }
 
-    cmds.truncate(MAX_SPECTRUM_DRAW_COMMANDS);
-    cmds
+    snapper.snap_draw_commands(&cmds)
 }

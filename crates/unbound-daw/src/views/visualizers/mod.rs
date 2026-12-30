@@ -15,6 +15,9 @@ use unbound_app::{Edges, ViewBuilder};
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::{ThemeKind, Token};
 
+use crate::views::render_frame_guard::{
+    CanvasBudgetAllocator, CanvasDemand, CanvasRole, DegradationTier, ProtectedQuota,
+};
 use crate::views::tracks::is_dark_theme;
 use crate::views::visualizers::copy::{
     COPY_ACC_GONIOMETER_CANVAS, COPY_ACC_LOUDNESS_CANVAS, COPY_ACC_RESET_LOUDNESS_BTN,
@@ -29,12 +32,15 @@ use crate::views::visualizers::copy::{
     format_loudness_value, format_lra_value,
 };
 use crate::views::visualizers::fft_spectrum::{
-    FftSpectrumState, SpectrumHoverCursor, SpectrumSmoothingPreset, SpectrumTiltSlope,
-    build_fft_spectrum_draw_commands,
+    FftSpectrumState, MAX_SPECTRUM_DRAW_COMMANDS, SpectrumHoverCursor, SpectrumSmoothingPreset,
+    SpectrumTiltSlope, build_fft_spectrum_draw_commands_scaled,
 };
-use crate::views::visualizers::goniometer::{GoniometerState, build_goniometer_draw_commands};
+use crate::views::visualizers::goniometer::{
+    GoniometerState, MAX_GONIOMETER_DRAW_COMMANDS, build_goniometer_draw_commands_scaled,
+};
 use crate::views::visualizers::lufs_master_meter::{
-    LoudnessTargetPreset, LufsMasterMeterState, build_lufs_meter_draw_commands,
+    LoudnessTargetPreset, LufsMasterMeterState, MAX_LOUDNESS_DRAW_COMMANDS,
+    build_lufs_meter_draw_commands_scaled,
 };
 use crate::views::visualizers::telemetry_feed::RealtimeAcousticFrame;
 
@@ -391,11 +397,29 @@ fn build_spectrum_section(
             TextStyle::sized(10.5),
         );
 
-        let cmds = build_fft_spectrum_draw_commands(
+        let allocator = CanvasBudgetAllocator::new();
+        let plan = allocator.allocate(
+            MAX_SPECTRUM_DRAW_COMMANDS as u32,
+            DegradationTier::Full,
+            &[CanvasDemand {
+                role: CanvasRole::Spectrum,
+                visible: true,
+                focused: true,
+                requested_primitives: MAX_SPECTRUM_DRAW_COMMANDS as u32,
+                protected_elements: ProtectedQuota::none(),
+            }],
+        );
+        let budget = plan
+            .allocation_for(CanvasRole::Spectrum)
+            .map_or(MAX_SPECTRUM_DRAW_COMMANDS, |a| a.total_quota as usize)
+            .max(32);
+        let cmds = build_fft_spectrum_draw_commands_scaled(
             &state.spectrum,
             metrics.spectrum_canvas_size.x,
             metrics.spectrum_canvas_size.y,
             state.theme,
+            metrics.scale_factor,
+            budget,
         );
         panel.canvas_draw_list(
             KEY_VISUALIZER_SPECTRUM_CANVAS,
@@ -460,11 +484,13 @@ fn build_goniometer_section(
             TextStyle::sized(10.5),
         );
 
-        let cmds = build_goniometer_draw_commands(
+        let cmds = build_goniometer_draw_commands_scaled(
             &state.goniometer,
             metrics.goniometer_canvas_size.x,
             metrics.goniometer_canvas_size.y,
             state.theme,
+            metrics.scale_factor,
+            MAX_GONIOMETER_DRAW_COMMANDS,
         );
         panel.canvas_draw_list(
             KEY_VISUALIZER_GONIOMETER_CANVAS,
@@ -569,11 +595,13 @@ fn build_loudness_section(
             TextStyle::sized(10.0),
         );
 
-        let cmds = build_lufs_meter_draw_commands(
+        let cmds = build_lufs_meter_draw_commands_scaled(
             &state.loudness,
             metrics.loudness_canvas_size.x,
             metrics.loudness_canvas_size.y,
             state.theme,
+            metrics.scale_factor,
+            MAX_LOUDNESS_DRAW_COMMANDS,
         );
         panel.canvas_draw_list(
             KEY_VISUALIZER_LOUDNESS_CANVAS,

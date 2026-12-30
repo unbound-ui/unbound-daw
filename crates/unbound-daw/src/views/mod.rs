@@ -139,6 +139,12 @@ use crate::views::piano_roll_lanes::{
     MultiChannelExprState, PianoRollLanesViewProps, build_piano_roll_lanes_panel,
 };
 use crate::views::project_ux::{MidiHotplugNotice, ProjectBundleUiSummary};
+use crate::views::render_frame_guard::FrameBudgetGuard;
+use crate::views::render_layer_cache::LayeredDrawCache;
+use crate::views::render_perf_inspector::{
+    RenderPerfInspectorAction, RenderPerfInspectorState, RenderPerfInspectorViewportMetrics,
+    build_render_perf_inspector_view,
+};
 use crate::views::sampler_matrix::{
     SamplerMatrixViewProps, SamplerMatrixViewState, build_sampler_matrix_panel,
 };
@@ -212,6 +218,7 @@ pub const KEY_BPM_UP_BTN: u64 = daw_key("daw_bpm_up_btn");
 pub const KEY_UNDO_BTN: u64 = daw_key("daw_undo_btn");
 pub const KEY_REDO_BTN: u64 = daw_key("daw_redo_btn");
 pub const KEY_EXPORT_BTN: u64 = daw_key("daw_export_btn");
+pub const KEY_STATUS_RENDER_PERF_BTN: u64 = daw_key("daw_status_render_perf_btn");
 pub const KEY_STREAMING_DELIVERY_BTN: u64 = daw_key("daw_streaming_delivery_btn");
 pub const KEY_THEME_SEGMENTED: u64 = daw_key("daw_theme_segmented");
 
@@ -370,6 +377,9 @@ pub struct WorkspaceViewState {
     pub meter_hold: StereoMeterHoldState,
     pub telemetry: WorkspaceTelemetry,
     pub invalidation: FrameInvalidationTracker,
+    pub render_cache: LayeredDrawCache,
+    pub frame_guard: FrameBudgetGuard,
+    pub render_inspector: RenderPerfInspectorState,
     pub pending_collab_changes: usize,
     pub collab_ab_preview_active: bool,
     pub diff_overlay: Option<DiffOverlaySnapshot>,
@@ -458,6 +468,15 @@ impl Default for WorkspaceViewState {
             meter_hold: StereoMeterHoldState::default(),
             telemetry: WorkspaceTelemetry::default(),
             invalidation: FrameInvalidationTracker::default(),
+            render_cache: LayeredDrawCache::with_default_config(),
+            frame_guard: FrameBudgetGuard::for_60fps(),
+            render_inspector: {
+                let mut inspector = RenderPerfInspectorState::new(
+                    crate::views::studio_theme::ssot::DawThemeId::Dark,
+                );
+                let _ = inspector.apply_action(RenderPerfInspectorAction::SetExpanded(false));
+                inspector
+            },
             pending_collab_changes: 0,
             collab_ab_preview_active: false,
             diff_overlay: None,
@@ -641,6 +660,7 @@ pub struct WorkspaceShellContext<'a> {
     pub workspace: &'a WorkspaceViewState,
     pub viewport_width: f32,
     pub viewport_height: f32,
+    pub effective_scale: f32,
 }
 
 pub fn build_daw_shell(state: &DawAppState, view: &mut ViewBuilder<'_>) {
@@ -674,7 +694,7 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
     let viewport = ViewportSpec::new(
         ctx.viewport_width.max(640.0),
         ctx.viewport_height.max(480.0),
-        1.0,
+        ctx.effective_scale,
     );
     let sig = ctx.project.timebase.time_signature();
     let diff_overlay = ctx.workspace.diff_overlay.as_ref();
@@ -1908,31 +1928,96 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                                         (bottom_rect.size.y - 40.0).max(240.0),
                                         viewport.scale_factor,
                                     );
-                                perf_export_hud::build_perf_export_hud_workspace(
-                                    &ctx.workspace.perf_export_hud,
-                                    metrics,
-                                    bottom_slot,
+                                let perf_scroll_cfg = ScrollViewConfig {
+                                    desc: Some(
+                                        RawNodeDesc::container()
+                                            .column()
+                                            .width(Dim::percent(100.0))
+                                            .flex_grow(1.0)
+                                            .gap(8.0)
+                                            .padding(Edges::ltrb(0.0, 0.0, 0.0, 4.0)),
+                                    ),
+                                    ..ScrollViewConfig::vertical()
+                                };
+                                let mut inspector_state = ctx.workspace.render_inspector.clone();
+                                let resolved_theme =
+                                    crate::views::studio_theme::ssot::DawThemeId::from_theme_kind(
+                                        ctx.app_state.theme,
+                                    );
+                                if inspector_state.theme_id.theme_kind() != ctx.app_state.theme {
+                                    inspector_state.theme_id = resolved_theme;
+                                }
+                                let inspector_metrics =
+                                    RenderPerfInspectorViewportMetrics::from_viewport(
+                                        (bottom_rect.size.x - 24.0).max(640.0),
+                                        (bottom_rect.size.y - 40.0).max(240.0),
+                                        viewport.scale_factor,
+                                    );
+                                bottom_slot.scroll_view(
+                                    ui_key!("daw_perf_drawer_scroll"),
+                                    perf_scroll_cfg,
+                                    |sv| {
+                                        build_render_perf_inspector_view(
+                                            &inspector_state,
+                                            inspector_metrics,
+                                            sv,
+                                        );
+                                        perf_export_hud::build_perf_export_hud_workspace(
+                                            &ctx.workspace.perf_export_hud,
+                                            metrics,
+                                            sv,
+                                        );
+                                    },
                                 );
                             }
                         }
                     }
                 },
                 |status_chrome, status_rect| {
-                    let status_props = StudioStatusBarProps {
-                        engine_status: ctx.app_state.snapshot.status,
-                        audio_device_name: "默认音频输出",
-                        sample_rate_hz: ctx.app_state.snapshot.sample_rate_hz,
-                        buffer_frames: DEFAULT_STUDIO_BUFFER_FRAMES,
-                        cpu_load_percent: ctx.workspace.telemetry.dsp_load_percent,
-                        xrun_count: ctx.workspace.telemetry.xrun_count,
-                        active_voices: ctx.project.tracks.len() as u32,
-                        undo_depth: ctx.app_state.snapshot.undo_depth,
-                        redo_depth: ctx.app_state.snapshot.redo_depth,
-                        status_notice: ctx.app_state.notice_message.as_deref(),
-                        theme: ctx.app_state.theme,
-                        viewport_width: status_rect.size.x.max(480.0),
-                    };
-                    build_studio_status_bar(&status_props, status_chrome);
+                    let status_row_desc = RawNodeDesc::container()
+                        .row()
+                        .width(Dim::percent(100.0))
+                        .gap(6.0);
+                    status_chrome.container(
+                        ui_key!("daw_status_chrome_row"),
+                        status_row_desc,
+                        |row| {
+                            let status_props = StudioStatusBarProps {
+                                engine_status: ctx.app_state.snapshot.status,
+                                audio_device_name: "默认音频输出",
+                                sample_rate_hz: ctx.app_state.snapshot.sample_rate_hz,
+                                buffer_frames: DEFAULT_STUDIO_BUFFER_FRAMES,
+                                cpu_load_percent: ctx.workspace.telemetry.dsp_load_percent,
+                                xrun_count: ctx.workspace.telemetry.xrun_count,
+                                active_voices: ctx.project.tracks.len() as u32,
+                                undo_depth: ctx.app_state.snapshot.undo_depth,
+                                redo_depth: ctx.app_state.snapshot.redo_depth,
+                                status_notice: ctx.app_state.notice_message.as_deref(),
+                                theme: ctx.app_state.theme,
+                                viewport_width: (status_rect.size.x - 168.0).max(420.0),
+                            };
+                            build_studio_status_bar(&status_props, row);
+                            let perf_label = format!(
+                                "画面 {} · {}",
+                                ctx.workspace.render_inspector.summary.fluency_value,
+                                ctx.workspace.render_inspector.summary.health_badge,
+                            );
+                            let perf_btn =
+                                ButtonDesc::new(unbound_ui::math::Rect::ZERO, perf_label)
+                                    .with_variant(if ctx.workspace.render_inspector.expanded {
+                                        ButtonVariant::Primary
+                                    } else {
+                                        ButtonVariant::Subtle
+                                    })
+                                    .compact()
+                                    .with_accessible_name("展开或收起画面流畅度诊断卡片");
+                            row.button_action(
+                                KEY_STATUS_RENDER_PERF_BTN,
+                                perf_btn,
+                                RenderPerfInspectorAction::ToggleExpanded,
+                            );
+                        },
+                    );
                 },
             );
         }

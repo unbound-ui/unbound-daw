@@ -8,7 +8,7 @@ use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::views::design_system::CanvasSemanticPalette;
-
+use crate::views::render_culling_lod::merge_waveform_peaks_lod;
 use crate::views::timeline::CLIP_RESIZE_HANDLE_PX;
 use crate::views::viewmodel::{
     MAX_FRAME_PRIMITIVES_BUDGET, TimelineViewState, track_accent_bar_draw, track_color_draw,
@@ -312,10 +312,8 @@ fn push_waveform_bars(
         .powf((clip.gain_db.get() as f32) / 20.0)
         .clamp(0.1, 2.0);
 
+    let mut raw_amplitudes = Vec::with_capacity(col_count);
     for col in 0..col_count {
-        if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 12 {
-            break;
-        }
         let col_x = x0 + col as f32 * step_px;
         let col_end_x = (col_x + step_px).min(x1);
         let t_start = view_state.x_to_tick(col_x).saturating_sub(clip_start);
@@ -328,6 +326,7 @@ fn push_waveform_bars(
             .max(b_start + 1)
             .min(level.buckets.len());
         if b_start >= level.buckets.len() {
+            raw_amplitudes.push(0.0);
             continue;
         }
 
@@ -351,11 +350,20 @@ fn push_waveform_bars(
         }
 
         let scale = linear_gain * fade_mul;
-        let top = center_y - (max_v.abs() * scale).min(1.0) * half_amp_px;
-        let bot = center_y + (min_v.abs() * scale).min(1.0) * half_amp_px;
-        let bar_h = (bot - top).max(1.5);
+        let peak_amp = (max_v.abs().max(min_v.abs()) * scale).min(1.0);
+        raw_amplitudes.push(peak_amp);
+    }
+
+    let merged_bars = merge_waveform_peaks_lod(&raw_amplitudes, x0, cw, max_bars);
+    for bar in merged_bars {
+        if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 12 {
+            break;
+        }
+        let half_h = (bar.amplitude * half_amp_px).max(0.75);
+        let top = center_y - half_h;
+        let bar_h = (half_h * 2.0).max(1.5);
         cmds.push(Draw2dCommand::Rect {
-            rect: Rect::new(col_x, top, (step_px - 0.5).max(1.2), bar_h),
+            rect: Rect::new(bar.x_px, top, bar.width_px.max(1.2), bar_h),
             fill: wave_draw,
             stroke: Draw2dColor::Token(Token::NONE),
             stroke_width: 0.0,
