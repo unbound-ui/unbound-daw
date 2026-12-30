@@ -157,6 +157,8 @@ pub enum BusError {
     InvalidSoundLibraryState(String),
     #[error("invalid expression map studio state: {0}")]
     InvalidExpressionMapStudioState(String),
+    #[error("invalid film scoring studio state: {0}")]
+    InvalidFilmScoringStudioState(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]

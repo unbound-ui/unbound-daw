@@ -134,6 +134,13 @@ pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef>
                     path: Some("expression_maps_studio_v1".to_string()),
                 });
             }
+            Command::SetFilmScoringStudioState { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "project".to_string(),
+                    entity_id: "project".to_string(),
+                    path: Some("film_scoring_v1".to_string()),
+                });
+            }
             Command::SetTimebase { .. } => {
                 set.insert(ConflictEntityRef {
                     entity_kind: "project".to_string(),

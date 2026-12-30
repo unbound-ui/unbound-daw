@@ -132,6 +132,7 @@ pub(super) fn guard_frozen_track_write(
         | Command::SetControlRoomState { .. }
         | Command::SetSoundLibraryState { .. }
         | Command::SetExpressionMapStudioState { .. }
+        | Command::SetFilmScoringStudioState { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddTrack { .. }

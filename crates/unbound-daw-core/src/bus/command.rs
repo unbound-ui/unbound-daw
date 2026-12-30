@@ -16,6 +16,7 @@ use crate::diff::ProjectDiff;
 use crate::dj_deck_model::DjStemStudioState;
 use crate::electric_piano_model::ElectricPianoStudioState;
 use crate::expression_map_model::ExpressionMapsStudioState;
+use crate::film_scoring_studio_bridge::FilmScoringStudioState;
 use crate::fm_additive_synth_model::FmAdditiveProjectState;
 use crate::folder_vca::FolderVcaCommand;
 use crate::freeze::{BounceInPlaceOptions, FreezeAssetMeta};
@@ -134,6 +135,9 @@ pub enum Command {
     },
     SetExpressionMapStudioState {
         state: Option<Box<ExpressionMapsStudioState>>,
+    },
+    SetFilmScoringStudioState {
+        state: Option<Box<FilmScoringStudioState>>,
     },
     SetTimebase {
         timebase: Timebase,

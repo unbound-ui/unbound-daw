@@ -1,6 +1,7 @@
 use crate::acoustic_drum_kit_dsp::AcousticDrumDspParams;
 use crate::channel_vocoder_talkbox_dsp::DspVocoderParams;
 use crate::expression_map_rt_dsp::{CrossfadeLaw, DynamicLayerConfig, ExpressionMapRtConfig};
+use crate::film_cue_audio_dsp::{CueAudioConfig, LtcFrameRate, SignalRouting};
 use crate::fx_delay_mod::{
     ChorusVoiceCount, DelayRoutingMode, DelaySyncMode, FeedbackPolarity, FlangerMode,
     InterpolationMode, MultiStagePhaser, MultiStagePhaserConfig, NoteDivision, PhaserStages,
@@ -37,6 +38,7 @@ use crate::nodes::drum_designer::{DrumDesigner, DrumDesignerParams, DrumRoundRob
 use crate::nodes::drum_trigger_studio_adapter::DrumTriggerStudioNode;
 use crate::nodes::electric_piano_studio::ElectricPianoStudioProcessor;
 use crate::nodes::expression_map_studio_adapter::ExpressionMapStudioNode;
+use crate::nodes::film_scoring_cue_adapter::FilmScoringCueNode;
 use crate::nodes::fm_additive_studio::FmAdditiveStudioProcessor;
 use crate::nodes::fm_synth::{FmAlgorithm, SynthFm4, SynthFm4Params};
 use crate::nodes::granular::{GranularParams, GranularSynth, GranularWindowKind};
@@ -78,16 +80,16 @@ use crate::{
     NODE_KIND_FX_CHANNEL_VOCODER_STUDIO, NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR,
     NODE_KIND_FX_CONTROL_ROOM_MONITOR, NODE_KIND_FX_CONTROL_SURFACE_TAKEOVER,
     NODE_KIND_FX_DJ_STEM_STUDIO, NODE_KIND_FX_DRUM_TRIGGER_STUDIO,
-    NODE_KIND_FX_EXPRESSION_MAP_STUDIO, NODE_KIND_FX_GUITAR_TAB_STUDIO,
-    NODE_KIND_FX_LOFI_BITCRUSHER, NODE_KIND_FX_MID_SIDE_EQ, NODE_KIND_FX_MULTI_PHASER,
-    NODE_KIND_FX_MULTIBAND_COMP, NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO,
-    NODE_KIND_FX_MULTITAP_BBD_MOD, NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT,
-    NODE_KIND_FX_REVERB, NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SESSION_LAUNCH_STUDIO,
-    NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO, NODE_KIND_FX_STEREO_CHORUS,
-    NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER,
-    NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_SYNC_AUDITION, NODE_KIND_FX_TAPE_CONSOLE_STUDIO,
-    NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER,
-    NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT,
+    NODE_KIND_FX_EXPRESSION_MAP_STUDIO, NODE_KIND_FX_FILM_SCORING_CUE,
+    NODE_KIND_FX_GUITAR_TAB_STUDIO, NODE_KIND_FX_LOFI_BITCRUSHER, NODE_KIND_FX_MID_SIDE_EQ,
+    NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
+    NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO, NODE_KIND_FX_MULTITAP_BBD_MOD,
+    NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB,
+    NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SESSION_LAUNCH_STUDIO, NODE_KIND_FX_SOFT_LIMITER,
+    NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO, NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY,
+    NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER,
+    NODE_KIND_FX_SYNC_AUDITION, NODE_KIND_FX_TAPE_CONSOLE_STUDIO, NODE_KIND_FX_TAPE_DELAY,
+    NODE_KIND_FX_TRANSIENT_SHAPER, NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO, NODE_KIND_SYNTH_BASS,
     NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO, NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4,
     NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD,
@@ -539,6 +541,7 @@ pub(super) fn build_node_processor(
         NODE_KIND_FX_EXPRESSION_MAP_STUDIO => {
             build_expression_map_studio_node(node, sample_rate_hz)
         }
+        NODE_KIND_FX_FILM_SCORING_CUE => build_film_scoring_cue_node(node, sample_rate_hz),
         NODE_KIND_FX_DJ_STEM_STUDIO => {
             let mut processor =
                 NodeProcessor::DjStemStudio(Box::new(DjStemStudioProcessor::new(sample_rate_hz)));
@@ -1541,6 +1544,55 @@ fn build_expression_map_studio_node(
     let mut processor = NodeProcessor::ExpressionMapStudio(Box::new(ExpressionMapStudioNode::new(
         sample_rate_hz,
         config,
+        bypass,
+    )));
+    apply_float_and_bool_params(node, &mut processor);
+    Ok(processor)
+}
+
+fn build_film_scoring_cue_node(
+    node: &PatchNode,
+    sample_rate_hz: f64,
+) -> Result<NodeProcessor, DspError> {
+    let ltc_frame_rate = match param_enum(node, "ltc_frame_rate", "fps_24")? {
+        "fps_24" => LtcFrameRate::Fps24,
+        "fps_25" => LtcFrameRate::Fps25,
+        "fps_29_97_df" => LtcFrameRate::Fps29_97Drop,
+        "fps_30" => LtcFrameRate::Fps30,
+        _ => return Err(invalid_param(node, "ltc_frame_rate")),
+    };
+    let ltc_routing = match param_enum(node, "ltc_routing", "left_only")? {
+        "left_only" => SignalRouting::LeftOnly,
+        "right_only" => SignalRouting::RightOnly,
+        "both" => SignalRouting::Both,
+        _ => return Err(invalid_param(node, "ltc_routing")),
+    };
+    let cue_routing = match param_enum(node, "cue_routing", "right_only")? {
+        "left_only" => SignalRouting::LeftOnly,
+        "right_only" => SignalRouting::RightOnly,
+        "both" => SignalRouting::Both,
+        _ => return Err(invalid_param(node, "cue_routing")),
+    };
+    let mut cfg = CueAudioConfig {
+        sample_rate_hz,
+        ltc_frame_rate,
+        ltc_enabled: param_bool(node, "ltc_enabled", true)?,
+        ltc_gain: param_float(node, "ltc_gain", 0.35)? as f32,
+        ltc_routing,
+        cue_routing,
+        streamer_duration_ms: param_float(node, "streamer_duration_ms", 2_000.0)?,
+        streamer_gain: param_float(node, "streamer_gain", 0.25)? as f32,
+        two_pop_freq_hz: param_float(node, "two_pop_freq_hz", 1_000.0)?,
+        two_pop_gain: param_float(node, "two_pop_gain", 0.50)? as f32,
+        click_gain: param_float(node, "click_gain", 0.45)? as f32,
+        ..CueAudioConfig::default()
+    };
+    cfg.metronome.enabled = param_bool(node, "click_enabled", true)?;
+    cfg.metronome.bpm = param_float(node, "click_bpm", 120.0)?;
+    let bypass = param_bool(node, "bypass", false)?;
+    let mut processor = NodeProcessor::FilmScoringCue(Box::new(FilmScoringCueNode::new(
+        sample_rate_hz,
+        cfg,
         bypass,
     )));
     apply_float_and_bool_params(node, &mut processor);

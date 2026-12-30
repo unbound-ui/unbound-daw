@@ -937,6 +937,15 @@ pub trait UiEngineBridge: Send {
         Ok(None)
     }
 
+    fn film_scoring_studio_load(
+        &self,
+    ) -> Result<
+        Option<unbound_daw_core::film_scoring_studio_bridge::FilmScoringStudioState>,
+        BridgeError,
+    > {
+        Ok(None)
+    }
+
     fn guitar_tab_studio_commit(
         &mut self,
         _label: &str,
@@ -983,6 +992,24 @@ pub trait UiEngineBridge: Send {
         )
     }
 
+    fn film_scoring_studio_commit(
+        &mut self,
+        _label: &str,
+        _state: Option<unbound_daw_core::film_scoring_studio_bridge::FilmScoringStudioState>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用影视配乐与时间码工作室状态提交".to_string(),
+        ))
+    }
+
+    fn film_scoring_studio_health_check(
+        &self,
+    ) -> unbound_daw_core::film_scoring_studio_bridge::FilmScoringExtensionHealth {
+        unbound_daw_core::film_scoring_studio_bridge::film_scoring_health_check(
+            &self.active_project(),
+        )
+    }
+
     fn expression_map_studio_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
         Err(BridgeError::InvalidParam(
             "当前桥接未启用管弦乐演奏法映射工作室撤销".to_string(),
@@ -992,6 +1019,18 @@ pub trait UiEngineBridge: Send {
     fn expression_map_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
         Err(BridgeError::InvalidParam(
             "当前桥接未启用管弦乐演奏法映射工作室重做".to_string(),
+        ))
+    }
+
+    fn film_scoring_studio_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用影视配乐与时间码工作室撤销".to_string(),
+        ))
+    }
+
+    fn film_scoring_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用影视配乐与时间码工作室重做".to_string(),
         ))
     }
 }

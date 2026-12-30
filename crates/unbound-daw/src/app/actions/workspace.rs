@@ -141,6 +141,10 @@ impl DawApp {
                 self.workspace.layout.select_expression_map_studio_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectFilmScoringStudioTab => {
+                self.workspace.layout.select_film_scoring_studio_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::SelectPresetLibraryTab => {
                 self.workspace.layout.select_presets_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT

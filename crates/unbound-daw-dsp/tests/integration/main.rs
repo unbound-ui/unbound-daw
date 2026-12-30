@@ -57,6 +57,7 @@ mod w2_dj_stem_dsp;
 mod w2_drum_trigger_studio_dsp;
 mod w2_electric_piano_dsp;
 mod w2_expression_map_studio_dsp;
+mod w2_film_scoring_dsp;
 mod w2_fm_additive_dsp;
 mod w2_granular_morph_dsp;
 mod w2_guitar_tab_studio_dsp;
