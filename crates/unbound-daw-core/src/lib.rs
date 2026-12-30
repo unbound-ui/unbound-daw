@@ -276,6 +276,7 @@ pub mod modular_patch_graph;
 pub mod session_arrangement_bridge;
 pub mod session_launcher_model;
 pub mod spatial_bed_model;
+pub mod spectral_dynamics_model;
 pub mod spectral_masking_planner;
 pub mod tape_console_model;
 pub mod vocal_harmony_model;
