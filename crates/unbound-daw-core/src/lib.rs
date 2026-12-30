@@ -240,6 +240,7 @@ pub use timebase::{
     SampleRange, SampleRate, Tick, TickDelta, TickDuration, TickRange, TimeSignature, Timebase,
     TimebaseError,
 };
+pub mod film_timecode;
 pub mod foley_layer_model;
 pub mod foley_ucs_batch;
 pub mod instrument_builder;
