@@ -147,6 +147,8 @@ pub enum BusError {
     InvalidControlSurfaceState(String),
     #[error("invalid broadcast loudness config: {0}")]
     InvalidBroadcastLoudnessConfig(String),
+    #[error("invalid live session state: {0}")]
+    InvalidLiveSessionState(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]

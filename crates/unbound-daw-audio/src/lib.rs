@@ -23,6 +23,7 @@ pub mod null_clock;
 pub mod ring_adapter;
 pub mod rt_budget;
 pub mod rt_safety;
+pub mod session_launch_rt;
 pub mod snapshot;
 pub mod telemetry_fft;
 pub mod tonewheel_organ_rt;
@@ -85,6 +86,9 @@ pub use null_clock::{NullClockBackend, NullClockMode};
 pub use ring_adapter::{
     VariableBlockAdapter, f32_to_f64_sample, f32_to_i16_sample, f32_to_i32_sample,
     f32_to_u16_sample,
+};
+pub use session_launch_rt::{
+    SessionLaunchRtProcessor, SessionLaunchUiTelemetryConsumer, create_session_launch_rt_channel,
 };
 pub use snapshot::{
     AudioEngineSnapshot, ChannelMeterSnapshot, EngineSnapshot, M6EngineTelemetry, MAX_METER_BUSES,

@@ -39,6 +39,7 @@ use crate::nodes::multiband_saturator_adapter::MultibandSaturatorNodeState;
 use crate::nodes::multitap_bbd_mod_adapter::MultiTapBbdModNode;
 use crate::nodes::phys_model::SynthPhysModel;
 use crate::nodes::physical_model_studio::PhysicalModelStudioProcessor;
+use crate::nodes::session_launch_studio::SessionLaunchStudioProcessor;
 use crate::nodes::spectral_dynamics_adapter::SpectralDynamicsNodeState;
 use crate::nodes::tonewheel_organ_studio::TonewheelOrganStudioProcessor;
 use crate::nodes::vocal_pitch_harmony_adapter::VocalPitchHarmonyNodeState;
@@ -72,10 +73,10 @@ use crate::{
     NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
     NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO, NODE_KIND_FX_MULTITAP_BBD_MOD,
     NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB,
-    NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO,
-    NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER,
-    NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_CONSOLE_STUDIO,
-    NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER,
+    NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SESSION_LAUNCH_STUDIO, NODE_KIND_FX_SOFT_LIMITER,
+    NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO, NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY,
+    NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER,
+    NODE_KIND_FX_TAPE_CONSOLE_STUDIO, NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER,
     NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO, NODE_KIND_SYNTH_BASS,
     NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO, NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4,
@@ -548,6 +549,13 @@ pub(super) fn build_node_processor(
             let mut processor = NodeProcessor::BroadcastLoudnessQc(Box::new(
                 BroadcastLoudnessQcProcessor::new(sample_rate_hz),
             ));
+            apply_float_and_bool_params(node, &mut processor);
+            Ok(processor)
+        }
+        NODE_KIND_FX_SESSION_LAUNCH_STUDIO => {
+            let mut processor = NodeProcessor::SessionLaunchStudio(
+                SessionLaunchStudioProcessor::new_boxed(sample_rate_hz),
+            );
             apply_float_and_bool_params(node, &mut processor);
             Ok(processor)
         }

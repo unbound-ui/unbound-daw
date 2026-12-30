@@ -66,6 +66,7 @@ impl DependencyTracker {
             | Command::SetAcousticDrumStudioState { .. }
             | Command::SetControlSurfaceState { .. }
             | Command::SetBroadcastLoudnessConfig { .. }
+            | Command::SetLiveSessionMatrixState { .. }
             | Command::SetTimebase { .. }
             | Command::SetLoopRegion { .. }
             | Command::ApplyTempoWriteOp { .. }
@@ -782,6 +783,7 @@ pub(crate) fn command_primary_track_id(command: &Command) -> Option<TrackId> {
         | Command::SetAcousticDrumStudioState { .. }
         | Command::SetControlSurfaceState { .. }
         | Command::SetBroadcastLoudnessConfig { .. }
+        | Command::SetLiveSessionMatrixState { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddBus { .. }
@@ -951,6 +953,7 @@ fn command_summary(command: &Command) -> String {
         Command::SetAcousticDrumStudioState { .. } => "set_acoustic_drum_studio_state".to_string(),
         Command::SetControlSurfaceState { .. } => "set_control_surface_state".to_string(),
         Command::SetBroadcastLoudnessConfig { .. } => "set_broadcast_loudness_config".to_string(),
+        Command::SetLiveSessionMatrixState { .. } => "set_live_session_matrix_state".to_string(),
         Command::SetTimebase { .. } => "set_timebase".to_string(),
         Command::SetLoopRegion { .. } => "set_loop_region".to_string(),
         Command::AddTrack { track_id, .. } => format!("add_track({})", track_id.get()),

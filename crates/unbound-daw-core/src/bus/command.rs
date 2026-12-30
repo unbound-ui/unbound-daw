@@ -34,6 +34,7 @@ use crate::patch::{NonEmptyString, ParamKey, ParamValue, PatchGraph};
 use crate::project_archive::ProjectArchiveMetadata;
 use crate::sampler_mastering::SamplerMatrixSpec;
 use crate::session_launcher::{ArrangementWritePlan, SessionCommand};
+use crate::session_launcher_model::SessionMatrixModel;
 use crate::spatial_reverb_model::SpatialReverbProjectState;
 use crate::step_sequencer::{StepPatternId, StepSequencerCommand};
 use crate::tempo_map::{AudioStretchMode, StretchRatioMilli};
@@ -115,6 +116,9 @@ pub enum Command {
     },
     SetBroadcastLoudnessConfig {
         config: Option<Box<BroadcastLoudnessConfig>>,
+    },
+    SetLiveSessionMatrixState {
+        state: Option<Box<SessionMatrixModel>>,
     },
     SetTimebase {
         timebase: Timebase,

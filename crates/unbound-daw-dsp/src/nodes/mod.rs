@@ -20,6 +20,7 @@ pub mod parametric_eq;
 pub mod phys_model;
 pub mod physical_model_studio;
 pub mod reverb;
+pub mod session_launch_studio;
 pub mod soft_limiter;
 pub mod spectral_dynamics_adapter;
 pub mod stereo_chorus;
@@ -78,6 +79,7 @@ pub use physical_model_studio::{
     PhysicalModelEngineRoute, PhysicalModelStudioProcessor, PhysicalModelStudioTelemetry,
 };
 pub use reverb::{Reverb, ReverbParams};
+pub use session_launch_studio::SessionLaunchStudioProcessor;
 pub use soft_limiter::{SoftLimiter, SoftLimiterParams};
 pub use stereo_chorus::{StereoChorus, StereoChorusParams};
 pub use stereo_delay::{StereoDelay, StereoDelayParams};
@@ -155,6 +157,7 @@ pub enum NodeProcessor {
     AnalogFilterbankStudio(Box<AnalogFilterbankStudioProcessor>),
     ControlSurfaceTakeover(Box<ControlSurfaceTakeoverProcessor>),
     BroadcastLoudnessQc(Box<BroadcastLoudnessQcProcessor>),
+    SessionLaunchStudio(Box<SessionLaunchStudioProcessor>),
 }
 
 impl NodeProcessor {
@@ -239,6 +242,7 @@ impl NodeProcessor {
                 | Self::AnalogFilterbankStudio(_)
                 | Self::ControlSurfaceTakeover(_)
                 | Self::BroadcastLoudnessQc(_)
+                | Self::SessionLaunchStudio(_)
         )
     }
 
@@ -412,6 +416,15 @@ impl NodeProcessor {
         }
     }
 
+    pub fn session_launch_studio_telemetry(
+        &self,
+    ) -> Option<crate::session_launch_engine_dsp::RtSessionEngineTelemetry> {
+        match self {
+            Self::SessionLaunchStudio(node) => Some(node.telemetry()),
+            _ => None,
+        }
+    }
+
     pub fn set_tempo_bpm(&mut self, bpm: f64) {
         if !bpm.is_finite() {
             return;
@@ -426,6 +439,7 @@ impl NodeProcessor {
             Self::FmAdditiveStudio(node) => node.set_tempo_bpm(bpm),
             Self::DjStemStudio(node) => node.set_tempo_bpm(bpm),
             Self::AnalogFilterbankStudio(node) => node.set_tempo_bpm(bpm),
+            Self::SessionLaunchStudio(node) => node.set_tempo_bpm(bpm),
             _ => {}
         }
     }
@@ -519,6 +533,7 @@ impl NodeProcessor {
             Self::AnalogFilterbankStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::ControlSurfaceTakeover(node) => node.set_float_param_by_hash(param_hash, value),
             Self::BroadcastLoudnessQc(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::SessionLaunchStudio(node) => node.set_float_param_by_hash(param_hash, value),
         }
     }
 
@@ -571,6 +586,7 @@ impl NodeProcessor {
                 node.set_enum_index_by_hash(param_hash, usize::from(index))
             }
             Self::BroadcastLoudnessQc(node) => node.set_enum_index_by_hash(param_hash, index),
+            Self::SessionLaunchStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             _ => false,
         }
     }
@@ -955,6 +971,9 @@ impl NodeProcessor {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
             Self::BroadcastLoudnessQc(node) => {
+                node.process_range(in_l, in_r, out_l, out_r, start, end);
+            }
+            Self::SessionLaunchStudio(node) => {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
         }
