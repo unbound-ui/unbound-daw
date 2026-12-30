@@ -1,4 +1,5 @@
 pub mod acoustic;
+pub mod amp_pedalboard;
 pub mod arrangement;
 pub mod arranger_track;
 pub mod audio_clip;
