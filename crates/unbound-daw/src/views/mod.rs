@@ -22,6 +22,7 @@ pub mod layout;
 pub mod macro_mod_ui;
 pub mod mastering_rack;
 pub mod meters;
+pub mod midi_compose_pro;
 pub mod midi_fx_rack;
 pub mod mix_ergonomics;
 pub mod mixer;

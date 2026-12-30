@@ -23,6 +23,7 @@ pub mod group_bus;
 pub mod id;
 pub mod interchange;
 pub mod keymap;
+pub mod midi_compose_pro;
 pub mod midi_fx;
 pub mod midi_record;
 pub mod mix_ergonomics;
