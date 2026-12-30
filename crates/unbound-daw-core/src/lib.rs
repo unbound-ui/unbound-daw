@@ -241,3 +241,4 @@ pub use timebase::{
     TimebaseError,
 };
 pub mod notation_layout;
+pub mod notation_model;
