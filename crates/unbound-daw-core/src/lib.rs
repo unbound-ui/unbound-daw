@@ -25,6 +25,7 @@ pub mod interchange;
 pub mod keymap;
 pub mod midi_fx;
 pub mod midi_record;
+pub mod mix_ergonomics;
 pub mod mod_matrix;
 pub mod model;
 pub mod mpe_expression;
