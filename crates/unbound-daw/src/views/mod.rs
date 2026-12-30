@@ -46,6 +46,7 @@ pub mod project_archive;
 pub mod project_ux;
 pub mod release_hub;
 pub mod render_culling_lod;
+pub mod render_frame_guard;
 pub mod render_hidpi_snap;
 pub mod render_layer_cache;
 pub mod render_perf_inspector;
