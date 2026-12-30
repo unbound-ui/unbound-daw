@@ -278,6 +278,7 @@ pub mod tape_console_dsp;
 pub mod truepeak_limiter_dsp;
 pub mod vocal_harmony_engine_dsp;
 
+pub mod channel_vocoder_talkbox_dsp;
 pub mod fm_additive_synth_dsp;
 pub mod granular_morph_dsp;
 pub mod hybrid_spatial_reverb_dsp;
