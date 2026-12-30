@@ -4,6 +4,7 @@ use thiserror::Error;
 
 use crate::autosave::AutosaveError;
 use crate::persistence::PersistError;
+use crate::recovery_guard::RecoveryGuardError;
 use crate::snapshot_recovery::SnapshotRecoveryError;
 
 pub mod lease;
@@ -33,6 +34,8 @@ pub enum AutosaveRuntimeError {
     Persist(#[from] PersistError),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    SecurityGuard(#[from] RecoveryGuardError),
     #[error("autosave runtime I/O error at '{}': {source}", path.display())]
     Io {
         path: PathBuf,

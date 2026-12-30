@@ -4,6 +4,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::persistence::write_bytes_atomic;
+use crate::recovery_guard::{
+    DEFAULT_MAX_JSON_DEPTH, DEFAULT_MAX_LEASE_BYTES, RecoveryGuardError, check_json_bytes_depth,
+    read_sandboxed_file_bounded,
+};
 
 use super::AutosaveRuntimeError;
 
@@ -100,12 +104,20 @@ pub fn session_lock_path(workspace_dir: &Path) -> PathBuf {
 pub fn read_session_lease(
     workspace_dir: &Path,
 ) -> Result<Option<SessionLeaseRecord>, AutosaveRuntimeError> {
-    let path = session_lock_path(workspace_dir);
-    let bytes = match fs::read(&path) {
+    let bytes = match read_sandboxed_file_bounded(
+        workspace_dir,
+        SESSION_LOCK_FILE_NAME,
+        DEFAULT_MAX_LEASE_BYTES,
+    ) {
         Ok(bytes) => bytes,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(source) => return Err(AutosaveRuntimeError::Io { path, source }),
+        Err(RecoveryGuardError::Io { source, .. })
+            if source.kind() == std::io::ErrorKind::NotFound =>
+        {
+            return Ok(None);
+        }
+        Err(err) => return Err(AutosaveRuntimeError::SecurityGuard(err)),
     };
+    check_json_bytes_depth(&bytes, DEFAULT_MAX_JSON_DEPTH)?;
     let record: SessionLeaseRecord = serde_json::from_slice(&bytes)?;
     Ok(Some(record))
 }
@@ -118,12 +130,20 @@ pub fn inspect_session_lease(
     now_unix_ms: u64,
     probe: &dyn ProcessLivenessProbe,
 ) -> Result<LeaseStatus, AutosaveRuntimeError> {
-    let path = session_lock_path(workspace_dir);
-    let bytes = match fs::read(&path) {
+    let bytes = match read_sandboxed_file_bounded(
+        workspace_dir,
+        SESSION_LOCK_FILE_NAME,
+        DEFAULT_MAX_LEASE_BYTES,
+    ) {
         Ok(bytes) => bytes,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(LeaseStatus::Clean),
-        Err(source) => return Err(AutosaveRuntimeError::Io { path, source }),
+        Err(RecoveryGuardError::Io { source, .. })
+            if source.kind() == std::io::ErrorKind::NotFound =>
+        {
+            return Ok(LeaseStatus::Clean);
+        }
+        Err(err) => return Err(AutosaveRuntimeError::SecurityGuard(err)),
     };
+    check_json_bytes_depth(&bytes, DEFAULT_MAX_JSON_DEPTH)?;
 
     let existing: SessionLeaseRecord = match serde_json::from_slice(&bytes) {
         Ok(record) => record,

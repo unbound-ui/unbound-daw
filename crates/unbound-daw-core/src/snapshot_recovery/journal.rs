@@ -5,6 +5,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::Project;
 use crate::persistence::{ProjectEnvelope, SCHEMA_VERSION_V1, write_bytes_atomic};
+use crate::recovery_guard::{
+    DEFAULT_MAX_COMPRESSED_FRAME_BYTES, DEFAULT_MAX_JSON_DEPTH, DEFAULT_MAX_MANIFEST_BYTES,
+    check_json_bytes_depth, read_regular_file_bounded, read_sandboxed_frame_file,
+    remove_sandboxed_frame_file, validate_frame_file_name,
+};
 
 use super::codec::{
     apply_json_delta, compute_json_delta, encode_canonical_envelope_bytes, encode_frame_bytes,
@@ -260,8 +265,7 @@ impl SnapshotJournal {
         self.persist_manifest_atomic()?;
 
         for old_name in pruned_files {
-            let old_path = self.dir.join(old_name);
-            let _ = fs::remove_file(old_path);
+            let _ = remove_sandboxed_frame_file(&self.dir, &old_name);
         }
 
         self.last_canonical_value = Some(target_value);
@@ -320,16 +324,28 @@ impl SnapshotJournal {
         if first.kind != SnapshotFrameKind::Base {
             return None;
         }
-        let base_bytes = fs::read(self.dir.join(&first.file_name)).ok()?;
+        let base_bytes = read_sandboxed_frame_file(
+            &self.dir,
+            &first.file_name,
+            DEFAULT_MAX_COMPRESSED_FRAME_BYTES,
+        )
+        .ok()?;
         let base_frame = verify_frame_bytes(&base_bytes, Some(first.seq), None, None).ok()?;
+        check_json_bytes_depth(&base_frame.uncompressed_payload, DEFAULT_MAX_JSON_DEPTH).ok()?;
         let mut value: serde_json::Value =
             serde_json::from_slice(&base_frame.uncompressed_payload).ok()?;
         let mut last_sha = base_frame.frame_sha256;
 
         for entry in chain.into_iter().skip(1) {
-            let bytes = fs::read(self.dir.join(&entry.file_name)).ok()?;
+            let bytes = read_sandboxed_frame_file(
+                &self.dir,
+                &entry.file_name,
+                DEFAULT_MAX_COMPRESSED_FRAME_BYTES,
+            )
+            .ok()?;
             let frame =
                 verify_frame_bytes(&bytes, Some(entry.seq), Some(last_sha.as_str()), None).ok()?;
+            check_json_bytes_depth(&frame.uncompressed_payload, DEFAULT_MAX_JSON_DEPTH).ok()?;
             let ops: Vec<super::codec::DeltaOp> =
                 serde_json::from_slice(&frame.uncompressed_payload).ok()?;
             apply_json_delta(entry.seq, &mut value, &ops).ok()?;
@@ -362,10 +378,8 @@ pub fn write_manifest_file(
 }
 
 pub fn read_manifest_file(path: &Path) -> Result<SnapshotManifest, SnapshotRecoveryError> {
-    let bytes = fs::read(path).map_err(|source| SnapshotRecoveryError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    let bytes = read_regular_file_bounded(path, DEFAULT_MAX_MANIFEST_BYTES)?;
+    check_json_bytes_depth(&bytes, DEFAULT_MAX_JSON_DEPTH)?;
     let manifest: SnapshotManifest = serde_json::from_slice(&bytes)?;
     if manifest.format_version != SNAPSHOT_FORMAT_VERSION_V1 {
         return Err(SnapshotRecoveryError::UnsupportedVersion {
@@ -378,6 +392,9 @@ pub fn read_manifest_file(path: &Path) -> Result<SnapshotManifest, SnapshotRecov
             found: Some(manifest.schema_version),
             supported: SCHEMA_VERSION_V1,
         });
+    }
+    for entry in &manifest.entries {
+        validate_frame_file_name(&entry.file_name)?;
     }
     Ok(manifest)
 }
