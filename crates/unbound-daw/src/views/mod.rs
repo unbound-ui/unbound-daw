@@ -1509,3 +1509,4 @@ pub mod spectral_eq_resonance_ui;
 pub mod transient_shaper_rack_ui;
 
 pub mod midi_learn_matrix_ui;
+pub mod wavetable_grain_canvas_ui;
