@@ -9,6 +9,7 @@ pub mod broadcast_loudness_studio_bridge;
 pub mod collab;
 pub mod control_room_studio_bridge;
 pub mod control_surface_studio_bridge;
+pub mod disk_stream_bridge;
 pub mod dispatch;
 pub mod dispatch_tempo;
 pub mod dispatch_tracks;

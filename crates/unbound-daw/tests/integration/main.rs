@@ -55,6 +55,7 @@ mod w2_analog_filterbank_studio_e2e;
 mod w2_broadcast_loudness_studio_e2e;
 mod w2_control_room_studio_e2e;
 mod w2_control_surface_studio_e2e;
+mod w2_disk_stream_e2e;
 mod w2_dj_stem_studio_e2e;
 mod w2_drum_trigger_studio_e2e;
 mod w2_electric_piano_studio_e2e;

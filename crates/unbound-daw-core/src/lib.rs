@@ -308,6 +308,7 @@ pub mod analog_filterbank_planner;
 pub mod analog_filterbank_studio_bridge;
 pub mod channel_vocoder_model;
 pub mod content_pack;
+pub mod disk_stream_bridge;
 pub mod disk_stream_cache;
 pub mod electric_piano_model;
 pub mod electric_piano_planner;
