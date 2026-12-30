@@ -5,7 +5,80 @@ use super::{
     StudioThemeCompatibility, ViewportContract,
 };
 
-pub const BUILTIN_STUDIO_COUNT: usize = 64;
+pub const BUILTIN_STUDIO_COUNT: usize = 65;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StudioCapabilityDeclaration {
+    pub studio_id: &'static str,
+    pub alias_ids: &'static [&'static str],
+    pub dsp_node_kind: &'static str,
+    pub extension_keys: &'static [&'static str],
+    pub supports_realtime_dsp: bool,
+    pub supports_offline_render: bool,
+    pub supports_project_persistence: bool,
+    pub max_draw2d_primitives: u32,
+}
+
+pub const WAVE2_STUDIO_CAPABILITIES: [StudioCapabilityDeclaration; 3] = [
+    StudioCapabilityDeclaration {
+        studio_id: "amp_pedalboard_studio",
+        alias_ids: &["amp_pedalboard"],
+        dsp_node_kind: "fx.amp_pedalboard_studio",
+        extension_keys: &["amp_pedalboard_v1"],
+        supports_realtime_dsp: true,
+        supports_offline_render: true,
+        supports_project_persistence: true,
+        max_draw2d_primitives: 2400,
+    },
+    StudioCapabilityDeclaration {
+        studio_id: "foley_sound_design_studio",
+        alias_ids: &["foley_studio"],
+        dsp_node_kind: "fx.foley_impact_engine",
+        extension_keys: &["foley_studio_v1"],
+        supports_realtime_dsp: true,
+        supports_offline_render: true,
+        supports_project_persistence: true,
+        max_draw2d_primitives: 2400,
+    },
+    StudioCapabilityDeclaration {
+        studio_id: "collab_review_studio",
+        alias_ids: &["collab_review"],
+        dsp_node_kind: "fx.ab_mix_compare",
+        extension_keys: &["project_alternatives_v1", "session_review_v1"],
+        supports_realtime_dsp: true,
+        supports_offline_render: true,
+        supports_project_persistence: true,
+        max_draw2d_primitives: 2400,
+    },
+];
+
+#[must_use]
+pub fn lookup_wave2_studio_capability(id_or_alias: &str) -> Option<StudioCapabilityDeclaration> {
+    let normalized = id_or_alias.trim();
+    if normalized.is_empty() {
+        return None;
+    }
+    WAVE2_STUDIO_CAPABILITIES
+        .iter()
+        .copied()
+        .find(|cap| cap.studio_id == normalized || cap.alias_ids.contains(&normalized))
+}
+
+#[must_use]
+pub fn is_valid_dsp_node_kind(kind: &str) -> bool {
+    let Some((namespace, slug)) = kind.split_once('.') else {
+        return false;
+    };
+    if slug.is_empty() || slug.contains('.') {
+        return false;
+    }
+    let valid_namespace = matches!(namespace, "fx" | "synth" | "drum" | "inst");
+    if !valid_namespace {
+        return false;
+    }
+    slug.bytes()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
 
 struct BuiltinSpec {
     id: &'static str,
@@ -275,12 +348,21 @@ const BUILTIN_SPECS: [BuiltinSpec; BUILTIN_STUDIO_COUNT] = [
         short_name_zh: "吉他音箱",
         subtitle_zh: "单块效果踏板串并联、前级箱头与箱体脉冲卷积",
         category: StudioCategory::EffectsAndModulation,
-        tags: &["吉他", "音箱", "踏板", "amp", "pedalboard"],
+        tags: &[
+            "吉他",
+            "音箱",
+            "踏板",
+            "箱体卷积",
+            "双麦摆位",
+            "amp",
+            "pedalboard",
+            "cab_convolver",
+        ],
         min_w: 920,
         min_h: 480,
         rec_w: 1440,
         rec_h: 820,
-        dsp_node_kind: None,
+        dsp_node_kind: Some("fx.amp_pedalboard_studio"),
     },
     BuiltinSpec {
         id: "mastering_rack_studio",
@@ -392,12 +474,22 @@ const BUILTIN_SPECS: [BuiltinSpec; BUILTIN_STUDIO_COUNT] = [
         short_name_zh: "影视拟音",
         subtitle_zh: "多图层撞击合成、时间码对齐与分类命名批处理",
         category: StudioCategory::SoundDesignAndFoley,
-        tags: &["拟音", "影视", "音效", "foley", "sfx"],
+        tags: &[
+            "拟音",
+            "影视",
+            "音效",
+            "变体矩阵",
+            "亚低频冲击",
+            "foley",
+            "foley_studio",
+            "sfx",
+            "ucs",
+        ],
         min_w: 960,
         min_h: 500,
         rec_w: 1440,
         rec_h: 840,
-        dsp_node_kind: None,
+        dsp_node_kind: Some("fx.foley_impact_engine"),
     },
     BuiltinSpec {
         id: "film_cue_conformer_studio",
@@ -854,10 +946,40 @@ const BUILTIN_SPECS: [BuiltinSpec; BUILTIN_STUDIO_COUNT] = [
         rec_h: 760,
         dsp_node_kind: None,
     },
+    BuiltinSpec {
+        id: "collab_review_studio",
+        display_name_zh: "版本方案与审阅协作工作室",
+        short_name_zh: "审阅协作",
+        subtitle_zh: "多版本工程分支、按轨三路合并、时间轴批注与响度对齐盲听",
+        category: StudioCategory::WorkflowAndUtility,
+        tags: &[
+            "协作",
+            "审阅",
+            "版本分支",
+            "差异合并",
+            "盲听对比",
+            "collab_review",
+            "alternatives",
+            "ab_compare",
+        ],
+        min_w: 960,
+        min_h: 500,
+        rec_w: 1440,
+        rec_h: 840,
+        dsp_node_kind: Some("fx.ab_mix_compare"),
+    },
 ];
 
 pub fn register_builtin_studios(registry: &mut StudioRegistry) -> Result<(), StudioRegistryError> {
     for (idx, spec) in BUILTIN_SPECS.iter().enumerate() {
+        if let Some(kind) = spec.dsp_node_kind
+            && !is_valid_dsp_node_kind(kind)
+        {
+            return Err(StudioRegistryError::InvalidMetadata {
+                id: spec.id.to_owned(),
+                reason: format!("invalid dsp_node_kind '{kind}'"),
+            });
+        }
         let id = StudioId::new(spec.id)?;
         let tags: BTreeSet<String> = spec.tags.iter().map(|s| (*s).to_owned()).collect();
         let meta = StudioMetadata {
@@ -876,4 +998,180 @@ pub fn register_builtin_studios(registry: &mut StudioRegistry) -> Result<(), Stu
         registry.register(meta)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        BUILTIN_SPECS, BUILTIN_STUDIO_COUNT, WAVE2_STUDIO_CAPABILITIES, is_valid_dsp_node_kind,
+        lookup_wave2_studio_capability,
+    };
+    use crate::studio_registry::{StudioCategory, StudioQuery, StudioRegistry, StudioThemeVariant};
+
+    #[test]
+    fn wave2_amp_pedalboard_studio_metadata_and_capability_are_complete() {
+        let registry = match StudioRegistry::with_builtin_catalog() {
+            Ok(reg) => reg,
+            Err(err) => panic!("builtin catalog failed: {err}"),
+        };
+        let meta = match registry.get("amp_pedalboard_studio") {
+            Some(m) => m,
+            None => panic!("amp_pedalboard_studio missing"),
+        };
+        assert_eq!(meta.category, StudioCategory::EffectsAndModulation);
+        assert_eq!(
+            meta.dsp_node_kind.as_deref(),
+            Some("fx.amp_pedalboard_studio")
+        );
+        assert!(meta.tags.contains("pedalboard"));
+        assert!(meta.tags.contains("cab_convolver"));
+        assert!(meta.theme_support.supports_all_four());
+        assert!(meta.viewport.fits_viewport(1280, 720));
+
+        let cap = match lookup_wave2_studio_capability("amp_pedalboard_studio") {
+            Some(c) => c,
+            None => panic!("amp_pedalboard_studio capability missing"),
+        };
+        assert_eq!(cap.dsp_node_kind, "fx.amp_pedalboard_studio");
+        assert_eq!(cap.extension_keys, &["amp_pedalboard_v1"]);
+        assert!(cap.supports_realtime_dsp);
+        assert!(cap.supports_offline_render);
+        assert!(cap.supports_project_persistence);
+        assert_eq!(cap.max_draw2d_primitives, 2400);
+        assert_eq!(lookup_wave2_studio_capability("amp_pedalboard"), Some(cap));
+    }
+
+    #[test]
+    fn wave2_foley_studio_metadata_and_capability_are_complete() {
+        let registry = match StudioRegistry::with_builtin_catalog() {
+            Ok(reg) => reg,
+            Err(err) => panic!("builtin catalog failed: {err}"),
+        };
+        let meta = match registry.get("foley_sound_design_studio") {
+            Some(m) => m,
+            None => panic!("foley_sound_design_studio missing"),
+        };
+        assert_eq!(meta.category, StudioCategory::SoundDesignAndFoley);
+        assert_eq!(
+            meta.dsp_node_kind.as_deref(),
+            Some("fx.foley_impact_engine")
+        );
+        assert!(meta.tags.contains("foley_studio"));
+        assert!(meta.tags.contains("ucs"));
+        assert!(meta.theme_support.supports_all_four());
+        assert!(meta.viewport.fits_viewport(1280, 720));
+
+        let tag_hits = registry.by_tag("foley_studio");
+        assert_eq!(tag_hits.len(), 1);
+        assert_eq!(tag_hits[0].id.as_str(), "foley_sound_design_studio");
+
+        let cap = match lookup_wave2_studio_capability("foley_studio") {
+            Some(c) => c,
+            None => panic!("foley_studio capability missing"),
+        };
+        assert_eq!(cap.studio_id, "foley_sound_design_studio");
+        assert_eq!(cap.dsp_node_kind, "fx.foley_impact_engine");
+        assert_eq!(cap.extension_keys, &["foley_studio_v1"]);
+        assert!(cap.supports_realtime_dsp);
+        assert!(cap.supports_offline_render);
+        assert!(cap.supports_project_persistence);
+        assert_eq!(cap.max_draw2d_primitives, 2400);
+    }
+
+    #[test]
+    fn wave2_collab_review_studio_metadata_and_capability_are_complete() {
+        let registry = match StudioRegistry::with_builtin_catalog() {
+            Ok(reg) => reg,
+            Err(err) => panic!("builtin catalog failed: {err}"),
+        };
+        let meta = match registry.get("collab_review_studio") {
+            Some(m) => m,
+            None => panic!("collab_review_studio missing"),
+        };
+        assert_eq!(meta.category, StudioCategory::WorkflowAndUtility);
+        assert_eq!(meta.dsp_node_kind.as_deref(), Some("fx.ab_mix_compare"));
+        assert!(meta.tags.contains("collab_review"));
+        assert!(meta.tags.contains("ab_compare"));
+        assert!(meta.theme_support.supports_all_four());
+        assert!(meta.viewport.fits_viewport(1280, 720));
+
+        let query_hits = registry.search(&StudioQuery {
+            keyword: Some("collab_review".to_owned()),
+            required_theme: Some(StudioThemeVariant::HighContrast),
+            ..StudioQuery::default()
+        });
+        assert_eq!(query_hits.len(), 1);
+        assert_eq!(query_hits[0].id.as_str(), "collab_review_studio");
+
+        let cap = match lookup_wave2_studio_capability("collab_review") {
+            Some(c) => c,
+            None => panic!("collab_review capability missing"),
+        };
+        assert_eq!(cap.studio_id, "collab_review_studio");
+        assert_eq!(cap.dsp_node_kind, "fx.ab_mix_compare");
+        assert_eq!(
+            cap.extension_keys,
+            &["project_alternatives_v1", "session_review_v1"]
+        );
+        assert!(cap.supports_realtime_dsp);
+        assert!(cap.supports_offline_render);
+        assert!(cap.supports_project_persistence);
+        assert_eq!(cap.max_draw2d_primitives, 2400);
+    }
+
+    #[test]
+    fn all_builtin_dsp_node_kinds_and_wave2_capabilities_are_consistent() {
+        let registry = match StudioRegistry::with_builtin_catalog() {
+            Ok(reg) => reg,
+            Err(err) => panic!("builtin catalog failed: {err}"),
+        };
+        assert_eq!(registry.len(), BUILTIN_STUDIO_COUNT);
+        assert_eq!(BUILTIN_SPECS.len(), BUILTIN_STUDIO_COUNT);
+
+        for spec in &BUILTIN_SPECS {
+            if let Some(kind) = spec.dsp_node_kind {
+                assert!(
+                    is_valid_dsp_node_kind(kind),
+                    "studio '{}' has invalid dsp_node_kind '{}'",
+                    spec.id,
+                    kind
+                );
+            }
+        }
+
+        for cap in WAVE2_STUDIO_CAPABILITIES {
+            let meta = match registry.get(cap.studio_id) {
+                Some(m) => m,
+                None => panic!(
+                    "capability studio '{}' missing from registry",
+                    cap.studio_id
+                ),
+            };
+            assert_eq!(meta.dsp_node_kind.as_deref(), Some(cap.dsp_node_kind));
+            assert!(is_valid_dsp_node_kind(cap.dsp_node_kind));
+            assert!(!cap.extension_keys.is_empty());
+            assert!(cap.max_draw2d_primitives <= 2400);
+        }
+    }
+
+    #[test]
+    fn dsp_node_kind_validator_rejects_malformed_identifiers() {
+        assert!(is_valid_dsp_node_kind("fx.amp_pedalboard_studio"));
+        assert!(is_valid_dsp_node_kind("fx.foley_impact_engine"));
+        assert!(is_valid_dsp_node_kind("fx.ab_mix_compare"));
+        assert!(is_valid_dsp_node_kind("synth.wavetable"));
+        assert!(is_valid_dsp_node_kind("drum.designer"));
+        assert!(is_valid_dsp_node_kind("inst.multisample_builder"));
+
+        assert!(!is_valid_dsp_node_kind(""));
+        assert!(!is_valid_dsp_node_kind("fx."));
+        assert!(!is_valid_dsp_node_kind(".amp"));
+        assert!(!is_valid_dsp_node_kind("amp_pedalboard"));
+        assert!(!is_valid_dsp_node_kind("unknown.node"));
+        assert!(!is_valid_dsp_node_kind("fx.UpperCase"));
+        assert!(!is_valid_dsp_node_kind("fx.has.two.dots"));
+        assert!(!is_valid_dsp_node_kind("fx.has space"));
+        assert!(lookup_wave2_studio_capability("").is_none());
+        assert!(lookup_wave2_studio_capability("unknown_studio").is_none());
+    }
 }
