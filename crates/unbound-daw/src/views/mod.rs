@@ -1466,5 +1466,6 @@ pub mod reverb_room_designer_ui;
 pub mod rtpc_transition_panel_ui;
 pub mod spatial_dome_ui;
 pub mod surround_matrix_ui;
+pub mod tape_transport_deck_ui;
 pub mod vocal_choir_stage_ui;
 pub mod vocal_harmony_mixer_ui;
