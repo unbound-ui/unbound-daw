@@ -286,3 +286,4 @@ pub mod vocal_harmony_model;
 pub mod vocal_voice_leading;
 
 pub mod physical_model_patch;
+pub mod spatial_room_ir_synthesizer;
