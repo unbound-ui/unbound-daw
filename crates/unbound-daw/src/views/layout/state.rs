@@ -78,6 +78,7 @@ pub struct WorkspaceLayoutState {
     pub acoustic_drum_studio_drawer_active: bool,
     pub control_surface_studio_drawer_active: bool,
     pub broadcast_loudness_studio_drawer_active: bool,
+    pub session_studio_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub modular_studio_drawer_active: bool,
@@ -124,6 +125,7 @@ impl Default for WorkspaceLayoutState {
             acoustic_drum_studio_drawer_active: false,
             control_surface_studio_drawer_active: false,
             broadcast_loudness_studio_drawer_active: false,
+            session_studio_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             modular_studio_drawer_active: false,
@@ -173,6 +175,7 @@ impl WorkspaceLayoutState {
         self.acoustic_drum_studio_drawer_active = false;
         self.control_surface_studio_drawer_active = false;
         self.broadcast_loudness_studio_drawer_active = false;
+        self.session_studio_drawer_active = false;
         self.preset_browser_active = false;
         self.perf_export_drawer_active = false;
         self.modular_studio_drawer_active = false;
@@ -328,6 +331,12 @@ impl WorkspaceLayoutState {
     pub fn select_broadcast_loudness_studio_tab(&mut self) {
         self.clear_special_drawers();
         self.broadcast_loudness_studio_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_session_studio_tab(&mut self) {
+        self.clear_special_drawers();
+        self.session_studio_drawer_active = true;
         self.bottom_drawer_open = true;
     }
 

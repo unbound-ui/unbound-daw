@@ -206,6 +206,7 @@ pub enum WorkspaceAction {
     SelectAcousticDrumStudioTab,
     SelectControlSurfaceStudioTab,
     SelectBroadcastLoudnessStudioTab,
+    SelectSessionStudioTab,
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
     SelectModularStudioTab,

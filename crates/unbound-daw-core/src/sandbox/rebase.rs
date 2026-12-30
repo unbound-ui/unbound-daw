@@ -460,6 +460,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetBroadcastLoudnessConfig { .. } => {
                 fp.project_metadata.insert("broadcast_loudness_qc_v1");
             }
+            Command::SetLiveSessionMatrixState { .. } => {
+                fp.project_metadata.insert("live_session_launcher_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }

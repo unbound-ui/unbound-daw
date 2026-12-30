@@ -17,6 +17,7 @@ use crate::modular_patch_graph::{compile_patch_plan, store_project_modular_patch
 use crate::multiband_saturator_bridge::store_project_saturator_optional;
 use crate::patch::{NodeRegistry, PatchGraph};
 use crate::project_archive::store_project_archive_metadata;
+use crate::session_studio_bridge::store_project_live_session_optional;
 use crate::spatial_reverb_model::store_project_spatial_reverb_optional;
 use crate::tonewheel_organ_studio_bridge::store_project_organ_studio_optional;
 
@@ -192,6 +193,15 @@ fn apply_command(
             }
             store_project_broadcast_loudness_optional(project, config.as_deref())
                 .map_err(|err| BusError::InvalidBroadcastLoudnessConfig(err.to_string()))?;
+        }
+        Command::SetLiveSessionMatrixState { state } => {
+            if let Some(session_state) = state.as_deref() {
+                session_state
+                    .validate()
+                    .map_err(|err| BusError::InvalidLiveSessionState(err.to_string()))?;
+            }
+            store_project_live_session_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidLiveSessionState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

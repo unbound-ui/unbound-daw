@@ -164,6 +164,7 @@ pub struct ControlInspectSummary {
     pub acoustic_drum_studio_drawer_active: bool,
     pub control_surface_studio_drawer_active: bool,
     pub broadcast_loudness_studio_drawer_active: bool,
+    pub session_studio_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub perf_cpu_load_pct: f32,
@@ -307,6 +308,7 @@ impl ControlInspectSummary {
             acoustic_drum_studio_drawer_active: false,
             control_surface_studio_drawer_active: false,
             broadcast_loudness_studio_drawer_active: false,
+            session_studio_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             perf_cpu_load_pct: 0.0,
@@ -386,6 +388,7 @@ impl ControlInspectSummary {
             workspace.layout.control_surface_studio_drawer_active;
         summary.broadcast_loudness_studio_drawer_active =
             workspace.layout.broadcast_loudness_studio_drawer_active;
+        summary.session_studio_drawer_active = workspace.layout.session_studio_drawer_active;
         summary.preset_browser_active = workspace.layout.preset_browser_active;
         summary.perf_export_drawer_active = workspace.layout.perf_export_drawer_active;
         summary.perf_cpu_load_pct = workspace.perf_export_hud.telemetry.cpu_load_percent;
@@ -446,6 +449,8 @@ impl ControlInspectSummary {
             "control_surface_studio".to_string()
         } else if workspace.layout.broadcast_loudness_studio_drawer_active {
             "broadcast_loudness_studio".to_string()
+        } else if workspace.layout.session_studio_drawer_active {
+            "session_studio".to_string()
         } else if workspace.layout.preset_browser_active {
             "preset_library".to_string()
         } else if workspace.layout.perf_export_drawer_active {

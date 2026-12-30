@@ -34,6 +34,7 @@ pub mod polyrhythm_bridge;
 pub mod port;
 pub mod project_archive;
 pub mod project_bundle;
+pub mod session_studio_bridge;
 pub mod smf_autosave;
 pub mod sound_match;
 pub mod spatial_reverb_ops;
