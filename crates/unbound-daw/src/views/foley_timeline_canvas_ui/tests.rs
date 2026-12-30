@@ -498,12 +498,38 @@ fn foley_timeline_hit_testing_accuracy() {
 
 #[test]
 fn foley_timeline_offscreen_render_smoke_across_themes() {
+    let capture_dir = std::env::var_os("FOLEY_TIMELINE_CAPTURE_DIR").map(PathBuf::from);
+    if let Some(dir) = &capture_dir {
+        fs::create_dir_all(dir).expect("create foley timeline capture dir");
+    }
     let cases = [
-        (DawThemeId::Dark, 1280u32, 720u32),
-        (DawThemeId::Light, 1280u32, 720u32),
+        (
+            "foley_timeline_dark_1280x720",
+            DawThemeId::Dark,
+            1280u32,
+            720u32,
+        ),
+        (
+            "foley_timeline_light_1280x720",
+            DawThemeId::Light,
+            1280u32,
+            720u32,
+        ),
+        (
+            "foley_timeline_dark_1024x640",
+            DawThemeId::Dark,
+            1024u32,
+            640u32,
+        ),
+        (
+            "foley_timeline_light_1024x640",
+            DawThemeId::Light,
+            1024u32,
+            640u32,
+        ),
     ];
-    let mut rendered = Vec::new();
-    for (theme_id, width, height) in cases {
+    let mut rendered_1280 = Vec::new();
+    for (name, theme_id, width, height) in cases {
         let app = FoleyTimelineTestApp::new(theme_id, width as f32, height as f32);
         let Ok(mut harness) = OffscreenTestHarness::try_new(app, width, height) else {
             return;
@@ -527,11 +553,18 @@ fn foley_timeline_offscreen_render_smoke_across_themes() {
                 .is_some()
         );
         assert!(!img.region_is_uniform(full_rect));
-        rendered.push(img);
+
+        if let Some(dir) = &capture_dir {
+            let png_path = dir.join(format!("{name}.png"));
+            img.save_png(&png_path).expect("save foley timeline png");
+        }
+        if width == 1280 {
+            rendered_1280.push(img);
+        }
     }
 
-    if rendered.len() == 2 {
+    if rendered_1280.len() == 2 {
         let full_rect = Rect::new(0.0, 0.0, 1280.0, 720.0);
-        assert!(rendered[0].diff_region_ratio(&rendered[1], full_rect, 4) > 0.15);
+        assert!(rendered_1280[0].diff_region_ratio(&rendered_1280[1], full_rect, 4) > 0.15);
     }
 }
