@@ -1445,3 +1445,5 @@ pub mod keyzone_mapper_ui;
 pub mod notation_canvas_ui;
 pub mod notation_toolbox_ui;
 pub mod tuning_wheel_ui;
+
+pub mod a11y_dpi_layout;
