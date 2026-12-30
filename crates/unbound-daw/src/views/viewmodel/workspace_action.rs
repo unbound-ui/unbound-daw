@@ -193,6 +193,7 @@ pub enum WorkspaceAction {
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
     SelectModularStudioTab,
+    SelectPolyrhythmStudioTab,
     ModularPatchbayIntent(crate::views::modular_patchbay_canvas_ui::ModularPatchbayIntent),
     ModularMacroBrowserAction(crate::views::modular_macro_browser_ui::ModularMacroBrowserAction),
     ModularCommitPatch,

@@ -68,6 +68,10 @@ impl DawApp {
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
             WorkspaceAction::SelectModularStudioTab => self.select_modular_studio_tab(),
+            WorkspaceAction::SelectPolyrhythmStudioTab => {
+                self.workspace.layout.select_polyrhythm_studio_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::ModularPatchbayIntent(intent) => {
                 self.handle_modular_patchbay_intent(state, intent)
             }

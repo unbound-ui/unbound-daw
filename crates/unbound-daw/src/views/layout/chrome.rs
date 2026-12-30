@@ -13,8 +13,8 @@ use crate::views::layout::{
     BOTTOM_DRAWER_RESIZE_HANDLE_PX, BottomDrawerTab, CollabToastLayoutBudget,
     KEY_BOTTOM_DRAWER_AUTOMIX_BTN, KEY_BOTTOM_DRAWER_ELASTIC_BTN, KEY_BOTTOM_DRAWER_EXPR_BTN,
     KEY_BOTTOM_DRAWER_MASTERING_BTN, KEY_BOTTOM_DRAWER_MODULAR_STUDIO_BTN,
-    KEY_BOTTOM_DRAWER_PERF_EXPORT_BTN, KEY_BOTTOM_DRAWER_PRESETS_BTN,
-    KEY_BOTTOM_DRAWER_RESIZE_HANDLE, KEY_BOTTOM_DRAWER_SAMPLER_BTN,
+    KEY_BOTTOM_DRAWER_PERF_EXPORT_BTN, KEY_BOTTOM_DRAWER_POLYRHYTHM_STUDIO_BTN,
+    KEY_BOTTOM_DRAWER_PRESETS_BTN, KEY_BOTTOM_DRAWER_RESIZE_HANDLE, KEY_BOTTOM_DRAWER_SAMPLER_BTN,
     KEY_BOTTOM_DRAWER_SOUND_MATCH_BTN, KEY_BOTTOM_DRAWER_STEM_TELEMETRY_BTN,
     KEY_BOTTOM_DRAWER_TABS, KEY_BOTTOM_DRAWER_TAPE_CONSOLE_BTN, KEY_BOTTOM_DRAWER_TOGGLE,
     KEY_COLLAB_AB_BTN, KEY_COLLAB_DIFF_BTN, KEY_COLLAB_ROLLBACK_BTN, KEY_RIGHT_INSPECTOR_TOGGLE,
@@ -180,6 +180,16 @@ pub fn build_bottom_drawer_header(layout: &WorkspaceLayoutState, view: &mut View
             KEY_BOTTOM_DRAWER_MODULAR_STUDIO_BTN,
             modular_btn,
             WorkspaceAction::SelectModularStudioTab,
+        );
+
+        let polyrhythm_btn =
+            ButtonDesc::toggle_button("算法复节奏", layout.polyrhythm_studio_drawer_active)
+                .compact()
+                .with_accessible_name("打开欧几里得复节奏与算法作曲工作室面板");
+        row.button_action(
+            KEY_BOTTOM_DRAWER_POLYRHYTHM_STUDIO_BTN,
+            polyrhythm_btn,
+            WorkspaceAction::SelectPolyrhythmStudioTab,
         );
 
         for m6_tab in crate::views::groove_pool::M6DrawerTab::ALL {

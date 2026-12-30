@@ -147,6 +147,7 @@ pub struct ControlInspectSummary {
     pub sampler_drawer_active: bool,
     pub mastering_drawer_active: bool,
     pub tape_console_drawer_active: bool,
+    pub polyrhythm_studio_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub perf_cpu_load_pct: f32,
@@ -273,6 +274,7 @@ impl ControlInspectSummary {
             sampler_drawer_active: false,
             mastering_drawer_active: false,
             tape_console_drawer_active: false,
+            polyrhythm_studio_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             perf_cpu_load_pct: 0.0,
@@ -326,6 +328,7 @@ impl ControlInspectSummary {
         summary.sampler_drawer_active = workspace.layout.sampler_drawer_active;
         summary.mastering_drawer_active = workspace.layout.mastering_drawer_active;
         summary.tape_console_drawer_active = workspace.layout.tape_console_drawer_active;
+        summary.polyrhythm_studio_drawer_active = workspace.layout.polyrhythm_studio_drawer_active;
         summary.preset_browser_active = workspace.layout.preset_browser_active;
         summary.perf_export_drawer_active = workspace.layout.perf_export_drawer_active;
         summary.perf_cpu_load_pct = workspace.perf_export_hud.telemetry.cpu_load_percent;
@@ -352,6 +355,8 @@ impl ControlInspectSummary {
             "mastering_rack".to_string()
         } else if workspace.layout.tape_console_drawer_active {
             "tape_console_studio".to_string()
+        } else if workspace.layout.polyrhythm_studio_drawer_active {
+            "polyrhythm_studio".to_string()
         } else if workspace.layout.preset_browser_active {
             "preset_library".to_string()
         } else if workspace.layout.perf_export_drawer_active {
