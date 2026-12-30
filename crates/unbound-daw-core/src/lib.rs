@@ -280,3 +280,5 @@ pub mod spectral_masking_planner;
 pub mod tape_console_model;
 pub mod vocal_harmony_model;
 pub mod vocal_voice_leading;
+
+pub mod physical_model_patch;
