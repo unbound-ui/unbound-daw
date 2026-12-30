@@ -186,9 +186,8 @@ impl ShellEngineBridge {
             .bus_mut()
             .dispatch(tx, &reg)
             .map_err(|e| bridge_err(BridgeError::Bus(e)))?;
-        self.waveform_peaks.insert(aid, dec.peaks.clone());
+        self.insert_waveform_peaks_lru(aid, dec.peaks.clone());
         self.audio_assets.insert(Arc::new(dec));
-        self.audio_asset_raw_bytes.insert(aid, wav);
         self.allocator = alloc;
         self.last_actor = Some(Actor::Human);
         self.sync_after_mutation(true, true).map_err(bridge_err)?;

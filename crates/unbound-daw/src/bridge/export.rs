@@ -1,11 +1,11 @@
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use unbound_daw_core::acoustic::{AcousticGatePolicy, ExportAcousticSummary};
 use unbound_daw_core::model::Project;
+use unbound_daw_core::persistence::write_bytes_atomic;
 use unbound_daw_core::timebase::{SampleFrame, SampleRate};
 use unbound_daw_dsp::{
     AcousticReport, DetailedAcousticReport, DspNodeRegistry, OfflineRenderConfig, OfflineRenderer,
@@ -122,15 +122,7 @@ fn write_acoustic_report_json(
     let report_path = output_dir.join(ACOUSTIC_REPORT_FILE_NAME);
     let payload = serde_json::to_vec_pretty(artifact)
         .map_err(|err| BridgeError::ExportIo(format!("序列化声学报告失败：{err}")))?;
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&report_path)
-        .map_err(|err| BridgeError::ExportIo(format!("写入声学报告失败：{err}")))?;
-    file.write_all(&payload)
-        .map_err(|err| BridgeError::ExportIo(format!("写入声学报告失败：{err}")))?;
-    file.sync_all()
-        .map_err(|err| BridgeError::ExportIo(format!("保存声学报告失败：{err}")))?;
+    write_bytes_atomic(&report_path, &payload)
+        .map_err(|err| BridgeError::ExportIo(format!("原子保存声学报告失败：{err}")))?;
     Ok(())
 }

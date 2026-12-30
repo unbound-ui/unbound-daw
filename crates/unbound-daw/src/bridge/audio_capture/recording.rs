@@ -266,9 +266,8 @@ impl ShellEngineBridge {
                     Command::AddAudioClip { track_id, clip },
                 ],
             };
-            self.waveform_peaks.insert(asset_id, decoded.peaks.clone());
+            self.insert_waveform_peaks_lru(asset_id, decoded.peaks.clone());
             self.audio_assets.insert(Arc::new(decoded));
-            self.audio_asset_raw_bytes.insert(asset_id, wav_bytes);
             let registry = self.host.registry().clone();
             let _ = self.host.bus_mut().dispatch(tx, &registry)?;
             self.allocator = allocator;

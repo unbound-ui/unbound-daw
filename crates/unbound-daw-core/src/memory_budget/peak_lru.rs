@@ -123,6 +123,13 @@ impl WaveformPeakLruCache {
         &self.regeneration_required
     }
 
+    pub fn snapshot_map(&self) -> BTreeMap<AudioAssetId, WaveformPeaks> {
+        self.entries
+            .iter()
+            .map(|(asset_id, entry)| (*asset_id, (*entry.peaks).clone()))
+            .collect()
+    }
+
     pub fn insert(
         &mut self,
         asset_id: AudioAssetId,

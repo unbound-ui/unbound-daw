@@ -208,7 +208,19 @@ impl UiEngineBridge for ShellEngineBridge {
     }
 
     fn waveform_peaks(&self) -> BTreeMap<AudioAssetId, WaveformPeaks> {
-        self.waveform_peaks.clone()
+        self.waveform_peak_cache.snapshot_map()
+    }
+
+    fn audio_assets_store(&self) -> unbound_daw_dsp::AudioAssetStore {
+        self.audio_assets.clone()
+    }
+
+    fn memory_budget_snapshot(&self) -> unbound_daw_core::memory_budget::MemoryBudgetSnapshot {
+        self.memory_budget_snapshot_impl()
+    }
+
+    fn compact_memory_budget(&mut self) -> unbound_daw_core::memory_budget::MemoryBudgetSnapshot {
+        self.compact_memory_budget_impl()
     }
 
     fn import_audio_clip_wav(

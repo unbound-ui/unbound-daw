@@ -15,12 +15,17 @@ use unbound_daw_core::bus::{Actor, Command, Transaction};
 use unbound_daw_core::diff::DiffOverlaySnapshot;
 use unbound_daw_core::freeze::StemTelemetryReport;
 use unbound_daw_core::id::{AudioAssetId, ClipId, NoteId, PatchNodeId, TrackId};
+use unbound_daw_core::memory_budget::{
+    MemoryBudgetCenter, MemoryBudgetPolicy, MemoryBudgetSnapshot, MemoryTelemetryCounters,
+};
 use unbound_daw_core::midi_record::{MidiQuantizeGrid, MidiRecordMode, MidiRecordingSnapshot};
 use unbound_daw_core::model::Project;
 use unbound_daw_core::preview::PreviewSlot;
 use unbound_daw_core::tempo_map::{AudioStretchMode, StretchRatioMilli};
 use unbound_daw_core::tempo_ops::{TempoWriteOp, TimeSignatureWriteOp};
-use unbound_daw_dsp::{AcousticReport, DetailedAcousticReport, DspNodeDescriptor};
+use unbound_daw_dsp::{
+    AcousticReport, AudioAssetStore, DetailedAcousticReport, DspNodeDescriptor,
+};
 
 use crate::bridge::audio_clips::AudioClipImportResult;
 use crate::bridge::types::{
@@ -178,6 +183,40 @@ pub trait UiEngineBridge: Send {
 
     fn waveform_peaks(&self) -> BTreeMap<AudioAssetId, WaveformPeaks> {
         BTreeMap::new()
+    }
+
+    fn audio_assets_store(&self) -> AudioAssetStore {
+        AudioAssetStore::new()
+    }
+
+    fn memory_budget_snapshot(&self) -> MemoryBudgetSnapshot {
+        let policy = MemoryBudgetPolicy::default();
+        if let Ok(center) = MemoryBudgetCenter::new(policy) {
+            return center.snapshot(MemoryTelemetryCounters::default());
+        }
+        MemoryBudgetSnapshot {
+            policy,
+            undo_stack_bytes: 0,
+            redo_stack_bytes: 0,
+            peak_cache_bytes: 0,
+            pcm_cache_bytes: 0,
+            other_bytes: 0,
+            total_bytes: 0,
+            pressure_level: unbound_daw_core::memory_budget::MemoryPressureLevel::Normal,
+            undo_depth: 0,
+            redo_depth: 0,
+            hot_snapshot_count: 0,
+            compressed_delta_count: 0,
+            peak_cache_entries: 0,
+            peak_cache_pinned_entries: 0,
+            peak_cache_evictions: 0,
+            peak_cache_hits: 0,
+            peak_cache_misses: 0,
+        }
+    }
+
+    fn compact_memory_budget(&mut self) -> MemoryBudgetSnapshot {
+        self.memory_budget_snapshot()
     }
 
     fn import_audio_clip_wav(

@@ -106,7 +106,7 @@ impl ShellEngineBridge {
         );
         let peaks = decoded.peaks.clone();
         self.audio_assets.insert(Arc::new(decoded));
-        self.waveform_peaks.insert(asset_id, peaks);
+        self.insert_waveform_peaks_lru(asset_id, peaks);
 
         let asset_ref = AudioAssetRef {
             id: asset_id,

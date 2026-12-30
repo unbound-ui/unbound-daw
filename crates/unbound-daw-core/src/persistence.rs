@@ -10,6 +10,10 @@ use thiserror::Error;
 
 use crate::model::{ModelError, Project};
 use crate::patch::NodeRegistry;
+use crate::udaw_storage::{
+    AtomicCommitJournal, AtomicCommitWarning, FallbackLoadOutcome, MigrationRegistry,
+    UdawStorageError, UdawStoragePolicy, load_container_with_fallback, save_container_atomic,
+};
 
 pub const SCHEMA_VERSION_V1: u32 = 1;
 pub const DEFAULT_ATOMIC_RETRY_MAX_ATTEMPTS: usize = 6;
@@ -348,11 +352,9 @@ pub fn save_atomic(path: &Path, project: &Project) -> Result<(), PersistError> {
 }
 
 pub fn save_envelope_atomic(path: &Path, envelope: &ProjectEnvelope) -> Result<(), PersistError> {
-    let payload = encode_envelope_json(envelope)?;
-    write_bytes_atomic(path, payload.as_bytes()).map_err(|source| PersistError::AtomicWrite {
-        target: path.to_path_buf(),
-        source,
-    })
+    let _outcome =
+        save_envelope_atomic_with_report(path, envelope, AtomicWriteRetryPolicy::default())?;
+    Ok(())
 }
 
 pub fn save_envelope_atomic_with_report(
@@ -360,13 +362,19 @@ pub fn save_envelope_atomic_with_report(
     envelope: &ProjectEnvelope,
     policy: AtomicWriteRetryPolicy,
 ) -> Result<AtomicWriteOutcome, PersistError> {
-    let payload = encode_envelope_json(envelope)?;
-    write_bytes_atomic_with_policy(path, payload.as_bytes(), policy).map_err(|source| {
-        PersistError::AtomicWrite {
-            target: path.to_path_buf(),
-            source,
-        }
-    })
+    if envelope.schema_version != SCHEMA_VERSION_V1 {
+        return Err(PersistError::UnsupportedSchemaVersion {
+            found: Some(envelope.schema_version),
+            supported: SCHEMA_VERSION_V1,
+        });
+    }
+    let storage_policy = UdawStoragePolicy {
+        retry_policy: policy,
+        ..UdawStoragePolicy::default()
+    };
+    let journal = save_container_atomic(path, envelope, storage_policy)
+        .map_err(|err| map_storage_write_error(path, err))?;
+    Ok(map_commit_journal(journal))
 }
 
 pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -513,11 +521,104 @@ pub fn detect_orphan_backups(target: &Path) -> std::io::Result<Vec<OrphanBackupC
 }
 
 pub fn load_file(path: &Path, registry: &dyn NodeRegistry) -> Result<LoadOutcome, PersistError> {
-    let content = fs::read_to_string(path).map_err(|source| PersistError::ReadFile {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    decode_json(&content, registry)
+    let migrations = MigrationRegistry::new(SCHEMA_VERSION_V1);
+    let outcome = load_file_with_storage(path, UdawStoragePolicy::default(), &migrations, registry)?;
+    Ok(LoadOutcome {
+        project: outcome.project,
+        envelope_extra_fields: outcome.envelope.extra_fields,
+        warnings: outcome.report.warnings,
+    })
+}
+
+pub fn load_file_with_storage(
+    path: &Path,
+    policy: UdawStoragePolicy,
+    migration_registry: &MigrationRegistry,
+    registry: &dyn NodeRegistry,
+) -> Result<FallbackLoadOutcome, PersistError> {
+    load_container_with_fallback(path, policy, migration_registry, registry)
+        .map_err(|err| map_storage_read_error(path, err))
+}
+
+fn map_commit_journal(journal: AtomicCommitJournal) -> AtomicWriteOutcome {
+    let warnings = journal
+        .warnings
+        .into_iter()
+        .filter_map(|warning| match warning {
+            AtomicCommitWarning::PostSyncDeferred {
+                path,
+                attempts,
+                reason,
+            } => Some(WriteWarning::PostSyncDeferred {
+                path,
+                attempts,
+                reason,
+            }),
+            AtomicCommitWarning::BackupCleanupDeferred {
+                backup_path,
+                reason,
+            } => Some(WriteWarning::BackupCleanupDeferred {
+                backup_path,
+                reason,
+            }),
+            AtomicCommitWarning::ParentDirSyncDeferred { .. } => None,
+        })
+        .collect();
+    AtomicWriteOutcome {
+        bytes_written: journal.bytes_written,
+        replace_attempts: journal.replace_attempts,
+        sync_attempts: journal.sync_attempts,
+        warnings,
+    }
+}
+
+fn map_storage_write_error(target: &Path, err: UdawStorageError) -> PersistError {
+    match err {
+        UdawStorageError::UnsupportedSchemaVersion { found, current } => {
+            PersistError::UnsupportedSchemaVersion {
+                found: Some(found),
+                supported: current,
+            }
+        }
+        UdawStorageError::MissingSchemaVersion => PersistError::UnsupportedSchemaVersion {
+            found: None,
+            supported: SCHEMA_VERSION_V1,
+        },
+        UdawStorageError::Json(source) => PersistError::Json(source),
+        UdawStorageError::Model(source) => PersistError::Model(source),
+        UdawStorageError::Io { path, source } => PersistError::AtomicWrite {
+            target: path,
+            source,
+        },
+        other => PersistError::AtomicWrite {
+            target: target.to_path_buf(),
+            source: std::io::Error::other(other.to_string()),
+        },
+    }
+}
+
+fn map_storage_read_error(path: &Path, err: UdawStorageError) -> PersistError {
+    match err {
+        UdawStorageError::UnsupportedSchemaVersion { found, current } => {
+            PersistError::UnsupportedSchemaVersion {
+                found: Some(found),
+                supported: current,
+            }
+        }
+        UdawStorageError::MissingSchemaVersion | UdawStorageError::InvalidSchemaVersion { .. } => {
+            PersistError::UnsupportedSchemaVersion {
+                found: None,
+                supported: SCHEMA_VERSION_V1,
+            }
+        }
+        UdawStorageError::Json(source) => PersistError::Json(source),
+        UdawStorageError::Model(source) => PersistError::Model(source),
+        UdawStorageError::Io { path, source } => PersistError::ReadFile { path, source },
+        other => PersistError::ReadFile {
+            path: path.to_path_buf(),
+            source: std::io::Error::new(std::io::ErrorKind::InvalidData, other.to_string()),
+        },
+    }
 }
 
 fn collect_unknown_fields(

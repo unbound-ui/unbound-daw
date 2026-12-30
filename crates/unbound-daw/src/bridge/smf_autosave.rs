@@ -1,5 +1,4 @@
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -11,8 +10,13 @@ use unbound_daw_core::autosave::{
 use unbound_daw_core::bus::HistoryConfig;
 use unbound_daw_core::id::ProjectRevision;
 use unbound_daw_core::model::Project;
+use unbound_daw_core::persistence::write_bytes_atomic;
 use unbound_daw_core::smf::{
     SmfExportOptions, SmfImportOptions, export_smf_bytes, import_smf_bytes,
+};
+use unbound_daw_core::tx_wal::{
+    DEFAULT_CHECKPOINT_EVERY_TXS, DEFAULT_GROUP_COMMIT_MAX_DELAY_MS, DEFAULT_MAX_WAL_TOTAL_BYTES,
+    DEFAULT_SEGMENT_MAX_BYTES, TxWalEngine, WalWriterConfig, is_inside_temp_dir,
 };
 use unbound_daw_mcp::McpSessionHost;
 
@@ -30,7 +34,42 @@ pub(crate) fn now_unix_ms() -> u64 {
 }
 
 pub(crate) fn default_autosave_dir() -> PathBuf {
-    std::env::temp_dir().join("unbound-daw-autosave")
+    let persistent_base = std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("LOCALAPPDATA")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        })
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|home| PathBuf::from(home).join(".local").join("share"))
+        })
+        .or_else(|| {
+            std::env::var_os("USERPROFILE")
+                .filter(|v| !v.is_empty())
+                .map(|home| PathBuf::from(home).join("AppData").join("Local"))
+        })
+        .unwrap_or_else(|| {
+            std::env::current_dir()
+                .unwrap_or_else(|_| PathBuf::from("."))
+                .join(".unbound-daw-data")
+        });
+    let candidate = persistent_base.join("unbound-daw").join("autosave");
+    if is_inside_temp_dir(&candidate) {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(".unbound-daw-data")
+            .join("autosave")
+    } else {
+        candidate
+    }
+}
+
+pub(crate) fn default_wal_dir(autosave_dir: &Path) -> PathBuf {
+    autosave_dir.join("tx_wal")
 }
 
 fn count_project_notes(project: &Project) -> usize {
@@ -43,17 +82,8 @@ fn count_project_notes(project: &Project) -> usize {
 }
 
 fn write_bytes_synced(path: &Path, bytes: &[u8]) -> Result<(), BridgeError> {
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(path)
-        .map_err(|err| BridgeError::ExportIo(format!("打开目标文件失败：{err}")))?;
-    file.write_all(bytes)
-        .map_err(|err| BridgeError::ExportIo(format!("写入目标文件失败：{err}")))?;
-    file.sync_all()
-        .map_err(|err| BridgeError::ExportIo(format!("保存目标文件失败：{err}")))?;
-    Ok(())
+    write_bytes_atomic(path, bytes)
+        .map_err(|err| BridgeError::ExportIo(format!("原子写入目标文件失败：{err}")))
 }
 
 impl ShellEngineBridge {
@@ -110,7 +140,24 @@ impl ShellEngineBridge {
         })
     }
 
+    pub(crate) fn attach_tx_wal_best_effort(&mut self) {
+        let wal_dir = default_wal_dir(&self.autosave_dir);
+        let config = WalWriterConfig::persistent(
+            wal_dir,
+            DEFAULT_SEGMENT_MAX_BYTES,
+            DEFAULT_GROUP_COMMIT_MAX_DELAY_MS,
+            DEFAULT_CHECKPOINT_EVERY_TXS,
+            DEFAULT_MAX_WAL_TOTAL_BYTES,
+        );
+        let engine = TxWalEngine::open(config.clone())
+            .or_else(|_| TxWalEngine::open_recovering_stale_lease(config).map(|(wal, _)| wal));
+        if let Ok(wal) = engine {
+            self.host.bus_mut().attach_wal(wal);
+        }
+    }
+
     pub(crate) fn reload_project(&mut self, project: Project) -> Result<(), BridgeError> {
+        let _ = self.host.bus_mut().clean_shutdown_wal();
         let allocator = project.id_allocator.clone();
         let history = HistoryConfig::new(128)?;
         let host = McpSessionHost::from_project(project, history)?;
@@ -118,6 +165,7 @@ impl ShellEngineBridge {
         self.allocator = allocator;
         self.active_track_index = 0;
         self.last_collab_diff = None;
+        self.attach_tx_wal_best_effort();
         self.sync_after_mutation(true, true)?;
         Ok(())
     }
@@ -141,6 +189,7 @@ impl ShellEngineBridge {
 
     pub(crate) fn mark_autosave_clean_shutdown_impl(&mut self) -> Result<(), BridgeError> {
         let rev = ProjectRevision::new(self.host.bus().revision().get());
+        let _ = self.host.bus_mut().clean_shutdown_wal();
         mark_clean_shutdown(&self.autosave_dir, rev)
             .map_err(|err| BridgeError::ExportIo(format!("标记安全退出失败：{err}")))
     }

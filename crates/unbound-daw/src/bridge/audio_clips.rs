@@ -119,11 +119,8 @@ impl ShellEngineBridge {
         };
 
         let peaks = decoded.peaks.clone();
-        if let Ok(raw_bytes) = std::fs::read(path) {
-            self.audio_asset_raw_bytes.insert(asset_id, raw_bytes);
-        }
         self.audio_assets.insert(Arc::new(decoded));
-        self.waveform_peaks.insert(asset_id, peaks);
+        self.insert_waveform_peaks_lru(asset_id, peaks);
 
         let registry = self.host.registry().clone();
         let _ = self.host.bus_mut().dispatch(tx, &registry)?;

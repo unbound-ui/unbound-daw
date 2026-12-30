@@ -427,6 +427,7 @@ pub struct WorkspaceViewState {
     pub m6: crate::views::groove_pool::M6WorkspaceViewState,
     pub hardware_prefs: hardware_prefs::HardwarePrefsViewState,
     pub project_archive: project_archive::ProjectArchiveViewState,
+    pub crash_recovery: crash_recovery_ui::CrashRecoveryWorkspaceState,
     pub collab_proposal_review: collab_proposal_review::ProposalReviewState,
 }
 
@@ -477,6 +478,7 @@ impl Default for WorkspaceViewState {
             streaming_delivery: Default::default(),
             hardware_prefs: hardware_prefs::HardwarePrefsViewState::default(),
             project_archive: project_archive::ProjectArchiveViewState::default(),
+            crash_recovery: crash_recovery_ui::CrashRecoveryWorkspaceState::default(),
             collab_proposal_review: collab_proposal_review::ProposalReviewState::default(),
             piano_roll_expr: PianoRollExprState::default(),
             timeline_elastic: TimelineElasticState::default(),
@@ -778,6 +780,18 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         );
                     collab_proposal_review::build_collab_proposal_review_panel(
                         &review_state,
+                        metrics,
+                        modal,
+                    );
+                } else if ctx.workspace.layout.crash_recovery_open {
+                    let recovery_state = ctx.workspace.crash_recovery.clone();
+                    let metrics = crash_recovery_ui::CrashRecoveryViewportMetrics::from_viewport(
+                        modal_w,
+                        modal_h,
+                        viewport.scale_factor,
+                    );
+                    crash_recovery_ui::build_crash_recovery_workspace_view(
+                        &recovery_state,
                         metrics,
                         modal,
                     );

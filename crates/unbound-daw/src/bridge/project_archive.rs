@@ -84,9 +84,7 @@ impl ShellEngineBridge {
         let mut assets: BTreeMap<AudioAssetId, Vec<u8>> = BTreeMap::new();
 
         for &asset_id in project.audio_assets.keys() {
-            if let Some(raw) = self.audio_asset_raw_bytes.get(&asset_id) {
-                assets.insert(asset_id, raw.clone());
-            } else if let Some(decoded) = self.audio_assets.get(asset_id) {
+            if let Some(decoded) = self.audio_assets.get(asset_id) {
                 let encoded = encode_pcm16_stereo_wav_bytes(
                     decoded.sample_rate_hz,
                     &decoded.left,
@@ -119,21 +117,18 @@ impl ShellEngineBridge {
             .map_err(|err| BridgeError::ExportIo(format!("打开工程归档失败：{err}")))?;
 
         let mut next_store = AudioAssetStore::new();
-        let mut next_peaks = BTreeMap::new();
-        let mut next_raw = BTreeMap::new();
+        let mut next_peaks = Vec::new();
 
         for (&asset_id, wav_bytes) in &loaded.assets {
             let decoded = decode_audio_asset_wav_bytes(asset_id, wav_bytes)
                 .map_err(|err| BridgeError::InvalidParam(format!("解码工程音频素材失败：{err}")))?;
-            next_peaks.insert(asset_id, decoded.peaks.clone());
+            next_peaks.push((asset_id, decoded.peaks.clone()));
             next_store.insert(Arc::new(decoded));
-            next_raw.insert(asset_id, wav_bytes.clone());
         }
 
-        let loaded_asset_count = next_raw.len();
+        let loaded_asset_count = next_peaks.len();
         self.audio_assets = next_store;
-        self.waveform_peaks = next_peaks;
-        self.audio_asset_raw_bytes = next_raw;
+        self.clear_and_rebuild_waveform_peak_cache(next_peaks);
         self.reload_project(loaded.outcome.project)?;
 
         Ok(BridgeArchiveLoadResult {
@@ -161,7 +156,19 @@ impl ShellEngineBridge {
         resolutions: &BTreeMap<AudioAssetId, RelocationResolution>,
     ) -> Result<RelocationApplyReport, BridgeError> {
         let mut project = (*self.host.bus().snapshot()).clone();
-        let mut raw_assets = self.audio_asset_raw_bytes.clone();
+        let mut raw_assets: BTreeMap<AudioAssetId, Vec<u8>> = BTreeMap::new();
+        for &asset_id in project.audio_assets.keys() {
+            if let Some(decoded) = self.audio_assets.get(asset_id) {
+                raw_assets.insert(
+                    asset_id,
+                    encode_pcm16_stereo_wav_bytes(
+                        decoded.sample_rate_hz,
+                        &decoded.left,
+                        &decoded.right,
+                    ),
+                );
+            }
+        }
 
         let report = apply_relocations(
             &mut project,
@@ -173,17 +180,16 @@ impl ShellEngineBridge {
         .map_err(|err| BridgeError::ExportIo(format!("应用素材重定位失败：{err}")))?;
 
         let mut next_store = AudioAssetStore::new();
-        let mut next_peaks = BTreeMap::new();
+        let mut next_peaks = Vec::new();
         for (&asset_id, wav_bytes) in &raw_assets {
             let decoded = decode_audio_asset_wav_bytes(asset_id, wav_bytes)
                 .map_err(|err| BridgeError::InvalidParam(format!("解码重定位音频失败：{err}")))?;
-            next_peaks.insert(asset_id, decoded.peaks.clone());
+            next_peaks.push((asset_id, decoded.peaks.clone()));
             next_store.insert(Arc::new(decoded));
         }
 
         self.audio_assets = next_store;
-        self.waveform_peaks = next_peaks;
-        self.audio_asset_raw_bytes = raw_assets;
+        self.clear_and_rebuild_waveform_peak_cache(next_peaks);
         self.reload_project(project)?;
         Ok(report)
     }

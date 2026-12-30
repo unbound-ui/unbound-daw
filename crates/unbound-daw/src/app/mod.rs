@@ -81,6 +81,19 @@ impl DawApp {
         workspace.diff_overlay = bridge.diff_overlay_snapshot();
         workspace.audio_to_patch = bridge.audio_to_patch_snapshot();
         workspace.recovery_candidate = bridge.detect_startup_recovery();
+        let mem_snap = bridge.memory_budget_snapshot();
+        workspace.crash_recovery.memory_hud.apply_telemetry_snapshot(
+            mem_snap.total_bytes,
+            mem_snap
+                .undo_stack_bytes
+                .saturating_add(mem_snap.redo_stack_bytes),
+            mem_snap
+                .peak_cache_bytes
+                .saturating_add(mem_snap.pcm_cache_bytes),
+            mem_snap.undo_depth,
+            mem_snap.peak_cache_entries,
+            mem_snap.peak_cache_pinned_entries,
+        );
         workspace.waveform_peaks = bridge.waveform_peaks();
         workspace.midi_recording = Some(bridge.midi_recording_snapshot());
         workspace.automix = bridge.automix_snapshot();

@@ -94,6 +94,7 @@ pub struct WorkspaceLayoutState {
     pub project_archive_open: bool,
     pub streaming_delivery_open: bool,
     pub collab_proposal_review_open: bool,
+    pub crash_recovery_open: bool,
     pub bottom_drawer_height_px: f32,
     pub track_header_width_px: f32,
     pub right_inspector_open: bool,
@@ -146,6 +147,7 @@ impl Default for WorkspaceLayoutState {
             project_archive_open: false,
             streaming_delivery_open: false,
             collab_proposal_review_open: false,
+            crash_recovery_open: false,
             bottom_drawer_height_px: DEFAULT_BOTTOM_DRAWER_HEIGHT_PX,
             track_header_width_px: DEFAULT_TRACK_HEADER_WIDTH_PX,
             right_inspector_open: true,
@@ -426,6 +428,7 @@ impl WorkspaceLayoutState {
         self.project_archive_open = false;
         self.streaming_delivery_open = false;
         self.collab_proposal_review_open = false;
+        self.crash_recovery_open = false;
     }
 
     pub fn has_open_m8_modal(&self) -> bool {
@@ -433,6 +436,7 @@ impl WorkspaceLayoutState {
             || self.project_archive_open
             || self.streaming_delivery_open
             || self.collab_proposal_review_open
+            || self.crash_recovery_open
     }
 
     pub fn open_hardware_prefs(&mut self) {
@@ -453,6 +457,15 @@ impl WorkspaceLayoutState {
     pub fn open_collab_proposal_review(&mut self) {
         self.close_all_m8_modals();
         self.collab_proposal_review_open = true;
+    }
+
+    pub fn open_crash_recovery(&mut self) {
+        self.close_all_m8_modals();
+        self.crash_recovery_open = true;
+    }
+
+    pub fn close_crash_recovery(&mut self) {
+        self.crash_recovery_open = false;
     }
 
     pub fn resize_bottom_drawer(&mut self, next_height_px: f32) {

@@ -839,6 +839,49 @@ impl BoundedUndoArena {
             .collect()
     }
 
+    pub fn latest_undo_meta(&self) -> Option<&UndoEntryMetadata> {
+        self.undo_stack.back().map(|entry| &entry.meta)
+    }
+
+    pub fn trim_undo_to_depth(&mut self, max_depth: usize) {
+        let mut trimmed = false;
+        while self.undo_stack.len() > max_depth {
+            if self.undo_stack.pop_front().is_some() {
+                self.undo_trimmed_count = self.undo_trimmed_count.saturating_add(1);
+                trimmed = true;
+            } else {
+                break;
+            }
+        }
+        if trimmed {
+            self.recompute_undo_bytes();
+        }
+    }
+
+    pub fn snapshot_at_revision(
+        &self,
+        target_revision: ProjectRevision,
+    ) -> Option<(UndoEntryMetadata, StructuralProjectSnapshot)> {
+        let target_index = self
+            .undo_stack
+            .iter()
+            .rposition(|entry| entry.meta.before_revision == target_revision)?;
+        let meta = self.undo_stack.get(target_index)?.meta.clone();
+        let mut cursor = self.current.clone();
+        for pos in (target_index..self.undo_stack.len()).rev() {
+            let entry = self.undo_stack.get(pos)?;
+            match &entry.payload {
+                StoredHistoryPayload::HotSnapshot(snapshot) => {
+                    cursor = snapshot.clone();
+                }
+                StoredHistoryPayload::ColdDelta(delta) => {
+                    delta.apply_backward(&mut cursor).ok()?;
+                }
+            }
+        }
+        Some((meta, cursor))
+    }
+
     pub fn commit_project(
         &mut self,
         transaction_id: TransactionId,

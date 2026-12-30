@@ -54,7 +54,6 @@ pub mod types;
 pub mod vocal_pitch_harmony_bridge;
 pub mod vocoder_studio_bridge;
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use unbound_daw_audio::{
@@ -67,6 +66,10 @@ use unbound_daw_core::autosave::AutosavePolicy;
 use unbound_daw_core::bus::{Actor, HistoryConfig};
 use unbound_daw_core::diff::DetailedProjectDiff;
 use unbound_daw_core::id::{AudioAssetId, IdAllocator};
+use unbound_daw_core::memory_budget::{
+    DEFAULT_PEAK_CACHE_MAX_BYTES, MemoryBudgetCategory, MemoryBudgetCenter, MemoryBudgetPolicy,
+    MemoryBudgetSnapshot, MemoryTelemetryCounters, WaveformPeakLruCache, estimate_project_bytes,
+};
 use unbound_daw_core::timebase::SampleRate;
 use unbound_daw_dsp::{
     AcousticReport, AudioAssetStore, DetailedAcousticReport, build_demo_project,
@@ -126,8 +129,8 @@ pub struct ShellEngineBridge {
     pub(crate) reference_audio_meta: Option<ReferenceAudioMeta>,
     pub(crate) audio_to_patch_paused: bool,
     pub(crate) audio_assets: AudioAssetStore,
-    pub(crate) audio_asset_raw_bytes: BTreeMap<AudioAssetId, Vec<u8>>,
-    pub(crate) waveform_peaks: BTreeMap<AudioAssetId, WaveformPeaks>,
+    pub(crate) waveform_peak_cache: WaveformPeakLruCache,
+    pub(crate) memory_budget: MemoryBudgetCenter,
     pub(crate) midi_record: MidiRecordBridgeState,
     pub(crate) audio_capture: AudioCaptureBridgeState,
     pub(crate) m3: crate::bridge::m3_ops::M3BridgeState,
@@ -182,6 +185,77 @@ impl ShellEngineBridge {
         &mut self.host
     }
 
+    pub fn autosave_dir(&self) -> &std::path::Path {
+        &self.autosave_dir
+    }
+
+    pub fn audio_assets_store_ref(&self) -> &AudioAssetStore {
+        &self.audio_assets
+    }
+
+    pub fn waveform_peak_cache(&self) -> &WaveformPeakLruCache {
+        &self.waveform_peak_cache
+    }
+
+    pub fn insert_waveform_peaks_lru(&mut self, asset_id: AudioAssetId, peaks: WaveformPeaks) {
+        let _ = self.waveform_peak_cache.insert(asset_id, peaks, false);
+    }
+
+    pub fn clear_and_rebuild_waveform_peak_cache<I>(&mut self, entries: I)
+    where
+        I: IntoIterator<Item = (AudioAssetId, WaveformPeaks)>,
+    {
+        if let Ok(fresh) = WaveformPeakLruCache::new(self.waveform_peak_cache.max_bytes()) {
+            self.waveform_peak_cache = fresh;
+        }
+        for (asset_id, peaks) in entries {
+            let _ = self.waveform_peak_cache.insert(asset_id, peaks, false);
+        }
+    }
+
+    pub fn memory_budget_snapshot_impl(&self) -> MemoryBudgetSnapshot {
+        let project = self.host.bus().snapshot();
+        let bus = self.host.bus();
+        let arena = bus.undo_arena();
+        let mut center = self.memory_budget.clone();
+        center.record_usage(MemoryBudgetCategory::UndoStack, arena.undo_stack_bytes());
+        center.record_usage(MemoryBudgetCategory::RedoStack, arena.redo_stack_bytes());
+        center.record_usage(
+            MemoryBudgetCategory::PeakCache,
+            self.waveform_peak_cache.current_bytes(),
+        );
+        let pcm_bytes = project
+            .audio_assets
+            .keys()
+            .filter_map(|id| self.audio_assets.get(*id))
+            .fold(0_u64, |acc, asset| {
+                let samples = (asset.left.len() as u64).saturating_add(asset.right.len() as u64);
+                acc.saturating_add(samples.saturating_mul(4))
+            });
+        center.record_usage(MemoryBudgetCategory::PcmCache, pcm_bytes);
+        center.record_usage(
+            MemoryBudgetCategory::Other,
+            estimate_project_bytes(&project),
+        );
+        center.snapshot(MemoryTelemetryCounters {
+            undo_depth: arena.undo_depth(),
+            redo_depth: arena.redo_depth(),
+            hot_snapshot_count: arena.active_hot_snapshot_count(),
+            compressed_delta_count: arena.compressed_delta_count(),
+            peak_cache_entries: self.waveform_peak_cache.len(),
+            peak_cache_pinned_entries: self.waveform_peak_cache.pinned_count(),
+            peak_cache_evictions: self.waveform_peak_cache.eviction_count(),
+            peak_cache_hits: self.waveform_peak_cache.hit_count(),
+            peak_cache_misses: self.waveform_peak_cache.miss_count(),
+        })
+    }
+
+    pub fn compact_memory_budget_impl(&mut self) -> MemoryBudgetSnapshot {
+        self.host.bus_mut().compress_undo_history();
+        let _ = self.waveform_peak_cache.clear_unpinned();
+        self.memory_budget_snapshot_impl()
+    }
+
     fn build_with_mode(mode: AudioOutputMode) -> Result<Self, BridgeError> {
         let preferred_sample_rate = SampleRate::new(DEFAULT_SAMPLE_RATE_HZ)
             .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
@@ -197,6 +271,10 @@ impl ShellEngineBridge {
         let snapshot_dir = autosave_dir.join("m4_snapshots");
         let hw_config_path = autosave_dir.join("hardware_prefs.json");
         let hardware_prefs = ActiveHardwarePrefsBridge::new_for_mode(mode, Some(hw_config_path))?;
+        let waveform_peak_cache = WaveformPeakLruCache::new(DEFAULT_PEAK_CACHE_MAX_BYTES)
+            .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+        let memory_budget = MemoryBudgetCenter::new(MemoryBudgetPolicy::default())
+            .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
         let mut bridge = Self {
             host,
             allocator,
@@ -224,8 +302,8 @@ impl ShellEngineBridge {
             reference_audio_meta: None,
             audio_to_patch_paused: false,
             audio_assets: AudioAssetStore::new(),
-            audio_asset_raw_bytes: BTreeMap::new(),
-            waveform_peaks: BTreeMap::new(),
+            waveform_peak_cache,
+            memory_budget,
             midi_record: MidiRecordBridgeState::new(),
             audio_capture: AudioCaptureBridgeState::new(),
             m3: crate::bridge::m3_ops::M3BridgeState::default(),
@@ -243,6 +321,7 @@ impl ShellEngineBridge {
             hardware_prefs,
             audio_output_mode: mode,
         };
+        bridge.attach_tx_wal_best_effort();
         bridge.sync_after_mutation(true, true)?;
         Ok(bridge)
     }
