@@ -6,6 +6,8 @@ use crate::preset_library::codec::{
     canonicalize_preset_envelope, export_bundle_json, export_preset_json, import_bundle_json,
     import_preset_json,
 };
+use crate::preset_library::factory_fx_chains::build_factory_fx_chain_presets;
+use crate::preset_library::factory_instruments::build_factory_instrument_presets;
 use crate::preset_library::types::{
     BatchImportOutcome, ImportAction, ImportConflictPolicy, ImportedPresetRecord, PresetEnvelopeV1,
     PresetId, PresetLibraryError, PresetQuery, PresetSortOrder, PresetSummary, TagMatchMode,
@@ -26,6 +28,17 @@ impl PresetCatalog {
     pub fn with_builtins() -> Result<Self, PresetLibraryError> {
         let mut catalog = Self::new();
         for preset in build_builtin_presets()? {
+            catalog.insert(preset, ImportConflictPolicy::Reject)?;
+        }
+        Ok(catalog)
+    }
+
+    pub fn with_factory_m7() -> Result<Self, PresetLibraryError> {
+        let mut catalog = Self::with_builtins()?;
+        for preset in build_factory_instrument_presets()? {
+            catalog.insert(preset, ImportConflictPolicy::Reject)?;
+        }
+        for preset in build_factory_fx_chain_presets()? {
             catalog.insert(preset, ImportConflictPolicy::Reject)?;
         }
         Ok(catalog)

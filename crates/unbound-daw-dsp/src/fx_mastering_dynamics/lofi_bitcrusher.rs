@@ -3,7 +3,7 @@ use std::f64::consts::FRAC_1_SQRT_2;
 use serde::{Deserialize, Serialize};
 
 use crate::fx_mastering_dynamics::common::{
-    Biquad, DEFAULT_SMOOTHING_TAU_MS, db_to_linear, sanitize_sample, validate_finite_range,
+    Biquad, DEFAULT_SMOOTHING_TAU_MS, db_to_linear, sanitize_sample_f64, validate_finite_range,
     validate_freq_below_nyquist, validate_sample_rate, validate_stereo_io, validate_stereo_slices,
 };
 use crate::fx_mastering_dynamics::error::MasteringDynamicsError;
@@ -183,9 +183,9 @@ impl LoFiBitcrusher {
     }
 
     #[inline]
-    pub fn process_frame(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
-        let dry_l = sanitize_sample(in_l);
-        let dry_r = sanitize_sample(in_r);
+    pub fn process_frame_f64(&mut self, in_l: f64, in_r: f64) -> (f64, f64) {
+        let dry_l = sanitize_sample_f64(in_l);
+        let dry_r = sanitize_sample_f64(in_r);
 
         let bits = self.bit_depth.next().clamp(1.0, 24.0);
         let factor = self.downsample_factor.next().clamp(1.0, 64.0);
@@ -219,6 +219,12 @@ impl LoFiBitcrusher {
 
         let out_l = flush_denormal((dry_l * (1.0 - mix) + wet_l * mix) * out_gain);
         let out_r = flush_denormal((dry_r * (1.0 - mix) + wet_r * mix) * out_gain);
+        (out_l, out_r)
+    }
+
+    #[inline]
+    pub fn process_frame(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
+        let (out_l, out_r) = self.process_frame_f64(f64::from(in_l), f64::from(in_r));
         (out_l as f32, out_r as f32)
     }
 

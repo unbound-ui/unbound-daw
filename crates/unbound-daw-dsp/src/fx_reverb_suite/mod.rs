@@ -255,6 +255,8 @@ pub struct ReverbSuite {
     low_cut_r: BiquadFilter,
     high_cut_l: BiquadFilter,
     high_cut_r: BiquadFilter,
+    last_low_cut_hz: f64,
+    last_high_cut_hz: f64,
     pre_delay_smoother: ParamSmoother,
     decay_smoother: ParamSmoother,
     damping_smoother: ParamSmoother,
@@ -309,6 +311,8 @@ impl ReverbSuite {
             low_cut_r,
             high_cut_l,
             high_cut_r,
+            last_low_cut_hz: params.low_cut_hz,
+            last_high_cut_hz: params.high_cut_hz,
             pre_delay_smoother: ParamSmoother::new(
                 params.pre_delay_ms,
                 pre_delay_tau,
@@ -397,6 +401,8 @@ impl ReverbSuite {
             .set_lowpass(self.params.high_cut_hz, self.sample_rate_hz);
         self.high_cut_r
             .set_lowpass(self.params.high_cut_hz, self.sample_rate_hz);
+        self.last_low_cut_hz = self.params.low_cut_hz;
+        self.last_high_cut_hz = self.params.high_cut_hz;
     }
 
     pub fn process_sample(&mut self, in_l: f64, in_r: f64) -> (f64, f64) {
@@ -463,12 +469,18 @@ impl ReverbSuite {
             ),
         };
 
-        self.low_cut_l.set_highpass(low_cut_hz, self.sample_rate_hz);
-        self.low_cut_r.set_highpass(low_cut_hz, self.sample_rate_hz);
-        self.high_cut_l
-            .set_lowpass(high_cut_hz, self.sample_rate_hz);
-        self.high_cut_r
-            .set_lowpass(high_cut_hz, self.sample_rate_hz);
+        if (low_cut_hz - self.last_low_cut_hz).abs() > 1e-6 {
+            self.low_cut_l.set_highpass(low_cut_hz, self.sample_rate_hz);
+            self.low_cut_r.set_highpass(low_cut_hz, self.sample_rate_hz);
+            self.last_low_cut_hz = low_cut_hz;
+        }
+        if (high_cut_hz - self.last_high_cut_hz).abs() > 1e-6 {
+            self.high_cut_l
+                .set_lowpass(high_cut_hz, self.sample_rate_hz);
+            self.high_cut_r
+                .set_lowpass(high_cut_hz, self.sample_rate_hz);
+            self.last_high_cut_hz = high_cut_hz;
+        }
 
         let shaped_l = self.high_cut_l.process(self.low_cut_l.process(raw_wet_l));
         let shaped_r = self.high_cut_r.process(self.low_cut_r.process(raw_wet_r));

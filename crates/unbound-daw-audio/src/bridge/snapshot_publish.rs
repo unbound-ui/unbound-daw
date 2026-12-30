@@ -153,5 +153,14 @@ impl AudioRenderProcessor {
         self.active_voices = active_voices;
         self.last_snapshot = snapshot;
         self.snapshot_tx.write(snapshot);
+
+        if let Some(active) = self.active_plan.as_deref() {
+            for (track_id, gr_db) in active.track_gain_reductions().take(MAX_METER_TRACKS) {
+                self.telemetry_fft_tx
+                    .report_track_gain_reduction(track_id.get(), gr_db);
+            }
+        }
+        self.telemetry_fft_tx
+            .push_stereo_slices(&out.left[..BLOCK_FRAMES], &out.right[..BLOCK_FRAMES]);
     }
 }

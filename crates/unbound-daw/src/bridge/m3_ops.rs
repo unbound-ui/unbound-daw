@@ -53,8 +53,9 @@ pub struct M3BridgeState {
 
 impl Default for M3BridgeState {
     fn default() -> Self {
-        let preset_catalog =
-            PresetCatalog::with_builtins().unwrap_or_else(|_| PresetCatalog::new());
+        let preset_catalog = PresetCatalog::with_factory_m7()
+            .or_else(|_| PresetCatalog::with_builtins())
+            .unwrap_or_else(|_| PresetCatalog::new());
         let active_preset_id = preset_catalog
             .list_all()
             .first()

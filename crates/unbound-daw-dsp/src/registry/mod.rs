@@ -1,4 +1,5 @@
 mod fx;
+mod fx_m7;
 mod fx_spatial;
 mod instruments;
 mod instruments_ext;
@@ -10,6 +11,18 @@ use unbound_daw_core::patch::{
     FiniteF64, NodeKindId, NodeRegistry, NodeSpec, NonEmptyString, ParamKey, ParamSpec, ParamValue,
     PortDirection, PortKind, PortName, PortSpec, StaticNodeRegistry,
 };
+
+use crate::nodes::drum_designer::build_drum_designer_descriptor;
+use crate::nodes::fm_synth::build_synth_fm4_descriptor;
+use crate::nodes::granular::build_synth_granular_descriptor;
+use crate::nodes::phys_model::build_synth_phys_model_descriptor;
+use crate::nodes::wavetable::build_synth_wavetable_descriptor;
+
+pub use crate::nodes::drum_designer::NODE_KIND_DRUM_DESIGNER;
+pub use crate::nodes::fm_synth::NODE_KIND_SYNTH_FM4;
+pub use crate::nodes::granular::NODE_KIND_SYNTH_GRANULAR;
+pub use crate::nodes::phys_model::NODE_KIND_SYNTH_PHYS_MODEL;
+pub use crate::nodes::wavetable::NODE_KIND_SYNTH_WAVETABLE;
 
 pub const NODE_KIND_OUTPUT: &str = "output";
 pub const NODE_KIND_SYNTH_POLY: &str = "synth.poly";
@@ -27,12 +40,23 @@ pub const NODE_KIND_FX_STEREO_DELAY: &str = "fx.stereo_delay";
 pub const NODE_KIND_FX_STEREO_CHORUS: &str = "fx.stereo_chorus";
 pub const NODE_KIND_FX_STEREO_IMAGER: &str = "fx.stereo_imager";
 pub const NODE_KIND_FX_REVERB: &str = "fx.reverb";
+pub const NODE_KIND_FX_TAPE_DELAY: &str = "fx.tape_delay";
+pub const NODE_KIND_FX_CHORUS_ENSEMBLE: &str = "fx.chorus_ensemble";
+pub const NODE_KIND_FX_STEREO_FLANGER: &str = "fx.stereo_flanger";
+pub const NODE_KIND_FX_MULTI_PHASER: &str = "fx.multi_phaser";
+pub const NODE_KIND_FX_REVERB_SUITE: &str = "fx.reverb_suite";
+pub const NODE_KIND_FX_MULTIBAND_COMP: &str = "fx.multiband_comp";
+pub const NODE_KIND_FX_TRANSIENT_SHAPER: &str = "fx.transient_shaper";
+pub const NODE_KIND_FX_MID_SIDE_EQ: &str = "fx.mid_side_eq";
+pub const NODE_KIND_FX_ANALOG_SATURATOR: &str = "fx.analog_saturator";
+pub const NODE_KIND_FX_LOFI_BITCRUSHER: &str = "fx.lofi_bitcrusher";
+pub const NODE_KIND_FX_PITCH_CORRECT: &str = "fx.pitch_correct";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 16] = [
+const ALL_NODE_KINDS: [&str; 32] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -49,6 +73,22 @@ const ALL_NODE_KINDS: [&str; 16] = [
     NODE_KIND_FX_STEREO_CHORUS,
     NODE_KIND_FX_STEREO_IMAGER,
     NODE_KIND_FX_REVERB,
+    NODE_KIND_SYNTH_WAVETABLE,
+    NODE_KIND_SYNTH_FM4,
+    NODE_KIND_SYNTH_GRANULAR,
+    NODE_KIND_SYNTH_PHYS_MODEL,
+    NODE_KIND_DRUM_DESIGNER,
+    NODE_KIND_FX_TAPE_DELAY,
+    NODE_KIND_FX_CHORUS_ENSEMBLE,
+    NODE_KIND_FX_STEREO_FLANGER,
+    NODE_KIND_FX_MULTI_PHASER,
+    NODE_KIND_FX_REVERB_SUITE,
+    NODE_KIND_FX_MULTIBAND_COMP,
+    NODE_KIND_FX_TRANSIENT_SHAPER,
+    NODE_KIND_FX_MID_SIDE_EQ,
+    NODE_KIND_FX_ANALOG_SATURATOR,
+    NODE_KIND_FX_LOFI_BITCRUSHER,
+    NODE_KIND_FX_PITCH_CORRECT,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -144,6 +184,22 @@ impl DspNodeRegistry {
             fx_spatial::build_stereo_chorus_descriptor(),
             fx_spatial::build_stereo_imager_descriptor(),
             fx_spatial::build_reverb_descriptor(),
+            build_synth_wavetable_descriptor(),
+            build_synth_fm4_descriptor(),
+            build_synth_granular_descriptor(),
+            build_synth_phys_model_descriptor(),
+            build_drum_designer_descriptor(),
+            fx_m7::build_tape_delay_descriptor(),
+            fx_m7::build_chorus_ensemble_descriptor(),
+            fx_m7::build_stereo_flanger_descriptor(),
+            fx_m7::build_multi_phaser_descriptor(),
+            fx_m7::build_reverb_suite_descriptor(),
+            fx_m7::build_multiband_comp_descriptor(),
+            fx_m7::build_transient_shaper_descriptor(),
+            fx_m7::build_mid_side_eq_descriptor(),
+            fx_m7::build_analog_saturator_descriptor(),
+            fx_m7::build_lofi_bitcrusher_descriptor(),
+            fx_m7::build_pitch_correct_descriptor(),
         ]
         .into_iter()
         .flatten()
@@ -152,6 +208,10 @@ impl DspNodeRegistry {
             descriptors.insert(desc.kind.clone(), desc);
         }
         Self { inner, descriptors }
+    }
+
+    pub fn default_registry() -> Self {
+        Self::new()
     }
 
     pub const fn node_kinds() -> &'static [&'static str] {

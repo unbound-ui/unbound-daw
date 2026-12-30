@@ -368,3 +368,182 @@ fn m7_acoustic_gates_spectrum_correlation_lufs_and_track_gr() {
         assert!(create_telemetry_fft_channel(bad_tau).is_err());
     }
 }
+
+#[test]
+fn m7_wave3_audio_bridge_mounts_telemetry_fft_and_enum_index_zero_alloc() {
+    use std::collections::BTreeMap;
+    use unbound_daw_audio::{BridgeConfig, EngineCommand, create_audio_bridge};
+    use unbound_daw_core::id::{ClipId, NoteId, PatchEdgeId, PatchNodeId, TrackId};
+    use unbound_daw_core::model::{
+        BusTarget, GainDb, MidiClip, MidiNote, MidiPitch, MidiVelocity, Pan, Project, Track,
+    };
+    use unbound_daw_core::patch::{
+        FiniteF64, NodeKindId, NonEmptyString, ParamKey, ParamValue, PatchEdge, PatchGraph,
+        PatchNode, PortName, PortRef,
+    };
+    use unbound_daw_core::timebase::{
+        BeatUnit, BpmMilli, Tick, TickDuration, TimeSignature, Timebase,
+    };
+    use unbound_daw_dsp::{
+        BlockOutput, CompiledRenderPlan, DspNodeRegistry, NODE_KIND_FX_MULTIBAND_COMP,
+        NODE_KIND_FX_REVERB_SUITE, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_LEAD, PORT_AUDIO_IN,
+        PORT_AUDIO_OUT, RenderSeed, param_key_hash,
+    };
+
+    let sr = sr_48k();
+    let registry = DspNodeRegistry::new();
+    let tb = Timebase::new(
+        BpmMilli::new(120_000).unwrap(),
+        TimeSignature::new(4, BeatUnit::Quarter).unwrap(),
+    );
+    let mut project = Project::new(NonEmptyString::new("M7AudioBridgeTest").unwrap(), tb);
+
+    let mut graph = PatchGraph::new(PatchNode {
+        id: PatchNodeId::new(4),
+        kind: NodeKindId::new(NODE_KIND_OUTPUT).unwrap(),
+        bypass: false,
+        params: BTreeMap::new(),
+        extra_fields: BTreeMap::new(),
+    });
+    graph.nodes.insert(
+        PatchNodeId::new(1),
+        PatchNode {
+            id: PatchNodeId::new(1),
+            kind: NodeKindId::new(NODE_KIND_SYNTH_LEAD).unwrap(),
+            bypass: false,
+            params: BTreeMap::new(),
+            extra_fields: BTreeMap::new(),
+        },
+    );
+    let mut mb_params = BTreeMap::new();
+    mb_params.insert(
+        ParamKey::new("low_threshold_db").unwrap(),
+        ParamValue::Float(FiniteF64::new(-40.0).unwrap()),
+    );
+    mb_params.insert(
+        ParamKey::new("mid_threshold_db").unwrap(),
+        ParamValue::Float(FiniteF64::new(-40.0).unwrap()),
+    );
+    mb_params.insert(
+        ParamKey::new("high_threshold_db").unwrap(),
+        ParamValue::Float(FiniteF64::new(-40.0).unwrap()),
+    );
+    graph.nodes.insert(
+        PatchNodeId::new(2),
+        PatchNode {
+            id: PatchNodeId::new(2),
+            kind: NodeKindId::new(NODE_KIND_FX_MULTIBAND_COMP).unwrap(),
+            bypass: false,
+            params: mb_params,
+            extra_fields: BTreeMap::new(),
+        },
+    );
+    graph.nodes.insert(
+        PatchNodeId::new(3),
+        PatchNode {
+            id: PatchNodeId::new(3),
+            kind: NodeKindId::new(NODE_KIND_FX_REVERB_SUITE).unwrap(),
+            bypass: false,
+            params: BTreeMap::new(),
+            extra_fields: BTreeMap::new(),
+        },
+    );
+    for (eid, from, to) in [(1, 1, 2), (2, 2, 3), (3, 3, 4)] {
+        graph.edges.insert(
+            PatchEdgeId::new(eid),
+            PatchEdge {
+                id: PatchEdgeId::new(eid),
+                from: PortRef {
+                    node_id: PatchNodeId::new(from),
+                    port: PortName::new(PORT_AUDIO_OUT).unwrap(),
+                },
+                to: PortRef {
+                    node_id: PatchNodeId::new(to),
+                    port: PortName::new(PORT_AUDIO_IN).unwrap(),
+                },
+                extra_fields: BTreeMap::new(),
+            },
+        );
+    }
+
+    let mut notes = BTreeMap::new();
+    notes.insert(
+        NoteId::new(1),
+        MidiNote {
+            id: NoteId::new(1),
+            start_offset: Tick::ZERO,
+            duration: TickDuration::new(960 * 4).unwrap(),
+            pitch: MidiPitch::new(60).unwrap(),
+            velocity: MidiVelocity::new(118).unwrap(),
+            extra_fields: BTreeMap::new(),
+        },
+    );
+    let mut clips = BTreeMap::new();
+    clips.insert(
+        ClipId::new(1),
+        MidiClip {
+            id: ClipId::new(1),
+            name: NonEmptyString::new("LeadClip").unwrap(),
+            start: Tick::ZERO,
+            duration: TickDuration::new(960 * 4).unwrap(),
+            notes,
+            extra_fields: BTreeMap::new(),
+        },
+    );
+    project.tracks.insert(
+        TrackId::new(1),
+        Track {
+            id: TrackId::new(1),
+            name: NonEmptyString::new("Lead").unwrap(),
+            color_index: 0,
+            gain_db: GainDb::new(0.0).unwrap(),
+            pan: Pan::new(0.0).unwrap(),
+            mute: false,
+            solo: false,
+            record_arm: Default::default(),
+            output_target: BusTarget::Master,
+            sends: BTreeMap::new(),
+            patch: graph,
+            clips,
+            audio_clips: BTreeMap::new(),
+            freeze_state: Default::default(),
+            extra_fields: BTreeMap::new(),
+        },
+    );
+    project.id_allocator.ensure_above(10_000).unwrap();
+
+    let project_arc = Arc::new(project);
+    let plan = CompiledRenderPlan::compile(&project_arc, sr, RenderSeed::new(77), &registry)
+        .expect("compile plan");
+    let (mut controller, mut processor) = create_audio_bridge(sr, BridgeConfig::standard());
+    assert!(controller.push_plan(Box::new(plan)).is_ok());
+
+    assert!(controller.send_command(EngineCommand::Play).is_ok());
+    assert!(
+        controller
+            .send_command(EngineCommand::SetNodeEnumIndex {
+                node_id: PatchNodeId::new(3),
+                param_hash: param_key_hash("algorithm"),
+                index: 1,
+            })
+            .is_ok()
+    );
+
+    let mut block = BlockOutput::zeroed();
+    assert_no_alloc(|| {
+        for _ in 0..80 {
+            processor.process_block(&mut block);
+        }
+    });
+
+    assert!(controller.telemetry_fft_updated());
+    let snap = controller.latest_telemetry_fft_snapshot();
+    assert!(snap.sequence > 0);
+    assert!(snap.loudness.momentary_lufs.is_finite());
+    assert!(snap.phase_correlation.is_finite());
+    assert!(snap.active_spectrum_dbfs().iter().all(|v| v.is_finite()));
+    let gr = snap
+        .track_gain_reduction(1)
+        .expect("track 1 GR published via bridge");
+    assert!(gr.gain_reduction_db.is_finite() && gr.gain_reduction_db < 0.0);
+}

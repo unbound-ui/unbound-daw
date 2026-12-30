@@ -1,9 +1,10 @@
 use serde_json::json;
-use unbound_app::prelude::{AppEvent, AppRuntime, DirtyFlags, ui_key};
+use unbound_app::prelude::{AppEvent, AppRuntime, DirtyFlags};
 use unbound_daw::app::DawApp;
 use unbound_daw::bridge::{ShellEngineBridge, UiEngineBridge};
 use unbound_daw::config::LaunchConfig;
 use unbound_daw::views::DawAction;
+use unbound_daw::views::content_browser::types::indexed_key;
 use unbound_daw::views::perf_export_hud::{ExportProgressState, PerfExportHudAction};
 use unbound_daw::views::viewmodel::WorkspaceAction;
 use unbound_daw_core::id::TrackId;
@@ -110,14 +111,14 @@ fn preset_browser_row_load_dispatches_load_m3_preset_action() {
         let (app, state) = runtime.application_and_state_mut();
         app.execute_control(state, "daw.m3.presets.open", &json!({}))
             .expect("open preset browser");
-        let presets = app.workspace().preset_browser.filtered_presets();
-        assert!(presets.len() >= 2);
-        presets[1].id.as_str().to_string()
+        let items = app.workspace().content_browser.filtered_items();
+        assert!(items.len() >= 2);
+        items[1].id.clone()
     };
     runtime.invalidate();
     let _ = runtime.frame(0.016);
 
-    let btn_key = ui_key!("daw_preset_load_btn") ^ 2;
+    let btn_key = indexed_key("daw_cb_item_load_btn", 2);
     let _ = runtime.dispatch(AppEvent::Click {
         node: btn_key,
         pos: Vec2::new(10.0, 10.0),

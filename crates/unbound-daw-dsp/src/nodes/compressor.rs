@@ -47,6 +47,7 @@ pub struct Compressor {
     mix: ParamSmoother,
     env_db: f64,
     rms_sq: f64,
+    last_gain_reduction_db: f32,
 }
 
 impl Compressor {
@@ -70,7 +71,12 @@ impl Compressor {
             mix: ParamSmoother::new(params.mix.clamp(0.0, 1.0), 8.0, sample_rate_hz),
             env_db: -96.0,
             rms_sq: 0.0,
+            last_gain_reduction_db: 0.0,
         }
+    }
+
+    pub const fn gain_reduction_db(&self) -> f32 {
+        self.last_gain_reduction_db
     }
 
     pub fn set_float_param_by_hash(&mut self, param_hash: u64, value: f64) -> bool {
@@ -124,6 +130,7 @@ impl Compressor {
         let attack_coef = (-1.0 / (self.attack_ms.max(0.5) * 0.001 * sr).max(1.0)).exp();
         let release_coef = (-1.0 / (self.release_ms.max(10.0) * 0.001 * sr).max(1.0)).exp();
         let rms_coef = (-1.0 / (0.005 * sr).max(1.0)).exp();
+        let mut max_reduction_db = 0.0_f64;
 
         for i in start..end {
             let threshold_db = self.threshold_db.next();
@@ -154,6 +161,9 @@ impl Compressor {
 
             let over_db = self.env_db - threshold_db;
             let reduction_db = compute_gain_reduction_db(over_db, ratio, knee_db);
+            if reduction_db > max_reduction_db {
+                max_reduction_db = reduction_db;
+            }
             let gain = 10.0_f64.powf(-reduction_db / 20.0) * makeup;
 
             let wet_l = xl * gain;
@@ -161,6 +171,7 @@ impl Compressor {
             out_l[i] = xl * dry + wet_l * mix;
             out_r[i] = xr * dry + wet_r * mix;
         }
+        self.last_gain_reduction_db = -(max_reduction_db as f32);
     }
 }
 

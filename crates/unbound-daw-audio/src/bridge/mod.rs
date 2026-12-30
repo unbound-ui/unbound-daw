@@ -9,6 +9,7 @@ use unbound_daw_dsp::BLOCK_FRAMES;
 
 use crate::rt_budget::{RealtimePerfSnapshot, StreamBufferConfig, create_telemetry_channel};
 use crate::snapshot::EngineSnapshot;
+use crate::telemetry_fft::{TelemetryFftConfig, create_telemetry_fft_channel};
 
 pub use controller::AudioEngineController;
 pub use processor::AudioRenderProcessor;
@@ -71,6 +72,9 @@ pub fn create_audio_bridge(
     let initial_perf = RealtimePerfSnapshot::initial(rt_config);
     let (perf_tx, perf_rx) =
         create_telemetry_channel(initial_perf, 1).expect("decimation 1 is valid");
+    let (telemetry_fft_tx, telemetry_fft_rx) =
+        create_telemetry_fft_channel(TelemetryFftConfig::new(sample_rate))
+            .expect("default telemetry fft config is valid");
 
     let controller = AudioEngineController::new(
         plan_tx,
@@ -80,6 +84,7 @@ pub fn create_audio_bridge(
         cmd_tx,
         snapshot_rx,
         perf_rx,
+        telemetry_fft_rx,
     );
 
     let processor = AudioRenderProcessor::new(
@@ -92,6 +97,7 @@ pub fn create_audio_bridge(
         cmd_rx,
         snapshot_tx,
         perf_tx,
+        telemetry_fft_tx,
         initial_snapshot,
     );
 

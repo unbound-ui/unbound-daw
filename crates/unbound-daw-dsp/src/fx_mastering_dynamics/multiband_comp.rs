@@ -3,7 +3,7 @@ use std::f64::consts::FRAC_1_SQRT_2;
 use serde::{Deserialize, Serialize};
 
 use crate::fx_mastering_dynamics::common::{
-    Biquad, DEFAULT_SMOOTHING_TAU_MS, Lr4Pair, db_to_linear, linear_to_db, sanitize_sample,
+    Biquad, DEFAULT_SMOOTHING_TAU_MS, Lr4Pair, db_to_linear, linear_to_db, sanitize_sample_f64,
     time_constant_coeff, validate_finite_range, validate_freq_below_nyquist, validate_sample_rate,
     validate_stereo_io, validate_stereo_slices,
 };
@@ -499,9 +499,9 @@ impl MultibandCompressor {
     }
 
     #[inline]
-    pub fn process_frame(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
-        let dry_l = sanitize_sample(in_l);
-        let dry_r = sanitize_sample(in_r);
+    pub fn process_frame_f64(&mut self, in_l: f64, in_r: f64) -> (f64, f64) {
+        let dry_l = sanitize_sample_f64(in_l);
+        let dry_r = sanitize_sample_f64(in_r);
 
         let depth = self.ott_depth.next();
         let out_gain = db_to_linear(self.output_gain_db.next());
@@ -526,6 +526,12 @@ impl MultibandCompressor {
 
         let out_l = flush_denormal((dry_l * (1.0 - mix) + wet_l * mix) * out_gain);
         let out_r = flush_denormal((dry_r * (1.0 - mix) + wet_r * mix) * out_gain);
+        (out_l, out_r)
+    }
+
+    #[inline]
+    pub fn process_frame(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
+        let (out_l, out_r) = self.process_frame_f64(f64::from(in_l), f64::from(in_r));
         (out_l as f32, out_r as f32)
     }
 

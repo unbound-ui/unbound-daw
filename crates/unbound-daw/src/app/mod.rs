@@ -50,6 +50,7 @@ pub struct DawApp {
     pub(crate) viewport: Vec2,
     pub(crate) diff_ghost_hidden: bool,
     pub(crate) startup_notice: Option<String>,
+    pub(crate) audition_note: Option<(usize, u8)>,
 }
 
 impl DawApp {
@@ -121,6 +122,7 @@ impl DawApp {
             viewport: Vec2::new(init_w, init_h),
             diff_ghost_hidden: false,
             startup_notice: None,
+            audition_note: None,
         }
     }
 

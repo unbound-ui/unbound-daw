@@ -13,6 +13,7 @@ use crate::control::{DawControlCapabilityProvider, resolve_capability_expected_r
 use crate::views::audio_widgets::AudioWidgetAction;
 use crate::views::collab_proposal_review::ProposalReviewAction;
 use crate::views::command_palette::CommandPaletteAction;
+use crate::views::content_browser::ContentBrowserAction;
 use crate::views::dsp_curves::DspCurvesAction;
 use crate::views::freeze_panel::FreezePanelAction;
 use crate::views::hardware_prefs::HardwarePrefsViewAction;
@@ -179,6 +180,10 @@ impl Application for DawApp {
             }
             if let Some(action) = event.action::<ProposalReviewAction>(ctx) {
                 let dirty = self.apply_collab_proposal_review_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<ContentBrowserAction>(ctx) {
+                let dirty = self.apply_content_browser_action(state, action);
                 return EventOutcome::new(dirty);
             }
             if let Some(dirty) = self.handle_tempo_track_click(state, node) {
