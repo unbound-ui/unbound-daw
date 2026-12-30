@@ -1707,6 +1707,7 @@ pub mod vocal_pitch_blob_canvas_ui;
 pub mod vocal_pitch_harmony_studio_ui;
 
 pub mod epno_pickup_action_canvas_ui;
+pub mod epno_voicing_console_ui;
 pub mod fm_mseg_operator_console_ui;
 pub mod mod_fx_routing_console_ui;
 pub mod multiband_exciter_canvas_ui;
