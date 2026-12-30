@@ -157,6 +157,7 @@ pub struct ControlInspectSummary {
     pub drum_trigger_studio_drawer_active: bool,
     pub dj_stem_studio_drawer_active: bool,
     pub multiband_saturator_drawer_active: bool,
+    pub vocoder_studio_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub perf_cpu_load_pct: f32,
@@ -293,6 +294,7 @@ impl ControlInspectSummary {
             drum_trigger_studio_drawer_active: false,
             dj_stem_studio_drawer_active: false,
             multiband_saturator_drawer_active: false,
+            vocoder_studio_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             perf_cpu_load_pct: 0.0,
@@ -359,6 +361,7 @@ impl ControlInspectSummary {
         summary.dj_stem_studio_drawer_active = workspace.layout.dj_stem_studio_drawer_active;
         summary.multiband_saturator_drawer_active =
             workspace.layout.multiband_saturator_drawer_active;
+        summary.vocoder_studio_drawer_active = workspace.layout.vocoder_studio_drawer_active;
         summary.preset_browser_active = workspace.layout.preset_browser_active;
         summary.perf_export_drawer_active = workspace.layout.perf_export_drawer_active;
         summary.perf_cpu_load_pct = workspace.perf_export_hud.telemetry.cpu_load_percent;
@@ -405,6 +408,8 @@ impl ControlInspectSummary {
             "dj_stem_studio".to_string()
         } else if workspace.layout.multiband_saturator_drawer_active {
             "multiband_saturator_studio".to_string()
+        } else if workspace.layout.vocoder_studio_drawer_active {
+            "vocoder_studio".to_string()
         } else if workspace.layout.preset_browser_active {
             "preset_library".to_string()
         } else if workspace.layout.perf_export_drawer_active {

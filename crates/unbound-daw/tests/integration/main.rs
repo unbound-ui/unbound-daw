@@ -63,3 +63,4 @@ mod w2_spatial_reverb_integration;
 mod w2_spectral_dynamics_studio_e2e;
 mod w2_tape_console_studio_e2e;
 mod w2_vocal_pitch_harmony_studio_e2e;
+mod w2_vocoder_studio_e2e;

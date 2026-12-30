@@ -1,3 +1,4 @@
+use crate::channel_vocoder_talkbox_dsp::DspVocoderParams;
 use crate::fx_delay_mod::{
     ChorusVoiceCount, DelayRoutingMode, DelaySyncMode, FeedbackPolarity, FlangerMode,
     InterpolationMode, MultiStagePhaser, MultiStagePhaserConfig, NoteDivision, PhaserStages,
@@ -17,6 +18,9 @@ use crate::fx_reverb_suite::{
 use crate::granular_morph_dsp::{GrainWindowKind, GranularMorphDspConfig, GranularMorphParamBlock};
 use crate::multiband_adaa_saturator_dsp::{
     DspAdaaOrder, DspCrossoverMode, DspSaturatorParams, DspTopology,
+};
+use crate::nodes::channel_vocoder_studio_adapter::{
+    ChannelVocoderStudioNodeState, dsp_carrier_from_u8, dsp_mode_from_u8, dsp_sibilance_from_u8,
 };
 use crate::nodes::dj_stem_studio::DjStemStudioProcessor;
 use crate::nodes::drum_designer::{DrumDesigner, DrumDesignerParams, DrumRoundRobinMode};
@@ -54,9 +58,9 @@ use crate::tape_console_dsp::{
 use crate::vocal_formant_psola_dsp::VocalFormantPsolaParams;
 use crate::{
     DspError, NODE_KIND_DRUM_DESIGNER, NODE_KIND_DRUM_KIT, NODE_KIND_FX_ANALOG_SATURATOR,
-    NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_DJ_STEM_STUDIO,
-    NODE_KIND_FX_DRUM_TRIGGER_STUDIO, NODE_KIND_FX_LOFI_BITCRUSHER, NODE_KIND_FX_MID_SIDE_EQ,
-    NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
+    NODE_KIND_FX_CHANNEL_VOCODER_STUDIO, NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR,
+    NODE_KIND_FX_DJ_STEM_STUDIO, NODE_KIND_FX_DRUM_TRIGGER_STUDIO, NODE_KIND_FX_LOFI_BITCRUSHER,
+    NODE_KIND_FX_MID_SIDE_EQ, NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
     NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO, NODE_KIND_FX_MULTITAP_BBD_MOD,
     NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB,
     NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO,
@@ -985,6 +989,9 @@ pub(super) fn build_node_processor(
         NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO => {
             build_multiband_saturator_node(node, sample_rate_hz)
         }
+        NODE_KIND_FX_CHANNEL_VOCODER_STUDIO => {
+            build_channel_vocoder_studio_node(node, sample_rate_hz)
+        }
         NODE_KIND_FX_LOFI_BITCRUSHER => {
             let cfg = LoFiBitcrusherConfig {
                 bit_depth: param_float(node, "bit_depth", 12.0)?,
@@ -1251,4 +1258,67 @@ fn build_multiband_saturator_node(
     let bypass = param_bool(node, "bypass", false)?;
     let state = MultibandSaturatorNodeState::new(sample_rate_hz, params, bypass);
     Ok(NodeProcessor::MultibandSaturatorStudio(Box::new(state)))
+}
+
+#[inline(never)]
+fn build_channel_vocoder_studio_node(
+    node: &PatchNode,
+    sample_rate_hz: f64,
+) -> Result<NodeProcessor, DspError> {
+    let params = DspVocoderParams {
+        mode: dsp_mode_from_u8(
+            param_float(node, "engine_mode", 1.0)?
+                .round()
+                .clamp(0.0, 3.0) as u8,
+        ),
+        active_bands: param_float(node, "active_bands", 16.0)?
+            .round()
+            .clamp(8.0, 32.0) as usize,
+        scale_mode: param_float(node, "scale_mode", 2.0)?
+            .round()
+            .clamp(0.0, 2.0) as u8,
+        min_hz: param_float(node, "min_hz", 80.0)?.clamp(40.0, 500.0) as f32,
+        max_hz: param_float(node, "max_hz", 12_000.0)?.clamp(2000.0, 16_000.0) as f32,
+        env_attack_ms: param_float(node, "env_attack_ms", 8.0)?.clamp(0.5, 80.0) as f32,
+        env_release_ms: param_float(node, "env_release_ms", 60.0)?.clamp(5.0, 400.0) as f32,
+        formant_shift_semitones: param_float(node, "formant_shift_semitones", 0.0)?
+            .clamp(-12.0, 12.0) as f32,
+        bandwidth_scale: param_float(node, "bandwidth_scale", 1.0)?.clamp(0.25, 2.0) as f32,
+        freeze_enabled: param_bool(node, "freeze_enabled", false)?,
+        lpc_order: param_float(node, "lpc_order", 12.0)?
+            .round()
+            .clamp(8.0, 16.0) as usize,
+        sibilance_mode: dsp_sibilance_from_u8(
+            param_float(node, "sibilance_mode", 1.0)?
+                .round()
+                .clamp(0.0, 2.0) as u8,
+        ),
+        sibilance_sensitivity: param_float(node, "sibilance_sensitivity", 0.5)?.clamp(0.0, 1.0)
+            as f32,
+        sibilance_level_linear: param_float(node, "sibilance_level_linear", 0.35)?.clamp(0.0, 2.0)
+            as f32,
+        carrier_source: dsp_carrier_from_u8(
+            param_float(node, "carrier_source", 0.0)?
+                .round()
+                .clamp(0.0, 4.0) as u8,
+        ),
+        carrier_octave_shift: param_float(node, "carrier_octave_shift", 0.0)?
+            .round()
+            .clamp(-2.0, 2.0) as i8,
+        carrier_detune_cents: param_float(node, "carrier_detune_cents", 12.0)?.clamp(0.0, 50.0)
+            as f32,
+        carrier_pulse_width: param_float(node, "carrier_pulse_width", 0.5)?.clamp(0.05, 0.95)
+            as f32,
+        carrier_stereo_spread: param_float(node, "carrier_stereo_spread", 0.5)?.clamp(0.0, 1.0)
+            as f32,
+        carrier_chord_hold: param_bool(node, "carrier_chord_hold", false)?,
+        carrier_level_linear: param_float(node, "carrier_level_linear", 0.8)?.clamp(0.0, 2.0)
+            as f32,
+        dry_wet_mix: param_mix(node, 1.0)? as f32,
+        output_trim_linear: param_float(node, "output_trim_linear", 1.0)?.clamp(0.0, 2.0) as f32,
+        ..DspVocoderParams::default()
+    };
+    let bypass = param_bool(node, "bypass", false)?;
+    let state = ChannelVocoderStudioNodeState::new(sample_rate_hz, params, bypass);
+    Ok(NodeProcessor::ChannelVocoderStudio(Box::new(state)))
 }
