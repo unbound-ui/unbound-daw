@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::acoustic::calibration::{GateTier, finding_tier};
+
 pub const SILENCE_DBFS: f64 = -144.0;
 pub const DEFAULT_MIN_RMS_DBFS: f64 = -60.0;
 pub const DEFAULT_MAX_DC_OFFSET: f64 = 0.02;
@@ -105,8 +107,25 @@ pub struct DetailedAcousticReport {
 pub enum AcousticGateProfile {
     #[default]
     CleanMix,
+    StreamingMaster,
+    ClubEdmMaster,
+    LofiSaturated,
+    AmbientCinematic,
+    SoloStemPercussion,
     SaturatedSoundDesign,
     Custom,
+}
+
+impl AcousticGateProfile {
+    pub const ALL_CALIBRATED: [Self; 7] = [
+        Self::CleanMix,
+        Self::StreamingMaster,
+        Self::ClubEdmMaster,
+        Self::LofiSaturated,
+        Self::AmbientCinematic,
+        Self::SoloStemPercussion,
+        Self::Custom,
+    ];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -163,6 +182,12 @@ pub struct GateFinding {
     pub message: String,
 }
 
+impl GateFinding {
+    pub fn tier(&self) -> GateTier {
+        finding_tier(self)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AcousticGateVerdict {
     pub status: GateVerdictStatus,
@@ -173,5 +198,18 @@ pub struct AcousticGateVerdict {
 impl AcousticGateVerdict {
     pub const fn passed(&self) -> bool {
         !matches!(self.status, GateVerdictStatus::Fail)
+    }
+
+    pub fn has_tier0_safety_failure(&self) -> bool {
+        self.findings.iter().any(|finding| {
+            finding.severity == GateFindingSeverity::Fail
+                && finding.tier() == GateTier::Tier0PhysicalSafety
+        })
+    }
+
+    pub fn has_warnings(&self) -> bool {
+        self.findings
+            .iter()
+            .any(|finding| finding.severity == GateFindingSeverity::Warning)
     }
 }
