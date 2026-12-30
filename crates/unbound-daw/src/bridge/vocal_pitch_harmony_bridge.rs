@@ -1,19 +1,29 @@
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 
 use unbound_daw_core::id::TrackId;
+use unbound_daw_core::vocal_harmony_model::{MAX_HARMONY_VOICES, VocalHarmonyStudioState};
 use unbound_daw_core::vocal_pitch_blob_model::{
     DEFAULT_MAJOR_SCALE_MASK_12, HarmonyVoiceSlotConfig, MAX_Q12, VOCAL_HARMONY_VOICE_COUNT,
     VocalPitchBlob, VocalPitchHarmonyDocument,
 };
+use unbound_daw_dsp::RenderSeed;
 use unbound_daw_dsp::vocal_formant_psola_dsp::{
     FORMANT_ENVELOPE_BINS, HarmonyVoiceDspParams, VOCAL_PSOLA_VOICE_COUNT, VocalFormantPsolaEngine,
     VocalFormantPsolaParams, VocalFormantTelemetry,
 };
+use unbound_daw_dsp::vocal_harmony_engine_dsp::{
+    BreathProtectionConfig, HumanizeConfig, VocalHarmonyConfig, VocalHarmonyTelemetrySnapshot,
+    VoiceParams,
+};
 
+use crate::views::vocal_choir_stage_ui::{
+    VocalChoirStageAction, VocalChoirStageUiState, apply_stage_action,
+};
 use crate::views::vocal_harmony_console_ui::{
     ConsoleScalePreset, VOCAL_CONSOLE_VOICE_COUNT, VocalHarmonyConsoleAction,
     VocalHarmonyConsoleState, apply_console_action,
 };
+use crate::views::vocal_harmony_mixer_ui::{VocalHarmonyMixerAction, VocalHarmonyMixerState};
 use crate::views::vocal_pitch_blob_canvas_ui::{
     BlobCanvasItem, HarmonyOverlayBlob, VocalPitchBlobCanvasAction, VocalPitchBlobCanvasState,
     apply_vocal_pitch_blob_action,
@@ -554,4 +564,151 @@ pub fn dispatch_harmony_console_action_bridged(
             .or_else(|| list.first())
     });
     bridge.publish_document(doc, active_blob);
+}
+
+#[must_use]
+pub fn build_choir_dsp_config_from_studio_state(
+    studio: &VocalHarmonyStudioState,
+    lead_reference_midi: u8,
+) -> VocalHarmonyConfig {
+    let wet = (f64::from(studio.dry_wet_q12) / 4096.0).clamp(0.0, 1.0);
+    let dry = if studio.lead_dry_passthrough {
+        1.0
+    } else {
+        (1.0 - wet).clamp(0.0, 1.0)
+    };
+    let mut config = VocalHarmonyConfig {
+        dry_mix: dry,
+        wet_mix: wet,
+        lead_dry_protect: studio.lead_dry_passthrough,
+        breath_protection: BreathProtectionConfig {
+            enabled: studio.breath_protection.enabled,
+            sibilance_bypass_amount: (f64::from(studio.breath_protection.sibilance_bypass_q8)
+                / 255.0)
+                .clamp(0.0, 1.0),
+            sibilance_threshold: 0.32,
+            breath_floor_dbfs: f64::from(studio.breath_protection.breath_floor_dbfs_q8) / 256.0,
+            unvoiced_dry_mix: (f64::from(studio.breath_protection.unvoiced_dry_mix_q8) / 255.0)
+                .clamp(0.0, 1.0),
+        },
+        humanize: HumanizeConfig {
+            pitch_cents_spread: f64::from(studio.humanize.pitch_cents_spread),
+            timing_ms_spread: f64::from(studio.humanize.timing_ms_spread),
+            formant_drift_cents: f64::from(studio.humanize.formant_drift_cents),
+            mod_rate_hz: 0.85,
+            seed: RenderSeed::new(studio.humanize.seed),
+        },
+        ..VocalHarmonyConfig::default()
+    };
+
+    for (slot, dst) in config
+        .voices
+        .iter_mut()
+        .enumerate()
+        .take(MAX_HARMONY_VOICES)
+    {
+        let slot_u8 = slot as u8;
+        if let Some(src) = studio.voice(slot_u8) {
+            let target_midi = (i16::from(lead_reference_midi) + i16::from(src.interval_semitones))
+                .clamp(0, 127) as u8;
+            *dst = VoiceParams {
+                enabled: src.enabled,
+                mute: src.mute,
+                solo: src.solo,
+                pitch_shift_cents: f64::from(src.interval_semitones) * 100.0
+                    + f64::from(src.detune_cents),
+                formant_shift_cents: f64::from(src.formant_shift_cents),
+                throat_length_ratio: f64::from(src.throat_ratio_f32()),
+                pan: f64::from(src.pan_f32()),
+                depth: f64::from(src.depth_f32()),
+                gain_db: f64::from(src.gain_dbfs_f32()),
+                micro_delay_ms: f64::from(src.micro_delay_ms_f32()),
+                target_midi_note: target_midi,
+            };
+        } else {
+            dst.enabled = false;
+        }
+    }
+
+    config.normalized()
+}
+
+pub fn sync_choir_views_from_studio_state(
+    studio: &VocalHarmonyStudioState,
+    telemetry: &VocalHarmonyTelemetrySnapshot,
+    choir_stage: &mut VocalChoirStageUiState,
+    choir_mixer: &mut VocalHarmonyMixerState,
+) {
+    let theme_id = choir_stage.theme_id;
+    let selected = choir_stage.selected_voice_slot;
+    choir_mixer.studio = studio.clamped();
+    choir_mixer.telemetry = *telemetry;
+    *choir_stage = VocalChoirStageUiState::from_studio_state_and_telemetry(
+        theme_id,
+        &choir_mixer.studio,
+        telemetry,
+        selected,
+    );
+}
+
+#[must_use]
+pub fn dispatch_choir_stage_action_bridged(
+    studio: &mut VocalHarmonyStudioState,
+    choir_stage: &mut VocalChoirStageUiState,
+    choir_mixer: &mut VocalHarmonyMixerState,
+    action: &VocalChoirStageAction,
+) -> VocalHarmonyConfig {
+    apply_stage_action(choir_stage, action);
+    match *action {
+        VocalChoirStageAction::SelectVoice(slot) => {
+            if usize::from(slot) < MAX_HARMONY_VOICES {
+                choir_mixer.selected_voice_slot = slot;
+            }
+        }
+        VocalChoirStageAction::SelectLeadCenter => {}
+        VocalChoirStageAction::MoveVoiceStage {
+            slot,
+            pan_norm,
+            depth_norm,
+        } => {
+            if let Some(voice) = studio.voices.get_mut(&slot) {
+                if pan_norm.is_finite() {
+                    voice.pan_q12 = (pan_norm.clamp(-1.0, 1.0) * 4096.0).round() as i16;
+                }
+                if depth_norm.is_finite() {
+                    voice.depth_q12 = (depth_norm.clamp(0.0, 1.0) * 4096.0).round() as u16;
+                }
+                voice.clamp_valid();
+            }
+            if usize::from(slot) < MAX_HARMONY_VOICES {
+                choir_mixer.selected_voice_slot = slot;
+            }
+        }
+        VocalChoirStageAction::ToggleBreathProtection => {
+            studio.breath_protection.enabled = choir_stage.protection.enabled;
+        }
+    }
+    studio.clamp_valid();
+    choir_mixer.studio = studio.clone();
+    choir_mixer.refresh_demo_telemetry();
+    build_choir_dsp_config_from_studio_state(studio, choir_mixer.lead_reference_midi)
+}
+
+#[must_use]
+pub fn dispatch_choir_mixer_action_bridged(
+    studio: &mut VocalHarmonyStudioState,
+    choir_stage: &mut VocalChoirStageUiState,
+    choir_mixer: &mut VocalHarmonyMixerState,
+    action: &VocalHarmonyMixerAction,
+) -> VocalHarmonyConfig {
+    let next_mixer = choir_mixer.apply_action(action);
+    *studio = next_mixer.studio.clone();
+    let telemetry = next_mixer.telemetry;
+    let selected = Some(next_mixer.selected_voice_slot);
+    let theme_id = choir_stage.theme_id;
+    *choir_mixer = next_mixer;
+    *choir_stage = VocalChoirStageUiState::from_studio_state_and_telemetry(
+        theme_id, studio, &telemetry, selected,
+    );
+    build_choir_dsp_config_from_studio_state(studio, choir_mixer.lead_reference_midi)
 }

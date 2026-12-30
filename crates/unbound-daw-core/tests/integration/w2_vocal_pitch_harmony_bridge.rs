@@ -5,17 +5,24 @@ use unbound_daw_core::harmony_assistant::{
 use unbound_daw_core::id::TrackId;
 use unbound_daw_core::midi_fx::PitchClass;
 use unbound_daw_core::model::Project;
-use unbound_daw_core::timebase::{BeatUnit, BpmMilli, TimeSignature, Timebase};
+use unbound_daw_core::timebase::{BeatUnit, BpmMilli, Tick, TimeSignature, Timebase};
 use unbound_daw_core::vocal_harmony_align_planner::{BlobSegmentConfig, PitchAnalysisConfig};
+use unbound_daw_core::vocal_harmony_model::{
+    HarmonyDriveMode, VOCAL_HARMONY_SCHEMA_KEY, VocalHarmonyStudioState,
+};
 use unbound_daw_core::vocal_pitch_blob_model::{
     VOCAL_PITCH_HARMONY_SCHEMA_KEY, VocalPitchHarmonyDocument,
 };
 use unbound_daw_core::vocal_pitch_harmony_studio_bridge::{
     DEFAULT_VOCAL_STUDIO_SAMPLE_RATE_HZ, VocalPitchHarmonyEdit, VocalPitchHarmonyHistory,
     analyze_track_pcm_to_blobs, load_or_default_vocal_pitch_harmony_project,
-    plan_document_scale_and_harmony, project_has_vocal_pitch_harmony_extension,
+    load_vocal_studio_dual_keys, plan_document_scale_and_harmony,
+    project_has_vocal_harmony_studio_extension, project_has_vocal_pitch_harmony_extension,
     read_scale_reference_from_harmony_assistant, run_multitrack_vocal_alignment_into_document,
-    save_and_verify_vocal_pitch_harmony_project,
+    save_and_verify_vocal_pitch_harmony_project, save_and_verify_vocal_studio_dual_keys,
+};
+use unbound_daw_core::vocal_voice_leading::{
+    ChordSpan, KeyContext, VoiceLeadingRequest, VoiceMode,
 };
 
 fn make_project() -> Project {
@@ -196,4 +203,132 @@ fn w2_vocal_multitrack_alignment_and_harmony_assistant_readonly_bridge() {
     assert_eq!(doc.align_cfg.guide_track_id, Some(guide_id));
     assert!(doc.align_cfg.follow_track_ids.contains(&dub_id));
     assert!(doc.validate().is_ok());
+}
+
+#[test]
+fn w2_vocal_studio_unified_undo_redo_choir_satb_and_dual_key_persistence() {
+    let mut project = make_project();
+    assert!(!project_has_vocal_pitch_harmony_extension(&project));
+    assert!(!project_has_vocal_harmony_studio_extension(&project));
+
+    let mut doc = VocalPitchHarmonyDocument::default();
+    let mut choir = VocalHarmonyStudioState::default();
+    let mut history = VocalPitchHarmonyHistory::default();
+
+    let track_id = TrackId::new(21);
+    let pcm = synth_two_note_vocal(DEFAULT_VOCAL_STUDIO_SAMPLE_RATE_HZ, 2400);
+    let blobs = analyze_track_pcm_to_blobs(
+        track_id,
+        &pcm,
+        DEFAULT_VOCAL_STUDIO_SAMPLE_RATE_HZ,
+        &PitchAnalysisConfig::default(),
+        &BlobSegmentConfig::default(),
+        500,
+    )
+    .expect("analyze pcm");
+    assert!(!blobs.is_empty());
+
+    assert!(
+        history
+            .apply_studio_edit(
+                &mut doc,
+                &mut choir,
+                VocalPitchHarmonyEdit::ReplaceTrackBlobs {
+                    track_id,
+                    blobs: blobs.clone(),
+                },
+            )
+            .expect("replace track blobs")
+    );
+
+    let mut custom_choir = choir.clone();
+    custom_choir.dry_wet_q12 = 3072;
+    custom_choir.drive_mode = HarmonyDriveMode::ScaleLock;
+    if let Some(v0) = custom_choir.voices.get_mut(&0) {
+        v0.enabled = true;
+        v0.interval_semitones = 4;
+    }
+    if let Some(v1) = custom_choir.voices.get_mut(&1) {
+        v1.enabled = true;
+        v1.interval_semitones = 7;
+    }
+    assert!(
+        history
+            .apply_studio_edit(
+                &mut doc,
+                &mut choir,
+                VocalPitchHarmonyEdit::UpdateChoirHarmonyState(custom_choir.clone()),
+            )
+            .expect("update choir harmony state")
+    );
+    assert_eq!(choir.dry_wet_q12, 3072);
+    assert_eq!(history.undo_depth(), 2);
+
+    let c_major_mask: u16 = (1 << 0) | (1 << 4) | (1 << 7);
+    let g_major_mask: u16 = (1 << 7) | (1 << 11) | (1 << 2);
+    let satb_request = VoiceLeadingRequest::new(
+        VoiceMode::EightPartChoir,
+        vec![
+            ChordSpan::new(Tick::new(0), Tick::new(960), 0, c_major_mask),
+            ChordSpan::new(Tick::new(960), Tick::new(1920), 7, g_major_mask),
+        ],
+    )
+    .with_key(KeyContext::new(0, false));
+
+    assert!(
+        history
+            .apply_studio_edit(
+                &mut doc,
+                &mut choir,
+                VocalPitchHarmonyEdit::ApplySatbVoiceLeading {
+                    request: satb_request,
+                    lead_reference_midi: 60,
+                },
+            )
+            .expect("apply satb voice leading")
+    );
+    assert_eq!(choir.drive_mode, HarmonyDriveMode::AutoSatbSolver);
+    assert_eq!(choir.effective_audible_slots().len(), 8);
+    assert_eq!(history.undo_depth(), 3);
+
+    let post_satb_choir_fp = choir.fingerprint_fnv1a_64().expect("satb choir fp");
+    assert!(history.undo_studio(&mut doc, &mut choir));
+    assert_eq!(choir.drive_mode, HarmonyDriveMode::ScaleLock);
+    assert_eq!(choir.dry_wet_q12, 3072);
+
+    assert!(history.undo_studio(&mut doc, &mut choir));
+    assert_eq!(choir.dry_wet_q12, 2048);
+
+    assert!(history.redo_studio(&mut doc, &mut choir));
+    assert_eq!(choir.dry_wet_q12, 3072);
+
+    assert!(history.redo_studio(&mut doc, &mut choir));
+    assert_eq!(
+        choir.fingerprint_fnv1a_64().expect("redone choir fp"),
+        post_satb_choir_fp
+    );
+
+    let digest = save_and_verify_vocal_studio_dual_keys(&mut project, &doc, &choir)
+        .expect("dual-key save and FNV-1a verify");
+    assert!(project_has_vocal_pitch_harmony_extension(&project));
+    assert!(project_has_vocal_harmony_studio_extension(&project));
+    assert!(
+        project
+            .extra_fields
+            .contains_key(VOCAL_PITCH_HARMONY_SCHEMA_KEY)
+    );
+    assert!(project.extra_fields.contains_key(VOCAL_HARMONY_SCHEMA_KEY));
+
+    let (reloaded_doc, reloaded_choir) =
+        load_vocal_studio_dual_keys(&project).expect("dual-key reload");
+    assert_eq!(
+        reloaded_doc.canonical_fingerprint(),
+        digest.pitch_harmony_fnv1a
+    );
+    assert_eq!(
+        reloaded_choir
+            .fingerprint_fnv1a_64()
+            .expect("reloaded choir fp"),
+        digest.choir_harmony_fnv1a
+    );
 }
