@@ -122,6 +122,7 @@ pub(super) fn guard_frozen_track_write(
         | Command::SetDjStemState { .. }
         | Command::SetMultibandSaturatorState { .. }
         | Command::SetElectricPianoState { .. }
+        | Command::SetTonewheelOrganState { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddTrack { .. }

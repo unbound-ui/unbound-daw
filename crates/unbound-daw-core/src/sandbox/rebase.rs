@@ -445,6 +445,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetElectricPianoState { .. } => {
                 fp.project_metadata.insert("electric_piano_studio_v1");
             }
+            Command::SetTonewheelOrganState { .. } => {
+                fp.project_metadata.insert("tonewheel_organ_rotary_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }

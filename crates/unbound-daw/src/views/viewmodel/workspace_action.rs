@@ -201,6 +201,7 @@ pub enum WorkspaceAction {
     SelectMultibandSaturatorStudioTab,
     SelectVocoderStudioTab,
     SelectElectricPianoStudioTab,
+    SelectTonewheelOrganStudioTab,
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
     SelectModularStudioTab,

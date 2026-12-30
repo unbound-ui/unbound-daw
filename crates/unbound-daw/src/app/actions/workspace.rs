@@ -101,6 +101,10 @@ impl DawApp {
                 self.workspace.layout.select_electric_piano_studio_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectTonewheelOrganStudioTab => {
+                self.workspace.layout.select_tonewheel_organ_studio_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::SelectPresetLibraryTab => {
                 self.workspace.layout.select_presets_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT

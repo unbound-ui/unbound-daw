@@ -35,6 +35,7 @@ use crate::step_sequencer::{StepPatternId, StepSequencerCommand};
 use crate::tempo_map::{AudioStretchMode, StretchRatioMilli};
 use crate::tempo_ops::{TempoWriteOp, TimeSignatureWriteOp};
 use crate::timebase::{BpmMilli, Tick, TickDuration, TickRange, Timebase};
+use crate::tonewheel_organ_model::OrganStudioState;
 
 use super::error::BusError;
 use super::event::BusEvent;
@@ -95,6 +96,9 @@ pub enum Command {
     },
     SetElectricPianoState {
         state: Option<Box<ElectricPianoStudioState>>,
+    },
+    SetTonewheelOrganState {
+        state: Option<Box<OrganStudioState>>,
     },
     SetTimebase {
         timebase: Timebase,

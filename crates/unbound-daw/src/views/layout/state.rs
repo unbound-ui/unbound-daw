@@ -73,6 +73,7 @@ pub struct WorkspaceLayoutState {
     pub multiband_saturator_drawer_active: bool,
     pub vocoder_studio_drawer_active: bool,
     pub electric_piano_studio_drawer_active: bool,
+    pub tonewheel_organ_studio_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub modular_studio_drawer_active: bool,
@@ -114,6 +115,7 @@ impl Default for WorkspaceLayoutState {
             multiband_saturator_drawer_active: false,
             vocoder_studio_drawer_active: false,
             electric_piano_studio_drawer_active: false,
+            tonewheel_organ_studio_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             modular_studio_drawer_active: false,
@@ -158,6 +160,7 @@ impl WorkspaceLayoutState {
         self.multiband_saturator_drawer_active = false;
         self.vocoder_studio_drawer_active = false;
         self.electric_piano_studio_drawer_active = false;
+        self.tonewheel_organ_studio_drawer_active = false;
         self.preset_browser_active = false;
         self.perf_export_drawer_active = false;
         self.modular_studio_drawer_active = false;
@@ -283,6 +286,12 @@ impl WorkspaceLayoutState {
     pub fn select_electric_piano_studio_tab(&mut self) {
         self.clear_special_drawers();
         self.electric_piano_studio_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_tonewheel_organ_studio_tab(&mut self) {
+        self.clear_special_drawers();
+        self.tonewheel_organ_studio_drawer_active = true;
         self.bottom_drawer_open = true;
     }
 
