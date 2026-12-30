@@ -10,6 +10,7 @@ use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 use crate::views::mixer::MAX_MIXER_FX_SLOTS;
 use crate::views::mixer::fader_math::wet_dry_ratio_to_percent;
 use crate::views::mixer::fx_sends::{fx_node_short_label, is_fx_node_kind};
+use crate::views::studio_theme::ssot::{DawThemeId, tokens_for};
 
 pub const FX_SLOT_ROW_HEIGHT_PX: f32 = 28.0;
 pub const FX_SLOT_ROW_GAP_PX: f32 = 3.0;
@@ -286,12 +287,15 @@ pub fn build_wet_dry_knob_draw_commands(
                 Vec2::new(center.x + arc_r * rad.cos(), center.y + arc_r * rad.sin())
             })
             .collect();
+        let tokens = tokens_for(if is_dark {
+            DawThemeId::Dark
+        } else {
+            DawThemeId::Light
+        });
         let active_color = if bypassed {
             Draw2dColor::Token(Token::OUTLINE_STRONG)
-        } else if is_dark {
-            Draw2dColor::Rgba([71, 199, 245, 255])
         } else {
-            Draw2dColor::Rgba([20, 122, 199, 255])
+            tokens.accent.primary.to_draw2d()
         };
         cmds.push(Draw2dCommand::Polyline {
             points: active_pts,
@@ -341,11 +345,12 @@ pub fn build_fx_drag_overlay_draw_commands(
     let mut cmds = Vec::with_capacity(8);
     let line_y = compute_fx_drop_line_y(drag.drop_index, list_rect.origin.y, row_height, row_gap)
         .clamp(list_rect.origin.y, list_rect.origin.y + list_rect.size.y);
-    let highlight = if is_dark {
-        Draw2dColor::Rgba([82, 209, 255, 255])
+    let tokens = tokens_for(if is_dark {
+        DawThemeId::Dark
     } else {
-        Draw2dColor::Rgba([20, 117, 219, 255])
-    };
+        DawThemeId::Light
+    });
+    let highlight = tokens.accent.hover.to_draw2d();
 
     cmds.push(Draw2dCommand::Line {
         start: Vec2::new(list_rect.origin.x + 2.0, line_y),
