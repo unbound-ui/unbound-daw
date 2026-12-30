@@ -116,7 +116,8 @@ pub use plan::{
     CompiledRenderPlan, CompiledSend, CompiledSpatialReverbState, CompiledTrack, M6DspTelemetry,
     MAX_M6_TELEMETRY_SLOTS, MODULAR_PORT_PEAK_LEN, MODULAR_SCOPE_PREVIEW_LEN, MasterDcBlocker,
     MidiEventKind, ModularDspTelemetry, ScheduledMidiEvent, SessionSlotTelemetry,
-    SpatialReverbDspTelemetry, SpatialReverbRtParams, TrackLoadMetric, equal_power_pan_gains,
+    SpatialReverbDspTelemetry, SpatialReverbEngineMode, SpatialReverbRtParams, TrackLoadMetric,
+    equal_power_pan_gains,
 };
 pub use registry::{
     DspNodeDescriptor, DspNodeRegistry, DspParamMeta, NODE_KIND_DRUM_DESIGNER, NODE_KIND_DRUM_KIT,

@@ -1099,13 +1099,10 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
 
                     if ctx.workspace.layout.spatial_reverb_studio_drawer_active {
                         let mut studio_state = ctx.workspace.spatial_reverb_studio.clone();
-                        let mapped_theme = match ctx.app_state.theme {
-                            ThemeKind::Dark => crate::views::studio_theme::ssot::DawThemeId::Dark,
-                            ThemeKind::Light => crate::views::studio_theme::ssot::DawThemeId::Light,
-                            ThemeKind::HighContrast => {
-                                crate::views::studio_theme::ssot::DawThemeId::HighContrast
-                            }
-                        };
+                        let mapped_theme =
+                            crate::views::studio_theme::ssot::DawThemeId::from_theme_kind(
+                                ctx.app_state.theme,
+                            );
                         if studio_state.theme_id.theme_kind() != ctx.app_state.theme {
                             studio_state.set_theme(mapped_theme);
                         }

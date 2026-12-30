@@ -44,8 +44,9 @@ pub use runtime::{
     TrackLoadMetric, equal_power_pan_gains,
 };
 pub use spatial_reverb_compile::{
-    CompiledSpatialReverbState, MAX_SPATIAL_REVERB_IR_PARTITIONS, SpatialReverbDspTelemetry,
-    SpatialReverbRtParams, map_core_early_to_dsp, map_core_partitions_to_dsp, map_core_tail_to_dsp,
+    CompiledSpatialReverbState, DEFAULT_MODE_CROSSFADE_FRAMES, MAX_SPATIAL_REVERB_IR_PARTITIONS,
+    SpatialReverbDspTelemetry, SpatialReverbEngineMode, SpatialReverbRtParams,
+    map_core_early_to_dsp, map_core_partitions_to_dsp, map_core_tail_to_dsp,
 };
 
 #[derive(Debug, Clone)]

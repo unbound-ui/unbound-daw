@@ -154,11 +154,20 @@ impl DawApp {
             WorkspaceAction::SelectSpatialReverbStudioTab => {
                 self.select_spatial_reverb_studio_tab()
             }
+            WorkspaceAction::SpatialReverbSelectEngineTab(tab) => {
+                self.handle_spatial_reverb_select_engine_tab(state, tab)
+            }
             WorkspaceAction::SpatialReverbFloorplanIntent(intent) => {
                 self.handle_spatial_reverb_floorplan_intent(state, intent)
             }
             WorkspaceAction::SpatialReverbConsoleAction(action) => {
                 self.handle_spatial_reverb_console_action(state, action)
+            }
+            WorkspaceAction::SpatialReverbConvCanvasEvent(event) => {
+                self.handle_spatial_reverb_conv_canvas_event(state, event)
+            }
+            WorkspaceAction::SpatialReverbConvRoomEvent(event) => {
+                self.handle_spatial_reverb_conv_room_event(state, event)
             }
             WorkspaceAction::SpatialReverbCommitState => {
                 self.handle_spatial_reverb_commit_state(state)

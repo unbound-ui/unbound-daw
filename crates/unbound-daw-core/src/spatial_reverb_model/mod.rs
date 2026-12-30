@@ -11,11 +11,16 @@ mod tests;
 
 pub use error::SpatialReverbModelError;
 pub use extension::{
-    SPATIAL_REVERB_ISOLATED_SIBLING_KEYS, SpatialReverbExtensionDescriptor,
-    SpatialReverbExtensionHealth, SpatialReverbIrPackage, convert_early_to_ir_synth,
-    convert_placement_to_ir_synth, convert_room_to_ir_synth, convert_tail_to_ir_synth,
-    load_project_spatial_reverb_optional, spatial_reverb_extension_descriptor,
-    spatial_reverb_health_check, store_project_spatial_reverb_optional,
+    SPATIAL_REVERB_ISOLATED_SIBLING_KEYS, SpatialReverbDualProjectState,
+    SpatialReverbExtensionDescriptor, SpatialReverbExtensionHealth, SpatialReverbIrPackage,
+    TrueStereoConvIrPackage, analyze_spatial_reverb_iso3382, convert_conv_room_to_synth,
+    convert_conv_sculpt_to_synth, convert_early_to_ir_synth, convert_placement_to_ir_synth,
+    convert_room_to_ir_synth, convert_tail_to_ir_synth, load_project_convolution_reverb_optional,
+    load_project_spatial_or_conv_reverb, load_project_spatial_reverb_optional,
+    spatial_reverb_extension_descriptor, spatial_reverb_health_check,
+    store_project_convolution_reverb_optional, store_project_spatial_and_conv_reverb,
+    store_project_spatial_reverb_optional, sync_conv_room_to_spatial_state,
+    sync_room_geometry_to_conv_spec, synthesize_conv_ir_and_iso3382,
     synthesize_spatial_reverb_ir_package,
 };
 pub use materials::{
