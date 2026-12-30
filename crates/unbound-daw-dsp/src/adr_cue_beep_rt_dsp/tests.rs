@@ -96,17 +96,17 @@ fn beep_gen_render_add_zero_heap_alloc_and_peak_accuracy() -> Result<(), AdrDspE
         gain_linear: 0.5,
         ramp_ms: 5.0,
     };
-    let mut gen = AdrCueBeepGenerator::new(cfg)?;
+    let mut beep_gen = AdrCueBeepGenerator::new(cfg)?;
     let mut out = [0.0_f32; 4096];
 
-    gen.trigger(CueBeepKind::Countdown);
-    assert!(gen.is_playing());
+    beep_gen.trigger(CueBeepKind::Countdown);
+    assert!(beep_gen.is_playing());
 
     assert_no_alloc(|| {
-        gen.render_add(&mut out);
+        beep_gen.render_add(&mut out);
     });
 
-    assert!(!gen.is_playing());
+    assert!(!beep_gen.is_playing());
     let mut peak = 0.0_f32;
     for &sample in &out {
         let abs = sample.abs();
@@ -121,7 +121,7 @@ fn beep_gen_render_add_zero_heap_alloc_and_peak_accuracy() -> Result<(), AdrDspE
 
 #[test]
 fn beep_gen_trigger_all_kinds_and_auto_stop() -> Result<(), AdrDspError> {
-    let mut gen = AdrCueBeepGenerator::new(AdrBeepConfig::default())?;
+    let mut beep_gen = AdrCueBeepGenerator::new(AdrBeepConfig::default())?;
     let kinds = [
         CueBeepKind::Countdown,
         CueBeepKind::RecordIn,
@@ -129,10 +129,10 @@ fn beep_gen_trigger_all_kinds_and_auto_stop() -> Result<(), AdrDspError> {
     ];
     for kind in kinds {
         let mut buf = [0.0_f32; 3000];
-        gen.trigger(kind);
-        assert!(gen.is_playing());
-        gen.render_add(&mut buf);
-        assert!(!gen.is_playing());
+        beep_gen.trigger(kind);
+        assert!(beep_gen.is_playing());
+        beep_gen.render_add(&mut buf);
+        assert!(!beep_gen.is_playing());
         let energy: f32 = buf.iter().map(|s| s * s).sum();
         assert!(energy > 1.0);
     }
@@ -141,23 +141,23 @@ fn beep_gen_trigger_all_kinds_and_auto_stop() -> Result<(), AdrDspError> {
 
 #[test]
 fn beep_gen_reset_stops_playback_immediately() -> Result<(), AdrDspError> {
-    let mut gen = AdrCueBeepGenerator::new(AdrBeepConfig::default())?;
+    let mut beep_gen = AdrCueBeepGenerator::new(AdrBeepConfig::default())?;
     let mut buf = [0.0_f32; 512];
-    gen.trigger(CueBeepKind::TwoPop);
-    assert!(gen.is_playing());
-    gen.reset();
-    assert!(!gen.is_playing());
-    gen.render_add(&mut buf);
+    beep_gen.trigger(CueBeepKind::TwoPop);
+    assert!(beep_gen.is_playing());
+    beep_gen.reset();
+    assert!(!beep_gen.is_playing());
+    beep_gen.render_add(&mut buf);
     assert!(buf.iter().all(|&s| s == 0.0));
     Ok(())
 }
 
 #[test]
 fn beep_gen_render_add_accumulates_onto_existing_signal() -> Result<(), AdrDspError> {
-    let mut gen = AdrCueBeepGenerator::new(AdrBeepConfig::default())?;
+    let mut beep_gen = AdrCueBeepGenerator::new(AdrBeepConfig::default())?;
     let mut buf = [0.25_f32; 512];
-    gen.trigger(CueBeepKind::Countdown);
-    gen.render_add(&mut buf);
+    beep_gen.trigger(CueBeepKind::Countdown);
+    beep_gen.render_add(&mut buf);
     assert!((buf[0] - 0.25).abs() <= 1.0e-6);
     assert!(buf.iter().any(|&s| (s - 0.25).abs() > 0.1));
     Ok(())
@@ -172,11 +172,11 @@ fn beep_gen_handles_short_duration_smaller_than_double_ramp() -> Result<(), AdrD
         gain_linear: 0.4,
         ramp_ms: 10.0,
     };
-    let mut gen = AdrCueBeepGenerator::new(cfg)?;
+    let mut beep_gen = AdrCueBeepGenerator::new(cfg)?;
     let mut buf = [0.0_f32; 256];
-    gen.trigger(CueBeepKind::RecordIn);
-    gen.render_add(&mut buf);
-    assert!(!gen.is_playing());
+    beep_gen.trigger(CueBeepKind::RecordIn);
+    beep_gen.render_add(&mut buf);
+    assert!(!beep_gen.is_playing());
     assert!(buf.iter().all(|s| s.is_finite()));
     Ok(())
 }
