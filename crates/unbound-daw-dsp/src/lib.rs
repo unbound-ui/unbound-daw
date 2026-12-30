@@ -18,6 +18,7 @@ pub mod midi_fx;
 pub mod mod_matrix_rt;
 pub mod nodes;
 pub mod offline;
+pub mod pedalboard;
 pub mod perf_bench;
 pub mod phase_vocoder;
 pub mod plan;
