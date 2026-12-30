@@ -48,8 +48,8 @@ fn registry_freezes_thirteen_node_kinds_with_metadata_and_rejects_invalid() {
     assert_serde::<DspNodeDescriptor>();
     assert_eq!(BLOCK_FRAMES, 128);
     let registry = DspNodeRegistry::new();
-    assert_eq!(DspNodeRegistry::node_kinds().len(), 50);
-    assert_eq!(registry.all_descriptors().count(), 50);
+    assert_eq!(DspNodeRegistry::node_kinds().len(), 51);
+    assert_eq!(registry.all_descriptors().count(), 51);
 
     for &kind in DspNodeRegistry::node_kinds() {
         let id = NodeKindId::new(kind).unwrap();

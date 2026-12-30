@@ -277,6 +277,7 @@ pub mod granular_morph_studio_bridge;
 pub mod granular_wavetable_model;
 pub mod guitar_fingering_tab;
 pub mod guitar_fretboard_model;
+pub mod guitar_tab_studio_bridge;
 pub mod mcu_osc_protocol;
 pub mod modular_patch_graph;
 pub mod polyrhythm_studio_bridge;

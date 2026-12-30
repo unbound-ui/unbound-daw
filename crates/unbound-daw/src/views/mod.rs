@@ -413,6 +413,7 @@ pub struct WorkspaceViewState {
     pub broadcast_loudness_studio:
         broadcast_loudness_studio_ui::BroadcastLoudnessStudioWorkspaceState,
     pub session_studio: session_studio_ui::SessionStudioWorkspaceState,
+    pub guitar_tab_studio: guitar_tab_studio_ui::GuitarTabStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -507,6 +508,7 @@ impl Default for WorkspaceViewState {
             broadcast_loudness_studio:
                 broadcast_loudness_studio_ui::BroadcastLoudnessStudioWorkspaceState::default(),
             session_studio: session_studio_ui::SessionStudioWorkspaceState::default(),
+            guitar_tab_studio: guitar_tab_studio_ui::GuitarTabStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1517,6 +1519,21 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         );
                         return;
                     }
+                    if ctx.workspace.layout.guitar_tab_studio_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1600.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(960.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut guitar_state = ctx.workspace.guitar_tab_studio.clone();
+                        guitar_state.set_theme(theme_id);
+                        guitar_tab_studio_ui::build_guitar_tab_studio_view(
+                            &guitar_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
 
                     if ctx.workspace.layout.session_studio_drawer_active {
                         let panel_w = (bottom_rect.size.x - 16.0).max(1280.0);
@@ -1871,6 +1888,7 @@ pub mod drum_trigger_waveform_ui;
 pub mod expression_map_matrix_ui;
 pub mod film_timeline_ruler_ui;
 pub mod guitar_fretboard_canvas_ui;
+pub mod guitar_tab_studio_ui;
 pub mod guitar_tablature_editor_ui;
 pub mod ir_envelope_waterfall_ui;
 pub mod modfx_studio_ui;

@@ -13,6 +13,7 @@ pub mod fm_additive_studio;
 pub mod fm_synth;
 pub mod granular;
 pub mod granular_morph_adapter;
+pub mod guitar_tab_studio_adapter;
 pub(crate) mod m7_fx_adapter;
 pub mod multiband_saturator_adapter;
 pub mod multitap_bbd_mod_adapter;
@@ -51,6 +52,7 @@ use crate::fx_mastering_dynamics::{
 use crate::fx_pitch_correct::{PitchCorrectTelemetry, PitchCorrector};
 use crate::fx_reverb_suite::ReverbSuite;
 use crate::granular_morph_dsp::GranMorphTelemetrySnapshot;
+use crate::guitar_strum_articulation_dsp::GuitarDspTelemetry;
 use crate::multiband_adaa_saturator_dsp::SaturatorMeterSnapshot;
 use crate::multitap_bbd_mod_dsp::ModFxTelemetrySnapshot;
 use crate::smoother::{ParamSmoother, param_key_hash};
@@ -72,6 +74,7 @@ pub use fm_additive_studio::FmAdditiveStudioProcessor;
 pub use fm_synth::SynthFm4;
 pub use granular::GranularSynth;
 pub use granular_morph_adapter::GranularMorphNode;
+pub use guitar_tab_studio_adapter::GuitarTabStudioNode;
 pub use multitap_bbd_mod_adapter::MultiTapBbdModNode;
 pub use parametric_eq::{ParametricEq, ParametricEqParams};
 pub use phys_model::SynthPhysModel;
@@ -158,6 +161,7 @@ pub enum NodeProcessor {
     ControlSurfaceTakeover(Box<ControlSurfaceTakeoverProcessor>),
     BroadcastLoudnessQc(Box<BroadcastLoudnessQcProcessor>),
     SessionLaunchStudio(Box<SessionLaunchStudioProcessor>),
+    GuitarTabStudio(Box<GuitarTabStudioNode>),
 }
 
 impl NodeProcessor {
@@ -243,6 +247,7 @@ impl NodeProcessor {
                 | Self::ControlSurfaceTakeover(_)
                 | Self::BroadcastLoudnessQc(_)
                 | Self::SessionLaunchStudio(_)
+                | Self::GuitarTabStudio(_)
         )
     }
 
@@ -425,6 +430,13 @@ impl NodeProcessor {
         }
     }
 
+    pub fn guitar_tab_telemetry(&self) -> Option<GuitarDspTelemetry> {
+        match self {
+            Self::GuitarTabStudio(node) => Some(node.last_telemetry()),
+            _ => None,
+        }
+    }
+
     pub fn set_tempo_bpm(&mut self, bpm: f64) {
         if !bpm.is_finite() {
             return;
@@ -534,6 +546,7 @@ impl NodeProcessor {
             Self::ControlSurfaceTakeover(node) => node.set_float_param_by_hash(param_hash, value),
             Self::BroadcastLoudnessQc(node) => node.set_float_param_by_hash(param_hash, value),
             Self::SessionLaunchStudio(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::GuitarTabStudio(node) => node.set_float_param_by_hash(param_hash, value),
         }
     }
 
@@ -587,6 +600,7 @@ impl NodeProcessor {
             }
             Self::BroadcastLoudnessQc(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::SessionLaunchStudio(node) => node.set_enum_index_by_hash(param_hash, index),
+            Self::GuitarTabStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             _ => false,
         }
     }
@@ -974,6 +988,9 @@ impl NodeProcessor {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
             Self::SessionLaunchStudio(node) => {
+                node.process_range(in_l, in_r, out_l, out_r, start, end);
+            }
+            Self::GuitarTabStudio(node) => {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
             }
         }

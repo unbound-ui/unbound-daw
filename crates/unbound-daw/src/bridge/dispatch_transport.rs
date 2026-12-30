@@ -945,6 +945,37 @@ impl UiEngineBridge for ShellEngineBridge {
     fn acoustic_drum_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
         self.acoustic_drum_studio_redo_impl()
     }
+
+    fn guitar_tab_studio_load(
+        &self,
+    ) -> Result<
+        Option<unbound_daw_core::guitar_fretboard_model::GuitarTabStudioProjectState>,
+        BridgeError,
+    > {
+        self.guitar_tab_studio_load_impl()
+    }
+
+    fn guitar_tab_studio_commit(
+        &mut self,
+        label: &str,
+        state: Option<unbound_daw_core::guitar_fretboard_model::GuitarTabStudioProjectState>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.guitar_tab_studio_commit_impl(label, state)
+    }
+
+    fn guitar_tab_studio_health_check(
+        &self,
+    ) -> unbound_daw_core::guitar_tab_studio_bridge::GuitarTabExtensionHealth {
+        self.guitar_tab_studio_health_check_impl()
+    }
+
+    fn guitar_tab_studio_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.guitar_tab_studio_undo_impl()
+    }
+
+    fn guitar_tab_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.guitar_tab_studio_redo_impl()
+    }
 }
 
 impl ShellEngineBridge {

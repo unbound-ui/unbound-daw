@@ -149,6 +149,8 @@ pub enum BusError {
     InvalidBroadcastLoudnessConfig(String),
     #[error("invalid live session state: {0}")]
     InvalidLiveSessionState(String),
+    #[error("invalid guitar tab studio state: {0}")]
+    InvalidGuitarTabStudioState(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]

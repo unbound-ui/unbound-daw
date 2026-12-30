@@ -918,4 +918,41 @@ pub trait UiEngineBridge: Send {
             "当前桥接未启用原声鼓腔与串音工作室重做".to_string(),
         ))
     }
+
+    fn guitar_tab_studio_load(
+        &self,
+    ) -> Result<
+        Option<unbound_daw_core::guitar_fretboard_model::GuitarTabStudioProjectState>,
+        BridgeError,
+    > {
+        Ok(None)
+    }
+
+    fn guitar_tab_studio_commit(
+        &mut self,
+        _label: &str,
+        _state: Option<unbound_daw_core::guitar_fretboard_model::GuitarTabStudioProjectState>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用吉他指板与六线谱工作台状态提交".to_string(),
+        ))
+    }
+
+    fn guitar_tab_studio_health_check(
+        &self,
+    ) -> unbound_daw_core::guitar_tab_studio_bridge::GuitarTabExtensionHealth {
+        unbound_daw_core::guitar_tab_studio_bridge::guitar_tab_health_check(&self.active_project())
+    }
+
+    fn guitar_tab_studio_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用吉他指板与六线谱工作台撤销".to_string(),
+        ))
+    }
+
+    fn guitar_tab_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用吉他指板与六线谱工作台重做".to_string(),
+        ))
+    }
 }
