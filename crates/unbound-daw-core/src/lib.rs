@@ -35,6 +35,7 @@ pub mod step_sequencer;
 pub mod tempo_map;
 pub mod tempo_ops;
 pub mod timebase;
+pub mod track_macros;
 
 pub use acoustic::{
     AcousticDelta, AcousticGatePolicy, AcousticGateProfile, AcousticGateVerdict,
