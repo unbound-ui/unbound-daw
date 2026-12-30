@@ -1706,6 +1706,7 @@ pub mod vocal_harmony_console_ui;
 pub mod vocal_pitch_blob_canvas_ui;
 pub mod vocal_pitch_harmony_studio_ui;
 
+pub mod analog_filter_mod_console_ui;
 pub mod analog_filter_response_canvas_ui;
 pub mod epno_pickup_action_canvas_ui;
 pub mod epno_voicing_console_ui;
