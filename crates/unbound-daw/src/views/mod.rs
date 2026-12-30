@@ -400,6 +400,7 @@ pub struct WorkspaceViewState {
     pub fm_additive_studio: fm_additive_studio_ui::FmAdditiveStudioWorkspaceState,
     pub vocal_pitch_harmony_studio:
         vocal_pitch_harmony_studio_ui::VocalPitchHarmonyStudioWorkspaceState,
+    pub drum_trigger_studio: drum_trigger_studio_ui::DrumTriggerStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -476,6 +477,7 @@ impl Default for WorkspaceViewState {
             fm_additive_studio: fm_additive_studio_ui::FmAdditiveStudioWorkspaceState::default(),
             vocal_pitch_harmony_studio:
                 vocal_pitch_harmony_studio_ui::VocalPitchHarmonyStudioWorkspaceState::default(),
+            drum_trigger_studio: drum_trigger_studio_ui::DrumTriggerStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1327,6 +1329,22 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         return;
                     }
 
+                    if ctx.workspace.layout.drum_trigger_studio_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1280.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(800.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut dt_state = ctx.workspace.drum_trigger_studio.clone();
+                        dt_state.set_theme(theme_id);
+                        let _ = drum_trigger_studio_ui::build_drum_trigger_studio_view(
+                            &dt_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     match active_group {
                         BottomDrawerGroup::Arrangement => {
                             if ctx.workspace.layout.expr_drawer_active {
@@ -1658,6 +1676,7 @@ pub mod delivery_qc_checklist_ui;
 pub mod dj_stem_mixer_ui;
 pub mod dj_turntable_deck_ui;
 pub mod drum_trigger_mixer_ui;
+pub mod drum_trigger_studio_ui;
 pub mod drum_trigger_waveform_ui;
 pub mod expression_map_matrix_ui;
 pub mod film_timeline_ruler_ui;

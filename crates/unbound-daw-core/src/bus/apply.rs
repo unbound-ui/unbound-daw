@@ -499,6 +499,12 @@ fn apply_command(
             )
             .map_err(|err| BusError::ModFxStudio(err.to_string()))?;
         }
+        Command::DrumTriggerStudio { command } => {
+            let _ = crate::drum_trigger_studio_bridge::apply_drum_trigger_command_to_project(
+                project, command,
+            )
+            .map_err(|err| BusError::DrumTriggerStudio(err.to_string()))?;
+        }
         other => apply_arrangement_command(project, other, events)?,
     }
     Ok(())

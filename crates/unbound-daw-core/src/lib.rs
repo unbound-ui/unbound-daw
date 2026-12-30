@@ -266,6 +266,7 @@ pub mod dj_deck_model;
 pub mod dj_sync_harmonic_planner;
 pub mod drum_groove_extractor;
 pub mod drum_trigger_model;
+pub mod drum_trigger_studio_bridge;
 pub mod expression_map_compiler;
 pub mod expression_map_model;
 pub mod film_hitpoint_solver;

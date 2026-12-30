@@ -155,4 +155,6 @@ pub enum BusError {
     AudioSlicing(String),
     #[error("mod fx studio error: {0}")]
     ModFxStudio(String),
+    #[error("drum trigger studio error: {0}")]
+    DrumTriggerStudio(String),
 }

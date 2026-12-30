@@ -433,6 +433,9 @@ pub enum Command {
     ModFxStudio {
         command: Box<crate::multitap_mod_fx_studio_bridge::ModFxStudioCommand>,
     },
+    DrumTriggerStudio {
+        command: Box<crate::drum_trigger_model::DrumTriggerCommand>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

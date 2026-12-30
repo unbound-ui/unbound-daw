@@ -8,6 +8,7 @@ pub mod cpal_backend;
 #[cfg(feature = "cpal-backend")]
 pub mod cpal_input;
 pub mod direct_monitor;
+pub mod drum_trigger_rt;
 pub mod hardware_prefs;
 pub mod hotplug;
 pub mod midi_input;
@@ -44,6 +45,9 @@ pub use cpal_backend::{
 };
 #[cfg(feature = "cpal-backend")]
 pub use cpal_input::{CpalAudioInputBackend, CpalAudioInputStream};
+pub use drum_trigger_rt::{
+    DrumTriggerRtProcessor, DrumTriggerUiTelemetryConsumer, create_drum_trigger_rt_channel,
+};
 pub use midi_input::{
     MidiChannelFilter, MidiDrainStats, MidiInputConsumer, MidiInputEvent, MidiInputProducer,
     MidiInputRoute, create_midi_input_queue,

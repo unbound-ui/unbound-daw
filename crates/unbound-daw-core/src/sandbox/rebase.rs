@@ -867,6 +867,9 @@ pub(crate) fn extract_commands_footprint(
             Command::ModFxStudio { .. } => {
                 fp.project_metadata.insert("multitap_bbd_mod_fx_v1");
             }
+            Command::DrumTriggerStudio { .. } => {
+                fp.project_metadata.insert("drum_trigger_studio_v1");
+            }
         }
     }
 
