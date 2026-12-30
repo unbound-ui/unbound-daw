@@ -31,6 +31,7 @@ pub mod project_doctor;
 pub mod sampler_mastering;
 pub mod sandbox;
 pub mod session_launcher;
+pub mod sidechain_routing;
 pub mod smf;
 pub mod snapshot_recovery;
 pub mod step_sequencer;

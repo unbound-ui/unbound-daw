@@ -23,6 +23,7 @@ pub mod phase_vocoder;
 pub mod plan;
 pub mod registry;
 pub mod sampler_matrix;
+pub mod sidechain_bus;
 pub mod smoother;
 pub mod stretch;
 pub mod telemetry;

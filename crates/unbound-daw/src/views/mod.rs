@@ -27,6 +27,7 @@ pub mod project_ux;
 pub mod sampler_matrix;
 pub mod session_view;
 pub mod shortcuts;
+pub mod sidechain_routing;
 pub mod step_sequencer;
 pub mod streaming_delivery;
 pub mod studio_theme;
