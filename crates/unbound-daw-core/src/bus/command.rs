@@ -26,6 +26,7 @@ use crate::patch::{NonEmptyString, ParamKey, ParamValue, PatchGraph};
 use crate::project_archive::ProjectArchiveMetadata;
 use crate::sampler_mastering::SamplerMatrixSpec;
 use crate::session_launcher::{ArrangementWritePlan, SessionCommand};
+use crate::spatial_reverb_model::SpatialReverbProjectState;
 use crate::step_sequencer::{StepPatternId, StepSequencerCommand};
 use crate::tempo_map::{AudioStretchMode, StretchRatioMilli};
 use crate::tempo_ops::{TempoWriteOp, TimeSignatureWriteOp};
@@ -75,6 +76,9 @@ pub enum Command {
     },
     SetModularPatch {
         patch: Option<Box<ModularPatch>>,
+    },
+    SetSpatialReverbState {
+        state: Option<Box<SpatialReverbProjectState>>,
     },
     SetTimebase {
         timebase: Timebase,

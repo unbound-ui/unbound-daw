@@ -67,6 +67,7 @@ pub struct WorkspaceLayoutState {
     pub perf_export_drawer_active: bool,
     pub modular_studio_drawer_active: bool,
     pub polyrhythm_studio_drawer_active: bool,
+    pub spatial_reverb_studio_drawer_active: bool,
     pub m6_drawer_tab: Option<crate::views::groove_pool::M6DrawerTab>,
     pub hardware_prefs_open: bool,
     pub project_archive_open: bool,
@@ -97,6 +98,7 @@ impl Default for WorkspaceLayoutState {
             perf_export_drawer_active: false,
             modular_studio_drawer_active: false,
             polyrhythm_studio_drawer_active: false,
+            spatial_reverb_studio_drawer_active: false,
             m6_drawer_tab: None,
             hardware_prefs_open: false,
             project_archive_open: false,
@@ -130,6 +132,7 @@ impl WorkspaceLayoutState {
         self.perf_export_drawer_active = false;
         self.modular_studio_drawer_active = false;
         self.polyrhythm_studio_drawer_active = false;
+        self.spatial_reverb_studio_drawer_active = false;
         self.m6_drawer_tab = None;
     }
 
@@ -214,6 +217,12 @@ impl WorkspaceLayoutState {
     pub fn select_polyrhythm_studio_tab(&mut self) {
         self.clear_special_drawers();
         self.polyrhythm_studio_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_spatial_reverb_studio_tab(&mut self) {
+        self.clear_special_drawers();
+        self.spatial_reverb_studio_drawer_active = true;
         self.bottom_drawer_open = true;
     }
 

@@ -808,4 +808,40 @@ pub trait UiEngineBridge: Send {
     ) -> unbound_daw_core::modular_patch_graph::ModularExtensionHealth {
         unbound_daw_core::modular_patch_graph::modular_cv_health_check(&self.active_project())
     }
+
+    fn spatial_reverb_load(
+        &self,
+    ) -> Result<
+        Option<unbound_daw_core::spatial_reverb_model::SpatialReverbProjectState>,
+        BridgeError,
+    > {
+        Ok(None)
+    }
+
+    fn spatial_reverb_commit(
+        &mut self,
+        _label: &str,
+        _state: Option<unbound_daw_core::spatial_reverb_model::SpatialReverbProjectState>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用空间混响状态提交".to_string(),
+        ))
+    }
+
+    fn spatial_reverb_update_tail_rt(
+        &mut self,
+        _params: unbound_daw_dsp::SpatialReverbRtParams,
+    ) -> Result<unbound_daw_audio::SpatialReverbEngineTelemetry, BridgeError> {
+        Ok(unbound_daw_audio::SpatialReverbEngineTelemetry::default())
+    }
+
+    fn spatial_reverb_telemetry(&mut self) -> unbound_daw_audio::SpatialReverbEngineTelemetry {
+        unbound_daw_audio::SpatialReverbEngineTelemetry::default()
+    }
+
+    fn spatial_reverb_health_check(
+        &self,
+    ) -> unbound_daw_core::spatial_reverb_model::SpatialReverbExtensionHealth {
+        unbound_daw_core::spatial_reverb_model::spatial_reverb_health_check(&self.active_project())
+    }
 }

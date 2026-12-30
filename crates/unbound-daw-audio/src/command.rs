@@ -6,7 +6,7 @@ use unbound_daw_core::id::{
 use unbound_daw_core::model::{MidiPitch, MidiVelocity};
 use unbound_daw_core::session_launcher::SceneId;
 use unbound_daw_core::timebase::SampleFrame;
-use unbound_daw_dsp::LoopRegion;
+use unbound_daw_dsp::{LoopRegion, SpatialReverbRtParams};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum EngineCommand {
@@ -99,5 +99,8 @@ pub enum EngineCommand {
     SetModularMacro {
         slot: u8,
         value: f32,
+    },
+    UpdateSpatialReverbTail {
+        params: SpatialReverbRtParams,
     },
 }

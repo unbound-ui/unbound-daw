@@ -113,10 +113,10 @@ pub use offline::{
 pub use phase_vocoder::{PhaseVocoderConfig, PhaseVocoderStretcher, stretch_stereo_phase_vocoder};
 pub use plan::{
     ChannelBlockMeter, CompiledBus, CompiledFrozenBuffer, CompiledFxChain, CompiledNode,
-    CompiledRenderPlan, CompiledSend, CompiledTrack, M6DspTelemetry, MAX_M6_TELEMETRY_SLOTS,
-    MODULAR_PORT_PEAK_LEN, MODULAR_SCOPE_PREVIEW_LEN, MasterDcBlocker, MidiEventKind,
-    ModularDspTelemetry, ScheduledMidiEvent, SessionSlotTelemetry, TrackLoadMetric,
-    equal_power_pan_gains,
+    CompiledRenderPlan, CompiledSend, CompiledSpatialReverbState, CompiledTrack, M6DspTelemetry,
+    MAX_M6_TELEMETRY_SLOTS, MODULAR_PORT_PEAK_LEN, MODULAR_SCOPE_PREVIEW_LEN, MasterDcBlocker,
+    MidiEventKind, ModularDspTelemetry, ScheduledMidiEvent, SessionSlotTelemetry,
+    SpatialReverbDspTelemetry, SpatialReverbRtParams, TrackLoadMetric, equal_power_pan_gains,
 };
 pub use registry::{
     DspNodeDescriptor, DspNodeRegistry, DspParamMeta, NODE_KIND_DRUM_DESIGNER, NODE_KIND_DRUM_KIT,

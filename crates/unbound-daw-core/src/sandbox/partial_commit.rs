@@ -56,6 +56,7 @@ impl DependencyTracker {
             Command::RenameProject { .. }
             | Command::SetProjectArchiveMetadata { .. }
             | Command::SetModularPatch { .. }
+            | Command::SetSpatialReverbState { .. }
             | Command::SetTimebase { .. }
             | Command::SetLoopRegion { .. }
             | Command::ApplyTempoWriteOp { .. }
@@ -761,6 +762,7 @@ pub(crate) fn command_primary_track_id(command: &Command) -> Option<TrackId> {
         Command::RenameProject { .. }
         | Command::SetProjectArchiveMetadata { .. }
         | Command::SetModularPatch { .. }
+        | Command::SetSpatialReverbState { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddBus { .. }
@@ -918,6 +920,7 @@ fn command_summary(command: &Command) -> String {
         Command::RenameProject { .. } => "rename_project".to_string(),
         Command::SetProjectArchiveMetadata { .. } => "set_project_archive_metadata".to_string(),
         Command::SetModularPatch { .. } => "set_modular_patch".to_string(),
+        Command::SetSpatialReverbState { .. } => "set_spatial_reverb_state".to_string(),
         Command::SetTimebase { .. } => "set_timebase".to_string(),
         Command::SetLoopRegion { .. } => "set_loop_region".to_string(),
         Command::AddTrack { track_id, .. } => format!("add_track({})", track_id.get()),

@@ -7,6 +7,7 @@ use crate::model::{BusTarget, MixerBus, Project, Track};
 use crate::modular_patch_graph::{compile_patch_plan, store_project_modular_patch};
 use crate::patch::{NodeRegistry, PatchGraph};
 use crate::project_archive::store_project_archive_metadata;
+use crate::spatial_reverb_model::store_project_spatial_reverb_optional;
 
 use super::apply_arrangement::apply_arrangement_command;
 use super::command::{Command, Transaction};
@@ -90,6 +91,16 @@ fn apply_command(
             }
             store_project_modular_patch(project, patch.as_deref())
                 .map_err(|err| BusError::InvalidModularPatch(err.to_string()))?;
+        }
+        Command::SetSpatialReverbState { state } => {
+            let mut validated = state.as_deref().cloned();
+            if let Some(ref mut reverb_state) = validated {
+                reverb_state
+                    .validate_and_clamp()
+                    .map_err(|err| BusError::InvalidSpatialReverbState(err.to_string()))?;
+            }
+            store_project_spatial_reverb_optional(project, validated.as_ref())
+                .map_err(|err| BusError::InvalidSpatialReverbState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

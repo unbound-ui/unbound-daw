@@ -127,6 +127,8 @@ pub enum BusError {
     InvalidProjectArchiveMetadata(String),
     #[error("invalid modular patch: {0}")]
     InvalidModularPatch(String),
+    #[error("invalid spatial reverb state: {0}")]
+    InvalidSpatialReverbState(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]
