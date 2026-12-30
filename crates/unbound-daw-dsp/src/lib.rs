@@ -30,6 +30,7 @@ pub mod plan;
 pub mod registry;
 pub mod sampler_matrix;
 pub mod sidechain_bus;
+pub mod simd_kernels;
 pub mod smoother;
 pub mod stretch;
 pub mod telemetry;
