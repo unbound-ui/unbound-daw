@@ -76,3 +76,8 @@ pub use telemetry_gate::{
 pub use tools::ExecutionMode;
 pub use tools::telemetry::{DEFAULT_SAMPLE_RATE_HZ, RenderTarget};
 pub use transport::{run_stdio_dispatcher, run_stdio_loop};
+
+pub mod batch_plan_preview;
+pub mod schema_diagnostics;
+pub mod tiered_query;
+pub mod transport_hardening;
