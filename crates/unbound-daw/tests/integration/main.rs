@@ -36,6 +36,7 @@ mod m8_project_archive;
 mod m8_streaming_delivery_views;
 mod m9_automation_pro;
 mod m9_eq_dynamics_panel;
+mod m9_freeze_rollback;
 mod m9_keymap_studio;
 mod m9_macro_mod_ui;
 mod m9_sidechain_routing;
