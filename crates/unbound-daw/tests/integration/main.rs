@@ -72,6 +72,7 @@ mod w2_render_perf_audit_e2e;
 mod w2_session_studio_e2e;
 mod w2_sound_library_studio_e2e;
 mod w2_spatial_reverb_integration;
+mod w2_spatial_studio_e2e;
 mod w2_spectral_dynamics_studio_e2e;
 mod w2_tape_console_studio_e2e;
 mod w2_tonewheel_organ_studio_e2e;

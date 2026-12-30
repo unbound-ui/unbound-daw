@@ -266,6 +266,17 @@ fn apply_command(
             store_project_tuning_system_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidTuningSystemState(err.to_string()))?;
         }
+        Command::SetSpatialStudioState { state } => {
+            if let Some(spatial_state) = state.as_deref() {
+                crate::spatial_bed_model::validate_spatial_studio_state(spatial_state)
+                    .map_err(|err| BusError::InvalidSpatialStudioState(err.to_string()))?;
+            }
+            let _ = crate::spatial_studio_bridge::store_project_spatial_studio_optional(
+                project,
+                state.as_deref(),
+            )
+            .map_err(|err| BusError::InvalidSpatialStudioState(err.to_string()))?;
+        }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;
         }

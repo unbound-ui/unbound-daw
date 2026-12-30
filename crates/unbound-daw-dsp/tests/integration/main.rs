@@ -69,6 +69,7 @@ mod w2_physical_model_dsp;
 mod w2_polyrhythm_dsp;
 mod w2_session_launch_dsp;
 mod w2_spatial_reverb_integration;
+mod w2_spatial_studio_dsp;
 mod w2_spectral_dynamics_dsp;
 mod w2_sync_audition_dsp;
 mod w2_tape_console_dsp;

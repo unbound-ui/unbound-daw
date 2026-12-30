@@ -14,6 +14,7 @@ mod fx_multiband_saturator;
 mod fx_multitap_bbd_mod;
 mod fx_session_launch_studio;
 mod fx_spatial;
+mod fx_spatial_studio;
 mod fx_spectral_dynamics;
 mod fx_sync_audition;
 mod fx_tape_console;
@@ -99,12 +100,13 @@ pub const NODE_KIND_FX_SYNC_AUDITION: &str = "fx.sync_audition_v1";
 pub const NODE_KIND_FX_EXPRESSION_MAP_STUDIO: &str = "fx.expression_map_studio";
 pub const NODE_KIND_FX_FILM_SCORING_CUE: &str = "fx.film_scoring_cue";
 pub const NODE_KIND_SYNTH_MICROTONAL_TUNING_STUDIO: &str = "synth.microtonal_tuning_studio_v1";
+pub const NODE_KIND_FX_SPATIAL_STUDIO: &str = "fx.spatial_studio_v1";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 56] = [
+const ALL_NODE_KINDS: [&str; 57] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -161,6 +163,7 @@ const ALL_NODE_KINDS: [&str; 56] = [
     NODE_KIND_FX_EXPRESSION_MAP_STUDIO,
     NODE_KIND_FX_FILM_SCORING_CUE,
     NODE_KIND_SYNTH_MICROTONAL_TUNING_STUDIO,
+    NODE_KIND_FX_SPATIAL_STUDIO,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -296,6 +299,7 @@ impl DspNodeRegistry {
             fx_expression_map_studio::build_expression_map_studio_descriptor(),
             fx_film_scoring_cue::build_film_scoring_cue_descriptor(),
             synth_microtonal_tuning_studio::build_microtonal_tuning_studio_descriptor(),
+            fx_spatial_studio::build_spatial_studio_descriptor(),
         ]
         .into_iter()
         .flatten()

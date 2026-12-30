@@ -46,6 +46,7 @@ pub mod smf_autosave;
 pub mod sound_library_studio_bridge;
 pub mod sound_match;
 pub mod spatial_reverb_ops;
+pub mod spatial_studio_bridge;
 pub mod spectral_dynamics_bridge;
 pub mod streaming_delivery;
 pub mod tape_console_bridge;
