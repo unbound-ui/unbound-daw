@@ -20,6 +20,7 @@ pub mod macro_mod_ui;
 pub mod mastering_rack;
 pub mod meters;
 pub mod midi_fx_rack;
+pub mod mix_ergonomics;
 pub mod mixer;
 pub mod perf_export_hud;
 pub mod piano_roll;
