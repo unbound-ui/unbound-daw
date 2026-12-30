@@ -268,6 +268,7 @@ pub mod expression_map_model;
 pub mod film_hitpoint_solver;
 pub mod guitar_fingering_tab;
 pub mod guitar_fretboard_model;
+pub mod mcu_osc_protocol;
 pub mod modular_patch_graph;
 pub mod session_arrangement_bridge;
 pub mod session_launcher_model;
