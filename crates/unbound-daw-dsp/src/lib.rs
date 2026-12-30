@@ -21,6 +21,7 @@ pub mod groove_pool;
 pub mod group_bus_mix;
 pub mod headphone_crossfeed;
 pub mod kernel;
+pub mod loop_seam_dsp;
 pub mod mastering_chain;
 pub mod midi_fx;
 pub mod mod_matrix_rt;
