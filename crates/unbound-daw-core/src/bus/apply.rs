@@ -5,6 +5,7 @@ use crate::acoustic_drum_studio_bridge::{
 };
 use crate::analog_filterbank_studio_bridge::store_project_analog_filterbank_optional;
 use crate::broadcast_loudness_studio_bridge::store_project_broadcast_loudness_optional;
+use crate::control_room_studio_bridge::store_project_control_room_optional;
 use crate::control_surface_studio_bridge::store_project_control_surface_optional;
 use crate::diff::{ProjectDiff, compute_project_diff};
 use crate::dj_stem_studio_bridge::store_project_dj_stem_optional;
@@ -213,6 +214,15 @@ fn apply_command(
             }
             store_project_guitar_tab_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidGuitarTabStudioState(err.to_string()))?;
+        }
+        Command::SetControlRoomState { state } => {
+            if let Some(cr_state) = state.as_deref() {
+                cr_state
+                    .validate()
+                    .map_err(|err| BusError::InvalidControlRoomState(err.to_string()))?;
+            }
+            store_project_control_room_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidControlRoomState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

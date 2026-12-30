@@ -124,6 +124,9 @@ pub enum Command {
     SetGuitarTabStudioState {
         state: Option<Box<GuitarTabStudioProjectState>>,
     },
+    SetControlRoomState {
+        state: Option<Box<crate::control_room::MonitorControllerState>>,
+    },
     SetTimebase {
         timebase: Timebase,
     },

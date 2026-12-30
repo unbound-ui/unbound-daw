@@ -466,6 +466,9 @@ pub(crate) fn extract_commands_footprint(
             Command::SetGuitarTabStudioState { .. } => {
                 fp.project_metadata.insert("guitar_tab_studio_v1");
             }
+            Command::SetControlRoomState { .. } => {
+                fp.project_metadata.insert("control_room_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }
