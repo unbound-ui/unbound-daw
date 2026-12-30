@@ -8,6 +8,7 @@ pub mod automation;
 pub mod cab_convolver;
 pub mod comping_render;
 pub mod console_strip_dsp;
+pub mod control_room_matrix;
 pub mod delivery_export;
 pub mod demo;
 pub mod demo_songs;
