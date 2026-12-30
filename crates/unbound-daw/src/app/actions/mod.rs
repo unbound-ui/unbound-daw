@@ -5,6 +5,7 @@ mod m3;
 mod m4;
 pub mod m5;
 mod m8;
+mod modular;
 mod sound_match;
 mod workspace;
 

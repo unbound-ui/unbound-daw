@@ -114,7 +114,8 @@ pub use phase_vocoder::{PhaseVocoderConfig, PhaseVocoderStretcher, stretch_stere
 pub use plan::{
     ChannelBlockMeter, CompiledBus, CompiledFrozenBuffer, CompiledFxChain, CompiledNode,
     CompiledRenderPlan, CompiledSend, CompiledTrack, M6DspTelemetry, MAX_M6_TELEMETRY_SLOTS,
-    MasterDcBlocker, MidiEventKind, ScheduledMidiEvent, SessionSlotTelemetry, TrackLoadMetric,
+    MODULAR_PORT_PEAK_LEN, MODULAR_SCOPE_PREVIEW_LEN, MasterDcBlocker, MidiEventKind,
+    ModularDspTelemetry, ScheduledMidiEvent, SessionSlotTelemetry, TrackLoadMetric,
     equal_power_pan_gains,
 };
 pub use registry::{
@@ -276,6 +277,7 @@ pub mod truepeak_limiter_dsp;
 pub mod vocal_harmony_engine_dsp;
 
 pub mod granular_morph_dsp;
+pub mod modular_cv_modules_dsp;
 pub mod modular_rack_engine_dsp;
 pub mod polyrhythm_midi_gen_dsp;
 pub mod spectral_dynamics_dsp;

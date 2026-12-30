@@ -125,6 +125,8 @@ pub enum BusError {
     RevisionConflict(RevisionConflict),
     #[error("invalid project archive metadata: {0}")]
     InvalidProjectArchiveMetadata(String),
+    #[error("invalid modular patch: {0}")]
+    InvalidModularPatch(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]

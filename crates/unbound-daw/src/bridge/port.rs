@@ -774,4 +774,38 @@ pub trait UiEngineBridge: Send {
             "当前桥接未启用缺失素材重定位引擎".to_string(),
         ))
     }
+
+    fn modular_patch_load(
+        &self,
+    ) -> Result<Option<unbound_daw_core::modular_patch_graph::ModularPatch>, BridgeError> {
+        Ok(None)
+    }
+
+    fn modular_commit_patch(
+        &mut self,
+        _label: &str,
+        _patch: Option<unbound_daw_core::modular_patch_graph::ModularPatch>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用模块化补丁提交".to_string(),
+        ))
+    }
+
+    fn modular_set_macro_rt(
+        &mut self,
+        _slot: u8,
+        _value: f32,
+    ) -> Result<unbound_daw_audio::ModularEngineTelemetry, BridgeError> {
+        Ok(unbound_daw_audio::ModularEngineTelemetry::default())
+    }
+
+    fn modular_telemetry(&mut self) -> unbound_daw_audio::ModularEngineTelemetry {
+        unbound_daw_audio::ModularEngineTelemetry::default()
+    }
+
+    fn modular_health_check(
+        &self,
+    ) -> unbound_daw_core::modular_patch_graph::ModularExtensionHealth {
+        unbound_daw_core::modular_patch_graph::modular_cv_health_check(&self.active_project())
+    }
 }

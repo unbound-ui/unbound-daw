@@ -68,7 +68,7 @@ pub use ring_adapter::{
 };
 pub use snapshot::{
     AudioEngineSnapshot, ChannelMeterSnapshot, EngineSnapshot, M6EngineTelemetry, MAX_METER_BUSES,
-    MAX_METER_TRACKS, TrackPerfSnapshot,
+    MAX_METER_TRACKS, ModularEngineTelemetry, TrackPerfSnapshot,
 };
 pub use telemetry_fft::{
     FftSize, LoudnessSnapshot, TelemetryFftConfig, TelemetryFftConsumer, TelemetryFftError,

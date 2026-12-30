@@ -501,6 +501,9 @@ impl RenderKernel {
             }
         }
 
+        plan.modular
+            .process_and_mix_block(&mut plan.master_l, &mut plan.master_r);
+
         if let Some(master_fx) = &mut plan.master_fx {
             if has_automation && has_master_node_targets(&plan.automation) {
                 let mut offset = 0usize;
