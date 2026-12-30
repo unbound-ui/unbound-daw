@@ -21,6 +21,7 @@ pub mod freeze_rollback;
 pub mod groove_pool;
 pub mod group_bus;
 pub mod id;
+pub mod interchange;
 pub mod keymap;
 pub mod midi_fx;
 pub mod midi_record;
