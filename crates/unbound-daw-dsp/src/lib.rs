@@ -324,3 +324,4 @@ pub mod realtime_load_shedder;
 pub mod spectral_inpaint_dsp;
 pub mod studio_chain_router_dsp;
 pub mod vocal_align_dsp;
+pub mod vocal_clean_dsp;
