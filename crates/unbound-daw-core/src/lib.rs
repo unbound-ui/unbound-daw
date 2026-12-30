@@ -44,6 +44,7 @@ pub mod tempo_map;
 pub mod tempo_ops;
 pub mod timebase;
 pub mod track_macros;
+pub mod workspace_ergonomics;
 
 pub use acoustic::{
     AcousticDelta, AcousticGatePolicy, AcousticGateProfile, AcousticGateVerdict,
