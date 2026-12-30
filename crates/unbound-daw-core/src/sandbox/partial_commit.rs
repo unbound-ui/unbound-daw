@@ -59,6 +59,7 @@ impl DependencyTracker {
             | Command::SetSpatialReverbState { .. }
             | Command::SetFmAdditiveState { .. }
             | Command::SetDjStemState { .. }
+            | Command::SetMultibandSaturatorState { .. }
             | Command::SetTimebase { .. }
             | Command::SetLoopRegion { .. }
             | Command::ApplyTempoWriteOp { .. }
@@ -768,6 +769,7 @@ pub(crate) fn command_primary_track_id(command: &Command) -> Option<TrackId> {
         | Command::SetSpatialReverbState { .. }
         | Command::SetFmAdditiveState { .. }
         | Command::SetDjStemState { .. }
+        | Command::SetMultibandSaturatorState { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddBus { .. }
@@ -930,6 +932,7 @@ fn command_summary(command: &Command) -> String {
         Command::SetSpatialReverbState { .. } => "set_spatial_reverb_state".to_string(),
         Command::SetFmAdditiveState { .. } => "set_fm_additive_state".to_string(),
         Command::SetDjStemState { .. } => "set_dj_stem_state".to_string(),
+        Command::SetMultibandSaturatorState { .. } => "set_multiband_saturator_state".to_string(),
         Command::SetTimebase { .. } => "set_timebase".to_string(),
         Command::SetLoopRegion { .. } => "set_loop_region".to_string(),
         Command::AddTrack { track_id, .. } => format!("add_track({})", track_id.get()),

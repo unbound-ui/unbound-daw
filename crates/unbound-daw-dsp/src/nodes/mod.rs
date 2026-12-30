@@ -8,6 +8,7 @@ pub mod fm_synth;
 pub mod granular;
 pub mod granular_morph_adapter;
 pub(crate) mod m7_fx_adapter;
+pub mod multiband_saturator_adapter;
 pub mod multitap_bbd_mod_adapter;
 pub mod parametric_eq;
 pub mod phys_model;
@@ -40,6 +41,7 @@ use crate::fx_mastering_dynamics::{
 use crate::fx_pitch_correct::{PitchCorrectTelemetry, PitchCorrector};
 use crate::fx_reverb_suite::ReverbSuite;
 use crate::granular_morph_dsp::GranMorphTelemetrySnapshot;
+use crate::multiband_adaa_saturator_dsp::SaturatorMeterSnapshot;
 use crate::multitap_bbd_mod_dsp::ModFxTelemetrySnapshot;
 use crate::smoother::{ParamSmoother, param_key_hash};
 use crate::spectral_dynamics_dsp::SpectralDynamicsTelemetrySnapshot;
@@ -130,6 +132,7 @@ pub enum NodeProcessor {
     VocalPitchHarmonyStudio(Box<vocal_pitch_harmony_adapter::VocalPitchHarmonyNodeState>),
     DrumTriggerStudio(Box<DrumTriggerStudioNode>),
     DjStemStudio(Box<DjStemStudioProcessor>),
+    MultibandSaturatorStudio(Box<multiband_saturator_adapter::MultibandSaturatorNodeState>),
 }
 
 impl NodeProcessor {
@@ -203,6 +206,7 @@ impl NodeProcessor {
                 | Self::VocalPitchHarmonyStudio(_)
                 | Self::DrumTriggerStudio(_)
                 | Self::DjStemStudio(_)
+                | Self::MultibandSaturatorStudio(_)
         )
     }
 
@@ -212,6 +216,7 @@ impl NodeProcessor {
             Self::AnalogSaturator(node) => node.latency_samples(),
             Self::SpectralDynamicsStudio(node) => node.latency_samples(),
             Self::VocalPitchHarmonyStudio(node) => node.latency_samples(),
+            Self::MultibandSaturatorStudio(node) => node.latency_samples(),
             _ => 0,
         }
     }
@@ -302,6 +307,13 @@ impl NodeProcessor {
     pub fn dj_stem_studio_telemetry(&self) -> Option<crate::dj_stem_remix_dsp::DjEngineTelemetry> {
         match self {
             Self::DjStemStudio(node) => Some(node.last_telemetry()),
+            _ => None,
+        }
+    }
+
+    pub fn multiband_saturator_telemetry(&self) -> Option<SaturatorMeterSnapshot> {
+        match self {
+            Self::MultibandSaturatorStudio(node) => Some(node.telemetry()),
             _ => None,
         }
     }
@@ -398,6 +410,9 @@ impl NodeProcessor {
             }
             Self::DrumTriggerStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::DjStemStudio(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::MultibandSaturatorStudio(node) => {
+                multiband_saturator_adapter::multiband_saturator_set_float(node, param_hash, value)
+            }
         }
     }
 
@@ -439,6 +454,9 @@ impl NodeProcessor {
             Self::MultiTapBbdMod(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::DrumTriggerStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::DjStemStudio(node) => node.set_enum_index_by_hash(param_hash, u32::from(index)),
+            Self::MultibandSaturatorStudio(node) => {
+                multiband_saturator_adapter::multiband_saturator_set_enum(node, param_hash, index)
+            }
             _ => false,
         }
     }
@@ -767,6 +785,24 @@ impl NodeProcessor {
             }
             Self::DjStemStudio(node) => {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
+            }
+            Self::MultibandSaturatorStudio(node) => {
+                let mut offset = start;
+                let mut buf_l = [0.0_f32; crate::BLOCK_FRAMES];
+                let mut buf_r = [0.0_f32; crate::BLOCK_FRAMES];
+                while offset < end {
+                    let chunk = (end - offset).min(crate::BLOCK_FRAMES);
+                    for i in 0..chunk {
+                        buf_l[i] = in_l[offset + i] as f32;
+                        buf_r[i] = in_r[offset + i] as f32;
+                    }
+                    node.process_chunk_in_place(&mut buf_l[..chunk], &mut buf_r[..chunk]);
+                    for i in 0..chunk {
+                        out_l[offset + i] = f64::from(buf_l[i]);
+                        out_r[offset + i] = f64::from(buf_r[i]);
+                    }
+                    offset += chunk;
+                }
             }
         }
     }

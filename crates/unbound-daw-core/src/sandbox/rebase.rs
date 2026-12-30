@@ -438,6 +438,10 @@ pub(crate) fn extract_commands_footprint(
             Command::SetDjStemState { .. } => {
                 fp.project_metadata.insert("dj_stem_performance_v1");
             }
+            Command::SetMultibandSaturatorState { .. } => {
+                fp.project_metadata
+                    .insert("multiband_harmonic_saturator_v1");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }

@@ -24,6 +24,7 @@ use crate::midi_fx::MidiFxCommand;
 use crate::midi_record::{MidiQuantizeGrid, MidiRecordMode, RecordedMidiNote, TrackRecordArm};
 use crate::model::{BusKind, BusSend, BusTarget, GainDb, MidiClip, MidiNote, Pan, Track};
 use crate::modular_patch_graph::ModularPatch;
+use crate::multiband_saturator_model::SaturatorStudioState;
 use crate::patch::{NonEmptyString, ParamKey, ParamValue, PatchGraph};
 use crate::project_archive::ProjectArchiveMetadata;
 use crate::sampler_mastering::SamplerMatrixSpec;
@@ -87,6 +88,9 @@ pub enum Command {
     },
     SetDjStemState {
         state: Option<Box<DjStemStudioState>>,
+    },
+    SetMultibandSaturatorState {
+        state: Option<Box<SaturatorStudioState>>,
     },
     SetTimebase {
         timebase: Timebase,

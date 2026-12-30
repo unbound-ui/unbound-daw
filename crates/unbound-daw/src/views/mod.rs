@@ -402,6 +402,8 @@ pub struct WorkspaceViewState {
         vocal_pitch_harmony_studio_ui::VocalPitchHarmonyStudioWorkspaceState,
     pub drum_trigger_studio: drum_trigger_studio_ui::DrumTriggerStudioWorkspaceState,
     pub dj_stem_studio: dj_stem_studio_ui::DjStemStudioWorkspaceState,
+    pub multiband_saturator_studio:
+        multiband_saturator_studio_ui::MultibandSaturatorStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -480,6 +482,8 @@ impl Default for WorkspaceViewState {
                 vocal_pitch_harmony_studio_ui::VocalPitchHarmonyStudioWorkspaceState::default(),
             drum_trigger_studio: drum_trigger_studio_ui::DrumTriggerStudioWorkspaceState::default(),
             dj_stem_studio: dj_stem_studio_ui::DjStemStudioWorkspaceState::default(),
+            multiband_saturator_studio:
+                multiband_saturator_studio_ui::MultibandSaturatorStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1363,6 +1367,22 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         return;
                     }
 
+                    if ctx.workspace.layout.multiband_saturator_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1600.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(960.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut sat_state = ctx.workspace.multiband_saturator_studio.clone();
+                        sat_state.set_theme(theme_id);
+                        multiband_saturator_studio_ui::build_multiband_saturator_studio_view(
+                            &sat_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     match active_group {
                         BottomDrawerGroup::Arrangement => {
                             if ctx.workspace.layout.expr_drawer_active {
@@ -1706,6 +1726,7 @@ pub mod modfx_studio_ui;
 pub mod modular_macro_browser_ui;
 pub mod modular_patchbay_canvas_ui;
 pub mod modular_studio_view;
+pub mod multiband_saturator_studio_ui;
 pub mod physical_model_studio_ui;
 pub mod physical_resonator_ui;
 pub mod polyrhythm_studio_ui;

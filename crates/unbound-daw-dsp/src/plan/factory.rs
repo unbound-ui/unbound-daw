@@ -15,6 +15,9 @@ use crate::fx_reverb_suite::{
     ReverbAlgorithm, ReverbSuite, ReverbSuiteConfig, ReverbSuiteParams, ShimmerInterval,
 };
 use crate::granular_morph_dsp::{GrainWindowKind, GranularMorphDspConfig, GranularMorphParamBlock};
+use crate::multiband_adaa_saturator_dsp::{
+    DspAdaaOrder, DspCrossoverMode, DspSaturatorParams, DspTopology,
+};
 use crate::nodes::dj_stem_studio::DjStemStudioProcessor;
 use crate::nodes::drum_designer::{DrumDesigner, DrumDesignerParams, DrumRoundRobinMode};
 use crate::nodes::drum_trigger_studio_adapter::DrumTriggerStudioNode;
@@ -22,6 +25,7 @@ use crate::nodes::fm_additive_studio::FmAdditiveStudioProcessor;
 use crate::nodes::fm_synth::{FmAlgorithm, SynthFm4, SynthFm4Params};
 use crate::nodes::granular::{GranularParams, GranularSynth, GranularWindowKind};
 use crate::nodes::granular_morph_adapter::GranularMorphNode;
+use crate::nodes::multiband_saturator_adapter::MultibandSaturatorNodeState;
 use crate::nodes::multitap_bbd_mod_adapter::MultiTapBbdModNode;
 use crate::nodes::phys_model::SynthPhysModel;
 use crate::nodes::physical_model_studio::PhysicalModelStudioProcessor;
@@ -52,7 +56,8 @@ use crate::{
     DspError, NODE_KIND_DRUM_DESIGNER, NODE_KIND_DRUM_KIT, NODE_KIND_FX_ANALOG_SATURATOR,
     NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_DJ_STEM_STUDIO,
     NODE_KIND_FX_DRUM_TRIGGER_STUDIO, NODE_KIND_FX_LOFI_BITCRUSHER, NODE_KIND_FX_MID_SIDE_EQ,
-    NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP, NODE_KIND_FX_MULTITAP_BBD_MOD,
+    NODE_KIND_FX_MULTI_PHASER, NODE_KIND_FX_MULTIBAND_COMP,
+    NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO, NODE_KIND_FX_MULTITAP_BBD_MOD,
     NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB,
     NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_SPECTRAL_DYNAMICS_STUDIO,
     NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER,
@@ -977,6 +982,9 @@ pub(super) fn build_node_processor(
         NODE_KIND_FX_DRUM_TRIGGER_STUDIO => {
             build_drum_trigger_studio_node(node, sample_rate_hz, seed)
         }
+        NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO => {
+            build_multiband_saturator_node(node, sample_rate_hz)
+        }
         NODE_KIND_FX_LOFI_BITCRUSHER => {
             let cfg = LoFiBitcrusherConfig {
                 bit_depth: param_float(node, "bit_depth", 12.0)?,
@@ -1185,4 +1193,62 @@ fn build_drum_trigger_studio_node(
     let mut processor = NodeProcessor::DrumTriggerStudio(Box::new(inner));
     apply_float_and_bool_params(node, &mut processor);
     Ok(processor)
+}
+
+fn build_multiband_saturator_node(
+    node: &PatchNode,
+    sample_rate_hz: f64,
+) -> Result<NodeProcessor, DspError> {
+    let crossover_mode = match param_enum(node, "crossover_mode", "minimum_phase_lr4")? {
+        "minimum_phase_lr4" => DspCrossoverMode::MinimumPhaseLr4,
+        "linear_phase_fir_lr4" => DspCrossoverMode::LinearPhaseFirLr4,
+        _ => return Err(invalid_param(node, "crossover_mode")),
+    };
+    let band_topology = match param_enum(node, "band_topology", "triode")? {
+        "triode" => DspTopology::Triode,
+        "pentode" => DspTopology::Pentode,
+        "jfet" => DspTopology::Jfet,
+        "transformer" => DspTopology::Transformer,
+        "wavefolder" => DspTopology::Wavefolder,
+        "bitcrusher" => DspTopology::Bitcrusher,
+        _ => return Err(invalid_param(node, "band_topology")),
+    };
+    let band_adaa_order = match param_enum(node, "band_adaa_order", "second_order")? {
+        "off" => DspAdaaOrder::Off,
+        "first_order" => DspAdaaOrder::FirstOrder,
+        "second_order" => DspAdaaOrder::SecondOrder,
+        _ => return Err(invalid_param(node, "band_adaa_order")),
+    };
+    let mut params = DspSaturatorParams {
+        split_hz: [
+            param_float(node, "split_low_hz", 160.0)? as f32,
+            param_float(node, "split_mid_hz", 1_200.0)? as f32,
+            param_float(node, "split_high_hz", 5_600.0)? as f32,
+        ],
+        crossover_mode,
+        auto_level_compensation: param_bool(node, "auto_level_compensation", false)?,
+        input_trim_db: param_float(node, "input_trim_db", 0.0)? as f32,
+        output_trim_db: param_float(node, "output_trim_db", 0.0)? as f32,
+        global_mix: param_float(node, "global_mix", 1.0)? as f32,
+        selected_band: param_float(node, "selected_band", 0.0)?
+            .round()
+            .clamp(0.0, 3.0) as u8,
+        ..DspSaturatorParams::default()
+    };
+    let band_idx = usize::from(params.selected_band).min(3);
+    let band = &mut params.bands[band_idx];
+    band.topology = band_topology;
+    band.adaa_order = band_adaa_order;
+    band.drive_db = param_float(node, "band_drive_db", 0.0)? as f32;
+    band.bias_dc = param_float(node, "band_bias_dc", 0.0)? as f32;
+    band.dynamics_depth = param_float(node, "band_dynamics_depth", 0.0)? as f32;
+    band.ms_ratio = param_float(node, "band_ms_ratio", 0.0)? as f32;
+    band.band_mix = param_float(node, "band_mix", 1.0)? as f32;
+    band.output_trim_db = param_float(node, "band_output_trim_db", 0.0)? as f32;
+    band.solo = param_bool(node, "band_solo", false)?;
+    band.mute = param_bool(node, "band_mute", false)?;
+    band.bypass = param_bool(node, "band_bypass", false)?;
+    let bypass = param_bool(node, "bypass", false)?;
+    let state = MultibandSaturatorNodeState::new(sample_rate_hz, params, bypass);
+    Ok(NodeProcessor::MultibandSaturatorStudio(Box::new(state)))
 }

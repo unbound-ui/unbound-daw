@@ -70,6 +70,7 @@ pub struct WorkspaceLayoutState {
     pub vocal_pitch_harmony_drawer_active: bool,
     pub drum_trigger_studio_drawer_active: bool,
     pub dj_stem_studio_drawer_active: bool,
+    pub multiband_saturator_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub modular_studio_drawer_active: bool,
@@ -108,6 +109,7 @@ impl Default for WorkspaceLayoutState {
             vocal_pitch_harmony_drawer_active: false,
             drum_trigger_studio_drawer_active: false,
             dj_stem_studio_drawer_active: false,
+            multiband_saturator_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             modular_studio_drawer_active: false,
@@ -149,6 +151,7 @@ impl WorkspaceLayoutState {
         self.vocal_pitch_harmony_drawer_active = false;
         self.drum_trigger_studio_drawer_active = false;
         self.dj_stem_studio_drawer_active = false;
+        self.multiband_saturator_drawer_active = false;
         self.preset_browser_active = false;
         self.perf_export_drawer_active = false;
         self.modular_studio_drawer_active = false;
@@ -256,6 +259,12 @@ impl WorkspaceLayoutState {
     pub fn select_dj_stem_studio_tab(&mut self) {
         self.clear_special_drawers();
         self.dj_stem_studio_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_multiband_saturator_tab(&mut self) {
+        self.clear_special_drawers();
+        self.multiband_saturator_drawer_active = true;
         self.bottom_drawer_open = true;
     }
 

@@ -120,6 +120,7 @@ pub(super) fn guard_frozen_track_write(
         | Command::SetSpatialReverbState { .. }
         | Command::SetFmAdditiveState { .. }
         | Command::SetDjStemState { .. }
+        | Command::SetMultibandSaturatorState { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddTrack { .. }
