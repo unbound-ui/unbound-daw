@@ -3,6 +3,7 @@ pub mod drum_designer;
 pub mod drum_kit;
 pub mod fm_synth;
 pub mod granular;
+pub mod granular_morph_adapter;
 pub(crate) mod m7_fx_adapter;
 pub mod parametric_eq;
 pub mod phys_model;
@@ -30,6 +31,7 @@ use crate::fx_mastering_dynamics::{
 };
 use crate::fx_pitch_correct::{PitchCorrectTelemetry, PitchCorrector};
 use crate::fx_reverb_suite::ReverbSuite;
+use crate::granular_morph_dsp::GranMorphTelemetrySnapshot;
 use crate::smoother::{ParamSmoother, param_key_hash};
 use crate::tape_console_dsp::{TapeConsoleStudioProcessor, TapeConsoleTelemetryFrame};
 
@@ -38,6 +40,7 @@ pub use drum_designer::DrumDesigner;
 pub use drum_kit::{DrumKit, DrumKitParams};
 pub use fm_synth::SynthFm4;
 pub use granular::GranularSynth;
+pub use granular_morph_adapter::GranularMorphNode;
 pub use parametric_eq::{ParametricEq, ParametricEqParams};
 pub use phys_model::SynthPhysModel;
 pub use reverb::{Reverb, ReverbParams};
@@ -79,6 +82,7 @@ pub enum NodeProcessor {
     SynthWavetable(Box<SynthWavetable>),
     SynthFm4(Box<SynthFm4>),
     GranularSynth(Box<GranularSynth>),
+    GranularMorph(Box<GranularMorphNode>),
     SynthPhysModel(Box<SynthPhysModel>),
     DrumDesigner(Box<DrumDesigner>),
     ParametricEq(Box<ParametricEq>),
@@ -116,6 +120,7 @@ impl NodeProcessor {
             Self::SynthWavetable(node) => node.active_voice_count(),
             Self::SynthFm4(node) => node.active_voice_count(),
             Self::GranularSynth(node) => node.active_voice_count(),
+            Self::GranularMorph(node) => node.active_voice_count(),
             Self::SynthPhysModel(node) => node.active_voice_count(),
             Self::DrumDesigner(node) => node.active_voice_count(),
             _ => 0,
@@ -135,6 +140,7 @@ impl NodeProcessor {
                 | Self::SynthWavetable(_)
                 | Self::SynthFm4(_)
                 | Self::GranularSynth(_)
+                | Self::GranularMorph(_)
                 | Self::SynthPhysModel(_)
                 | Self::DrumDesigner(_)
         )
@@ -202,6 +208,13 @@ impl NodeProcessor {
     pub fn tape_console_telemetry(&self) -> Option<TapeConsoleTelemetryFrame> {
         match self {
             Self::TapeConsoleStudio(node) => Some(node.telemetry()),
+            _ => None,
+        }
+    }
+
+    pub fn granular_morph_telemetry(&self) -> Option<GranMorphTelemetrySnapshot> {
+        match self {
+            Self::GranularMorph(node) => Some(node.telemetry()),
             _ => None,
         }
     }
@@ -277,6 +290,7 @@ impl NodeProcessor {
             Self::TapeConsoleStudio(node) => {
                 tape_console_adapter::tape_console_set_float(node, param_hash, value)
             }
+            Self::GranularMorph(node) => node.set_float_param_by_hash(param_hash, value),
         }
     }
 
@@ -309,6 +323,7 @@ impl NodeProcessor {
             Self::TapeConsoleStudio(node) => {
                 tape_console_adapter::tape_console_set_enum(node, param_hash, index)
             }
+            Self::GranularMorph(node) => node.set_enum_index_by_hash(param_hash, index),
             _ => false,
         }
     }
@@ -325,6 +340,7 @@ impl NodeProcessor {
             Self::SynthWavetable(node) => node.note_on(pitch, velocity, source),
             Self::SynthFm4(node) => node.note_on(pitch, velocity, source),
             Self::GranularSynth(node) => node.note_on(pitch, velocity, source),
+            Self::GranularMorph(node) => node.note_on(pitch, velocity, source),
             Self::SynthPhysModel(node) => node.note_on(pitch, velocity, source),
             Self::DrumDesigner(node) => node.note_on(pitch, velocity, source),
             _ => {}
@@ -342,6 +358,7 @@ impl NodeProcessor {
             Self::SynthWavetable(node) => node.note_off(pitch, source),
             Self::SynthFm4(node) => node.note_off(pitch, source),
             Self::GranularSynth(node) => node.note_off(pitch, source),
+            Self::GranularMorph(node) => node.note_off(pitch, source),
             Self::SynthPhysModel(node) => node.note_off(pitch, source),
             Self::DrumDesigner(node) => node.note_off(pitch, source),
             _ => {}
@@ -359,6 +376,7 @@ impl NodeProcessor {
             Self::SynthWavetable(node) => node.release_sequence_notes(),
             Self::SynthFm4(node) => node.release_sequence_notes(),
             Self::GranularSynth(node) => node.release_sequence_notes(),
+            Self::GranularMorph(node) => node.release_sequence_notes(),
             Self::SynthPhysModel(node) => node.release_sequence_notes(),
             Self::DrumDesigner(node) => node.release_sequence_notes(),
             _ => {}
@@ -377,6 +395,7 @@ impl NodeProcessor {
             Self::SynthWavetable(node) => node.all_notes_off(),
             Self::SynthFm4(node) => node.all_notes_off(),
             Self::GranularSynth(node) => node.all_notes_off(),
+            Self::GranularMorph(node) => node.all_notes_off(),
             Self::SynthPhysModel(node) => node.all_notes_off(),
             Self::DrumDesigner(node) => node.all_notes_off(),
             _ => {}
@@ -577,6 +596,9 @@ impl NodeProcessor {
                     }
                     offset += chunk;
                 }
+            }
+            Self::GranularMorph(node) => {
+                node.process_range(out_l, out_r, start..end);
             }
         }
     }

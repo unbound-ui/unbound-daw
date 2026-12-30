@@ -14,9 +14,11 @@ use crate::fx_pitch_correct::{NoteRoot, PitchCorrectConfig, PitchCorrector, Scal
 use crate::fx_reverb_suite::{
     ReverbAlgorithm, ReverbSuite, ReverbSuiteConfig, ReverbSuiteParams, ShimmerInterval,
 };
+use crate::granular_morph_dsp::{GrainWindowKind, GranularMorphDspConfig, GranularMorphParamBlock};
 use crate::nodes::drum_designer::{DrumDesigner, DrumDesignerParams, DrumRoundRobinMode};
 use crate::nodes::fm_synth::{FmAlgorithm, SynthFm4, SynthFm4Params};
 use crate::nodes::granular::{GranularParams, GranularSynth, GranularWindowKind};
+use crate::nodes::granular_morph_adapter::GranularMorphNode;
 use crate::nodes::phys_model::SynthPhysModel;
 use crate::nodes::wavetable::{
     FilterRouting, SynthWavetable, SynthWavetableParams, WarpMode, WavetableBankKind,
@@ -44,8 +46,8 @@ use crate::{
     NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER,
     NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_CONSOLE_STUDIO, NODE_KIND_FX_TAPE_DELAY,
     NODE_KIND_FX_TRANSIENT_SHAPER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_FM4,
-    NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD,
-    NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY,
+    NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD,
+    NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
 };
 use unbound_daw_core::patch::{ParamKey, ParamValue, PatchNode};
@@ -896,6 +898,42 @@ pub(super) fn build_node_processor(
             let processor = TapeConsoleStudioProcessor::new(cfg)
                 .map_err(|_| invalid_param(node, NODE_KIND_FX_TAPE_CONSOLE_STUDIO))?;
             Ok(NodeProcessor::TapeConsoleStudio(Box::new(processor)))
+        }
+        NODE_KIND_SYNTH_GRANULAR_MORPH => {
+            let window_kind = match param_enum(node, "window_kind", "hann")? {
+                "hann" => GrainWindowKind::Hann,
+                "tukey" => GrainWindowKind::Tukey,
+                "blackman" => GrainWindowKind::Blackman,
+                "gaussian" => GrainWindowKind::Gaussian,
+                _ => return Err(invalid_param(node, "window_kind")),
+            };
+            let cfg = GranularMorphDspConfig {
+                sample_rate: sample_rate_hz,
+                seed,
+                ..GranularMorphDspConfig::default()
+            };
+            let params = GranularMorphParamBlock {
+                wavetable_pos: param_float(node, "wavetable_pos", 0.25)? as f32,
+                density_hz: param_float(node, "density_hz", 24.0)? as f32,
+                grain_size_ms: param_float(node, "grain_size_ms", 140.0)? as f32,
+                position_spray: param_float(node, "position_spray", 0.08)? as f32,
+                pitch_semitones: param_float(node, "pitch_semitones", 0.0)? as f32,
+                pitch_spray_cents: param_float(node, "pitch_spray_cents", 6.0)? as f32,
+                pan_spread: param_float(node, "pan_spread", 0.45)? as f32,
+                reverse_prob: param_float(node, "reverse_prob", 0.0)? as f32,
+                window_kind,
+                window_shape: param_float(node, "window_shape", 0.5)? as f32,
+                formant_enabled: param_bool(node, "formant_enabled", true)?,
+                formant_shift_semitones: param_float(node, "formant_shift_semitones", 0.0)? as f32,
+                formant_preserve_strength: param_float(node, "formant_preserve_strength", 0.85)?
+                    as f32,
+                energy_norm_strength: param_float(node, "energy_norm_strength", 1.0)? as f32,
+                output_gain: param_float(node, "output_gain", 0.85)? as f32,
+                ..GranularMorphParamBlock::default()
+            };
+            Ok(NodeProcessor::GranularMorph(Box::new(
+                GranularMorphNode::new(cfg, params),
+            )))
         }
         NODE_KIND_FX_LOFI_BITCRUSHER => {
             let cfg = LoFiBitcrusherConfig {

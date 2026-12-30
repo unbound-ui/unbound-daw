@@ -93,6 +93,7 @@ struct ActiveNoteSlot {
     order: u64,
 }
 
+#[derive(Debug, Clone)]
 pub struct GranularMorphSynthEngine {
     sample_rate: f64,
     rng: DeterministicRng,

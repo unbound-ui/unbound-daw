@@ -62,6 +62,7 @@ pub struct WorkspaceLayoutState {
     pub sampler_drawer_active: bool,
     pub mastering_drawer_active: bool,
     pub tape_console_drawer_active: bool,
+    pub granular_morph_drawer_active: bool,
     pub preset_browser_active: bool,
     pub perf_export_drawer_active: bool,
     pub modular_studio_drawer_active: bool,
@@ -91,6 +92,7 @@ impl Default for WorkspaceLayoutState {
             sampler_drawer_active: false,
             mastering_drawer_active: false,
             tape_console_drawer_active: false,
+            granular_morph_drawer_active: false,
             preset_browser_active: false,
             perf_export_drawer_active: false,
             modular_studio_drawer_active: false,
@@ -123,6 +125,7 @@ impl WorkspaceLayoutState {
         self.sampler_drawer_active = false;
         self.mastering_drawer_active = false;
         self.tape_console_drawer_active = false;
+        self.granular_morph_drawer_active = false;
         self.preset_browser_active = false;
         self.perf_export_drawer_active = false;
         self.modular_studio_drawer_active = false;
@@ -181,6 +184,12 @@ impl WorkspaceLayoutState {
     pub fn select_tape_console_tab(&mut self) {
         self.clear_special_drawers();
         self.tape_console_drawer_active = true;
+        self.bottom_drawer_open = true;
+    }
+
+    pub fn select_granular_morph_tab(&mut self) {
+        self.clear_special_drawers();
+        self.granular_morph_drawer_active = true;
         self.bottom_drawer_open = true;
     }
 
