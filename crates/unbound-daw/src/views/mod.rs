@@ -394,6 +394,7 @@ pub struct WorkspaceViewState {
     pub tape_console_studio: tape_console_studio_ui::TapeConsoleStudioWorkspaceState,
     pub polyrhythm_studio: polyrhythm_studio_ui::PolyrhythmStudioWorkspaceState,
     pub granular_morph_studio: granular_morph_studio_ui::GranularMorphStudioWorkspaceState,
+    pub spectral_dynamics_studio: spectral_dynamics_studio_ui::SpectralDynamicsStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -462,6 +463,8 @@ impl Default for WorkspaceViewState {
             polyrhythm_studio: polyrhythm_studio_ui::PolyrhythmStudioWorkspaceState::default(),
             granular_morph_studio:
                 granular_morph_studio_ui::GranularMorphStudioWorkspaceState::default(),
+            spectral_dynamics_studio:
+                spectral_dynamics_studio_ui::SpectralDynamicsStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1233,6 +1236,22 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         return;
                     }
 
+                    if ctx.workspace.layout.spectral_dynamics_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1600.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(960.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut sd_state = ctx.workspace.spectral_dynamics_studio.clone();
+                        sd_state.set_theme(theme_id);
+                        spectral_dynamics_studio_ui::build_spectral_dynamics_studio_view(
+                            &sd_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     match active_group {
                         BottomDrawerGroup::Arrangement => {
                             if ctx.workspace.layout.expr_drawer_active {
@@ -1581,6 +1600,7 @@ pub mod session_clip_matrix_ui;
 pub mod session_launch_inspector_ui;
 pub mod spatial_dome_ui;
 pub mod spatial_reverb_studio_view;
+pub mod spectral_dynamics_studio_ui;
 pub mod surround_matrix_ui;
 pub mod tape_console_studio_ui;
 pub mod tape_transport_deck_ui;
