@@ -256,3 +256,4 @@ pub mod tuning_system;
 pub mod acoustic_ir_synthesizer;
 pub mod convolution_reverb_studio;
 pub mod film_hitpoint_solver;
+pub mod spatial_bed_model;
