@@ -18,6 +18,7 @@ mod m9_hotplug;
 mod m9_rt_soak_and_alloc;
 mod realtime_bridge_and_null_clock;
 mod w2_analog_filterbank_rt;
+mod w2_broadcast_loudness_rt;
 mod w2_control_surface_rt;
 mod w2_drum_trigger_rt;
 mod w2_tonewheel_organ_rt;

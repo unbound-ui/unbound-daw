@@ -5,6 +5,7 @@ pub mod audio_backend;
 pub mod audio_capture;
 pub mod audio_clips;
 pub mod automix;
+pub mod broadcast_loudness_studio_bridge;
 pub mod collab;
 pub mod control_surface_studio_bridge;
 pub mod dispatch;

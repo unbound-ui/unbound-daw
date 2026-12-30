@@ -117,6 +117,10 @@ impl DawApp {
                 self.workspace.layout.select_control_surface_studio_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectBroadcastLoudnessStudioTab => {
+                self.workspace.layout.select_broadcast_loudness_studio_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::SelectPresetLibraryTab => {
                 self.workspace.layout.select_presets_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
