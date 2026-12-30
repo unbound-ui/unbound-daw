@@ -34,7 +34,10 @@ platforms = ["windows", "linux"]
 themes = ["dark", "light"]
 
 ui_paths = [
-  "crates/unbound-daw/src/**",
+  "crates/unbound-daw/src/app/**",
+  "crates/unbound-daw/src/control/**",
+  "crates/unbound-daw/src/views/**",
+  "crates/unbound-daw/src/*.rs",
   ".github/visual-scenarios/**",
 ]
 
