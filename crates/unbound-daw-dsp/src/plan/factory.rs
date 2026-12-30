@@ -31,6 +31,10 @@ use crate::nodes::{
     SynthWindParams, Waveform, db_to_linear,
 };
 use crate::smoother::{ParamSmoother, param_key_hash};
+use crate::tape_console_dsp::{
+    ConsoleTopology, TapeConsoleDspConfig, TapeConsoleStudioProcessor, TapeEqStandard, TapeFormula,
+    TapeSpeedIps,
+};
 use crate::{
     DspError, NODE_KIND_DRUM_DESIGNER, NODE_KIND_DRUM_KIT, NODE_KIND_FX_ANALOG_SATURATOR,
     NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_LOFI_BITCRUSHER,
@@ -38,10 +42,11 @@ use crate::{
     NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT, NODE_KIND_FX_REVERB,
     NODE_KIND_FX_REVERB_SUITE, NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_STEREO_CHORUS,
     NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER, NODE_KIND_FX_STEREO_IMAGER,
-    NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER,
-    NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_FM4, NODE_KIND_SYNTH_GRANULAR,
-    NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PLUCK,
-    NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
+    NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_CONSOLE_STUDIO, NODE_KIND_FX_TAPE_DELAY,
+    NODE_KIND_FX_TRANSIENT_SHAPER, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS, NODE_KIND_SYNTH_FM4,
+    NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_LEAD, NODE_KIND_SYNTH_PAD,
+    NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY,
+    NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
 };
 use unbound_daw_core::patch::{ParamKey, ParamValue, PatchNode};
 
@@ -840,6 +845,57 @@ pub(super) fn build_node_processor(
             let sat = AnalogSaturator::new(cfg, sample_rate_hz)
                 .map_err(|_| invalid_param(node, NODE_KIND_FX_ANALOG_SATURATOR))?;
             Ok(NodeProcessor::AnalogSaturator(Box::new(sat)))
+        }
+        NODE_KIND_FX_TAPE_CONSOLE_STUDIO => {
+            let formula = match param_enum(node, "formula", "456")? {
+                "456" => TapeFormula::Formula456,
+                "900" => TapeFormula::Formula900,
+                "gp9" => TapeFormula::FormulaGp9,
+                "250" => TapeFormula::Formula250,
+                _ => return Err(invalid_param(node, "formula")),
+            };
+            let speed = match param_enum(node, "speed", "15ips")? {
+                "7.5ips" => TapeSpeedIps::Ips7_5,
+                "15ips" => TapeSpeedIps::Ips15,
+                "30ips" => TapeSpeedIps::Ips30,
+                _ => return Err(invalid_param(node, "speed")),
+            };
+            let eq_standard = match param_enum(node, "eq_standard", "nab")? {
+                "nab" => TapeEqStandard::Nab,
+                "ccir" => TapeEqStandard::Ccir,
+                "aes" => TapeEqStandard::Aes,
+                _ => return Err(invalid_param(node, "eq_standard")),
+            };
+            let topology = match param_enum(node, "topology", "british_vca")? {
+                "british_vca" => ConsoleTopology::BritishVca,
+                "american_discrete" => ConsoleTopology::AmericanDiscrete,
+                "tube_bus" => ConsoleTopology::TubeBus,
+                _ => return Err(invalid_param(node, "topology")),
+            };
+            let cfg = TapeConsoleDspConfig {
+                sample_rate_hz,
+                seed,
+                formula,
+                speed,
+                eq_standard,
+                topology,
+                input_drive_db: param_float(node, "input_drive_db", 0.0)?,
+                output_trim_db: param_float(node, "output_trim_db", 0.0)?,
+                bias_trim_db: param_float(node, "bias_trim_db", 0.0)?,
+                head_gap_um: param_float(node, "head_gap_um", 3.0)?,
+                head_bump_amount: param_float(node, "head_bump_amount", 1.0)?,
+                wow_depth: param_float(node, "wow_depth", 0.15)?,
+                flutter_depth: param_float(node, "flutter_depth", 0.10)?,
+                noise_amount: param_float(node, "noise_amount", 0.15)?,
+                console_drive_db: param_float(node, "console_drive_db", 0.0)?,
+                crosstalk_amount: param_float(node, "crosstalk_amount", 0.25)?,
+                dry_wet_mix: param_mix(node, 1.0)?,
+                bypass: param_bool(node, "bypass", false)?,
+                ..TapeConsoleDspConfig::default()
+            };
+            let processor = TapeConsoleStudioProcessor::new(cfg)
+                .map_err(|_| invalid_param(node, NODE_KIND_FX_TAPE_CONSOLE_STUDIO))?;
+            Ok(NodeProcessor::TapeConsoleStudio(Box::new(processor)))
         }
         NODE_KIND_FX_LOFI_BITCRUSHER => {
             let cfg = LoFiBitcrusherConfig {

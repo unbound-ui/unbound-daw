@@ -1,6 +1,7 @@
 mod fx;
 mod fx_m7;
 mod fx_spatial;
+mod fx_tape_console;
 mod instruments;
 mod instruments_ext;
 
@@ -51,12 +52,13 @@ pub const NODE_KIND_FX_MID_SIDE_EQ: &str = "fx.mid_side_eq";
 pub const NODE_KIND_FX_ANALOG_SATURATOR: &str = "fx.analog_saturator";
 pub const NODE_KIND_FX_LOFI_BITCRUSHER: &str = "fx.lofi_bitcrusher";
 pub const NODE_KIND_FX_PITCH_CORRECT: &str = "fx.pitch_correct";
+pub const NODE_KIND_FX_TAPE_CONSOLE_STUDIO: &str = "fx.tape_console_studio";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 32] = [
+const ALL_NODE_KINDS: [&str; 33] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -89,6 +91,7 @@ const ALL_NODE_KINDS: [&str; 32] = [
     NODE_KIND_FX_ANALOG_SATURATOR,
     NODE_KIND_FX_LOFI_BITCRUSHER,
     NODE_KIND_FX_PITCH_CORRECT,
+    NODE_KIND_FX_TAPE_CONSOLE_STUDIO,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -200,6 +203,7 @@ impl DspNodeRegistry {
             fx_m7::build_analog_saturator_descriptor(),
             fx_m7::build_lofi_bitcrusher_descriptor(),
             fx_m7::build_pitch_correct_descriptor(),
+            fx_tape_console::build_tape_console_studio_descriptor(),
         ]
         .into_iter()
         .flatten()

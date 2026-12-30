@@ -189,6 +189,7 @@ pub enum WorkspaceAction {
     SelectTimelineElasticTab,
     SelectSamplerMatrixTab,
     SelectMasteringRackTab,
+    SelectTapeConsoleStudioTab,
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
     SelectM6DrawerTab(crate::views::groove_pool::M6DrawerTab),

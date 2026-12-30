@@ -18,6 +18,7 @@ pub mod synth_pad;
 pub mod synth_pluck;
 pub mod synth_poly;
 pub mod synth_wind;
+pub(crate) mod tape_console_adapter;
 pub mod wavetable;
 
 use crate::BLOCK_FRAMES;
@@ -30,6 +31,7 @@ use crate::fx_mastering_dynamics::{
 use crate::fx_pitch_correct::{PitchCorrectTelemetry, PitchCorrector};
 use crate::fx_reverb_suite::ReverbSuite;
 use crate::smoother::{ParamSmoother, param_key_hash};
+use crate::tape_console_dsp::{TapeConsoleStudioProcessor, TapeConsoleTelemetryFrame};
 
 pub use compressor::{Compressor, CompressorParams};
 pub use drum_designer::DrumDesigner;
@@ -98,6 +100,7 @@ pub enum NodeProcessor {
     AnalogSaturator(Box<AnalogSaturator>),
     LoFiBitcrusher(Box<LoFiBitcrusher>),
     PitchCorrector(Box<PitchCorrector>),
+    TapeConsoleStudio(Box<TapeConsoleStudioProcessor>),
 }
 
 impl NodeProcessor {
@@ -159,6 +162,7 @@ impl NodeProcessor {
                 | Self::AnalogSaturator(_)
                 | Self::LoFiBitcrusher(_)
                 | Self::PitchCorrector(_)
+                | Self::TapeConsoleStudio(_)
         )
     }
 
@@ -191,6 +195,13 @@ impl NodeProcessor {
     pub fn pitch_correct_telemetry(&self) -> Option<PitchCorrectTelemetry> {
         match self {
             Self::PitchCorrector(node) => Some(node.last_telemetry()),
+            _ => None,
+        }
+    }
+
+    pub fn tape_console_telemetry(&self) -> Option<TapeConsoleTelemetryFrame> {
+        match self {
+            Self::TapeConsoleStudio(node) => Some(node.telemetry()),
             _ => None,
         }
     }
@@ -263,6 +274,9 @@ impl NodeProcessor {
             Self::PitchCorrector(node) => {
                 m7_fx_adapter::pitch_correct_set_float(node, param_hash, value)
             }
+            Self::TapeConsoleStudio(node) => {
+                tape_console_adapter::tape_console_set_float(node, param_hash, value)
+            }
         }
     }
 
@@ -291,6 +305,9 @@ impl NodeProcessor {
             }
             Self::PitchCorrector(node) => {
                 m7_fx_adapter::pitch_correct_set_enum(node, param_hash, index)
+            }
+            Self::TapeConsoleStudio(node) => {
+                tape_console_adapter::tape_console_set_enum(node, param_hash, index)
             }
             _ => false,
         }
@@ -542,6 +559,24 @@ impl NodeProcessor {
                 out_l[start..end].copy_from_slice(&in_l[start..end]);
                 out_r[start..end].copy_from_slice(&in_r[start..end]);
                 node.process_block(&mut out_l[start..end], &mut out_r[start..end]);
+            }
+            Self::TapeConsoleStudio(node) => {
+                let mut offset = start;
+                let mut buf_l = [0.0_f32; crate::BLOCK_FRAMES];
+                let mut buf_r = [0.0_f32; crate::BLOCK_FRAMES];
+                while offset < end {
+                    let chunk = (end - offset).min(crate::BLOCK_FRAMES);
+                    for i in 0..chunk {
+                        buf_l[i] = in_l[offset + i] as f32;
+                        buf_r[i] = in_r[offset + i] as f32;
+                    }
+                    let _ = node.process_block_in_place(&mut buf_l[..chunk], &mut buf_r[..chunk]);
+                    for i in 0..chunk {
+                        out_l[offset + i] = f64::from(buf_l[i]);
+                        out_r[offset + i] = f64::from(buf_r[i]);
+                    }
+                    offset += chunk;
+                }
             }
         }
     }
