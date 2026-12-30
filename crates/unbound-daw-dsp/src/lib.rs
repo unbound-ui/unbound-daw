@@ -39,6 +39,7 @@ pub mod simd_kernels;
 pub mod smoother;
 pub mod streaming_stem_export;
 pub mod stretch;
+pub mod sync_audition_dsp;
 pub mod telemetry;
 pub mod tempo;
 pub mod time_stretch;
