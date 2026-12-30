@@ -601,9 +601,9 @@ pub(super) fn build_node_processor(
             Ok(processor)
         }
         NODE_KIND_FX_CONTROL_ROOM_MONITOR => {
-            let mut processor = NodeProcessor::ControlRoomMonitor(Box::new(
-                ControlRoomMonitorProcessor::new(sample_rate_hz),
-            ));
+            let mut processor = NodeProcessor::ControlRoomMonitor(
+                ControlRoomMonitorProcessor::new_boxed(sample_rate_hz),
+            );
             apply_float_and_bool_params(node, &mut processor);
             Ok(processor)
         }

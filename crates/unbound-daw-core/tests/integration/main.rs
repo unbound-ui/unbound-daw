@@ -10,6 +10,7 @@ mod e7_track_a;
 mod e7_wave0_contracts;
 mod e8_w1_core_freeze;
 mod e8_wave0_contracts;
+mod m14a_nav_core;
 mod m2_core_audio_elastic;
 mod m2_core_group_bus;
 mod m3_core_preset_library;

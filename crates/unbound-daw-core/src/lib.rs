@@ -350,3 +350,7 @@ pub mod restoration_chain_model;
 pub mod spectral_repair;
 pub mod studio_registry;
 pub mod window_layout_model;
+
+pub mod adaptive_layout_solver;
+pub mod command_palette_index;
+pub mod workspace_perspective;

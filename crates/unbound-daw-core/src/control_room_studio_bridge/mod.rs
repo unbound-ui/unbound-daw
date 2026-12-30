@@ -148,11 +148,13 @@ pub fn control_room_health_check(project: &Project) -> ControlRoomHealthReport {
 
 #[must_use]
 pub fn showcase_control_room_state() -> MonitorControllerState {
-    let mut state = MonitorControllerState::default();
-    state.active_slot = MonitorSlotId::SpeakerA;
-    state.master_level_db = -6.0;
-    state.dim_amount_db = -20.0;
-    state.k_scale = KScaleMode::K14;
+    let mut state = MonitorControllerState {
+        active_slot: MonitorSlotId::SpeakerA,
+        master_level_db: -6.0,
+        dim_amount_db: -20.0,
+        k_scale: KScaleMode::K14,
+        ..MonitorControllerState::default()
+    };
     state
         .headphone_suite
         .apply_preset(CrossfeedPreset::StandardStudio);

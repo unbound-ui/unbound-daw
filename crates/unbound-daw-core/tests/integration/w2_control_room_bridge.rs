@@ -130,8 +130,10 @@ fn transaction_bus_set_control_room_undo_redo_and_validation() {
         Some(state_a)
     );
 
-    let mut invalid = MonitorControllerState::default();
-    invalid.master_level_db = 999.0;
+    let invalid = MonitorControllerState {
+        master_level_db: 999.0,
+        ..MonitorControllerState::default()
+    };
     let bad_tx = Transaction {
         id: TransactionId::new(3),
         actor: Actor::Human,
