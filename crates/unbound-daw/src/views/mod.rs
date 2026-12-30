@@ -1453,6 +1453,7 @@ pub mod film_conformer_cuesheet_ui;
 pub mod tuning_keyboard_panel_ui;
 
 pub mod adaptive_music_graph_ui;
+pub mod articulation_lane_canvas_ui;
 pub mod film_timeline_ruler_ui;
 pub mod guitar_fretboard_canvas_ui;
 pub mod guitar_tablature_editor_ui;
