@@ -2,9 +2,10 @@ use unbound_daw_core::automation::{AutomationCurve, AutomationLane};
 use unbound_daw_core::id::AutomationPointId;
 use unbound_daw_core::model::{Project, Track};
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
+use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
+use crate::views::design_system::CanvasSemanticPalette;
 use crate::views::timeline::TIMELINE_RULER_HEIGHT_PX;
 use crate::views::viewmodel::{
     MAX_FRAME_PRIMITIVES_BUDGET, TimelineViewState, automation_target_track_id,
@@ -31,12 +32,17 @@ pub(crate) struct ResolvedAutoPoint {
     pub is_dragged: bool,
 }
 
-pub const fn automation_curve_draw_color(is_selected: bool, is_dark: bool) -> Draw2dColor {
-    match (is_selected, is_dark) {
-        (true, true) => Draw2dColor::Rgba([250, 184, 56, 255]),
-        (false, true) => Draw2dColor::Rgba([107, 184, 204, 140]),
-        (true, false) => Draw2dColor::Rgba([194, 87, 10, 255]),
-        (false, false) => Draw2dColor::Rgba([46, 112, 138, 158]),
+fn palette_for_dark_flag(is_dark: bool) -> CanvasSemanticPalette {
+    let kind = [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)];
+    CanvasSemanticPalette::from_theme_kind(kind)
+}
+
+pub fn automation_curve_draw_color(is_selected: bool, is_dark: bool) -> Draw2dColor {
+    let palette = palette_for_dark_flag(is_dark);
+    if is_selected {
+        palette.automation_curve.to_draw2d()
+    } else {
+        palette.eq_channel(1).with_alpha(152).to_draw2d()
     }
 }
 
@@ -353,15 +359,14 @@ pub fn push_automation_overlays_with_theme(
             } else {
                 AUTOMATION_NODE_RADIUS_PX
             };
+            let palette = palette_for_dark_flag(is_dark);
             cmds.push(Draw2dCommand::Circle {
                 center: Vec2::new(px, py),
                 radius,
                 fill: if pt.is_dragged {
                     curve_color
-                } else if is_dark {
-                    Draw2dColor::Token(Token::ON_PRIMARY)
                 } else {
-                    Draw2dColor::Rgba([255, 255, 255, 255])
+                    palette.surface_overlay.to_draw2d()
                 },
                 stroke: curve_color,
                 stroke_width: if is_selected_lane { 1.5 } else { 1.0 },
@@ -438,15 +443,14 @@ fn push_tension_handles(
             closed: true,
             opacity: 0.96,
         });
+        let palette = palette_for_dark_flag(is_dark);
         cmds.push(Draw2dCommand::Circle {
             center: Vec2::new(mx, my),
             radius: (r * 0.45).max(1.5),
             fill: if is_dragged {
                 curve_color
-            } else if is_dark {
-                Draw2dColor::Token(Token::ON_PRIMARY)
             } else {
-                Draw2dColor::Rgba([255, 255, 255, 255])
+                palette.surface_overlay.to_draw2d()
             },
             stroke: Draw2dColor::Token(Token::NONE),
             stroke_width: 0.0,
@@ -481,19 +485,12 @@ fn push_value_capsule(
         canvas_h,
         TIMELINE_RULER_HEIGHT_PX,
     );
-    let (fill, stroke, text_col) = if is_dark {
-        (
-            Draw2dColor::Token(Token::SURFACE_RAISED),
-            Draw2dColor::Token(Token::OUTLINE_STRONG),
-            Draw2dColor::Token(Token::ON_SURFACE),
-        )
-    } else {
-        (
-            Draw2dColor::Rgba([255, 255, 255, 245]),
-            Draw2dColor::Rgba([148, 72, 16, 235]),
-            Draw2dColor::Rgba([28, 22, 16, 255]),
-        )
-    };
+    let palette = palette_for_dark_flag(is_dark);
+    let (fill, stroke, text_col) = (
+        palette.surface_overlay.with_alpha(244).to_draw2d(),
+        palette.border_strong.to_draw2d(),
+        palette.text_primary.to_draw2d(),
+    );
     cmds.push(Draw2dCommand::RoundedRect {
         rect,
         radii: [4.0; 4],

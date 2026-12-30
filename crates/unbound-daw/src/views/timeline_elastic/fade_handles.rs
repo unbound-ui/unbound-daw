@@ -1,7 +1,14 @@
+use unbound_app::ViewBuilder;
 use unbound_daw_core::audio_clip::AudioFadeCurve;
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
+use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+
+use crate::views::design_system::{
+    CanvasSemanticPalette, DOUBLE_CLICK_RESET_WINDOW_MS, HoverTooltipDesc, apply_shift_fine_delta,
+    build_tooltip_overlay,
+};
+use crate::views::studio_theme::preset::StudioThemeId;
 
 use crate::views::timeline_elastic::{
     CrossfadeOverlapRegion, ElasticClipOverlayModel, ElasticOverlayError,
@@ -119,37 +126,84 @@ pub fn preview_curvature_drag(candidate_curvature: f32) -> Result<f32, ElasticOv
     Ok(candidate_curvature.clamp(MIN_CURVATURE, MAX_CURVATURE))
 }
 
-pub fn fade_shade_color(is_dark: bool) -> Draw2dColor {
-    if is_dark {
-        Draw2dColor::Rgba([10, 14, 24, 148])
+pub fn adjust_fade_ticks_with_shift(
+    anchor_ticks: u64,
+    raw_delta_ticks: f32,
+    shift_held: bool,
+    max_ticks: u64,
+) -> u64 {
+    let scaled = apply_shift_fine_delta(raw_delta_ticks, shift_held);
+    let candidate = (anchor_ticks as f64 + f64::from(scaled))
+        .round()
+        .clamp(0.0, max_ticks as f64);
+    candidate as u64
+}
+
+pub fn adjust_curvature_with_shift(anchor_curvature: f32, raw_delta: f32, shift_held: bool) -> f32 {
+    let scaled = apply_shift_fine_delta(raw_delta, shift_held);
+    (anchor_curvature + scaled).clamp(MIN_CURVATURE, MAX_CURVATURE)
+}
+
+pub const fn is_fade_double_click_reset(elapsed_ms: u64) -> bool {
+    elapsed_ms <= DOUBLE_CLICK_RESET_WINDOW_MS
+}
+
+pub const fn reset_fade_curvature_on_double_click(elapsed_ms: u64, current_curvature: f32) -> f32 {
+    if is_fade_double_click_reset(elapsed_ms) {
+        0.0
     } else {
-        Draw2dColor::Rgba([241, 245, 249, 168])
+        current_curvature
     }
 }
 
+pub fn fade_handle_tooltip_desc(label: &str, value_text: &str) -> HoverTooltipDesc {
+    HoverTooltipDesc::new(label, value_text)
+}
+
+pub fn build_fade_handle_tooltip(
+    key: u64,
+    label: &str,
+    value_text: &str,
+    theme_id: StudioThemeId,
+    view: &mut ViewBuilder<'_>,
+) {
+    let desc = fade_handle_tooltip_desc(label, value_text);
+    build_tooltip_overlay(key, &desc, theme_id, view);
+}
+
+fn palette_for_dark_flag(is_dark: bool) -> CanvasSemanticPalette {
+    let kind = [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)];
+    CanvasSemanticPalette::from_theme_kind(kind)
+}
+
+pub fn fade_shade_color(is_dark: bool) -> Draw2dColor {
+    palette_for_dark_flag(is_dark)
+        .canvas_bg
+        .with_alpha(154)
+        .to_draw2d()
+}
+
 pub fn fade_stroke_color(is_dark: bool, active: bool) -> Draw2dColor {
-    match (is_dark, active) {
-        (true, true) => Draw2dColor::Rgba([56, 189, 248, 255]),
-        (true, false) => Draw2dColor::Rgba([148, 210, 255, 225]),
-        (false, true) => Draw2dColor::Rgba([2, 132, 199, 255]),
-        (false, false) => Draw2dColor::Rgba([3, 105, 161, 220]),
+    let palette = palette_for_dark_flag(is_dark);
+    if active {
+        palette.selection_border.to_draw2d()
+    } else {
+        palette.selection_border.with_alpha(220).to_draw2d()
     }
 }
 
 pub fn crossfade_fill_color(is_dark: bool) -> Draw2dColor {
-    if is_dark {
-        Draw2dColor::Rgba([245, 158, 11, 56])
-    } else {
-        Draw2dColor::Rgba([217, 119, 6, 42])
-    }
+    palette_for_dark_flag(is_dark)
+        .status_warning
+        .with_alpha(48)
+        .to_draw2d()
 }
 
 pub fn crossfade_stroke_color(is_dark: bool) -> Draw2dColor {
-    if is_dark {
-        Draw2dColor::Rgba([251, 191, 36, 235])
-    } else {
-        Draw2dColor::Rgba([180, 83, 9, 230])
-    }
+    palette_for_dark_flag(is_dark)
+        .status_warning
+        .with_alpha(232)
+        .to_draw2d()
 }
 
 pub fn push_fade_overlay_commands(
@@ -354,11 +408,7 @@ fn push_handle_knob(
     accent: Draw2dColor,
     is_dark: bool,
 ) {
-    let border = if is_dark {
-        Draw2dColor::Rgba([15, 23, 42, 255])
-    } else {
-        Draw2dColor::Rgba([255, 255, 255, 255])
-    };
+    let border = palette_for_dark_flag(is_dark).surface_overlay.to_draw2d();
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(
             center.x - radius,

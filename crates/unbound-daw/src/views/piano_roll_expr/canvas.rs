@@ -1,7 +1,9 @@
 use unbound_daw_core::timebase::PPQ;
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
+use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+
+use crate::views::design_system::CanvasSemanticPalette;
 
 use crate::views::piano_roll_expr::state::PianoRollExprState;
 use crate::views::piano_roll_expr::types::{
@@ -13,34 +15,30 @@ use crate::views::viewmodel::{
     DEFAULT_PIANO_KEY_WIDTH_PX, MAX_FRAME_PRIMITIVES_BUDGET, PianoRollViewState,
 };
 
+fn palette_for_dark_flag(is_dark: bool) -> CanvasSemanticPalette {
+    let kind = [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)];
+    CanvasSemanticPalette::from_theme_kind(kind)
+}
+
 pub fn expr_lane_accent_color(lane: ExpressionLaneKind, is_dark: bool) -> Draw2dColor {
-    match (lane, is_dark) {
-        (ExpressionLaneKind::Velocity, true) => Draw2dColor::Rgba([56, 189, 248, 235]),
-        (ExpressionLaneKind::Velocity, false) => Draw2dColor::Rgba([2, 132, 199, 235]),
-        (ExpressionLaneKind::ModWheel, true) => Draw2dColor::Rgba([167, 139, 250, 235]),
-        (ExpressionLaneKind::ModWheel, false) => Draw2dColor::Rgba([109, 40, 217, 235]),
-        (ExpressionLaneKind::Expression, true) => Draw2dColor::Rgba([52, 211, 153, 235]),
-        (ExpressionLaneKind::Expression, false) => Draw2dColor::Rgba([5, 150, 105, 235]),
-        (ExpressionLaneKind::PitchBend, true) => Draw2dColor::Rgba([251, 191, 36, 235]),
-        (ExpressionLaneKind::PitchBend, false) => Draw2dColor::Rgba([217, 119, 6, 235]),
-    }
+    let palette = palette_for_dark_flag(is_dark);
+    let channel = match lane {
+        ExpressionLaneKind::Velocity => palette.selection_border,
+        ExpressionLaneKind::ModWheel => palette.eq_channel(4),
+        ExpressionLaneKind::Expression => palette.status_success,
+        ExpressionLaneKind::PitchBend => palette.automation_curve,
+    };
+    channel.with_alpha(235).to_draw2d()
 }
 
 pub fn expr_lane_selected_color(is_dark: bool) -> Draw2dColor {
-    if is_dark {
-        Draw2dColor::Rgba([248, 250, 252, 255])
-    } else {
-        Draw2dColor::Rgba([15, 23, 42, 255])
-    }
+    palette_for_dark_flag(is_dark).text_primary.to_draw2d()
 }
 
 pub fn expr_scale_highlight_color(is_dark: bool, is_tonic: bool) -> Draw2dColor {
-    match (is_dark, is_tonic) {
-        (true, true) => Draw2dColor::Rgba([56, 189, 248, 44]),
-        (true, false) => Draw2dColor::Rgba([56, 189, 248, 18]),
-        (false, true) => Draw2dColor::Rgba([2, 132, 199, 34]),
-        (false, false) => Draw2dColor::Rgba([2, 132, 199, 14]),
-    }
+    let palette = palette_for_dark_flag(is_dark);
+    let alpha = if is_tonic { 40 } else { 16 };
+    palette.selection_border.with_alpha(alpha).to_draw2d()
 }
 
 pub fn build_scale_highlight_commands(

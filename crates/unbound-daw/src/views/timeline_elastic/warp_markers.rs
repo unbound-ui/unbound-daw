@@ -1,5 +1,13 @@
+use unbound_app::ViewBuilder;
 use unbound_ui::math::{Rect, Vec2};
+use unbound_ui::theme::ThemeKind;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+
+use crate::views::design_system::{
+    CanvasSemanticPalette, DOUBLE_CLICK_RESET_WINDOW_MS, HoverTooltipDesc, apply_shift_fine_delta,
+    build_tooltip_overlay,
+};
+use crate::views::studio_theme::preset::StudioThemeId;
 
 use crate::views::timeline_elastic::copy::format_warp_ratio_badge;
 use crate::views::timeline_elastic::{
@@ -235,27 +243,64 @@ pub fn layout_warp_ratio_badges(
     badges
 }
 
-pub fn transient_line_color(is_dark: bool) -> Draw2dColor {
-    if is_dark {
-        Draw2dColor::Rgba([148, 163, 184, 128])
+pub fn adjust_warp_anchor_tick_with_shift(
+    anchor_tick: u64,
+    raw_delta_ticks: f32,
+    shift_held: bool,
+    min_tick: u64,
+    max_tick: u64,
+) -> u64 {
+    let scaled = apply_shift_fine_delta(raw_delta_ticks, shift_held);
+    let (lo, hi) = if min_tick <= max_tick {
+        (min_tick, max_tick)
     } else {
-        Draw2dColor::Rgba([71, 85, 105, 122])
-    }
+        (max_tick, min_tick)
+    };
+    let candidate = (anchor_tick as f64 + f64::from(scaled))
+        .round()
+        .clamp(lo as f64, hi as f64);
+    candidate as u64
+}
+
+pub const fn is_warp_double_click_reset(elapsed_ms: u64) -> bool {
+    elapsed_ms <= DOUBLE_CLICK_RESET_WINDOW_MS
+}
+
+pub fn warp_anchor_tooltip_desc(ratio: f32) -> HoverTooltipDesc {
+    HoverTooltipDesc::new("弹性锚点", format_warp_ratio_badge(ratio))
+}
+
+pub fn build_warp_anchor_tooltip(
+    key: u64,
+    ratio: f32,
+    theme_id: StudioThemeId,
+    view: &mut ViewBuilder<'_>,
+) {
+    let desc = warp_anchor_tooltip_desc(ratio);
+    build_tooltip_overlay(key, &desc, theme_id, view);
+}
+
+fn palette_for_dark_flag(is_dark: bool) -> CanvasSemanticPalette {
+    let kind = [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)];
+    CanvasSemanticPalette::from_theme_kind(kind)
+}
+
+pub fn transient_line_color(is_dark: bool) -> Draw2dColor {
+    palette_for_dark_flag(is_dark)
+        .grid_major
+        .with_alpha(128)
+        .to_draw2d()
 }
 
 pub fn warp_anchor_color(is_dark: bool, active: bool, in_recommended_range: bool) -> Draw2dColor {
+    let palette = palette_for_dark_flag(is_dark);
     if !in_recommended_range {
-        return if is_dark {
-            Draw2dColor::Rgba([248, 113, 113, 250])
-        } else {
-            Draw2dColor::Rgba([220, 38, 38, 245])
-        };
+        return palette.status_error.with_alpha(248).to_draw2d();
     }
-    match (is_dark, active) {
-        (true, true) => Draw2dColor::Rgba([52, 211, 153, 255]),
-        (true, false) => Draw2dColor::Rgba([16, 185, 129, 235]),
-        (false, true) => Draw2dColor::Rgba([5, 150, 105, 255]),
-        (false, false) => Draw2dColor::Rgba([4, 120, 87, 230]),
+    if active {
+        palette.status_success.to_draw2d()
+    } else {
+        palette.status_success.with_alpha(232).to_draw2d()
     }
 }
 
@@ -291,6 +336,10 @@ pub fn push_warp_overlay_commands(
     }
 
     let badges = layout_warp_ratio_badges(model, clip_rect, view_state, scale_factor);
+    let palette = palette_for_dark_flag(is_dark);
+    let anchor_stroke = palette.surface_overlay.to_draw2d();
+    let badge_bg = palette.surface_overlay.with_alpha(230).to_draw2d();
+    let badge_border = palette.border_strong.with_alpha(215).to_draw2d();
 
     for (idx, anchor) in model.warp_anchors.iter().enumerate() {
         let x = view_state.tick_to_x(anchor.target_tick);
@@ -324,26 +373,12 @@ pub fn push_warp_overlay_commands(
             ),
             radii: [3.0; 4],
             fill: color,
-            stroke: if is_dark {
-                Draw2dColor::Rgba([15, 23, 42, 255])
-            } else {
-                Draw2dColor::Rgba([255, 255, 255, 255])
-            },
+            stroke: anchor_stroke,
             stroke_width: 1.1,
             opacity: 1.0,
         });
     }
 
-    let badge_bg = if is_dark {
-        Draw2dColor::Rgba([15, 23, 42, 224])
-    } else {
-        Draw2dColor::Rgba([255, 255, 255, 235])
-    };
-    let badge_border = if is_dark {
-        Draw2dColor::Rgba([51, 65, 85, 220])
-    } else {
-        Draw2dColor::Rgba([148, 163, 184, 210])
-    };
     for badge in &badges {
         cmds.push(Draw2dCommand::RoundedRect {
             rect: badge.rect,

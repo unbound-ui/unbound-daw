@@ -2,8 +2,10 @@ use std::collections::BTreeSet;
 
 use unbound_daw_core::model::Project;
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
+use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+
+use crate::views::design_system::CanvasSemanticPalette;
 
 use crate::views::timeline::TIMELINE_RULER_HEIGHT_PX;
 use crate::views::timeline::automation::{clamp_capsule_rect, compute_capsule_width_px};
@@ -226,17 +228,11 @@ pub fn push_marquee_overlay_commands(
     canvas_h: f32,
     is_dark: bool,
 ) {
-    let (sel_stroke, sel_fill) = if is_dark {
-        (
-            Draw2dColor::Rgba([56, 189, 248, 255]),
-            Draw2dColor::Rgba([56, 189, 248, 36]),
-        )
-    } else {
-        (
-            Draw2dColor::Rgba([2, 132, 199, 255]),
-            Draw2dColor::Rgba([2, 132, 199, 28]),
-        )
-    };
+    let palette = CanvasSemanticPalette::from_theme_kind(
+        [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
+    );
+    let sel_stroke = palette.selection_border.to_draw2d();
+    let sel_fill = palette.selection_fill.with_alpha(34).to_draw2d();
 
     for item in collect_all_clip_rects(project, view_state) {
         if !state.selection.contains(item.clip) {
@@ -274,17 +270,8 @@ pub fn push_marquee_overlay_commands(
         let h = (y1 - y0).max(1.0);
         let rect = Rect::new(x0, y0, w, h);
 
-        let (m_fill, m_stroke) = if is_dark {
-            (
-                Draw2dColor::Rgba([56, 189, 248, 44]),
-                Draw2dColor::Rgba([125, 211, 252, 235]),
-            )
-        } else {
-            (
-                Draw2dColor::Rgba([2, 132, 199, 34]),
-                Draw2dColor::Rgba([3, 105, 161, 235]),
-            )
-        };
+        let m_fill = palette.selection_fill.with_alpha(40).to_draw2d();
+        let m_stroke = palette.selection_border.with_alpha(235).to_draw2d();
 
         cmds.push(Draw2dCommand::RoundedRect {
             rect,

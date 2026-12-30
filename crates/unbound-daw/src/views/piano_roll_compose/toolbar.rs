@@ -5,8 +5,9 @@ use unbound_app::{Edges, ViewBuilder};
 use unbound_daw_core::id::TrackId;
 use unbound_daw_core::model::{MidiClip, Project};
 use unbound_ui::math::Rect;
-use unbound_ui::theme::{ThemeKind, Token};
+use unbound_ui::theme::ThemeKind;
 
+use crate::views::design_system::SurfaceElevation;
 use crate::views::piano_roll_compose::PianoRollComposeState;
 use crate::views::piano_roll_compose::copy::{
     COPY_ACC_FOLD_SCALE, COPY_ACC_GHOST_TOGGLE, COPY_ACC_INVERT, COPY_ACC_LEGATO,
@@ -25,7 +26,6 @@ use crate::views::piano_roll_compose::copy::{
 };
 use crate::views::piano_roll_compose::ghost_notes::GhostTrackSwitchTarget;
 use crate::views::piano_roll_compose::scale_fold::{ComposeScaleKind, ScaleFoldMap};
-use crate::views::tracks::is_dark_theme;
 
 pub const COMPOSE_NARROW_VIEWPORT_PX: f32 = 1120.0;
 pub const COMPOSE_STRUM_STEP_DELTA: i64 = 10;
@@ -113,13 +113,8 @@ pub fn build_piano_roll_compose_toolbar(
     props: &ComposeToolbarProps<'_>,
     view: &mut ViewBuilder<'_>,
 ) {
-    let dark = is_dark_theme(props.theme);
     let compact = props.viewport_width < COMPOSE_NARROW_VIEWPORT_PX;
-    let surface = if dark {
-        Token::SURFACE_RAISED
-    } else {
-        Token::SURFACE
-    };
+    let surface = SurfaceElevation::L2Raised.fill_token();
     let fold_map = ScaleFoldMap::build(state.scale_fold, props.active_clip);
 
     let root_desc = RawNodeDesc::container()

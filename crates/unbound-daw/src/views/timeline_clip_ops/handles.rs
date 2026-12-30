@@ -1,8 +1,10 @@
 use unbound_daw_core::audio_clip::{AudioClip, AudioFadeCurve};
 use unbound_daw_core::model::Project;
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
+use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+
+use crate::views::design_system::CanvasSemanticPalette;
 
 use crate::views::timeline::TIMELINE_RULER_HEIGHT_PX;
 use crate::views::timeline::automation::{clamp_capsule_rect, compute_capsule_width_px};
@@ -517,19 +519,14 @@ fn push_readout_capsule(
         canvas_h,
         TIMELINE_RULER_HEIGHT_PX,
     );
-    let (fill, stroke, text_col) = if is_dark {
-        (
-            Draw2dColor::Token(Token::SURFACE_RAISED),
-            Draw2dColor::Rgba([56, 189, 248, 235]),
-            Draw2dColor::Token(Token::ON_SURFACE),
-        )
-    } else {
-        (
-            Draw2dColor::Rgba([255, 255, 255, 248]),
-            Draw2dColor::Rgba([2, 132, 199, 235]),
-            Draw2dColor::Rgba([15, 23, 42, 255]),
-        )
-    };
+    let palette = CanvasSemanticPalette::from_theme_kind(
+        [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
+    );
+    let (fill, stroke, text_col) = (
+        palette.surface_overlay.with_alpha(246).to_draw2d(),
+        palette.selection_border.with_alpha(235).to_draw2d(),
+        palette.text_primary.to_draw2d(),
+    );
     cmds.push(Draw2dCommand::RoundedRect {
         rect,
         radii: [4.0; 4],
@@ -563,17 +560,15 @@ fn push_fade_curve_preview(
     if width_px < 1.5 {
         return;
     }
-    let stroke = match (is_dark, active) {
-        (true, true) => Draw2dColor::Rgba([56, 189, 248, 255]),
-        (true, false) => Draw2dColor::Rgba([148, 210, 255, 215]),
-        (false, true) => Draw2dColor::Rgba([2, 132, 199, 255]),
-        (false, false) => Draw2dColor::Rgba([3, 105, 161, 200]),
-    };
-    let shade = if is_dark {
-        Draw2dColor::Rgba([15, 23, 42, 128])
+    let palette = CanvasSemanticPalette::from_theme_kind(
+        [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
+    );
+    let stroke = if active {
+        palette.selection_border.to_draw2d()
     } else {
-        Draw2dColor::Rgba([226, 232, 240, 148])
+        palette.selection_border.with_alpha(210).to_draw2d()
     };
+    let shade = palette.canvas_bg.with_alpha(138).to_draw2d();
     let x_start = if is_fade_in {
         clip_rect.origin.x
     } else {
@@ -621,21 +616,13 @@ pub fn push_clip_handle_overlay_commands(
     canvas_h: f32,
     is_dark: bool,
 ) {
-    let accent = if is_dark {
-        Draw2dColor::Rgba([56, 189, 248, 255])
-    } else {
-        Draw2dColor::Rgba([2, 132, 199, 255])
-    };
-    let gain_col = if is_dark {
-        Draw2dColor::Rgba([250, 204, 21, 235])
-    } else {
-        Draw2dColor::Rgba([202, 138, 4, 235])
-    };
-    let loop_col = if is_dark {
-        Draw2dColor::Rgba([167, 139, 250, 235])
-    } else {
-        Draw2dColor::Rgba([124, 58, 237, 235])
-    };
+    let palette = CanvasSemanticPalette::from_theme_kind(
+        [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
+    );
+    let accent = palette.selection_border.to_draw2d();
+    let gain_col = palette.automation_curve.with_alpha(235).to_draw2d();
+    let loop_col = palette.eq_channel(4).with_alpha(235).to_draw2d();
+    let loop_ext_fill = palette.eq_channel(4).with_alpha(38).to_draw2d();
 
     for (track_idx, track) in project.tracks.values().enumerate() {
         for audio_clip in track.audio_clips.values() {
@@ -848,11 +835,7 @@ pub fn push_clip_handle_overlay_commands(
                                 total_rect.size.y,
                             ),
                             radii: [3.0; 4],
-                            fill: if is_dark {
-                                Draw2dColor::Rgba([167, 139, 250, 42])
-                            } else {
-                                Draw2dColor::Rgba([124, 58, 237, 30])
-                            },
+                            fill: loop_ext_fill,
                             stroke: loop_col,
                             stroke_width: 1.4,
                             opacity: 0.94,
