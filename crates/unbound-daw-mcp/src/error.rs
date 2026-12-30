@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use thiserror::Error;
 use unbound_daw_core::acoustic::{AcousticGateVerdict, AcousticPolicyError, ExportAcousticSummary};
+use unbound_daw_core::ai_session_journal::JournalError;
 use unbound_daw_core::automix::AutoMixConfigError;
 use unbound_daw_core::bus::BusError;
 use unbound_daw_core::id::ProjectRevision;
@@ -9,8 +10,15 @@ use unbound_daw_core::model::ModelError;
 use unbound_daw_core::patch::{PatchError, ValueError};
 use unbound_daw_core::persistence::PersistError;
 use unbound_daw_core::sampler_mastering::SamplerMasteringError;
+use unbound_daw_core::sandbox::SandboxError;
 use unbound_daw_core::timebase::TimebaseError;
 use unbound_daw_dsp::DspError;
+
+use crate::batch_plan_preview::BatchPlanError;
+use crate::tiered_query::TieredQueryError;
+use crate::transport_hardening::{
+    ERR_REQUEST_CANCELLED, ERR_REQUEST_TIMEOUT, TransportHardeningError,
+};
 
 pub const JSONRPC_PARSE_ERROR: i64 = -32700;
 pub const JSONRPC_INVALID_REQUEST: i64 = -32600;
@@ -99,6 +107,14 @@ pub enum McpError {
     Persist(#[from] PersistError),
     #[error("sampler mastering error: {0}")]
     SamplerMastering(#[from] SamplerMasteringError),
+    #[error("tiered query error: {0}")]
+    TieredQuery(#[from] TieredQueryError),
+    #[error("batch plan error: {0}")]
+    BatchPlan(#[from] BatchPlanError),
+    #[error("session journal error: {0}")]
+    Journal(#[from] JournalError),
+    #[error("transport hardening error: {0}")]
+    Transport(#[from] TransportHardeningError),
     #[error("serialization error: {0}")]
     Serde(#[from] serde_json::Error),
     #[error("job cancelled: {0}")]
@@ -142,6 +158,10 @@ impl McpError {
             }
             Self::Model(_) | Self::Patch(_) | Self::Value(_) => ERR_MODEL_OR_PATCH_INVARIANT,
             Self::SamplerMastering(err) => sampler_mastering_error_rpc_code(err),
+            Self::TieredQuery(err) => tiered_query_error_rpc_code(err),
+            Self::BatchPlan(err) => batch_plan_error_rpc_code(err),
+            Self::Journal(err) => journal_error_rpc_code(err),
+            Self::Transport(err) => transport_error_rpc_code(err),
             Self::Bus(bus_err) => bus_error_rpc_code(bus_err),
             Self::Dsp(dsp_err) => dsp_error_rpc_code(dsp_err),
             Self::Persist(_) | Self::Cancelled(_) | Self::Internal(_) => JSONRPC_INTERNAL_ERROR,
@@ -170,6 +190,10 @@ impl McpError {
             Self::Value(_) => "invalid_value",
             Self::Timebase(_) => "timebase_error",
             Self::SamplerMastering(err) => sampler_mastering_error_machine_code(err),
+            Self::TieredQuery(err) => tiered_query_error_machine_code(err),
+            Self::BatchPlan(err) => batch_plan_error_machine_code(err),
+            Self::Journal(err) => journal_error_machine_code(err),
+            Self::Transport(err) => transport_error_machine_code(err),
             Self::Bus(bus_err) => bus_error_machine_code(bus_err),
             Self::Dsp(dsp_err) => dsp_error_machine_code(dsp_err),
             Self::Persist(_) => "persistence_error",
@@ -237,7 +261,34 @@ impl McpError {
             | Self::Bus(BusError::TrackNotFrozen(track_id)) => {
                 data.insert("track_id".to_string(), json!(track_id.get()));
             }
+            Self::BatchPlan(BatchPlanError::RevisionConflict { expected, actual }) => {
+                data.insert("expected_revision".to_string(), json!(expected.get()));
+                data.insert("actual_revision".to_string(), json!(actual.get()));
+            }
+            Self::BatchPlan(BatchPlanError::PlanNotFound { plan_id })
+            | Self::BatchPlan(BatchPlanError::GateBlocked { plan_id }) => {
+                data.insert("plan_id".to_string(), json!(plan_id));
+            }
             _ => {}
+        }
+        let hint = match self {
+            Self::Transport(err) => {
+                crate::schema_diagnostics::StructuredErrorAdvisor::advise_transport(err)
+            }
+            Self::BatchPlan(BatchPlanError::Sandbox(err))
+            | Self::BatchPlan(BatchPlanError::StepStagingRolledBack { source: err, .. }) => {
+                crate::schema_diagnostics::StructuredErrorAdvisor::advise_sandbox(err)
+            }
+            Self::Dsp(err) => crate::schema_diagnostics::StructuredErrorAdvisor::advise_dsp(err),
+            _ => crate::schema_diagnostics::StructuredErrorAdvisor::advise_mcp(self),
+        };
+        data.insert("retryable".to_string(), json!(hint.retryable));
+        data.insert("remediation_zh".to_string(), json!(hint.remediation_zh));
+        if let Some(suggested_tool) = hint.suggested_tool {
+            data.insert("suggested_tool".to_string(), json!(suggested_tool));
+        }
+        for (key, value) in hint.context_fields {
+            data.entry(key).or_insert(value);
         }
         RpcError::new(self.rpc_code(), self.to_string(), Some(Value::Object(data)))
     }
@@ -451,5 +502,134 @@ fn sampler_mastering_error_machine_code(err: &SamplerMasteringError) -> &'static
         | SamplerMasteringError::SamplerMatrixNotFound(_)
         | SamplerMasteringError::SamplerZoneNotFound { .. } => "sampler_mastering_entity_not_found",
         _ => "sampler_mastering_invariant_violation",
+    }
+}
+
+fn tiered_query_error_rpc_code(err: &TieredQueryError) -> i64 {
+    match err {
+        TieredQueryError::Serialization(_) => JSONRPC_INTERNAL_ERROR,
+        _ => JSONRPC_INVALID_PARAMS,
+    }
+}
+
+fn tiered_query_error_machine_code(err: &TieredQueryError) -> &'static str {
+    match err {
+        TieredQueryError::Serialization(_) => "internal_error",
+        _ => "invalid_params",
+    }
+}
+
+fn sandbox_error_rpc_code(err: &SandboxError) -> i64 {
+    match err {
+        SandboxError::SlotAlreadyOpen(_) | SandboxError::SlotNotOpen(_) => {
+            ERR_PREVIEW_SESSION_CONFLICT
+        }
+        SandboxError::RebaseConflict(_) => ERR_BASE_REVISION_CONFLICT,
+        SandboxError::HardGateBlocked { .. }
+        | SandboxError::GateWarningRequiresConfirmation { .. } => ERR_TELEMETRY_RENDER_INVALID,
+        SandboxError::Bus(bus_err) => bus_error_rpc_code(bus_err),
+        _ => ERR_MODEL_OR_PATCH_INVARIANT,
+    }
+}
+
+fn sandbox_error_machine_code(err: &SandboxError) -> &'static str {
+    match err {
+        SandboxError::SlotAlreadyOpen(_) => "sandbox_slot_already_open",
+        SandboxError::SlotNotOpen(_) => "sandbox_slot_not_open",
+        SandboxError::MissingDependencies(_) => "sandbox_missing_dependencies",
+        SandboxError::RebaseConflict(_) => "sandbox_rebase_conflict",
+        SandboxError::HardGateBlocked { .. }
+        | SandboxError::GateWarningRequiresConfirmation { .. } => "acoustic_gate_failed",
+        SandboxError::Bus(bus_err) => bus_error_machine_code(bus_err),
+        _ => "invalid_params",
+    }
+}
+
+fn batch_plan_error_rpc_code(err: &BatchPlanError) -> i64 {
+    match err {
+        BatchPlanError::RevisionConflict { .. } => ERR_BASE_REVISION_CONFLICT,
+        BatchPlanError::PlanNotFound { .. } => ERR_PREVIEW_SESSION_CONFLICT,
+        BatchPlanError::GateBlocked { .. }
+        | BatchPlanError::Timebase(_)
+        | BatchPlanError::OfflineRender(_) => ERR_TELEMETRY_RENDER_INVALID,
+        BatchPlanError::StepStagingRolledBack { source, .. } | BatchPlanError::Sandbox(source) => {
+            sandbox_error_rpc_code(source)
+        }
+        _ => JSONRPC_INVALID_PARAMS,
+    }
+}
+
+fn batch_plan_error_machine_code(err: &BatchPlanError) -> &'static str {
+    match err {
+        BatchPlanError::RevisionConflict { .. } => "base_revision_conflict",
+        BatchPlanError::PlanNotFound { .. } => "preview_session_missing",
+        BatchPlanError::GateBlocked { .. } => "acoustic_gate_failed",
+        BatchPlanError::Timebase(_) => "timebase_error",
+        BatchPlanError::OfflineRender(_) => "telemetry_invalid",
+        BatchPlanError::StepStagingRolledBack { source, .. } | BatchPlanError::Sandbox(source) => {
+            sandbox_error_machine_code(source)
+        }
+        _ => "invalid_params",
+    }
+}
+
+fn journal_error_rpc_code(err: &JournalError) -> i64 {
+    match err {
+        JournalError::CheckpointNotFound(_) | JournalError::SequenceNotFound(_) => ERR_ENTITY_OR_ID,
+        JournalError::Bus(bus_err) => bus_error_rpc_code(bus_err),
+        JournalError::EmptySessionId
+        | JournalError::EmptyToolName
+        | JournalError::DuplicateCheckpointId(_)
+        | JournalError::LineTooLong { .. }
+        | JournalError::TooManyEntries { .. }
+        | JournalError::MalformedNdjsonLine { .. } => JSONRPC_INVALID_PARAMS,
+        _ => ERR_MODEL_OR_PATCH_INVARIANT,
+    }
+}
+
+fn journal_error_machine_code(err: &JournalError) -> &'static str {
+    match err {
+        JournalError::CheckpointNotFound(_) | JournalError::SequenceNotFound(_) => {
+            "entity_not_found"
+        }
+        JournalError::Bus(bus_err) => bus_error_machine_code(bus_err),
+        JournalError::EmptySessionId
+        | JournalError::EmptyToolName
+        | JournalError::DuplicateCheckpointId(_)
+        | JournalError::LineTooLong { .. }
+        | JournalError::TooManyEntries { .. }
+        | JournalError::MalformedNdjsonLine { .. } => "invalid_params",
+        _ => "model_invariant_violation",
+    }
+}
+
+fn transport_error_rpc_code(err: &TransportHardeningError) -> i64 {
+    match err {
+        TransportHardeningError::FrameTooLarge { .. } => JSONRPC_INVALID_REQUEST,
+        TransportHardeningError::MaxDepthExceeded { .. }
+        | TransportHardeningError::StringTooLong { .. }
+        | TransportHardeningError::CollectionTooLarge { .. }
+        | TransportHardeningError::InvalidUtf8(_)
+        | TransportHardeningError::MalformedJson { .. } => JSONRPC_PARSE_ERROR,
+        TransportHardeningError::RequestTimeout { .. } => ERR_REQUEST_TIMEOUT,
+        TransportHardeningError::RequestCancelled => ERR_REQUEST_CANCELLED,
+        TransportHardeningError::InvalidFrameLimit { .. } => JSONRPC_INVALID_PARAMS,
+        TransportHardeningError::Io(_) => JSONRPC_INTERNAL_ERROR,
+    }
+}
+
+fn transport_error_machine_code(err: &TransportHardeningError) -> &'static str {
+    match err {
+        TransportHardeningError::FrameTooLarge { .. } => "frame_too_large",
+        TransportHardeningError::MaxDepthExceeded { .. } => "json_max_depth_exceeded",
+        TransportHardeningError::StringTooLong { .. } => "json_string_too_long",
+        TransportHardeningError::CollectionTooLarge { .. } => "json_collection_too_large",
+        TransportHardeningError::RequestTimeout { .. } => "request_timeout",
+        TransportHardeningError::RequestCancelled => "request_cancelled",
+        TransportHardeningError::InvalidFrameLimit { .. } => "invalid_params",
+        TransportHardeningError::InvalidUtf8(_) | TransportHardeningError::MalformedJson { .. } => {
+            "parse_error"
+        }
+        TransportHardeningError::Io(_) => "internal_error",
     }
 }

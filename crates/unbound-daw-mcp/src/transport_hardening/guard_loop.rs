@@ -37,15 +37,17 @@ pub struct HardenedLoopStats {
 }
 
 fn error_response(code: i64, machine_code: &str, message: String) -> JsonRpcResponse {
+    let template = crate::schema_diagnostics::lookup_repair_template(machine_code);
+    let mut data = serde_json::Map::new();
+    data.insert("code".to_string(), json!(machine_code));
+    data.insert("retryable".to_string(), json!(template.retryable));
+    data.insert("remediation_zh".to_string(), json!(template.remediation_zh));
+    if let Some(suggested_tool) = template.suggested_tool {
+        data.insert("suggested_tool".to_string(), json!(suggested_tool));
+    }
     JsonRpcResponse::err(
         JsonRpcId::Null,
-        RpcError::new(
-            code,
-            message,
-            Some(json!({
-                "code": machine_code,
-            })),
-        ),
+        RpcError::new(code, message, Some(Value::Object(data))),
     )
 }
 

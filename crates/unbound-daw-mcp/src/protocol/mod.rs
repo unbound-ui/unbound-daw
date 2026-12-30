@@ -136,7 +136,7 @@ impl InitializeResult {
             protocol_version: MCP_PROTOCOL_VERSION.to_string(),
             capabilities: ServerCapabilities {
                 tools: json!({ "listChanged": false }),
-                resources: json!({ "subscribe": false, "listChanged": false }),
+                resources: json!({ "subscribe": true, "listChanged": false }),
             },
             server_info: ServerInfo::current(),
         }
@@ -200,6 +200,12 @@ pub struct ResourceDescriptor {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResourceReadParams {
+    pub uri: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResourceSubscribeParams {
     pub uri: String,
 }
 

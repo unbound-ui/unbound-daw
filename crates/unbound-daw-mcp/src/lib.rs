@@ -57,13 +57,13 @@ pub use protocol::schema::{
 pub use protocol::{
     ClientInfo, InitializeParams, InitializeResult, JSONRPC_VERSION, JsonRpcId, JsonRpcRequest,
     JsonRpcResponse, ResourceContent, ResourceDescriptor, ResourceReadParams, ResourceReadResult,
-    ServerCapabilities, ServerInfo, ToolCallParams, ToolCallResult, ToolContent, ToolDescriptor,
-    decode_request_line, encode_response_line,
+    ResourceSubscribeParams, ServerCapabilities, ServerInfo, ToolCallParams, ToolCallResult,
+    ToolContent, ToolDescriptor, decode_request_line, encode_response_line,
 };
 pub use resources::{
     AudioClipStretchSummary, HistorySnapshotView, PreviewStatusSummary, TrackSummary,
 };
-pub use service::McpSessionHost;
+pub use service::{DEFAULT_MAX_REVISION_SNAPSHOTS, McpSessionHost};
 pub use telemetry_gate::{
     AcousticDelta, AcousticGatePolicy, AcousticGateProfile, AcousticGateVerdict,
     AcousticPolicyError, AcousticReport, BandAssertion, BandAssertions, BandEnergies,
@@ -75,7 +75,7 @@ pub use telemetry_gate::{
 };
 pub use tools::ExecutionMode;
 pub use tools::telemetry::{DEFAULT_SAMPLE_RATE_HZ, RenderTarget};
-pub use transport::{run_stdio_dispatcher, run_stdio_loop};
+pub use transport::{run_stdio_dispatcher, run_stdio_loop, run_stdio_loop_with_config};
 
 pub mod batch_plan_preview;
 pub mod schema_diagnostics;

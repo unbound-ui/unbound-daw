@@ -9,12 +9,17 @@ mod telemetry;
 
 pub use arrangement::StoredProposal;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use unbound_app::CapabilityRegistry;
 use unbound_app::control_plane::JobManager;
+use unbound_app::{CapabilityRegistry, CommandRisk};
+use unbound_daw_core::ai_session_journal::{
+    AiJournalEntry, AiSessionJournal, CheckpointTarget, HunkDecisionRecord, HunkDecisionStatus,
+    JournalAcousticDelta, JournalEntryInput, ReplayVerificationReport, RollbackReport,
+    canonical_project_hash, replay_and_verify, rollback_to_checkpoint,
+};
 use unbound_daw_core::arrangement::ProposalId;
 use unbound_daw_core::audio_to_patch::AudioToPatchSessionSnapshot;
 use unbound_daw_core::bus::{
@@ -30,9 +35,13 @@ use unbound_daw_core::patch::NonEmptyString;
 use unbound_daw_core::preview::PreviewSession;
 use unbound_daw_dsp::DspNodeRegistry;
 use unbound_daw_dsp::audio_clip::AudioAssetStore;
-use unbound_mcp::McpPolicy;
+use unbound_mcp::{McpCapabilityTier, McpPolicy};
 
 use crate::automix::AutoMixSession;
+use crate::batch_plan_preview::{
+    BatchPlanApproveRequest, BatchPlanApproveResponse, BatchPlanGateway, BatchPlanPreviewResponse,
+    MacroPlanSubmission,
+};
 use crate::capability::{
     build_daw_mcp_capability_registry, canonical_capability_name, capability_spec_to_mcp_tool,
     command_risk_to_mcp_tier,
@@ -42,12 +51,25 @@ use crate::optimizer::AudioToPatchSession;
 use crate::protocol::schema::all_resource_descriptors;
 use crate::protocol::{
     InitializeParams, InitializeResult, JsonRpcId, JsonRpcRequest, JsonRpcResponse,
-    ResourceReadParams, ResourceReadResult, ToolCallParams, ToolCallResult, ToolDescriptor,
-    decode_request_line,
+    ResourceReadParams, ResourceReadResult, ResourceSubscribeParams, ToolCallParams,
+    ToolCallResult, ToolDescriptor, decode_request_line,
 };
 use crate::resources::read_resource;
 use crate::telemetry_gate::{DEFAULT_MAX_RENDER_DURATION_SECS, TelemetryRenderOutcome};
 use crate::tools::{ExecutionMode, dispatch_tool, parse_args};
+
+pub const DEFAULT_MAX_REVISION_SNAPSHOTS: usize = 64;
+const DEFAULT_JOURNAL_SESSION_ID: &str = "mcp-session-default";
+
+pub(super) struct JournalCommitRecord<'a> {
+    pub before: &'a Project,
+    pub after: &'a Project,
+    pub committed_commands: Vec<Command>,
+    pub hunk_decisions: Vec<HunkDecisionRecord>,
+    pub acoustic_delta: Option<JournalAcousticDelta>,
+    pub fallback_tool_name: &'a str,
+    pub fallback_params: Value,
+}
 
 #[derive(Debug, Clone)]
 pub struct McpSessionHost {
@@ -67,6 +89,14 @@ pub struct McpSessionHost {
     pub(crate) sampler_mastering_store: crate::sampler_mastering::SamplerMasteringStore,
     pub(super) proposal_owns_preview: Option<ProposalId>,
     pub(super) revision_snapshots: BTreeMap<ProjectRevision, Arc<Project>>,
+    pub(super) max_revision_snapshots: usize,
+    pub(super) initial_project: Arc<Project>,
+    pub(super) session_journal: Option<AiSessionJournal>,
+    pub(super) batch_plan_gateway: Arc<Mutex<BatchPlanGateway>>,
+    pub(super) subscribed_resources: BTreeSet<String>,
+    pub(super) subscription_cursors: BTreeMap<String, ProjectRevision>,
+    pub(super) pending_notifications: Vec<Value>,
+    pub(super) active_tool_context: Option<(String, Value)>,
     pub(super) last_telemetry: Option<TelemetryRenderOutcome>,
     job_manager: Arc<JobManager>,
     capability_registry: Arc<CapabilityRegistry>,
@@ -81,7 +111,8 @@ impl McpSessionHost {
         let sampler_mastering_store =
             crate::sampler_mastering::SamplerMasteringStore::from_project(&initial_snapshot);
         let mut revision_snapshots = BTreeMap::new();
-        revision_snapshots.insert(bus.revision(), initial_snapshot);
+        revision_snapshots.insert(bus.revision(), Arc::clone(&initial_snapshot));
+        let session_journal = AiSessionJournal::new(DEFAULT_JOURNAL_SESSION_ID).ok();
         Self {
             bus,
             registry,
@@ -99,6 +130,14 @@ impl McpSessionHost {
             sampler_mastering_store,
             proposal_owns_preview: None,
             revision_snapshots,
+            max_revision_snapshots: DEFAULT_MAX_REVISION_SNAPSHOTS,
+            initial_project: initial_snapshot,
+            session_journal,
+            batch_plan_gateway: Arc::new(Mutex::new(BatchPlanGateway::new())),
+            subscribed_resources: BTreeSet::new(),
+            subscription_cursors: BTreeMap::new(),
+            pending_notifications: Vec::new(),
+            active_tool_context: None,
             last_telemetry: None,
             job_manager: Arc::new(JobManager::with_defaults()),
             capability_registry: Arc::new(build_daw_mcp_capability_registry()),
@@ -115,8 +154,235 @@ impl McpSessionHost {
     }
 
     pub(super) fn record_current_snapshot(&mut self) {
+        let current_rev = self.bus.revision();
         self.revision_snapshots
-            .insert(self.bus.revision(), self.bus.snapshot());
+            .insert(current_rev, self.bus.snapshot());
+        let cap = self.max_revision_snapshots.max(1);
+        while self.revision_snapshots.len() > cap {
+            let _ = self.revision_snapshots.pop_first();
+        }
+        if !self.subscribed_resources.is_empty() {
+            let uris: Vec<String> = self.subscribed_resources.iter().cloned().collect();
+            for uri in uris {
+                let prev = self.subscription_cursors.insert(uri.clone(), current_rev);
+                if prev != Some(current_rev) {
+                    self.pending_notifications.push(json!({
+                        "jsonrpc": "2.0",
+                        "method": "notifications/resources/updated",
+                        "params": {
+                            "uri": uri,
+                            "revision": current_rev.get(),
+                        }
+                    }));
+                }
+            }
+        }
+    }
+
+    pub fn revision_snapshots(&self) -> &BTreeMap<ProjectRevision, Arc<Project>> {
+        &self.revision_snapshots
+    }
+
+    pub const fn max_revision_snapshots(&self) -> usize {
+        self.max_revision_snapshots
+    }
+
+    pub fn set_max_revision_snapshots(&mut self, limit: usize) -> Result<(), McpError> {
+        if limit == 0 {
+            return Err(McpError::invalid_field(
+                "max_revision_snapshots",
+                "快照保留上限必须大于零",
+            ));
+        }
+        self.max_revision_snapshots = limit;
+        while self.revision_snapshots.len() > limit {
+            let _ = self.revision_snapshots.pop_first();
+        }
+        Ok(())
+    }
+
+    pub fn initial_project(&self) -> &Project {
+        &self.initial_project
+    }
+
+    pub fn session_journal(&self) -> Result<&AiSessionJournal, McpError> {
+        self.session_journal
+            .as_ref()
+            .ok_or_else(|| McpError::Internal(String::from("会话日志未初始化")))
+    }
+
+    fn session_journal_mut(&mut self) -> Result<&mut AiSessionJournal, McpError> {
+        self.session_journal
+            .as_mut()
+            .ok_or_else(|| McpError::Internal(String::from("会话日志未初始化")))
+    }
+
+    pub fn batch_plan_gateway(&self) -> &Arc<Mutex<BatchPlanGateway>> {
+        &self.batch_plan_gateway
+    }
+
+    pub fn subscribed_resources(&self) -> &BTreeSet<String> {
+        &self.subscribed_resources
+    }
+
+    pub fn drain_notifications(&mut self) -> Vec<Value> {
+        std::mem::take(&mut self.pending_notifications)
+    }
+
+    pub(super) fn record_journal_commit(&mut self, record: JournalCommitRecord<'_>) {
+        let Some(journal) = self.session_journal.as_mut() else {
+            return;
+        };
+        let Ok(pre_snapshot_hash) = canonical_project_hash(record.before) else {
+            return;
+        };
+        let Ok(post_snapshot_hash) = canonical_project_hash(record.after) else {
+            return;
+        };
+        let (tool_name, params) = match &self.active_tool_context {
+            Some((name, args)) => (name.clone(), args.clone()),
+            None => (
+                record.fallback_tool_name.to_string(),
+                record.fallback_params,
+            ),
+        };
+        let _ = journal.record_entry(JournalEntryInput {
+            checkpoint_id: None,
+            actor: Actor::Agent,
+            tool_name,
+            params,
+            base_revision: record.before.revision,
+            post_revision: record.after.revision,
+            pre_snapshot_hash,
+            post_snapshot_hash,
+            committed_commands: record.committed_commands,
+            hunk_decisions: record.hunk_decisions,
+            acoustic_delta: record.acoustic_delta,
+        });
+    }
+
+    pub fn create_journal_checkpoint(
+        &mut self,
+        checkpoint_id: String,
+        note: Option<String>,
+    ) -> Result<AiJournalEntry, McpError> {
+        let snapshot = self.bus.snapshot();
+        let hash = canonical_project_hash(&snapshot)?;
+        let journal = self.session_journal_mut()?;
+        let entry = journal.record_entry(JournalEntryInput {
+            checkpoint_id: Some(checkpoint_id.clone()),
+            actor: Actor::Agent,
+            tool_name: String::from("daw_journal_checkpoint_create"),
+            params: json!({
+                "checkpoint_id": checkpoint_id,
+                "note": note,
+            }),
+            base_revision: snapshot.revision,
+            post_revision: snapshot.revision,
+            pre_snapshot_hash: hash.clone(),
+            post_snapshot_hash: hash,
+            committed_commands: Vec::new(),
+            hunk_decisions: Vec::new(),
+            acoustic_delta: None,
+        })?;
+        Ok(entry.clone())
+    }
+
+    pub fn rollback_to_journal_checkpoint(
+        &mut self,
+        target: CheckpointTarget,
+        label: String,
+    ) -> Result<RollbackReport, McpError> {
+        let Some(journal) = self.session_journal.as_mut() else {
+            return Err(McpError::Internal(String::from("会话日志未初始化")));
+        };
+        let report = rollback_to_checkpoint(&mut self.bus, journal, target, label)?;
+        self.record_current_snapshot();
+        Ok(report)
+    }
+
+    pub fn replay_verify_journal(&self) -> Result<ReplayVerificationReport, McpError> {
+        let journal = self.session_journal()?;
+        let report = replay_and_verify(&self.initial_project, journal.entries(), &self.registry)?;
+        Ok(report)
+    }
+
+    pub fn preview_batch_plan(
+        &mut self,
+        submission: &MacroPlanSubmission,
+    ) -> Result<BatchPlanPreviewResponse, McpError> {
+        let mut gateway = self
+            .batch_plan_gateway
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let response = gateway.preview(&self.bus, submission, Actor::Agent, &self.registry)?;
+        Ok(response)
+    }
+
+    pub fn approve_batch_plan(
+        &mut self,
+        request: &BatchPlanApproveRequest,
+    ) -> Result<BatchPlanApproveResponse, McpError> {
+        let (pending_risk, staged_commands, acoustic_delta) = {
+            let gateway = self
+                .batch_plan_gateway
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            (
+                gateway.pending_risk(&request.plan_id),
+                gateway.pending_commands(&request.plan_id),
+                gateway.pending_acoustic_delta(&request.plan_id),
+            )
+        };
+        if pending_risk == Some(CommandRisk::Destructive)
+            && !self
+                .policy
+                .allowed_tiers()
+                .contains(&McpCapabilityTier::Admin)
+        {
+            return Err(McpError::UnauthorizedTier(String::from(
+                "该批量方案包含破坏性操作，需要管理员权限等级后方可审批提交",
+            )));
+        }
+
+        let before = self.bus.snapshot();
+        let response = {
+            let mut gateway = self
+                .batch_plan_gateway
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            gateway.approve(&mut self.bus, request, Actor::Agent, &self.registry)?
+        };
+        self.record_current_snapshot();
+        let after = self.bus.snapshot();
+        let hunk_decisions: Vec<HunkDecisionRecord> = response
+            .applied_hunk_ids
+            .iter()
+            .cloned()
+            .map(|hunk_id| HunkDecisionRecord {
+                hunk_id,
+                status: HunkDecisionStatus::Accepted,
+                track_id: None,
+            })
+            .collect();
+        let committed_commands = if response.partial {
+            Vec::new()
+        } else {
+            staged_commands.unwrap_or_default()
+        };
+        self.record_journal_commit(JournalCommitRecord {
+            before: &before,
+            after: &after,
+            committed_commands,
+            hunk_decisions,
+            acoustic_delta,
+            fallback_tool_name: "daw_batch_plan_approve",
+            fallback_params: json!({
+                "plan_id": request.plan_id,
+                "partial": response.partial,
+            }),
+        });
+        Ok(response)
     }
 
     fn snapshot_for_revision(&self, rev: ProjectRevision) -> Result<Arc<Project>, McpError> {
@@ -325,6 +591,40 @@ impl McpSessionHost {
                 let wrapped = ResourceReadResult::json_resource(read_params.uri, &payload)?;
                 serde_json::to_value(wrapped).map_err(McpError::Serde)
             }
+            "resources/subscribe" => {
+                let raw = params.ok_or_else(|| {
+                    McpError::invalid_params("resources/subscribe requires params")
+                })?;
+                let sub_params: ResourceSubscribeParams = parse_args(raw)?;
+                if !all_resource_descriptors()
+                    .iter()
+                    .any(|desc| desc.uri == sub_params.uri)
+                {
+                    return Err(McpError::ResourceNotFound(sub_params.uri));
+                }
+                let current_rev = self.bus.revision();
+                self.subscribed_resources.insert(sub_params.uri.clone());
+                self.subscription_cursors
+                    .insert(sub_params.uri.clone(), current_rev);
+                Ok(json!({
+                    "subscribed": true,
+                    "uri": sub_params.uri,
+                    "revision": current_rev.get(),
+                }))
+            }
+            "resources/unsubscribe" => {
+                let raw = params.ok_or_else(|| {
+                    McpError::invalid_params("resources/unsubscribe requires params")
+                })?;
+                let sub_params: ResourceSubscribeParams = parse_args(raw)?;
+                let removed = self.subscribed_resources.remove(&sub_params.uri);
+                self.subscription_cursors.remove(&sub_params.uri);
+                Ok(json!({
+                    "subscribed": false,
+                    "unsubscribed": removed,
+                    "uri": sub_params.uri,
+                }))
+            }
             _ => Err(McpError::MethodNotFound(method.to_string())),
         }
     }
@@ -351,7 +651,12 @@ impl McpSessionHost {
         name: &str,
         arguments: Value,
     ) -> Result<Value, McpError> {
-        dispatch_tool(self, name, arguments)
+        let prev_context = self
+            .active_tool_context
+            .replace((name.to_string(), arguments.clone()));
+        let outcome = dispatch_tool(self, name, arguments);
+        self.active_tool_context = prev_context;
+        outcome
     }
 
     pub fn read_resource(&self, uri: &str) -> Result<Value, McpError> {
@@ -417,12 +722,24 @@ impl McpSessionHost {
         match mode {
             ExecutionMode::Commit => {
                 let before = self.bus.snapshot();
+                let tracked_commands = commands.clone();
+                let fallback_label = label.as_str().to_string();
                 let tx = Self::build_transaction(&before, label, commands)?;
                 let outcome = self
                     .bus
                     .dispatch_checked(tx, expected_revision, &self.registry)?;
                 self.record_current_snapshot();
-                let detailed_diff = compute_detailed_project_diff(&before, &self.bus.snapshot());
+                let after = self.bus.snapshot();
+                self.record_journal_commit(JournalCommitRecord {
+                    before: &before,
+                    after: &after,
+                    committed_commands: tracked_commands,
+                    hunk_decisions: Vec::new(),
+                    acoustic_delta: None,
+                    fallback_tool_name: "daw_apply_transaction",
+                    fallback_params: json!({ "label": fallback_label }),
+                });
+                let detailed_diff = compute_detailed_project_diff(&before, &after);
                 Ok(json!({
                     "mode": "commit",
                     "outcome": outcome,

@@ -9,6 +9,7 @@ mod e6_mcp_service_modular_parity;
 mod e7_arrangement_mastering;
 mod e7_optimizer_and_tempo;
 mod e8_w1_mcp_freeze;
+mod m13_w2_mcp_v2_e2e;
 mod m4_perf_export;
 mod m8_consolidation;
 mod m8_music_theory;

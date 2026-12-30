@@ -114,10 +114,20 @@ impl McpSessionHost {
         self.proposal_owns_preview = None;
         let session_id = session.id();
         let before = self.bus.snapshot();
+        let committed_commands = std::mem::take(&mut self.preview_commands);
         let outcome = self.bus.commit_preview(session, &self.registry)?;
-        self.preview_commands.clear();
         self.record_current_snapshot();
-        let detailed_diff = compute_detailed_project_diff(&before, &self.bus.snapshot());
+        let after = self.bus.snapshot();
+        self.record_journal_commit(super::JournalCommitRecord {
+            before: &before,
+            after: &after,
+            committed_commands,
+            hunk_decisions: Vec::new(),
+            acoustic_delta: None,
+            fallback_tool_name: "daw_preview_commit",
+            fallback_params: json!({ "session_id": session_id.get() }),
+        });
+        let detailed_diff = compute_detailed_project_diff(&before, &after);
         Ok(json!({
             "committed_session_id": session_id,
             "outcome": outcome,

@@ -1,6 +1,7 @@
 pub mod arrangement;
 pub mod automix;
 pub mod freeze;
+pub mod mcp_v2;
 pub mod optimize;
 pub mod preview;
 pub mod query;
@@ -204,6 +205,16 @@ pub fn dispatch_tool(
         "daw_ref_compare_acoustic_report" => {
             crate::ref_master_mix::ref_compare_acoustic_report(host, arguments)
         }
+        "daw_query_project_outline" => mcp_v2::query_project_outline_tool(host, arguments),
+        "daw_query_track_slice" => mcp_v2::query_track_slice_tool(host, arguments),
+        "daw_query_clip_window" => mcp_v2::query_clip_window_tool(host, arguments),
+        "daw_query_revision_delta" => mcp_v2::query_revision_delta_tool(host, arguments),
+        "daw_journal_list" => mcp_v2::journal_list_tool(host, arguments),
+        "daw_journal_replay_verify" => mcp_v2::journal_replay_verify_tool(host, arguments),
+        "daw_journal_checkpoint_create" => mcp_v2::journal_checkpoint_create_tool(host, arguments),
+        "daw_journal_rollback" => mcp_v2::journal_rollback_tool(host, arguments),
+        "daw_batch_plan_preview" => mcp_v2::batch_plan_preview_tool(host, arguments),
+        "daw_batch_plan_approve" => mcp_v2::batch_plan_approve_tool(host, arguments),
         _ => Err(McpError::MethodNotFound(format!("unknown tool '{name}'"))),
     }
 }
