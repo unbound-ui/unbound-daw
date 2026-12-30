@@ -1473,6 +1473,7 @@ pub mod rtpc_transition_panel_ui;
 pub mod session_clip_matrix_ui;
 pub mod session_launch_inspector_ui;
 pub mod spatial_dome_ui;
+pub mod spectral_eq_resonance_ui;
 pub mod surround_matrix_ui;
 pub mod tape_transport_deck_ui;
 pub mod transient_shaper_rack_ui;
