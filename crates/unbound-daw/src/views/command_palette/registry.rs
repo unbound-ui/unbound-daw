@@ -389,6 +389,7 @@ fn preset_kind_label(kind: PresetKind) -> &'static str {
 fn shortcut_command_id(command: ShortcutCommand) -> &'static str {
     match command {
         ShortcutCommand::TogglePlayStop => "cmd_toggle_play_stop",
+        ShortcutCommand::ToggleWorkspaceViewMode => "cmd_toggle_workspace_view_mode",
         ShortcutCommand::StopTransport => "cmd_stop_transport",
         ShortcutCommand::ToggleRecord => "cmd_toggle_record",
         ShortcutCommand::ToggleLoop => "cmd_toggle_loop",
@@ -433,6 +434,7 @@ fn classify_command_category(command: ShortcutCommand) -> CommandCategory {
         | ShortcutCommand::DeleteSelection
         | ShortcutCommand::CancelActiveEdit => CommandCategory::Editing,
         ShortcutCommand::ToggleAutomationOverlay
+        | ShortcutCommand::ToggleWorkspaceViewMode
         | ShortcutCommand::ZoomInTimeline
         | ShortcutCommand::ZoomOutTimeline
         | ShortcutCommand::ZoomReset
@@ -462,6 +464,7 @@ fn classify_cheatsheet_category(command: ShortcutCommand) -> CheatsheetCategory 
         | ShortcutCommand::DeleteSelection
         | ShortcutCommand::CancelActiveEdit => CheatsheetCategory::ArrangeEditing,
         ShortcutCommand::ToggleAutomationOverlay
+        | ShortcutCommand::ToggleWorkspaceViewMode
         | ShortcutCommand::ZoomInTimeline
         | ShortcutCommand::ZoomOutTimeline
         | ShortcutCommand::ZoomReset
@@ -491,6 +494,9 @@ fn shortcut_subtitle(category: CommandCategory) -> &'static str {
 fn shortcut_keywords(command: ShortcutCommand) -> Vec<String> {
     let raw: &[&str] = match command {
         ShortcutCommand::TogglePlayStop => &["play", "pause", "transport", "播放", "暂停"],
+        ShortcutCommand::ToggleWorkspaceViewMode => {
+            &["tab", "session", "arrangement", "编曲", "演奏"]
+        }
         ShortcutCommand::StopTransport => &["stop", "transport", "停止"],
         ShortcutCommand::ToggleRecord => &["record", "rec", "录谱", "录音"],
         ShortcutCommand::ToggleLoop => &["loop", "cycle", "循环"],

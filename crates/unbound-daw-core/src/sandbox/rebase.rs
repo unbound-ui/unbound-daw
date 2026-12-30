@@ -800,6 +800,58 @@ pub(crate) fn extract_commands_footprint(
             Command::DetachGroupBusMembers { members, .. } => {
                 mark_group_members(&mut fp, members);
             }
+            Command::ApplySessionCommand { .. } => {
+                fp.project_metadata.insert("m6_session");
+            }
+            Command::ApplyArrangerCommand { .. } => {
+                fp.project_metadata.insert("m6_arranger");
+            }
+            Command::ApplyFolderVcaCommand { .. } => {
+                fp.project_metadata.insert("m6_folder_vca");
+            }
+            Command::ApplyCompingCommand { .. } => {
+                fp.project_metadata.insert("m6_comping");
+            }
+            Command::ApplyStepSequencerCommand { .. } => {
+                fp.project_metadata.insert("m6_step_sequencer");
+            }
+            Command::ApplyMidiFxCommand { command } => {
+                fp.track_params.insert(command.track_id());
+            }
+            Command::ApplyGroovePoolCommand { .. } => {
+                fp.project_metadata.insert("m6_groove_pool");
+            }
+            Command::ApplyAudioSlicingCommand { .. } => {
+                fp.project_metadata.insert("m6_audio_slicing");
+            }
+            Command::CommitSessionToArrangement { plan } => {
+                fp.project_metadata.insert("m6_session");
+                for clip in &plan.midi_clips {
+                    fp.track_whole_region.insert(clip.track_id);
+                }
+                for clip in &plan.audio_clips {
+                    fp.track_whole_region.insert(clip.track_id);
+                }
+            }
+            Command::FlattenCompToTrack { .. } => {
+                fp.project_metadata.insert("m6_comping");
+            }
+            Command::BakeStepPatternToMidiClip { .. } => {
+                fp.project_metadata.insert("m6_step_sequencer");
+            }
+            Command::PrintMidiFxToClip { track_id, .. } => {
+                fp.track_whole_region.insert(*track_id);
+            }
+            Command::SliceAudioToDrumPad {
+                source_track_id,
+                target_track_id,
+                ..
+            } => {
+                fp.track_params.insert(*source_track_id);
+                fp.track_lifecycle.insert(*target_track_id);
+                fp.created_entity_keys
+                    .insert(("track".to_string(), target_track_id.get().to_string()));
+            }
         }
     }
 

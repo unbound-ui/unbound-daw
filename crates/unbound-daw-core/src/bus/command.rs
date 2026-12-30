@@ -3,19 +3,28 @@ use std::num::NonZeroUsize;
 
 use serde::{Deserialize, Serialize};
 
+use crate::arranger_track::ArrangerCommand;
 use crate::audio_clip::{AudioAssetRef, AudioClip};
+use crate::audio_slicing::{AudioSlicePlan, AudioSlicingCommand};
 use crate::automation::{AutomationLane, AutomationPoint, ModulationRoute, Modulator};
+use crate::comping::{CompingCommand, TakeLaneGroupId};
 use crate::diff::ProjectDiff;
+use crate::folder_vca::FolderVcaCommand;
 use crate::freeze::{BounceInPlaceOptions, FreezeAssetMeta};
+use crate::groove_pool::GroovePoolCommand;
 use crate::group_bus::{GroupBusDissolvePolicy, GroupBusMember};
 use crate::id::{
     AudioAssetId, AudioClipId, AutomationLaneId, AutomationPointId, BusId, ClipId,
     ModulationRouteId, ModulatorId, NoteId, PatchNodeId, ProjectRevision, SendId, TrackId,
     TransactionId,
 };
+use crate::midi_fx::MidiFxCommand;
 use crate::midi_record::{MidiQuantizeGrid, MidiRecordMode, RecordedMidiNote, TrackRecordArm};
-use crate::model::{BusKind, BusSend, BusTarget, GainDb, MidiNote, Pan, Track};
+use crate::model::{BusKind, BusSend, BusTarget, GainDb, MidiClip, MidiNote, Pan, Track};
 use crate::patch::{NonEmptyString, ParamKey, ParamValue, PatchGraph};
+use crate::sampler_mastering::SamplerMatrixSpec;
+use crate::session_launcher::{ArrangementWritePlan, SessionCommand};
+use crate::step_sequencer::{StepPatternId, StepSequencerCommand};
 use crate::tempo_map::{AudioStretchMode, StretchRatioMilli};
 use crate::tempo_ops::{TempoWriteOp, TimeSignatureWriteOp};
 use crate::timebase::{BpmMilli, Tick, TickDuration, TickRange, Timebase};
@@ -53,7 +62,7 @@ pub struct HistoryEntrySummary {
 }
 
 #[allow(clippy::large_enum_variant)]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     RenameProject {
@@ -351,6 +360,60 @@ pub enum Command {
         solo: Option<bool>,
         propagate_to_members: bool,
     },
+    ApplySessionCommand {
+        command: SessionCommand,
+    },
+    ApplyArrangerCommand {
+        command: ArrangerCommand,
+    },
+    ApplyFolderVcaCommand {
+        command: FolderVcaCommand,
+    },
+    ApplyCompingCommand {
+        command: CompingCommand,
+    },
+    ApplyStepSequencerCommand {
+        command: StepSequencerCommand,
+    },
+    ApplyMidiFxCommand {
+        command: MidiFxCommand,
+    },
+    ApplyGroovePoolCommand {
+        command: GroovePoolCommand,
+    },
+    ApplyAudioSlicingCommand {
+        command: AudioSlicingCommand,
+    },
+    CommitSessionToArrangement {
+        plan: ArrangementWritePlan,
+    },
+    FlattenCompToTrack {
+        group_id: TakeLaneGroupId,
+        cleanup_unused_takes: bool,
+        bpm_milli: u32,
+    },
+    BakeStepPatternToMidiClip {
+        pattern_id: StepPatternId,
+        start_tick: Tick,
+        target_bars: u32,
+        seed: u64,
+    },
+    PrintMidiFxToClip {
+        track_id: TrackId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source_clip_id: Option<ClipId>,
+        new_clip: MidiClip,
+        #[serde(default)]
+        bypass_rack_after_print: bool,
+    },
+    SliceAudioToDrumPad {
+        source_track_id: TrackId,
+        source_clip_id: AudioClipId,
+        slice_plan: AudioSlicePlan,
+        target_track_id: TrackId,
+        sampler_matrix: SamplerMatrixSpec,
+        midi_clip: MidiClip,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -370,7 +433,7 @@ pub struct RevisionConflict {
     pub affected_entities: Vec<ConflictEntityRef>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Transaction {
     pub id: TransactionId,

@@ -125,6 +125,7 @@ impl RenderKernel {
                 }
                 KernelEvent::AllNotesOff => {
                     plan.all_notes_off();
+                    plan.m6.all_notes_off(&mut plan.tracks);
                 }
                 KernelEvent::LiveNoteOn {
                     track_id,
@@ -133,7 +134,12 @@ impl RenderKernel {
                 } => {
                     for (track_idx, track) in plan.tracks.iter_mut().enumerate() {
                         if track.id == track_id {
-                            track.trigger_live_note_on(pitch.get(), velocity.get());
+                            if !plan
+                                .m6
+                                .queue_live_note_on(track_idx, pitch.get(), velocity.get())
+                            {
+                                track.trigger_live_note_on(pitch.get(), velocity.get());
+                            }
                             plan.automation.trigger_live_note_on(track_idx);
                             break;
                         }
@@ -142,7 +148,9 @@ impl RenderKernel {
                 KernelEvent::LiveNoteOff { track_id, pitch } => {
                     for (track_idx, track) in plan.tracks.iter_mut().enumerate() {
                         if track.id == track_id {
-                            track.trigger_live_note_off(pitch.get());
+                            if !plan.m6.queue_live_note_off(track_idx, pitch.get()) {
+                                track.trigger_live_note_off(pitch.get());
+                            }
                             plan.automation.trigger_live_note_off(track_idx);
                             break;
                         }
@@ -153,6 +161,7 @@ impl RenderKernel {
 
         if let Some(target_frame) = winning_seek {
             plan.hard_fade(SEEK_HARD_FADE_FRAMES);
+            plan.m6.all_notes_off(&mut plan.tracks);
             self.playhead_frame = target_frame.get();
         }
 
@@ -202,19 +211,33 @@ impl RenderKernel {
                 };
 
                 let seg_start_frame = self.playhead_frame;
+                let sr_hz_u32 = plan.sample_rate().get();
                 if has_automation {
                     render_tracks_playing_with_automation(plan, seg_start_frame, cursor, seg_len);
                 } else {
-                    for track in &mut plan.tracks {
-                        track.render_segment(seg_start_frame, cursor, seg_len);
+                    for (track_idx, track) in plan.tracks.iter_mut().enumerate() {
+                        if plan.m6.has_active_m6_stage {
+                            plan.m6.render_track_segment(
+                                track,
+                                track_idx,
+                                seg_start_frame,
+                                cursor,
+                                seg_len,
+                                sr_hz_u32,
+                            );
+                        } else {
+                            track.render_segment(seg_start_frame, cursor, seg_len);
+                        }
                     }
                 }
 
+                plan.m6.advance_session_block(seg_len);
                 self.playhead_frame = self.playhead_frame.saturating_add(seg_len as u64);
                 cursor += seg_len;
 
                 if let Some(loop_start) = wrapped_to {
                     plan.release_sequence_notes();
+                    plan.m6.all_notes_off(&mut plan.tracks);
                     self.playhead_frame = loop_start;
                 }
             }
@@ -302,6 +325,8 @@ impl RenderKernel {
                     track.post_l[i] = track.scratch_l[out_idx][i] * g * pl;
                     track.post_r[i] = track.scratch_r[out_idx][i] * g * pr;
                 }
+
+                plan.m6.apply_track_vca_gain(track, track_idx);
 
                 track.meter = if track.audible {
                     measure_block_meter(track.id.get(), &track.post_l, &track.post_r)

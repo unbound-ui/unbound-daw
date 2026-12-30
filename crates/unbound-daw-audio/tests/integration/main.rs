@@ -11,6 +11,7 @@ mod e6_audio_capture_and_midi_hotplug;
 mod e7_bridge_modular_parity;
 mod m1_freeze_bypass_realtime;
 mod m4_audio_rt_budget;
+mod m6_wave3_audio_rt;
 mod m7_audio_telemetry_fft;
 mod m8_hardware_prefs;
 mod m9_hotplug;

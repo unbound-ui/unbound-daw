@@ -13,6 +13,7 @@ pub mod freeze_ops;
 pub mod m2_ops;
 pub mod m3_ops;
 pub mod m4_ops;
+pub mod m6_ops;
 pub mod midi_record;
 pub mod port;
 pub mod project_archive;
@@ -106,6 +107,7 @@ pub struct ShellEngineBridge {
         crate::views::visualizers::telemetry_feed::AcousticTelemetryAnalyzer,
     pub(crate) latest_acoustic_frame:
         crate::views::visualizers::telemetry_feed::RealtimeAcousticFrame,
+    pub(crate) m6: crate::bridge::m6_ops::M6BridgeState,
 }
 
 impl ShellEngineBridge {
@@ -201,6 +203,7 @@ impl ShellEngineBridge {
                 ),
             latest_acoustic_frame:
                 crate::views::visualizers::telemetry_feed::RealtimeAcousticFrame::default(),
+            m6: crate::bridge::m6_ops::M6BridgeState::default(),
         };
         bridge.sync_after_mutation(true, true)?;
         Ok(bridge)

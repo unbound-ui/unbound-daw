@@ -1,11 +1,11 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShortcutKey {
     Space,
+    Tab,
     Escape,
     Delete,
     Backspace,
     Enter,
-    Tab,
     ArrowUp,
     ArrowDown,
     ArrowLeft,
@@ -228,6 +228,7 @@ pub const fn build_shortcut_context(
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShortcutCommand {
     TogglePlayStop,
+    ToggleWorkspaceViewMode,
     StopTransport,
     ToggleRecord,
     ToggleLoop,
@@ -269,6 +270,13 @@ pub const DEFAULT_DAW_SHORTCUTS: &[ShortcutBinding] = &[
         command: ShortcutCommand::TogglePlayStop,
         label: "播放或暂停",
         key_hint: "空格",
+    },
+    ShortcutBinding {
+        key: ShortcutKey::Tab,
+        modifiers: ShortcutModifiers::NONE,
+        command: ShortcutCommand::ToggleWorkspaceViewMode,
+        label: "切换编曲与演奏视图",
+        key_hint: "Tab",
     },
     ShortcutBinding {
         key: ShortcutKey::Escape,

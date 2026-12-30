@@ -36,6 +36,10 @@ impl CompingAudioRenderer {
         &self.plan
     }
 
+    pub fn set_audition_source_index(&mut self, index: Option<usize>) {
+        self.plan.audition_source_index = index;
+    }
+
     #[inline]
     pub fn render_sample(&self, frame: usize) -> (f32, f32) {
         if frame >= self.plan.total_frames {

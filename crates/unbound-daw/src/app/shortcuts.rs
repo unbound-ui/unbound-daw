@@ -24,11 +24,11 @@ use crate::views::{ActiveWorkspacePane, DawAction, KEY_CLIP_RENAME_INPUT};
 fn map_app_key(key: AppKey) -> Option<ShortcutKey> {
     match key {
         AppKey::Space => Some(ShortcutKey::Space),
+        AppKey::Tab => Some(ShortcutKey::Tab),
         AppKey::Escape => Some(ShortcutKey::Escape),
         AppKey::Delete => Some(ShortcutKey::Delete),
         AppKey::Backspace => Some(ShortcutKey::Backspace),
         AppKey::Enter => Some(ShortcutKey::Enter),
-        AppKey::Tab => Some(ShortcutKey::Tab),
         AppKey::Up => Some(ShortcutKey::ArrowUp),
         AppKey::Down => Some(ShortcutKey::ArrowDown),
         AppKey::Left => Some(ShortcutKey::ArrowLeft),
@@ -217,6 +217,7 @@ impl DawApp {
     ) -> DirtyFlags {
         match command {
             ShortcutCommand::TogglePlayStop => self.apply_action(state, DawAction::TogglePlay),
+            ShortcutCommand::ToggleWorkspaceViewMode => self.toggle_workspace_view_mode(state),
             ShortcutCommand::StopTransport => self.apply_action(state, DawAction::Stop),
             ShortcutCommand::ToggleRecord => {
                 self.apply_workspace_action(state, WorkspaceAction::ToggleMidiRecord)

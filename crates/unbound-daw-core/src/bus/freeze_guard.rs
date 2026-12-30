@@ -147,7 +147,37 @@ pub(super) fn guard_frozen_track_write(
         | Command::AssignGroupBusMembers { .. }
         | Command::DetachGroupBusMembers { .. }
         | Command::SetGroupBusMix { .. }
-        | Command::SetGroupBusMuteSolo { .. } => Ok(()),
+        | Command::SetGroupBusMuteSolo { .. }
+        | Command::ApplySessionCommand { .. }
+        | Command::ApplyArrangerCommand { .. }
+        | Command::ApplyFolderVcaCommand { .. }
+        | Command::ApplyCompingCommand { .. }
+        | Command::ApplyStepSequencerCommand { .. }
+        | Command::ApplyGroovePoolCommand { .. }
+        | Command::ApplyAudioSlicingCommand { .. }
+        | Command::FlattenCompToTrack { .. }
+        | Command::BakeStepPatternToMidiClip { .. } => Ok(()),
+        Command::ApplyMidiFxCommand { command } => {
+            ensure_track_not_frozen(project, command.track_id())
+        }
+        Command::CommitSessionToArrangement { plan } => {
+            for clip in &plan.midi_clips {
+                ensure_track_not_frozen(project, clip.track_id)?;
+            }
+            for clip in &plan.audio_clips {
+                ensure_track_not_frozen(project, clip.track_id)?;
+            }
+            Ok(())
+        }
+        Command::PrintMidiFxToClip { track_id, .. } => ensure_track_not_frozen(project, *track_id),
+        Command::SliceAudioToDrumPad {
+            source_track_id,
+            target_track_id,
+            ..
+        } => {
+            ensure_track_not_frozen(project, *source_track_id)?;
+            ensure_track_not_frozen(project, *target_track_id)
+        }
     }
 }
 

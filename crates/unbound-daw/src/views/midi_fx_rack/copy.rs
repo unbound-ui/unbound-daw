@@ -9,6 +9,7 @@ pub const COPY_ACC_PANEL_ROOT: &str = "MIDI 效果器机架面板";
 pub const COPY_ACC_SIGNAL_CANVAS: &str = "MIDI 信号流示意图";
 pub const COPY_GLOBAL_ACTIVE: &str = "机架已启用";
 pub const COPY_GLOBAL_BYPASSED: &str = "机架已旁通";
+pub const COPY_PRINT_TO_CLIP: &str = "烘焙为 MIDI 片段";
 pub const COPY_CLEAR_RACK: &str = "清空机架";
 pub const COPY_ADD_TOOLBAR_TITLE: &str = "添加效果器";
 pub const COPY_EMPTY_RACK_HINT: &str = "当前轨道尚未插入 MIDI 效果器，点击上方按钮添加。";
@@ -57,6 +58,7 @@ pub const UI_COPY_CATALOG: &[&str] = &[
     COPY_ACC_SIGNAL_CANVAS,
     COPY_GLOBAL_ACTIVE,
     COPY_GLOBAL_BYPASSED,
+    COPY_PRINT_TO_CLIP,
     COPY_CLEAR_RACK,
     COPY_ADD_TOOLBAR_TITLE,
     COPY_EMPTY_RACK_HINT,

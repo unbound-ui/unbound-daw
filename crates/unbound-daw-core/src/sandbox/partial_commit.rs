@@ -474,6 +474,43 @@ impl DependencyTracker {
                     }
                 }
             }
+            Command::ApplySessionCommand { .. }
+            | Command::ApplyArrangerCommand { .. }
+            | Command::ApplyFolderVcaCommand { .. }
+            | Command::ApplyCompingCommand { .. }
+            | Command::ApplyStepSequencerCommand { .. }
+            | Command::ApplyGroovePoolCommand { .. }
+            | Command::ApplyAudioSlicingCommand { .. }
+            | Command::FlattenCompToTrack { .. }
+            | Command::BakeStepPatternToMidiClip { .. } => {}
+            Command::ApplyMidiFxCommand { command } => {
+                Self::record_dep(
+                    &mut deps,
+                    self.track_creator.get(&command.track_id()),
+                    hunk_id,
+                );
+            }
+            Command::CommitSessionToArrangement { plan } => {
+                for clip in &plan.midi_clips {
+                    Self::record_dep(&mut deps, self.track_creator.get(&clip.track_id), hunk_id);
+                }
+                for clip in &plan.audio_clips {
+                    Self::record_dep(&mut deps, self.track_creator.get(&clip.track_id), hunk_id);
+                }
+            }
+            Command::PrintMidiFxToClip { track_id, .. } => {
+                Self::record_dep(&mut deps, self.track_creator.get(track_id), hunk_id);
+            }
+            Command::SliceAudioToDrumPad {
+                source_track_id,
+                target_track_id,
+                ..
+            } => {
+                Self::record_dep(&mut deps, self.track_creator.get(source_track_id), hunk_id);
+                self.track_creator
+                    .entry(*target_track_id)
+                    .or_insert_with(|| hunk_id.clone());
+            }
         }
         deps.into_iter().collect()
     }
@@ -750,7 +787,22 @@ pub(crate) fn command_primary_track_id(command: &Command) -> Option<TrackId> {
         | Command::AssignGroupBusMembers { .. }
         | Command::DetachGroupBusMembers { .. }
         | Command::SetGroupBusMix { .. }
-        | Command::SetGroupBusMuteSolo { .. } => None,
+        | Command::SetGroupBusMuteSolo { .. }
+        | Command::ApplySessionCommand { .. }
+        | Command::ApplyArrangerCommand { .. }
+        | Command::ApplyFolderVcaCommand { .. }
+        | Command::ApplyCompingCommand { .. }
+        | Command::ApplyStepSequencerCommand { .. }
+        | Command::ApplyGroovePoolCommand { .. }
+        | Command::ApplyAudioSlicingCommand { .. }
+        | Command::CommitSessionToArrangement { .. }
+        | Command::FlattenCompToTrack { .. }
+        | Command::BakeStepPatternToMidiClip { .. } => None,
+        Command::ApplyMidiFxCommand { command } => Some(command.track_id()),
+        Command::PrintMidiFxToClip { track_id, .. } => Some(*track_id),
+        Command::SliceAudioToDrumPad {
+            source_track_id, ..
+        } => Some(*source_track_id),
     }
 }
 
@@ -1060,5 +1112,30 @@ fn command_summary(command: &Command) -> String {
         Command::SetGroupBusMuteSolo { bus_id, .. } => {
             format!("set_group_bus_mute_solo({})", bus_id.get())
         }
+        Command::ApplySessionCommand { .. } => "apply_session_command".to_string(),
+        Command::ApplyArrangerCommand { .. } => "apply_arranger_command".to_string(),
+        Command::ApplyFolderVcaCommand { .. } => "apply_folder_vca_command".to_string(),
+        Command::ApplyCompingCommand { .. } => "apply_comping_command".to_string(),
+        Command::ApplyStepSequencerCommand { .. } => "apply_step_sequencer_command".to_string(),
+        Command::ApplyMidiFxCommand { command } => {
+            format!("apply_midi_fx_command({})", command.track_id().get())
+        }
+        Command::ApplyGroovePoolCommand { .. } => "apply_groove_pool_command".to_string(),
+        Command::ApplyAudioSlicingCommand { .. } => "apply_audio_slicing_command".to_string(),
+        Command::CommitSessionToArrangement { .. } => "commit_session_to_arrangement".to_string(),
+        Command::FlattenCompToTrack { .. } => "flatten_comp_to_track".to_string(),
+        Command::BakeStepPatternToMidiClip { .. } => "bake_step_pattern_to_midi_clip".to_string(),
+        Command::PrintMidiFxToClip { track_id, .. } => {
+            format!("print_midi_fx_to_clip({})", track_id.get())
+        }
+        Command::SliceAudioToDrumPad {
+            source_track_id,
+            target_track_id,
+            ..
+        } => format!(
+            "slice_audio_to_drum_pad({}->{})",
+            source_track_id.get(),
+            target_track_id.get()
+        ),
     }
 }

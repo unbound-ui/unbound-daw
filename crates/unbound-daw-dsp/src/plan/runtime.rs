@@ -344,7 +344,7 @@ impl CompiledTrack {
         self.last_render_us += started.elapsed().as_secs_f32() * 1_000_000.0;
     }
 
-    fn process_graph_slice(&mut self, start: usize, end: usize) {
+    pub(super) fn process_graph_slice(&mut self, start: usize, end: usize) {
         let has_clips = !self.audio_clips.is_empty();
         for node in &mut self.nodes {
             if has_clips && node.receives_external_input {

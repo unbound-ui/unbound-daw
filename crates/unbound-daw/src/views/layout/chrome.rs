@@ -160,6 +160,18 @@ pub fn build_bottom_drawer_header(layout: &WorkspaceLayoutState, view: &mut View
             WorkspaceAction::SelectPerfExportHudTab,
         );
 
+        for m6_tab in crate::views::groove_pool::M6DrawerTab::ALL {
+            let active = layout.m6_drawer_tab == Some(m6_tab);
+            let m6_btn = ButtonDesc::toggle_button(m6_tab.label(), active)
+                .compact()
+                .with_accessible_name(m6_tab.accessible_name());
+            row.button_action(
+                m6_tab.button_key(),
+                m6_btn,
+                WorkspaceAction::SelectM6DrawerTab(m6_tab),
+            );
+        }
+
         let toggle_label = if layout.bottom_drawer_open {
             "折叠面板"
         } else {

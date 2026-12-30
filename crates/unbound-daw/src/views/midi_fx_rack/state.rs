@@ -97,6 +97,10 @@ impl MidiFxRackViewState {
                 };
                 Ok(true)
             }
+            MidiFxRackAction::PrintToMidiClip => {
+                self.status_message = "已请求烘焙效果链为 MIDI 片段".to_string();
+                Ok(true)
+            }
             MidiFxRackAction::ClearRack => {
                 if self.rack.slots.is_empty() && !self.rack.bypass {
                     return Ok(false);
