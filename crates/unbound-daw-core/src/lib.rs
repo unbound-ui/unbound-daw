@@ -40,6 +40,7 @@ pub mod sidechain_routing;
 pub mod smf;
 pub mod snapshot_recovery;
 pub mod step_sequencer;
+pub mod template_studio;
 pub mod tempo_map;
 pub mod tempo_ops;
 pub mod timebase;
