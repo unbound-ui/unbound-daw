@@ -4,9 +4,10 @@ use unbound_app::prelude::{
 use unbound_app::{Edges, ViewBuilder};
 use unbound_daw_core::audio_clip::WaveformPeaks;
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
+use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
+use crate::views::design_system::{CanvasSemanticPalette, SurfaceElevation};
 use crate::views::timeline::waveform::select_waveform_peak_level;
 use crate::views::timeline_elastic::copy::{
     COPY_ACC_CYCLE_CURVE, COPY_ACC_ELASTIC_CANVAS, COPY_ACC_REDO, COPY_ACC_RESET_ALL,
@@ -68,16 +69,13 @@ pub fn build_timeline_elastic_canvas_commands(
     canvas_h: f32,
 ) -> (Vec<Draw2dCommand>, Vec<WarpRatioBadgeLayout>) {
     let is_dark = is_dark_theme(state.theme);
+    let palette = CanvasSemanticPalette::from_theme_kind(state.theme);
     let resolved = state.resolved_preview_model(model);
     let mut cmds = Vec::with_capacity(128);
 
     cmds.push(Draw2dCommand::Rect {
         rect: Rect::new(0.0, 0.0, canvas_w, canvas_h),
-        fill: if is_dark {
-            Draw2dColor::Rgba([17, 24, 39, 255])
-        } else {
-            Draw2dColor::Rgba([248, 250, 252, 255])
-        },
+        fill: palette.canvas_bg.to_draw2d(),
         stroke: Draw2dColor::Token(Token::NONE),
         stroke_width: 0.0,
         opacity: 1.0,
@@ -94,11 +92,7 @@ pub fn build_timeline_elastic_canvas_commands(
     cmds.push(Draw2dCommand::RoundedRect {
         rect: clip_rect,
         radii: [5.0; 4],
-        fill: if is_dark {
-            Draw2dColor::Rgba([30, 41, 59, 230])
-        } else {
-            Draw2dColor::Rgba([226, 232, 240, 235])
-        },
+        fill: palette.surface_raised.with_alpha(232).to_draw2d(),
         stroke: Draw2dColor::Token(Token::OUTLINE),
         stroke_width: 1.0,
         opacity: 1.0,
@@ -161,11 +155,10 @@ fn push_waveform_bars(
     let step_x = clip_rect.size.x / bar_count as f32;
     let mid_y = clip_rect.origin.y + clip_rect.size.y * 0.5;
     let half_h = (clip_rect.size.y * 0.42).max(4.0);
-    let wave_color = if is_dark {
-        Draw2dColor::Rgba([226, 232, 240, 210])
-    } else {
-        Draw2dColor::Rgba([30, 41, 59, 195])
-    };
+    let palette = CanvasSemanticPalette::from_theme_kind(
+        [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
+    );
+    let wave_color = palette.text_primary.with_alpha(204).to_draw2d();
     let buckets = &level.buckets;
     for i in 0..bar_count {
         let b_idx = (i * buckets.len()) / bar_count;
@@ -193,13 +186,8 @@ pub fn build_timeline_elastic_panel(
     props: &TimelineElasticViewProps<'_>,
     view: &mut ViewBuilder<'_>,
 ) {
-    let is_dark = is_dark_theme(state.theme);
     let compact = state.is_compact_viewport();
-    let surface = if is_dark {
-        Token::SURFACE_RAISED
-    } else {
-        Token::SURFACE
-    };
+    let surface = SurfaceElevation::L2Raised.fill_token();
 
     let root_desc = RawNodeDesc::container()
         .width(Dim::percent(100.0))

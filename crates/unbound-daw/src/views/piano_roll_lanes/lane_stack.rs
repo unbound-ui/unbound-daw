@@ -7,8 +7,10 @@ use unbound_app::{Edges, ViewBuilder};
 use unbound_daw_core::id::{NoteId, TrackId};
 use unbound_daw_core::model::{MidiClip, Project};
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
+use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::Draw2dColor;
+
+use crate::views::design_system::{CanvasSemanticPalette, SurfaceElevation};
 
 use crate::views::piano_roll_lanes::cc_curves::{
     build_cc_curve_draw_commands, collect_cc_curve_points,
@@ -41,62 +43,65 @@ use crate::views::piano_roll_lanes::velocity_ramp::{
 use crate::views::tracks::is_dark_theme;
 use crate::views::viewmodel::PianoRollViewState;
 
-pub fn channel_accent_color(channel: ExprLaneChannel, is_dark: bool) -> Draw2dColor {
-    match (channel, is_dark) {
-        (ExprLaneChannel::Velocity, true) => Draw2dColor::Rgba([56, 189, 248, 240]),
-        (ExprLaneChannel::Velocity, false) => Draw2dColor::Rgba([2, 132, 199, 240]),
-        (ExprLaneChannel::PitchBend, true) => Draw2dColor::Rgba([251, 191, 36, 240]),
-        (ExprLaneChannel::PitchBend, false) => Draw2dColor::Rgba([217, 119, 6, 240]),
-        (ExprLaneChannel::ModWheelCc1, true) => Draw2dColor::Rgba([167, 139, 250, 240]),
-        (ExprLaneChannel::ModWheelCc1, false) => Draw2dColor::Rgba([109, 40, 217, 240]),
-        (ExprLaneChannel::SustainCc64, true) => Draw2dColor::Rgba([52, 211, 153, 240]),
-        (ExprLaneChannel::SustainCc64, false) => Draw2dColor::Rgba([5, 150, 105, 240]),
+fn palette_for_dark_flag(is_dark: bool) -> CanvasSemanticPalette {
+    let kind = [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)];
+    CanvasSemanticPalette::from_theme_kind(kind)
+}
+
+fn channel_base_rgba(
+    channel: ExprLaneChannel,
+    palette: &CanvasSemanticPalette,
+) -> crate::views::studio_theme::palette::Rgba8 {
+    match channel {
+        ExprLaneChannel::Velocity => palette.selection_border,
+        ExprLaneChannel::PitchBend => palette.automation_curve,
+        ExprLaneChannel::ModWheelCc1 => palette.eq_channel(4),
+        ExprLaneChannel::SustainCc64 => palette.status_success,
     }
+}
+
+pub fn channel_accent_color(channel: ExprLaneChannel, is_dark: bool) -> Draw2dColor {
+    let palette = palette_for_dark_flag(is_dark);
+    channel_base_rgba(channel, &palette)
+        .with_alpha(240)
+        .to_draw2d()
 }
 
 pub fn channel_fill_color(channel: ExprLaneChannel, is_dark: bool) -> Draw2dColor {
-    match (channel, is_dark) {
-        (ExprLaneChannel::Velocity, true) => Draw2dColor::Rgba([56, 189, 248, 180]),
-        (ExprLaneChannel::Velocity, false) => Draw2dColor::Rgba([2, 132, 199, 160]),
-        (ExprLaneChannel::PitchBend, true) => Draw2dColor::Rgba([251, 191, 36, 190]),
-        (ExprLaneChannel::PitchBend, false) => Draw2dColor::Rgba([217, 119, 6, 175]),
-        (ExprLaneChannel::ModWheelCc1, true) => Draw2dColor::Rgba([167, 139, 250, 180]),
-        (ExprLaneChannel::ModWheelCc1, false) => Draw2dColor::Rgba([109, 40, 217, 165]),
-        (ExprLaneChannel::SustainCc64, true) => Draw2dColor::Rgba([52, 211, 153, 180]),
-        (ExprLaneChannel::SustainCc64, false) => Draw2dColor::Rgba([5, 150, 105, 165]),
-    }
+    let palette = palette_for_dark_flag(is_dark);
+    let alpha = match channel {
+        ExprLaneChannel::PitchBend => 184,
+        _ => 172,
+    };
+    channel_base_rgba(channel, &palette)
+        .with_alpha(alpha)
+        .to_draw2d()
 }
 
 pub fn channel_ghost_color(channel: ExprLaneChannel, is_dark: bool) -> Draw2dColor {
-    match (channel, is_dark) {
-        (ExprLaneChannel::Velocity, true) => Draw2dColor::Rgba([125, 211, 252, 220]),
-        (ExprLaneChannel::Velocity, false) => Draw2dColor::Rgba([14, 165, 233, 220]),
+    let palette = palette_for_dark_flag(is_dark);
+    match channel {
+        ExprLaneChannel::Velocity => palette.eq_channel(1).with_alpha(220).to_draw2d(),
         _ => channel_accent_color(channel, is_dark),
     }
 }
 
 pub fn pitch_bend_negative_color(is_dark: bool) -> Draw2dColor {
-    if is_dark {
-        Draw2dColor::Rgba([248, 113, 113, 210])
-    } else {
-        Draw2dColor::Rgba([220, 38, 38, 190])
-    }
+    palette_for_dark_flag(is_dark)
+        .status_error
+        .with_alpha(200)
+        .to_draw2d()
 }
 
 pub fn sustain_pressed_band_color(is_dark: bool) -> Draw2dColor {
-    if is_dark {
-        Draw2dColor::Rgba([16, 185, 129, 220])
-    } else {
-        Draw2dColor::Rgba([4, 120, 87, 200])
-    }
+    palette_for_dark_flag(is_dark)
+        .status_success
+        .with_alpha(210)
+        .to_draw2d()
 }
 
 pub fn channel_selected_color(is_dark: bool) -> Draw2dColor {
-    if is_dark {
-        Draw2dColor::Rgba([248, 250, 252, 255])
-    } else {
-        Draw2dColor::Rgba([15, 23, 42, 255])
-    }
+    palette_for_dark_flag(is_dark).text_primary.to_draw2d()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -203,11 +208,7 @@ pub fn build_piano_roll_lanes_panel(
 ) {
     let is_dark = is_dark_theme(state.theme);
     let compact = state.is_narrow_viewport();
-    let surface_token = if is_dark {
-        Token::SURFACE_RAISED
-    } else {
-        Token::SURFACE
-    };
+    let surface_token = SurfaceElevation::L2Raised.fill_token();
 
     let root_desc = RawNodeDesc::container()
         .width(Dim::percent(100.0))

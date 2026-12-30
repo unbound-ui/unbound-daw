@@ -8,8 +8,10 @@ use unbound_daw_core::midi_record::{
 };
 use unbound_daw_core::model::Track;
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
+use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+
+use crate::views::design_system::CanvasSemanticPalette;
 
 use crate::views::timeline::TIMELINE_RULER_HEIGHT_PX;
 use crate::views::viewmodel::{MAX_FRAME_PRIMITIVES_BUDGET, TimelineViewState};
@@ -149,16 +151,11 @@ pub fn push_midi_record_overdub_ghost(
     canvas_h: f32,
     is_dark: bool,
 ) {
-    let rec_fill = if is_dark {
-        Draw2dColor::Rgba([224, 58, 68, 72])
-    } else {
-        Draw2dColor::Rgba([196, 36, 48, 56])
-    };
-    let rec_stroke = if is_dark {
-        Draw2dColor::Rgba([255, 92, 102, 235])
-    } else {
-        Draw2dColor::Rgba([186, 26, 38, 235])
-    };
+    let palette = CanvasSemanticPalette::from_theme_kind(
+        [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
+    );
+    let rec_fill = palette.status_error.with_alpha(64).to_draw2d();
+    let rec_stroke = palette.status_error.with_alpha(235).to_draw2d();
     let mode_tag = match midi_recording.mode {
         MidiRecordMode::Overdub => "过录",
         MidiRecordMode::Replace => "覆盖",
@@ -254,21 +251,12 @@ pub fn push_automix_track_ghost_overlays(
         return;
     }
 
-    let badge_fill = if is_dark {
-        Draw2dColor::Rgba([28, 78, 96, 210])
-    } else {
-        Draw2dColor::Rgba([218, 240, 248, 235])
-    };
-    let badge_stroke = if is_dark {
-        Draw2dColor::Rgba([92, 206, 232, 230])
-    } else {
-        Draw2dColor::Rgba([16, 108, 136, 230])
-    };
-    let text_color = if is_dark {
-        Draw2dColor::Rgba([230, 248, 255, 255])
-    } else {
-        Draw2dColor::Rgba([14, 54, 72, 255])
-    };
+    let palette = CanvasSemanticPalette::from_theme_kind(
+        [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
+    );
+    let badge_fill = palette.surface_overlay.with_alpha(228).to_draw2d();
+    let badge_stroke = palette.status_collab_diff.with_alpha(230).to_draw2d();
+    let text_color = palette.text_primary.to_draw2d();
 
     for track_idx in visible_tracks {
         if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 8 {

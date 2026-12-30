@@ -1,10 +1,10 @@
+use crate::views::design_system::SurfaceElevation;
 use unbound_app::prelude::{
     BadgeDesc, ButtonDesc, ButtonVariant, Dim, RawNodeDesc, Role, SegmentedDesc, TextStyle, ui_key,
 };
 use unbound_app::{Edges, ViewBuilder};
 use unbound_daw_core::model::MidiClip;
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
 
 use crate::views::piano_roll_expr::canvas::build_expression_lane_draw_commands;
 use crate::views::piano_roll_expr::copy::{
@@ -31,7 +31,6 @@ use crate::views::piano_roll_expr::types::{
     KEY_EXPR_SCALE_SNAP_BTN, KEY_EXPR_SCALE_UP_BTN, KEY_EXPR_TOOL_SEG, KEY_EXPR_TOOLBAR_ROW,
     KEY_EXPR_UNDO_BTN, PianoRollExprAction,
 };
-use crate::views::tracks::is_dark_theme;
 use crate::views::viewmodel::PianoRollViewState;
 
 pub struct PianoRollExprViewProps<'a> {
@@ -51,13 +50,8 @@ pub fn build_piano_roll_expr_panel(
     props: &PianoRollExprViewProps<'_>,
     view: &mut ViewBuilder<'_>,
 ) {
-    let is_dark = is_dark_theme(state.theme);
     let compact = state.is_narrow_viewport();
-    let surface_token = if is_dark {
-        Token::SURFACE_RAISED
-    } else {
-        Token::SURFACE
-    };
+    let surface_token = SurfaceElevation::L2Raised.fill_token();
 
     let root_desc = RawNodeDesc::container()
         .width(Dim::percent(100.0))

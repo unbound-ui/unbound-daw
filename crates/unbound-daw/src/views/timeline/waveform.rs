@@ -4,8 +4,10 @@ use unbound_daw_core::audio_clip::{AudioClip, AudioFadeCurve, WaveformPeakLevel,
 use unbound_daw_core::id::AudioAssetId;
 use unbound_daw_core::model::{Project, Track};
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
+use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+
+use crate::views::design_system::CanvasSemanticPalette;
 
 use crate::views::timeline::CLIP_RESIZE_HANDLE_PX;
 use crate::views::viewmodel::{
@@ -111,18 +113,15 @@ pub fn push_track_audio_clips(
     } else {
         track_accent_bar_draw(track.color_index, is_dark)
     };
+    let palette = CanvasSemanticPalette::from_theme_kind(
+        [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
+    );
     let wave_draw = if track.mute {
         Draw2dColor::Token(Token::OUTLINE)
-    } else if is_dark {
-        Draw2dColor::Rgba([238, 245, 255, 224])
     } else {
-        Draw2dColor::Rgba([20, 32, 48, 215])
+        palette.text_primary.with_alpha(220).to_draw2d()
     };
-    let fade_shade = if is_dark {
-        Draw2dColor::Rgba([14, 18, 26, 130])
-    } else {
-        Draw2dColor::Rgba([245, 248, 252, 155])
-    };
+    let fade_shade = palette.canvas_bg.with_alpha(142).to_draw2d();
 
     let visible_count = track
         .audio_clips
@@ -259,11 +258,10 @@ fn push_single_audio_clip(
     );
 
     if cw >= CLIP_RESIZE_HANDLE_PX * 3.0 && cmds.len() < MAX_FRAME_PRIMITIVES_BUDGET - 6 {
-        let edge_draw = Draw2dColor::Token(if is_dark {
-            Token::ON_PRIMARY
-        } else {
-            Token::OUTLINE_STRONG
-        });
+        let palette = CanvasSemanticPalette::from_theme_kind(
+            [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
+        );
+        let edge_draw = palette.border_strong.to_draw2d();
         cmds.push(Draw2dCommand::Rect {
             rect: Rect::new(x0 + 1.0, cy + 4.0, 2.0, (ch - 8.0).max(4.0)),
             fill: edge_draw,
@@ -382,11 +380,10 @@ fn push_fade_overlays(
     let cw = x1 - x0;
     let clip_start = clip.start.get();
     let clip_end = clip_start.saturating_add(clip.duration.get());
-    let line_draw = if is_dark {
-        Draw2dColor::Token(Token::ON_PRIMARY)
-    } else {
-        Draw2dColor::Token(Token::OUTLINE_STRONG)
-    };
+    let palette = CanvasSemanticPalette::from_theme_kind(
+        [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
+    );
+    let line_draw = palette.text_primary.to_draw2d();
 
     if clip.fade_in_ticks > 0 && cmds.len() < MAX_FRAME_PRIMITIVES_BUDGET - 8 {
         let fade_end_x = view_state

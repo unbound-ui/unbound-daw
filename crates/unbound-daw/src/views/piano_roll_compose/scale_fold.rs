@@ -1,8 +1,9 @@
 use unbound_daw_core::model::MidiClip;
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::Token;
+use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
+use crate::views::design_system::CanvasSemanticPalette;
 use crate::views::piano_roll::is_black_key;
 use crate::views::piano_roll_compose::copy::format_midi_note_name;
 
@@ -398,21 +399,12 @@ pub fn push_scale_highlight_and_fold_commands(
     let grid_w = (geom.canvas_width - grid_x).max(20.0);
     let (first_row, last_row) = map.visible_row_range(geom.scroll_top_row, geom.grid_height, row_h);
 
-    let in_scale_fill = if geom.is_dark {
-        Draw2dColor::Rgba([62, 118, 178, 34])
-    } else {
-        Draw2dColor::Rgba([45, 112, 194, 24])
-    };
-    let tonic_row_fill = if geom.is_dark {
-        Draw2dColor::Rgba([88, 158, 226, 62])
-    } else {
-        Draw2dColor::Rgba([40, 116, 206, 44])
-    };
-    let preserved_out_fill = if geom.is_dark {
-        Draw2dColor::Rgba([214, 154, 62, 42])
-    } else {
-        Draw2dColor::Rgba([196, 128, 32, 34])
-    };
+    let palette = CanvasSemanticPalette::from_theme_kind(
+        [ThemeKind::Light, ThemeKind::Dark][usize::from(geom.is_dark)],
+    );
+    let in_scale_fill = palette.selection_border.with_alpha(28).to_draw2d();
+    let tonic_row_fill = palette.selection_border.with_alpha(52).to_draw2d();
+    let preserved_out_fill = palette.status_warning.with_alpha(38).to_draw2d();
 
     let mut rendered_rows = 0usize;
     for row in first_row..=last_row {
