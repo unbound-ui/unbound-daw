@@ -319,3 +319,4 @@ pub mod deterministic_replay_cert;
 pub mod realtime_load_shedder;
 pub mod spectral_inpaint_dsp;
 pub mod studio_chain_router_dsp;
+pub mod vocal_align_dsp;
