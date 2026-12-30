@@ -303,6 +303,7 @@ pub mod physical_model_patch;
 pub mod physical_model_studio_bridge;
 pub mod spatial_reverb_model;
 pub mod spatial_room_ir_synthesizer;
+pub mod tonewheel_organ_model;
 pub mod vocal_harmony_align_planner;
 pub mod vocal_pitch_blob_model;
 pub mod vocoder_filterbank_planner;
