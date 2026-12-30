@@ -35,6 +35,7 @@ pub mod spatial_reverb_ops;
 pub mod spectral_dynamics_bridge;
 pub mod streaming_delivery;
 pub mod tape_console_bridge;
+pub mod tonewheel_organ_studio_bridge;
 pub mod types;
 pub mod vocal_pitch_harmony_bridge;
 pub mod vocoder_studio_bridge;

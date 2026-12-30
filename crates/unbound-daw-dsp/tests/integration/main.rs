@@ -61,5 +61,6 @@ mod w2_polyrhythm_dsp;
 mod w2_spatial_reverb_integration;
 mod w2_spectral_dynamics_dsp;
 mod w2_tape_console_dsp;
+mod w2_tonewheel_organ_dsp;
 mod w2_vocal_pitch_harmony_dsp;
 mod whitebox_instruments_and_fx;

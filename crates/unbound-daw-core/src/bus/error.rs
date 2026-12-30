@@ -137,6 +137,8 @@ pub enum BusError {
     InvalidMultibandSaturatorState(String),
     #[error("invalid electric piano state: {0}")]
     InvalidElectricPianoState(String),
+    #[error("invalid tonewheel organ state: {0}")]
+    InvalidTonewheelOrganState(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]

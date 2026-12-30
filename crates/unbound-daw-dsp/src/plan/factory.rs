@@ -35,6 +35,7 @@ use crate::nodes::multitap_bbd_mod_adapter::MultiTapBbdModNode;
 use crate::nodes::phys_model::SynthPhysModel;
 use crate::nodes::physical_model_studio::PhysicalModelStudioProcessor;
 use crate::nodes::spectral_dynamics_adapter::SpectralDynamicsNodeState;
+use crate::nodes::tonewheel_organ_studio::TonewheelOrganStudioProcessor;
 use crate::nodes::vocal_pitch_harmony_adapter::VocalPitchHarmonyNodeState;
 use crate::nodes::wavetable::{
     FilterRouting, SynthWavetable, SynthWavetableParams, WarpMode, WavetableBankKind,
@@ -72,8 +73,8 @@ use crate::{
     NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO, NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4,
     NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD,
     NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PHYS_MODEL_STUDIO,
-    NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND,
-    RenderSeed,
+    NODE_KIND_SYNTH_PLUCK, NODE_KIND_SYNTH_POLY, NODE_KIND_SYNTH_TONEWHEEL_ORGAN_STUDIO,
+    NODE_KIND_SYNTH_WAVETABLE, NODE_KIND_SYNTH_WIND, RenderSeed,
 };
 use unbound_daw_core::patch::{ParamKey, ParamValue, PatchNode};
 
@@ -501,6 +502,13 @@ pub(super) fn build_node_processor(
         NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO => {
             let mut processor = NodeProcessor::ElectricPianoStudio(Box::new(
                 ElectricPianoStudioProcessor::new(sample_rate_hz, seed),
+            ));
+            apply_float_and_bool_params(node, &mut processor);
+            Ok(processor)
+        }
+        NODE_KIND_SYNTH_TONEWHEEL_ORGAN_STUDIO => {
+            let mut processor = NodeProcessor::TonewheelOrganStudio(Box::new(
+                TonewheelOrganStudioProcessor::new(sample_rate_hz),
             ));
             apply_float_and_bool_params(node, &mut processor);
             Ok(processor)

@@ -22,6 +22,7 @@ pub mod rt_budget;
 pub mod rt_safety;
 pub mod snapshot;
 pub mod telemetry_fft;
+pub mod tonewheel_organ_rt;
 
 pub use audio_capture_virtual::{
     AudioCaptureStateMachine, DEFAULT_VIRTUAL_AUDIO_INPUT_ID, DEFAULT_VIRTUAL_AUDIO_INPUT_NAME,
@@ -78,4 +79,7 @@ pub use telemetry_fft::{
     FftSize, LoudnessSnapshot, TelemetryFftConfig, TelemetryFftConsumer, TelemetryFftError,
     TelemetryFftProducer, TelemetryFftSnapshot, TrackGainReductionSnapshot,
     create_telemetry_fft_channel,
+};
+pub use tonewheel_organ_rt::{
+    TonewheelOrganRtProcessor, TonewheelOrganUiTelemetryConsumer, create_tonewheel_organ_rt_channel,
 };

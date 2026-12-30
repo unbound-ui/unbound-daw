@@ -12,6 +12,7 @@ use crate::multiband_saturator_bridge::store_project_saturator_optional;
 use crate::patch::{NodeRegistry, PatchGraph};
 use crate::project_archive::store_project_archive_metadata;
 use crate::spatial_reverb_model::store_project_spatial_reverb_optional;
+use crate::tonewheel_organ_studio_bridge::store_project_organ_studio_optional;
 
 use super::apply_arrangement::apply_arrangement_command;
 use super::command::{Command, Transaction};
@@ -141,6 +142,15 @@ fn apply_command(
             }
             store_project_electric_piano_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidElectricPianoState(err.to_string()))?;
+        }
+        Command::SetTonewheelOrganState { state } => {
+            if let Some(organ_state) = state.as_deref() {
+                organ_state
+                    .validate()
+                    .map_err(|err| BusError::InvalidTonewheelOrganState(err.to_string()))?;
+            }
+            store_project_organ_studio_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidTonewheelOrganState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

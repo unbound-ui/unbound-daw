@@ -406,6 +406,7 @@ pub struct WorkspaceViewState {
         multiband_saturator_studio_ui::MultibandSaturatorStudioWorkspaceState,
     pub vocoder_studio: vocoder_studio_ui::VocoderStudioWorkspaceState,
     pub electric_piano_studio: electric_piano_studio_ui::ElectricPianoStudioWorkspaceState,
+    pub tonewheel_organ_studio: tonewheel_organ_studio_ui::TonewheelOrganStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -489,6 +490,8 @@ impl Default for WorkspaceViewState {
             vocoder_studio: vocoder_studio_ui::VocoderStudioWorkspaceState::default(),
             electric_piano_studio:
                 electric_piano_studio_ui::ElectricPianoStudioWorkspaceState::default(),
+            tonewheel_organ_studio:
+                tonewheel_organ_studio_ui::TonewheelOrganStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1420,6 +1423,22 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         return;
                     }
 
+                    if ctx.workspace.layout.tonewheel_organ_studio_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1280.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(1020.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut organ_state = ctx.workspace.tonewheel_organ_studio.clone();
+                        organ_state.set_theme(theme_id);
+                        let _ = tonewheel_organ_studio_ui::build_tonewheel_organ_studio_view(
+                            &organ_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     match active_group {
                         BottomDrawerGroup::Arrangement => {
                             if ctx.workspace.layout.expr_drawer_active {
@@ -1817,5 +1836,6 @@ pub mod multitap_delay_canvas_ui;
 pub mod organ_drawbar_rotary_canvas_ui;
 pub mod organ_register_console_ui;
 pub mod saturator_topology_console_ui;
+pub mod tonewheel_organ_studio_ui;
 pub mod vocoder_carrier_console_ui;
 pub mod vocoder_filterbank_canvas_ui;
