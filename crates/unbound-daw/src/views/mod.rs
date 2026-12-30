@@ -1457,3 +1457,4 @@ pub mod guitar_fretboard_canvas_ui;
 pub mod ir_envelope_waterfall_ui;
 pub mod reverb_room_designer_ui;
 pub mod spatial_dome_ui;
+pub mod surround_matrix_ui;
