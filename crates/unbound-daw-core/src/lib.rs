@@ -289,4 +289,5 @@ pub mod fm_additive_synth_model;
 pub mod physical_model_patch;
 pub mod spatial_reverb_model;
 pub mod spatial_room_ir_synthesizer;
+pub mod vocal_harmony_align_planner;
 pub mod vocal_pitch_blob_model;
