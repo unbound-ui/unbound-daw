@@ -77,6 +77,10 @@ impl DawApp {
                 self.workspace.layout.select_fm_additive_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectVocalPitchHarmonyStudioTab => {
+                self.workspace.layout.select_vocal_pitch_harmony_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::SelectPresetLibraryTab => {
                 self.workspace.layout.select_presets_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT

@@ -24,6 +24,7 @@ pub mod synth_pluck;
 pub mod synth_poly;
 pub mod synth_wind;
 pub(crate) mod tape_console_adapter;
+pub mod vocal_pitch_harmony_adapter;
 pub mod wavetable;
 
 use crate::BLOCK_FRAMES;
@@ -40,6 +41,7 @@ use crate::multitap_bbd_mod_dsp::ModFxTelemetrySnapshot;
 use crate::smoother::{ParamSmoother, param_key_hash};
 use crate::spectral_dynamics_dsp::SpectralDynamicsTelemetrySnapshot;
 use crate::tape_console_dsp::{TapeConsoleStudioProcessor, TapeConsoleTelemetryFrame};
+use crate::vocal_formant_psola_dsp::VocalFormantTelemetry;
 
 pub use compressor::{Compressor, CompressorParams};
 pub use drum_designer::DrumDesigner;
@@ -120,6 +122,7 @@ pub enum NodeProcessor {
     TapeConsoleStudio(Box<TapeConsoleStudioProcessor>),
     SpectralDynamicsStudio(Box<spectral_dynamics_adapter::SpectralDynamicsNodeState>),
     MultiTapBbdMod(Box<MultiTapBbdModNode>),
+    VocalPitchHarmonyStudio(Box<vocal_pitch_harmony_adapter::VocalPitchHarmonyNodeState>),
 }
 
 impl NodeProcessor {
@@ -190,6 +193,7 @@ impl NodeProcessor {
                 | Self::TapeConsoleStudio(_)
                 | Self::SpectralDynamicsStudio(_)
                 | Self::MultiTapBbdMod(_)
+                | Self::VocalPitchHarmonyStudio(_)
         )
     }
 
@@ -198,6 +202,7 @@ impl NodeProcessor {
             Self::PitchCorrector(node) => node.latency_samples(),
             Self::AnalogSaturator(node) => node.latency_samples(),
             Self::SpectralDynamicsStudio(node) => node.latency_samples(),
+            Self::VocalPitchHarmonyStudio(node) => node.latency_samples(),
             _ => 0,
         }
     }
@@ -267,6 +272,13 @@ impl NodeProcessor {
     ) -> Option<crate::fm_additive_synth_dsp::FmAdditiveMeterSnapshot> {
         match self {
             Self::FmAdditiveStudio(node) => Some(node.last_telemetry()),
+            _ => None,
+        }
+    }
+
+    pub fn vocal_pitch_harmony_telemetry(&self) -> Option<VocalFormantTelemetry> {
+        match self {
+            Self::VocalPitchHarmonyStudio(node) => Some(node.telemetry()),
             _ => None,
         }
     }
@@ -357,6 +369,9 @@ impl NodeProcessor {
                 spectral_dynamics_adapter::spectral_dynamics_set_float(node, param_hash, value)
             }
             Self::MultiTapBbdMod(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::VocalPitchHarmonyStudio(node) => {
+                vocal_pitch_harmony_adapter::vocal_pitch_harmony_set_float(node, param_hash, value)
+            }
         }
     }
 
@@ -700,6 +715,24 @@ impl NodeProcessor {
             }
             Self::MultiTapBbdMod(node) => {
                 node.process_range(in_l, in_r, out_l, out_r, start, end);
+            }
+            Self::VocalPitchHarmonyStudio(node) => {
+                let mut offset = start;
+                let mut buf_l = [0.0_f32; crate::BLOCK_FRAMES];
+                let mut buf_r = [0.0_f32; crate::BLOCK_FRAMES];
+                while offset < end {
+                    let chunk = (end - offset).min(crate::BLOCK_FRAMES);
+                    for i in 0..chunk {
+                        buf_l[i] = in_l[offset + i] as f32;
+                        buf_r[i] = in_r[offset + i] as f32;
+                    }
+                    node.process_chunk_in_place(&mut buf_l[..chunk], &mut buf_r[..chunk]);
+                    for i in 0..chunk {
+                        out_l[offset + i] = f64::from(buf_l[i]);
+                        out_r[offset + i] = f64::from(buf_r[i]);
+                    }
+                    offset += chunk;
+                }
             }
         }
     }
