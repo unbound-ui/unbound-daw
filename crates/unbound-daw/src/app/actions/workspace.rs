@@ -145,6 +145,32 @@ impl DawApp {
                 self.workspace.layout.select_film_scoring_studio_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            WorkspaceAction::SelectHarmonyWorkbenchTab => {
+                self.workspace.layout.select_harmony_workbench_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
+            WorkspaceAction::TriggerHarmonyPadAudition {
+                pad_index,
+                velocity_u7,
+                track_index,
+            } => {
+                let _ =
+                    self.bridge
+                        .harmony_studio_audition_pad(pad_index, velocity_u7, track_index);
+                DirtyFlags::PAINT
+            }
+            WorkspaceAction::ConvertAudioClipToMidi { mode, .. } => {
+                self.workspace.harmony_workbench.preview_state.params.mode =
+                    crate::bridge::harmony_studio_bridge::map_dsp_mode_to_preview(mode);
+                self.workspace.layout.select_harmony_workbench_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
+            WorkspaceAction::AnalyzeAudioClipHarmony { .. } => {
+                self.workspace.harmony_workbench.preview_state.params.mode =
+                    crate::views::audio_to_midi_preview_ui::ConversionMode::Harmony;
+                self.workspace.layout.select_harmony_workbench_tab();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             WorkspaceAction::SelectPresetLibraryTab => {
                 self.workspace.layout.select_presets_tab();
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT

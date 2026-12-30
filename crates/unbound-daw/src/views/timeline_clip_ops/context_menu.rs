@@ -8,14 +8,18 @@ use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::Token;
 
 use crate::views::timeline_clip_ops::copy::{
-    COPY_ACC_CONTEXT_MENU, COPY_ACC_CURVE_EQUAL_POWER, COPY_ACC_CURVE_EXPONENTIAL,
-    COPY_ACC_CURVE_LINEAR, COPY_ACC_DELETE, COPY_ACC_DUPLICATE, COPY_ACC_MUTE, COPY_ACC_RECOLOR,
-    COPY_ACC_RENAME, COPY_ACC_RESET_GAIN, COPY_ACC_SPLIT_AT_PLAYHEAD, COPY_ACC_UNMUTE,
-    COPY_CURVE_EQUAL_POWER, COPY_CURVE_EXPONENTIAL, COPY_CURVE_LINEAR, COPY_MENU_DELETE,
-    COPY_MENU_DUPLICATE, COPY_MENU_MUTE, COPY_MENU_RECOLOR, COPY_MENU_RENAME, COPY_MENU_RESET_GAIN,
-    COPY_MENU_SPLIT_AT_PLAYHEAD, COPY_MENU_TITLE, COPY_MENU_UNMUTE, COPY_SHORTCUT_DELETE,
-    COPY_SHORTCUT_DUPLICATE, COPY_SHORTCUT_MUTE, COPY_SHORTCUT_RENAME, COPY_SHORTCUT_RESET_GAIN,
-    COPY_SHORTCUT_SPLIT, COPY_STATUS_IDLE, COPY_STATUS_MENU_OPEN, format_batch_action_label,
+    COPY_ACC_ANALYZE_AUDIO_HARMONY, COPY_ACC_CONTEXT_MENU, COPY_ACC_CONVERT_AUDIO_TO_MIDI_DRUMS,
+    COPY_ACC_CONVERT_AUDIO_TO_MIDI_HARMONY, COPY_ACC_CONVERT_AUDIO_TO_MIDI_MELODY,
+    COPY_ACC_CURVE_EQUAL_POWER, COPY_ACC_CURVE_EXPONENTIAL, COPY_ACC_CURVE_LINEAR, COPY_ACC_DELETE,
+    COPY_ACC_DUPLICATE, COPY_ACC_MUTE, COPY_ACC_RECOLOR, COPY_ACC_RENAME, COPY_ACC_RESET_GAIN,
+    COPY_ACC_SPLIT_AT_PLAYHEAD, COPY_ACC_UNMUTE, COPY_CURVE_EQUAL_POWER, COPY_CURVE_EXPONENTIAL,
+    COPY_CURVE_LINEAR, COPY_MENU_ANALYZE_AUDIO_HARMONY, COPY_MENU_CONVERT_AUDIO_TO_MIDI_DRUMS,
+    COPY_MENU_CONVERT_AUDIO_TO_MIDI_HARMONY, COPY_MENU_CONVERT_AUDIO_TO_MIDI_MELODY,
+    COPY_MENU_DELETE, COPY_MENU_DUPLICATE, COPY_MENU_MUTE, COPY_MENU_RECOLOR, COPY_MENU_RENAME,
+    COPY_MENU_RESET_GAIN, COPY_MENU_SPLIT_AT_PLAYHEAD, COPY_MENU_TITLE, COPY_MENU_UNMUTE,
+    COPY_SHORTCUT_DELETE, COPY_SHORTCUT_DUPLICATE, COPY_SHORTCUT_MUTE, COPY_SHORTCUT_RENAME,
+    COPY_SHORTCUT_RESET_GAIN, COPY_SHORTCUT_SPLIT, COPY_STATUS_IDLE, COPY_STATUS_MENU_OPEN,
+    format_batch_action_label,
 };
 use crate::views::timeline_clip_ops::state::{ClipBatchCommit, ClipRef, TimelineClipOpsState};
 
@@ -39,6 +43,10 @@ pub enum ContextMenuActionId {
     SetFadeCurveEqualPower,
     SetFadeCurveExponential,
     ResetClipGain,
+    ConvertAudioToMidiDrums,
+    ConvertAudioToMidiMelody,
+    ConvertAudioToMidiHarmony,
+    AnalyzeAudioClipHarmony,
     TriggerRecolor,
     TriggerRename,
     DeleteClips,
@@ -57,6 +65,10 @@ impl ContextMenuActionId {
             Self::TriggerRecolor => 8,
             Self::TriggerRename => 9,
             Self::DeleteClips => 10,
+            Self::ConvertAudioToMidiDrums => 11,
+            Self::ConvertAudioToMidiMelody => 12,
+            Self::ConvertAudioToMidiHarmony => 13,
+            Self::AnalyzeAudioClipHarmony => 14,
         };
         KEY_CLIP_CTX_MENU_ITEM_BASE + offset
     }
@@ -272,6 +284,42 @@ pub fn build_context_menu_items(
             separator_before: false,
         },
         ContextMenuItem {
+            id: ContextMenuActionId::ConvertAudioToMidiDrums,
+            label: COPY_MENU_CONVERT_AUDIO_TO_MIDI_DRUMS.to_string(),
+            shortcut_hint: None,
+            accessible_label: COPY_ACC_CONVERT_AUDIO_TO_MIDI_DRUMS,
+            enabled: has_audio,
+            checked: false,
+            separator_before: true,
+        },
+        ContextMenuItem {
+            id: ContextMenuActionId::ConvertAudioToMidiMelody,
+            label: COPY_MENU_CONVERT_AUDIO_TO_MIDI_MELODY.to_string(),
+            shortcut_hint: None,
+            accessible_label: COPY_ACC_CONVERT_AUDIO_TO_MIDI_MELODY,
+            enabled: has_audio,
+            checked: false,
+            separator_before: false,
+        },
+        ContextMenuItem {
+            id: ContextMenuActionId::ConvertAudioToMidiHarmony,
+            label: COPY_MENU_CONVERT_AUDIO_TO_MIDI_HARMONY.to_string(),
+            shortcut_hint: None,
+            accessible_label: COPY_ACC_CONVERT_AUDIO_TO_MIDI_HARMONY,
+            enabled: has_audio,
+            checked: false,
+            separator_before: false,
+        },
+        ContextMenuItem {
+            id: ContextMenuActionId::AnalyzeAudioClipHarmony,
+            label: COPY_MENU_ANALYZE_AUDIO_HARMONY.to_string(),
+            shortcut_hint: None,
+            accessible_label: COPY_ACC_ANALYZE_AUDIO_HARMONY,
+            enabled: has_audio,
+            checked: false,
+            separator_before: false,
+        },
+        ContextMenuItem {
             id: ContextMenuActionId::TriggerRecolor,
             label: COPY_MENU_RECOLOR.to_string(),
             shortcut_hint: None,
@@ -394,6 +442,22 @@ pub fn dispatch_context_menu_action(
         ContextMenuActionId::ResetClipGain => ClipBatchCommit::SetAudioClipGainDb {
             clips: targets.into_iter().filter(|c| c.is_audio()).collect(),
             gain_db: 0.0,
+        },
+        ContextMenuActionId::ConvertAudioToMidiDrums => ClipBatchCommit::ConvertAudioToMidiDrums {
+            clips: targets.into_iter().filter(|c| c.is_audio()).collect(),
+        },
+        ContextMenuActionId::ConvertAudioToMidiMelody => {
+            ClipBatchCommit::ConvertAudioToMidiMelody {
+                clips: targets.into_iter().filter(|c| c.is_audio()).collect(),
+            }
+        }
+        ContextMenuActionId::ConvertAudioToMidiHarmony => {
+            ClipBatchCommit::ConvertAudioToMidiHarmony {
+                clips: targets.into_iter().filter(|c| c.is_audio()).collect(),
+            }
+        }
+        ContextMenuActionId::AnalyzeAudioClipHarmony => ClipBatchCommit::AnalyzeAudioClipHarmony {
+            clips: targets.into_iter().filter(|c| c.is_audio()).collect(),
         },
         ContextMenuActionId::TriggerRecolor => {
             ClipBatchCommit::RequestRecolorClips { clips: targets }

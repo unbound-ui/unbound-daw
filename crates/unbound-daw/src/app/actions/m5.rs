@@ -690,6 +690,81 @@ impl DawApp {
                 }
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            ClipBatchCommit::ConvertAudioToMidiDrums { clips } => {
+                for clip_ref in clips {
+                    if let crate::views::timeline_clip_ops::ClipRef::Audio {
+                        track_id,
+                        audio_clip_id,
+                    } = clip_ref
+                    {
+                        let _ = self.apply_workspace_action(
+                            state,
+                            WorkspaceAction::ConvertAudioClipToMidi {
+                                track_id,
+                                audio_clip_id,
+                                mode: unbound_daw_dsp::audio_to_midi::AudioToMidiMode::Drums,
+                            },
+                        );
+                    }
+                }
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
+            ClipBatchCommit::ConvertAudioToMidiMelody { clips } => {
+                for clip_ref in clips {
+                    if let crate::views::timeline_clip_ops::ClipRef::Audio {
+                        track_id,
+                        audio_clip_id,
+                    } = clip_ref
+                    {
+                        let _ = self.apply_workspace_action(
+                            state,
+                            WorkspaceAction::ConvertAudioClipToMidi {
+                                track_id,
+                                audio_clip_id,
+                                mode: unbound_daw_dsp::audio_to_midi::AudioToMidiMode::Melody,
+                            },
+                        );
+                    }
+                }
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
+            ClipBatchCommit::ConvertAudioToMidiHarmony { clips } => {
+                for clip_ref in clips {
+                    if let crate::views::timeline_clip_ops::ClipRef::Audio {
+                        track_id,
+                        audio_clip_id,
+                    } = clip_ref
+                    {
+                        let _ = self.apply_workspace_action(
+                            state,
+                            WorkspaceAction::ConvertAudioClipToMidi {
+                                track_id,
+                                audio_clip_id,
+                                mode: unbound_daw_dsp::audio_to_midi::AudioToMidiMode::Harmony,
+                            },
+                        );
+                    }
+                }
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
+            ClipBatchCommit::AnalyzeAudioClipHarmony { clips } => {
+                for clip_ref in clips {
+                    if let crate::views::timeline_clip_ops::ClipRef::Audio {
+                        track_id,
+                        audio_clip_id,
+                    } = clip_ref
+                    {
+                        let _ = self.apply_workspace_action(
+                            state,
+                            WorkspaceAction::AnalyzeAudioClipHarmony {
+                                track_id,
+                                audio_clip_id,
+                            },
+                        );
+                    }
+                }
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             _ => DirtyFlags::PAINT,
         }
     }

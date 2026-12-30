@@ -25,6 +25,7 @@ pub mod freeze_rollback;
 pub mod groove_pool;
 pub mod group_bus;
 pub mod harmony_assistant;
+pub mod harmony_studio_bridge;
 pub mod id;
 pub mod interchange;
 pub mod keymap;

@@ -248,6 +248,18 @@ pub enum ClipBatchCommit {
         clips: Vec<ClipRef>,
         gain_db: f64,
     },
+    ConvertAudioToMidiDrums {
+        clips: Vec<ClipRef>,
+    },
+    ConvertAudioToMidiMelody {
+        clips: Vec<ClipRef>,
+    },
+    ConvertAudioToMidiHarmony {
+        clips: Vec<ClipRef>,
+    },
+    AnalyzeAudioClipHarmony {
+        clips: Vec<ClipRef>,
+    },
     SetClipLoopDuration {
         clip: ClipRef,
         source_duration_ticks: u64,

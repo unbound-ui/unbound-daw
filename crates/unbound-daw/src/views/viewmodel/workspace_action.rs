@@ -212,6 +212,21 @@ pub enum WorkspaceAction {
     SelectSoundLibraryStudioTab,
     SelectExpressionMapStudioTab,
     SelectFilmScoringStudioTab,
+    SelectHarmonyWorkbenchTab,
+    TriggerHarmonyPadAudition {
+        pad_index: u8,
+        velocity_u7: u8,
+        track_index: usize,
+    },
+    ConvertAudioClipToMidi {
+        track_id: unbound_daw_core::id::TrackId,
+        audio_clip_id: unbound_daw_core::id::AudioClipId,
+        mode: unbound_daw_dsp::audio_to_midi::AudioToMidiMode,
+    },
+    AnalyzeAudioClipHarmony {
+        track_id: unbound_daw_core::id::TrackId,
+        audio_clip_id: unbound_daw_core::id::AudioClipId,
+    },
     SelectPresetLibraryTab,
     SelectPerfExportHudTab,
     SelectModularStudioTab,

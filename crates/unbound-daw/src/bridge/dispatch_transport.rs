@@ -1038,6 +1038,44 @@ impl UiEngineBridge for ShellEngineBridge {
     fn film_scoring_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
         self.film_scoring_studio_redo_impl()
     }
+
+    fn harmony_studio_load(
+        &self,
+    ) -> Result<Option<unbound_daw_core::harmony_assistant::HarmonyAssistantState>, BridgeError>
+    {
+        self.harmony_studio_load_impl()
+    }
+
+    fn harmony_studio_commit(
+        &mut self,
+        label: &str,
+        state: Option<unbound_daw_core::harmony_assistant::HarmonyAssistantState>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.harmony_studio_commit_impl(label, state)
+    }
+
+    fn harmony_studio_health_check(
+        &self,
+    ) -> unbound_daw_core::harmony_studio_bridge::HarmonyExtensionHealth {
+        self.harmony_studio_health_check_impl()
+    }
+
+    fn harmony_studio_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.harmony_studio_undo_impl()
+    }
+
+    fn harmony_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.harmony_studio_redo_impl()
+    }
+
+    fn harmony_studio_audition_pad(
+        &mut self,
+        pad_index: u8,
+        velocity_u7: u8,
+        track_index: usize,
+    ) -> Result<usize, BridgeError> {
+        self.harmony_studio_audition_pad_impl(pad_index, velocity_u7, track_index)
+    }
 }
 
 impl ShellEngineBridge {

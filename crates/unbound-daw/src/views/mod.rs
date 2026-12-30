@@ -402,6 +402,7 @@ pub struct WorkspaceViewState {
         vocal_pitch_harmony_studio_ui::VocalPitchHarmonyStudioWorkspaceState,
     pub drum_trigger_studio: drum_trigger_studio_ui::DrumTriggerStudioWorkspaceState,
     pub film_scoring_studio: film_scoring_studio_ui::FilmScoringStudioWorkspaceState,
+    pub harmony_workbench: harmony_workbench_ui::HarmonyWorkbenchWorkspaceState,
     pub dj_stem_studio: dj_stem_studio_ui::DjStemStudioWorkspaceState,
     pub multiband_saturator_studio:
         multiband_saturator_studio_ui::MultibandSaturatorStudioWorkspaceState,
@@ -496,6 +497,7 @@ impl Default for WorkspaceViewState {
                 vocal_pitch_harmony_studio_ui::VocalPitchHarmonyStudioWorkspaceState::default(),
             drum_trigger_studio: drum_trigger_studio_ui::DrumTriggerStudioWorkspaceState::default(),
             film_scoring_studio: film_scoring_studio_ui::FilmScoringStudioWorkspaceState::default(),
+            harmony_workbench: harmony_workbench_ui::HarmonyWorkbenchWorkspaceState::default(),
             dj_stem_studio: dj_stem_studio_ui::DjStemStudioWorkspaceState::default(),
             multiband_saturator_studio:
                 multiband_saturator_studio_ui::MultibandSaturatorStudioWorkspaceState::default(),
@@ -1383,6 +1385,22 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         return;
                     }
 
+                    if ctx.workspace.layout.harmony_workbench_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1600.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(960.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut hw_state = ctx.workspace.harmony_workbench.clone();
+                        hw_state.set_theme(theme_id);
+                        let _ = harmony_workbench_ui::build_harmony_workbench_view(
+                            &hw_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     if ctx.workspace.layout.drum_trigger_studio_drawer_active {
                         let panel_w = (bottom_rect.size.x - 16.0).max(1280.0);
                         let panel_h = (bottom_rect.size.y - 36.0).max(800.0);
@@ -1945,6 +1963,7 @@ pub mod tuning_wheel_ui;
 pub mod a11y_dpi_layout;
 pub mod film_conformer_cuesheet_ui;
 pub mod film_scoring_studio_ui;
+pub mod harmony_workbench_ui;
 pub mod tuning_keyboard_panel_ui;
 
 pub mod adaptive_music_graph_ui;

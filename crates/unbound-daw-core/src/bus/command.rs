@@ -23,6 +23,7 @@ use crate::freeze::{BounceInPlaceOptions, FreezeAssetMeta};
 use crate::groove_pool::GroovePoolCommand;
 use crate::group_bus::{GroupBusDissolvePolicy, GroupBusMember};
 use crate::guitar_fretboard_model::GuitarTabStudioProjectState;
+use crate::harmony_assistant::HarmonyAssistantState;
 use crate::id::{
     AudioAssetId, AudioClipId, AutomationLaneId, AutomationPointId, BusId, ClipId,
     ModulationRouteId, ModulatorId, NoteId, PatchNodeId, ProjectRevision, SendId, TrackId,
@@ -138,6 +139,9 @@ pub enum Command {
     },
     SetFilmScoringStudioState {
         state: Option<Box<FilmScoringStudioState>>,
+    },
+    SetHarmonyAssistantState {
+        state: Option<Box<HarmonyAssistantState>>,
     },
     SetTimebase {
         timebase: Timebase,

@@ -17,6 +17,10 @@ pub const COPY_MENU_DUPLICATE: &str = "复制片段";
 pub const COPY_MENU_MUTE: &str = "静音片段";
 pub const COPY_MENU_UNMUTE: &str = "取消静音";
 pub const COPY_MENU_RESET_GAIN: &str = "重置增益";
+pub const COPY_MENU_CONVERT_AUDIO_TO_MIDI_DRUMS: &str = "转换为鼓组 MIDI";
+pub const COPY_MENU_CONVERT_AUDIO_TO_MIDI_MELODY: &str = "转换为旋律 MIDI";
+pub const COPY_MENU_CONVERT_AUDIO_TO_MIDI_HARMONY: &str = "转换为和声 MIDI";
+pub const COPY_MENU_ANALYZE_AUDIO_HARMONY: &str = "识别音频和弦进行";
 pub const COPY_MENU_RECOLOR: &str = "设置片段颜色";
 pub const COPY_MENU_RENAME: &str = "重命名片段";
 pub const COPY_MENU_DELETE: &str = "删除片段";
@@ -44,6 +48,10 @@ pub const COPY_ACC_CURVE_LINEAR: &str = "将选中音频片段切换为线性淡
 pub const COPY_ACC_CURVE_EQUAL_POWER: &str = "将选中音频片段切换为等功率淡变曲线";
 pub const COPY_ACC_CURVE_EXPONENTIAL: &str = "将选中音频片段切换为指数淡变曲线";
 pub const COPY_ACC_RESET_GAIN: &str = "将选中音频片段增益重置为零分贝";
+pub const COPY_ACC_CONVERT_AUDIO_TO_MIDI_DRUMS: &str = "将选中音频片段转换为鼓组音符轨道";
+pub const COPY_ACC_CONVERT_AUDIO_TO_MIDI_MELODY: &str = "将选中音频片段转换为单音旋律音符轨道";
+pub const COPY_ACC_CONVERT_AUDIO_TO_MIDI_HARMONY: &str = "将选中音频片段转换为复音和声音符轨道";
+pub const COPY_ACC_ANALYZE_AUDIO_HARMONY: &str = "识别选中音频片段的和弦进行并载入和声工作台";
 pub const COPY_ACC_RECOLOR: &str = "更改当前选中片段的显示颜色";
 pub const COPY_ACC_RENAME: &str = "重命名当前选中的片段";
 pub const COPY_ACC_DELETE: &str = "删除当前选中的片段";
@@ -63,6 +71,10 @@ pub const UI_COPY_CATALOG: &[&str] = &[
     COPY_MENU_MUTE,
     COPY_MENU_UNMUTE,
     COPY_MENU_RESET_GAIN,
+    COPY_MENU_CONVERT_AUDIO_TO_MIDI_DRUMS,
+    COPY_MENU_CONVERT_AUDIO_TO_MIDI_MELODY,
+    COPY_MENU_CONVERT_AUDIO_TO_MIDI_HARMONY,
+    COPY_MENU_ANALYZE_AUDIO_HARMONY,
     COPY_MENU_RECOLOR,
     COPY_MENU_RENAME,
     COPY_MENU_DELETE,
@@ -81,6 +93,10 @@ pub const UI_COPY_CATALOG: &[&str] = &[
     COPY_ACC_CURVE_EQUAL_POWER,
     COPY_ACC_CURVE_EXPONENTIAL,
     COPY_ACC_RESET_GAIN,
+    COPY_ACC_CONVERT_AUDIO_TO_MIDI_DRUMS,
+    COPY_ACC_CONVERT_AUDIO_TO_MIDI_MELODY,
+    COPY_ACC_CONVERT_AUDIO_TO_MIDI_HARMONY,
+    COPY_ACC_ANALYZE_AUDIO_HARMONY,
     COPY_ACC_RECOLOR,
     COPY_ACC_RENAME,
     COPY_ACC_DELETE,

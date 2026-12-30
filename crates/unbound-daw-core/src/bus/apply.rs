@@ -21,6 +21,9 @@ use crate::freeze::TrackFreezeState;
 use crate::guitar_tab_studio_bridge::{
     store_project_guitar_tab_optional, validate_guitar_tab_studio_state,
 };
+use crate::harmony_studio_bridge::{
+    store_project_harmony_assistant_optional, validate_harmony_assistant_state,
+};
 use crate::midi_record::TrackRecordArm;
 use crate::model::{BusTarget, MixerBus, Project, Track};
 use crate::modular_patch_graph::{compile_patch_plan, store_project_modular_patch};
@@ -255,6 +258,14 @@ fn apply_command(
             }
             store_project_film_scoring_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidFilmScoringStudioState(err.to_string()))?;
+        }
+        Command::SetHarmonyAssistantState { state } => {
+            if let Some(harm_state) = state {
+                validate_harmony_assistant_state(harm_state)
+                    .map_err(|err| BusError::InvalidHarmonyAssistantState(err.to_string()))?;
+            }
+            store_project_harmony_assistant_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidHarmonyAssistantState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

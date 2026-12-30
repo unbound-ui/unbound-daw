@@ -946,6 +946,13 @@ pub trait UiEngineBridge: Send {
         Ok(None)
     }
 
+    fn harmony_studio_load(
+        &self,
+    ) -> Result<Option<unbound_daw_core::harmony_assistant::HarmonyAssistantState>, BridgeError>
+    {
+        Ok(None)
+    }
+
     fn guitar_tab_studio_commit(
         &mut self,
         _label: &str,
@@ -1031,6 +1038,47 @@ pub trait UiEngineBridge: Send {
     fn film_scoring_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
         Err(BridgeError::InvalidParam(
             "当前桥接未启用影视配乐与时间码工作室重做".to_string(),
+        ))
+    }
+
+    fn harmony_studio_commit(
+        &mut self,
+        _label: &str,
+        _state: Option<unbound_daw_core::harmony_assistant::HarmonyAssistantState>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用和声与转谱工作台状态提交".to_string(),
+        ))
+    }
+
+    fn harmony_studio_health_check(
+        &self,
+    ) -> unbound_daw_core::harmony_studio_bridge::HarmonyExtensionHealth {
+        unbound_daw_core::harmony_studio_bridge::harmony_assistant_health_check(
+            &self.active_project(),
+        )
+    }
+
+    fn harmony_studio_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用和声与转谱工作台撤销".to_string(),
+        ))
+    }
+
+    fn harmony_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用和声与转谱工作台重做".to_string(),
+        ))
+    }
+
+    fn harmony_studio_audition_pad(
+        &mut self,
+        _pad_index: u8,
+        _velocity_u7: u8,
+        _track_index: usize,
+    ) -> Result<usize, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用和声垫实时试听".to_string(),
         ))
     }
 }
