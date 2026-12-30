@@ -15,6 +15,7 @@ use crate::views::audio_widgets::inline_edit::{
     build_inline_numeric_editor_for_target,
 };
 use crate::views::audio_widgets::value_bubble::{ValueBubbleModel, build_value_bubble_overlay};
+use crate::views::studio_theme::TRANSPARENT;
 
 pub const FADER_MIN_DB: f64 = -60.0;
 pub const FADER_MAX_DB: f64 = 6.0;
@@ -579,7 +580,7 @@ pub fn build_fader_draw_commands(
         ),
         radii: [3.0; 4],
         fill: slot_fill,
-        stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+        stroke: TRANSPARENT,
         stroke_width: 0.0,
         opacity: 1.0,
     });
@@ -639,7 +640,7 @@ pub fn build_fader_draw_commands(
                 (track_bottom - current_y).max(0.0),
             ),
             fill: unity_color,
-            stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+            stroke: TRANSPARENT,
             stroke_width: 0.0,
             opacity: 0.8,
         });
@@ -661,7 +662,7 @@ pub fn build_fader_draw_commands(
         cmds.push(Draw2dCommand::Rect {
             rect: Rect::new(center_x + slot_w * 0.5 + 1.0, ghost_top, 3.0, ghost_h),
             fill: Draw2dColor::Rgba([245, 178, 56, 200]),
-            stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+            stroke: TRANSPARENT,
             stroke_width: 0.0,
             opacity: 0.85,
         });
@@ -708,7 +709,7 @@ pub fn build_fader_draw_commands(
     cmds.push(Draw2dCommand::RoundedRect {
         rect: cap_rect,
         radii: [3.5; 4],
-        fill: Draw2dColor::Rgba([0, 0, 0, 0]),
+        fill: TRANSPARENT,
         stroke: cap_stroke,
         stroke_width: if state.active || state.hovered {
             1.6

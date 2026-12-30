@@ -9,6 +9,7 @@ use crate::views::audio_widgets::AudioWidgetAction;
 use crate::views::audio_widgets::copy::{
     COPY_BYPASS_ACTIVE, COPY_BYPASS_BYPASSED, format_bypass_accessible_name,
 };
+use crate::views::studio_theme::TRANSPARENT;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BypassSwitchSpec {
@@ -139,7 +140,7 @@ pub fn build_bypass_switch_draw_commands(
         cmds.push(Draw2dCommand::RoundedRect {
             rect: Rect::new(0.5, 0.5, w - 1.0, h - 1.0),
             radii: [7.0; 4],
-            fill: Draw2dColor::Rgba([0, 0, 0, 0]),
+            fill: TRANSPARENT,
             stroke: Draw2dColor::Rgba([255, 196, 72, 255]),
             stroke_width: 2.0,
             opacity: 1.0,
@@ -160,7 +161,7 @@ pub fn build_bypass_switch_draw_commands(
     cmds.push(Draw2dCommand::RoundedRect {
         rect: body_rect,
         radii: [5.0; 4],
-        fill: Draw2dColor::Rgba([0, 0, 0, 0]),
+        fill: TRANSPARENT,
         stroke: border_color,
         stroke_width: if state.hovered || state.active {
             1.5
@@ -175,7 +176,7 @@ pub fn build_bypass_switch_draw_commands(
             center,
             radius: icon_r + 4.0,
             fill: Draw2dColor::Rgba([96, 206, 255, 58]),
-            stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+            stroke: TRANSPARENT,
             stroke_width: 0.0,
             opacity: 0.9,
         });
