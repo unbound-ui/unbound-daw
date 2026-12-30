@@ -42,6 +42,7 @@ pub mod piano_roll_lanes;
 pub mod project_archive;
 pub mod project_ux;
 pub mod release_hub;
+pub mod render_culling_lod;
 pub mod sampler_matrix;
 pub mod session_view;
 pub mod shortcuts;
