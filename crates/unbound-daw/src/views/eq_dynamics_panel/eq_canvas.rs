@@ -28,7 +28,7 @@ use crate::views::eq_dynamics_panel::telemetry::{
     DualSpectrumTelemetryState, PANEL_SPECTRUM_BAND_COUNT, PANEL_SPECTRUM_CEILING_DB,
     PANEL_SPECTRUM_FLOOR_DB, SpectrumOverlayMode, log_band_center_freq_hz, sanitize_spectrum_db,
 };
-use crate::views::tracks::is_dark_theme;
+use crate::views::studio_theme::ssot::{DawThemeId, StudioThemeTokens, TrackTokenSwatch};
 
 pub const PANEL_EQ_MIN_GAIN_DB: f64 = -24.0;
 pub const PANEL_EQ_MAX_GAIN_DB: f64 = 24.0;
@@ -1036,21 +1036,16 @@ fn band_kind_index(kind: EqBandKind) -> usize {
     }
 }
 
-fn panel_band_color(band_id: u8, dark: bool) -> Draw2dColor {
-    match (band_id.saturating_sub(1) % 6, dark) {
-        (0, true) => Draw2dColor::Rgba([244, 114, 182, 245]),
-        (0, false) => Draw2dColor::Rgba([219, 39, 119, 245]),
-        (1, true) => Draw2dColor::Rgba([251, 146, 60, 245]),
-        (1, false) => Draw2dColor::Rgba([234, 88, 12, 245]),
-        (2, true) => Draw2dColor::Rgba([56, 189, 248, 250]),
-        (2, false) => Draw2dColor::Rgba([2, 132, 199, 250]),
-        (3, true) => Draw2dColor::Rgba([74, 222, 128, 245]),
-        (3, false) => Draw2dColor::Rgba([22, 163, 74, 245]),
-        (4, true) => Draw2dColor::Rgba([167, 139, 250, 245]),
-        (4, false) => Draw2dColor::Rgba([124, 58, 237, 245]),
-        (_, true) => Draw2dColor::Rgba([250, 204, 21, 245]),
-        (_, false) => Draw2dColor::Rgba([202, 138, 4, 245]),
-    }
+fn panel_band_swatch(band_id: u8, tokens: &StudioThemeTokens) -> TrackTokenSwatch {
+    let swatch_index = match band_id.saturating_sub(1) % 6 {
+        0 => 10,
+        1 => 8,
+        2 => 3,
+        3 => 1,
+        4 => 5,
+        _ => 2,
+    };
+    tokens.track_swatch(swatch_index)
 }
 
 #[derive(Clone, Copy)]
@@ -1138,69 +1133,22 @@ pub fn build_interactive_eq_canvas_commands(
         240.0
     };
     let bounds = PanelEqPlotBounds::from_canvas_size(Vec2::new(w, h));
-    let dark = is_dark_theme(props.theme);
+    let tokens = StudioThemeTokens::for_theme(DawThemeId::from_theme_kind(props.theme));
 
-    let bg = if dark {
-        Draw2dColor::Rgba([14, 18, 26, 255])
-    } else {
-        Draw2dColor::Rgba([247, 249, 252, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([46, 56, 74, 255])
-    } else {
-        Draw2dColor::Rgba([204, 212, 224, 255])
-    };
-    let grid = if dark {
-        Draw2dColor::Rgba([36, 44, 60, 255])
-    } else {
-        Draw2dColor::Rgba([218, 224, 235, 255])
-    };
-    let zero_axis = if dark {
-        Draw2dColor::Rgba([92, 108, 136, 255])
-    } else {
-        Draw2dColor::Rgba([142, 154, 174, 255])
-    };
-    let label_color = if dark {
-        Draw2dColor::Rgba([170, 182, 204, 255])
-    } else {
-        Draw2dColor::Rgba([72, 84, 104, 255])
-    };
-    let composite_color = if dark {
-        Draw2dColor::Rgba([242, 248, 255, 255])
-    } else {
-        Draw2dColor::Rgba([15, 23, 42, 255])
-    };
-    let solo_ring_color = if dark {
-        Draw2dColor::Rgba([250, 204, 21, 250])
-    } else {
-        Draw2dColor::Rgba([202, 138, 4, 250])
-    };
+    let bg = tokens.surface.canvas.to_draw2d();
+    let border = tokens.border.subtle.to_draw2d();
+    let grid = tokens.timeline.grid_beat.to_draw2d();
+    let zero_axis = tokens.border.strong.to_draw2d();
+    let label_color = tokens.text.secondary.to_draw2d();
+    let composite_color = tokens.text.primary.to_draw2d();
+    let solo_ring_color = tokens.status.warning.to_draw2d();
+    let disabled_band_color = tokens.text.disabled.to_draw2d();
 
-    let pre_fill = if dark {
-        Draw2dColor::Rgba([148, 163, 184, 40])
-    } else {
-        Draw2dColor::Rgba([100, 116, 139, 34])
-    };
-    let pre_stroke = if dark {
-        Draw2dColor::Rgba([148, 163, 184, 155])
-    } else {
-        Draw2dColor::Rgba([71, 85, 105, 145])
-    };
-    let post_fill = if dark {
-        Draw2dColor::Rgba([56, 189, 248, 52])
-    } else {
-        Draw2dColor::Rgba([14, 116, 144, 42])
-    };
-    let post_stroke = if dark {
-        Draw2dColor::Rgba([125, 211, 252, 210])
-    } else {
-        Draw2dColor::Rgba([2, 132, 199, 195])
-    };
-    let peak_stroke = if dark {
-        Draw2dColor::Rgba([251, 146, 60, 190])
-    } else {
-        Draw2dColor::Rgba([234, 88, 12, 180])
-    };
+    let pre_fill = tokens.text.disabled.with_alpha(40).to_draw2d();
+    let pre_stroke = tokens.text.secondary.with_alpha(155).to_draw2d();
+    let post_fill = tokens.accent.primary.with_alpha(52).to_draw2d();
+    let post_stroke = tokens.accent.hover.with_alpha(210).to_draw2d();
+    let peak_stroke = tokens.acoustic_meter.yellow.with_alpha(190).to_draw2d();
 
     let mut cmds = Vec::with_capacity(384);
     cmds.push(Draw2dCommand::RoundedRect {
@@ -1323,7 +1271,7 @@ pub fn build_interactive_eq_canvas_commands(
             continue;
         }
         let audible = state.is_band_audible(band.id);
-        let accent = panel_band_color(band.id, dark);
+        let accent = panel_band_swatch(band.id, tokens).accent_bar_draw2d();
         let is_selected = band.id == state.selected_band_id;
         let is_solo = state.solo_band_id == Some(band.id);
         let samples = sample_panel_band_curve(band, sample_count, state.sample_rate_hz);
@@ -1393,10 +1341,11 @@ pub fn build_interactive_eq_canvas_commands(
         let is_hovered = state.hovered_band_id == Some(band.id);
         let is_solo = state.solo_band_id == Some(band.id);
         let audible = state.is_band_audible(band.id);
+        let band_swatch = panel_band_swatch(band.id, tokens);
         let accent = if band.enabled {
-            panel_band_color(band.id, dark)
+            band_swatch.accent_bar_draw2d()
         } else {
-            Draw2dColor::Rgba([128, 136, 150, 200])
+            disabled_band_color
         };
 
         if is_solo {
@@ -1422,7 +1371,11 @@ pub fn build_interactive_eq_canvas_commands(
         cmds.push(Draw2dCommand::Circle {
             center,
             radius: if is_selected { 7.0 } else { 5.5 },
-            fill: if band.enabled { accent } else { bg },
+            fill: if band.enabled {
+                band_swatch.fill_draw2d()
+            } else {
+                bg
+            },
             stroke: if is_solo {
                 solo_ring_color
             } else if is_selected {
@@ -1440,7 +1393,7 @@ pub fn build_interactive_eq_canvas_commands(
                 band.id.to_string(),
                 9.0,
                 if band.enabled {
-                    Draw2dColor::Rgba([12, 16, 24, 255])
+                    band_swatch.label_draw2d()
                 } else {
                     label_color
                 },
