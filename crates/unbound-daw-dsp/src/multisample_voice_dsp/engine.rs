@@ -1,11 +1,13 @@
+use core::f64::consts::FRAC_PI_2;
+
 use crate::multisample_voice_dsp::envelope::{AhdsrStage, SineLfo};
 use crate::multisample_voice_dsp::error::MultisampleVoiceError;
 use crate::multisample_voice_dsp::interpolator::SincTable;
 use crate::multisample_voice_dsp::params::{
-    MULTISAMPLE_MAX_EVENTS_QUEUE, MULTISAMPLE_MAX_VOICES, MULTISAMPLE_MAX_ZONES_POOL, ModSource,
-    ModTarget, RtZoneDescriptor, VOICE_STEAL_FADE_MS, VoiceEngineConfig, VoiceEngineTelemetry,
-    VoiceMidiEvent, VoiceMidiEventKind, VoicePlayMode, db_to_linear, sanitize_f64,
-    sanitize_output_f32,
+    MULTISAMPLE_MAX_EVENTS_QUEUE, MULTISAMPLE_MAX_VELOCITY_XFADE_LAYERS, MULTISAMPLE_MAX_VOICES,
+    MULTISAMPLE_MAX_ZONES_POOL, ModSource, ModTarget, RtZoneDescriptor, VOICE_STEAL_FADE_MS,
+    VoiceEngineConfig, VoiceEngineTelemetry, VoiceMidiEvent, VoiceMidiEventKind, VoicePlayMode,
+    db_to_linear, sanitize_f64, sanitize_output_f32,
 };
 use crate::multisample_voice_dsp::voice::{MultisampleVoice, VoiceControlInputs};
 use crate::{DeterministicRng, RenderSeed};
@@ -195,15 +197,18 @@ impl MultisampleVoiceEngine {
         (self.held_keys_mask_lo | self.held_keys_mask_hi) != 0
     }
 
-    fn find_matching_zone(
+    fn find_matching_zones(
         &self,
         midi_key: u8,
         velocity: u8,
         release_trigger: bool,
-    ) -> Option<usize> {
+    ) -> ([(usize, f64); MULTISAMPLE_MAX_VELOCITY_XFADE_LAYERS], usize) {
         let vel = velocity.max(1);
         let rr_cur = self.rr_counters[midi_key.min(127) as usize];
-        let mut fallback: Option<usize> = None;
+        let mut matched_idx = [0_usize; MULTISAMPLE_MAX_VELOCITY_XFADE_LAYERS];
+        let mut count = 0_usize;
+        let mut fallback_idx = [0_usize; MULTISAMPLE_MAX_VELOCITY_XFADE_LAYERS];
+        let mut fallback_count = 0_usize;
 
         for idx in 0..self.zone_count {
             let z = &self.zones[idx];
@@ -219,16 +224,88 @@ impl MultisampleVoiceEngine {
             if vel < z.low_vel || vel > z.high_vel {
                 continue;
             }
-            if fallback.is_none() {
-                fallback = Some(idx);
+            if fallback_count < MULTISAMPLE_MAX_VELOCITY_XFADE_LAYERS {
+                fallback_idx[fallback_count] = idx;
+                fallback_count += 1;
             }
             let rr_total = (z.rr_total.max(1)) as u32;
             let expected_rr = (rr_cur % rr_total) as u8;
-            if z.rr_index == expected_rr {
-                return Some(idx);
+            if z.rr_index == expected_rr && count < MULTISAMPLE_MAX_VELOCITY_XFADE_LAYERS {
+                matched_idx[count] = idx;
+                count += 1;
             }
         }
-        fallback
+
+        if count == 0 {
+            matched_idx = fallback_idx;
+            count = fallback_count;
+        }
+
+        let mut out = [(0_usize, 0.0_f64); MULTISAMPLE_MAX_VELOCITY_XFADE_LAYERS];
+        if count == 0 {
+            return (out, 0);
+        }
+        if count == 1 {
+            out[0] = (matched_idx[0], 1.0);
+            return (out, 1);
+        }
+
+        for i in 1..count {
+            let key_idx = matched_idx[i];
+            let key_zone = &self.zones[key_idx];
+            let mut j = i;
+            while j > 0 {
+                let prev_idx = matched_idx[j - 1];
+                let prev_zone = &self.zones[prev_idx];
+                let should_swap = (prev_zone.low_vel, prev_zone.high_vel, prev_idx)
+                    > (key_zone.low_vel, key_zone.high_vel, key_idx);
+                if should_swap {
+                    matched_idx[j] = prev_idx;
+                    j -= 1;
+                } else {
+                    break;
+                }
+            }
+            matched_idx[j] = key_idx;
+        }
+
+        if count == 2 {
+            let z_lo = &self.zones[matched_idx[0]];
+            let z_hi = &self.zones[matched_idx[1]];
+            let ov_lo = z_lo.low_vel.max(z_hi.low_vel);
+            let ov_hi = z_lo.high_vel.min(z_hi.high_vel);
+            let t = if ov_hi >= ov_lo {
+                (((vel.clamp(ov_lo, ov_hi) - ov_lo) as f64) + 0.5)
+                    / (((ov_hi - ov_lo) as f64) + 1.0)
+            } else {
+                0.5
+            };
+            let angle = FRAC_PI_2 * t.clamp(0.0, 1.0);
+            out[0] = (matched_idx[0], angle.cos());
+            out[1] = (matched_idx[1], angle.sin());
+            return (out, 2);
+        }
+
+        let mut weights = [0.0_f64; MULTISAMPLE_MAX_VELOCITY_XFADE_LAYERS];
+        let mut sum_sq = 0.0_f64;
+        for i in 0..count {
+            let z = &self.zones[matched_idx[i]];
+            let center = 0.5 * ((z.low_vel as f64) + (z.high_vel as f64));
+            let half_span = (0.5 * (z.high_vel.saturating_sub(z.low_vel) as f64)).max(0.5);
+            let dist_norm = ((vel as f64) - center).abs() / (half_span + 1.0);
+            let affinity = (1.0 - dist_norm.clamp(0.0, 0.99)).max(0.01);
+            weights[i] = affinity;
+            sum_sq += affinity * affinity;
+        }
+        let inv_norm = if sum_sq > 0.0 {
+            1.0 / sum_sq.sqrt()
+        } else {
+            1.0 / (count as f64).sqrt()
+        };
+        for i in 0..count {
+            out[i] = (matched_idx[i], weights[i] * inv_norm);
+        }
+        (out, count)
     }
 
     fn allocate_voice_slot(&mut self) -> usize {
@@ -300,10 +377,10 @@ impl MultisampleVoiceEngine {
             }
         }
 
-        let Some(zone_idx) = self.find_matching_zone(key, velocity, false) else {
+        let (matched_zones, match_count) = self.find_matching_zones(key, velocity, false);
+        if match_count == 0 {
             return;
-        };
-        let zone = self.zones[zone_idx];
+        }
         let steal_fade_samples =
             ((VOICE_STEAL_FADE_MS * 0.001 * self.sample_rate_hz) as usize).max(1);
 
@@ -320,33 +397,37 @@ impl MultisampleVoiceEngine {
             }
         }
 
-        let slot = self.allocate_voice_slot();
-        if self.voices[slot].is_active() {
-            let mut fade_slot = None;
-            for (idx, v) in self.voices.iter().enumerate() {
-                if !v.is_active() {
-                    fade_slot = Some(idx);
-                    break;
+        let vel_norm = (velocity.min(127) as f64) / 127.0;
+        for &(zone_idx, layer_gain) in &matched_zones[..match_count] {
+            let zone = self.zones[zone_idx];
+            let slot = self.allocate_voice_slot();
+            if self.voices[slot].is_active() {
+                let mut fade_slot = None;
+                for (idx, v) in self.voices.iter().enumerate() {
+                    if !v.is_active() {
+                        fade_slot = Some(idx);
+                        break;
+                    }
+                }
+                if fade_slot.is_none() {
+                    self.voices[slot].begin_steal_fade(steal_fade_samples);
                 }
             }
-            if fade_slot.is_none() {
-                self.voices[slot].begin_steal_fade(steal_fade_samples);
-            }
-        }
 
-        let rand_val = self.rng.next_f64_bipolar();
-        let vel_norm = (velocity.min(127) as f64) / 127.0;
-        let start_offset = self.compute_start_offset_mod(vel_norm, &zone);
-        self.voices[slot].trigger(
-            key,
-            velocity,
-            zone_idx,
-            &zone,
-            &self.cfg,
-            start_offset,
-            rand_val,
-            glide_from,
-        );
+            let rand_val = self.rng.next_f64_bipolar();
+            let start_offset = self.compute_start_offset_mod(vel_norm, &zone);
+            self.voices[slot].trigger(
+                key,
+                velocity,
+                zone_idx,
+                &zone,
+                &self.cfg,
+                start_offset,
+                rand_val,
+                glide_from,
+            );
+            self.voices[slot].set_velocity_layer_gain(layer_gain);
+        }
 
         self.rr_counters[key as usize] = self.rr_counters[key as usize].wrapping_add(1);
         self.mark_key_held(key, true);
@@ -363,7 +444,8 @@ impl MultisampleVoiceEngine {
             }
         }
 
-        if let Some(rel_zone_idx) = self.find_matching_zone(key, release_velocity.max(64), true) {
+        let (rel_zones, rel_count) = self.find_matching_zones(key, release_velocity.max(64), true);
+        for &(rel_zone_idx, layer_gain) in &rel_zones[..rel_count] {
             let zone = self.zones[rel_zone_idx];
             let slot = self.allocate_voice_slot();
             let rand_val = self.rng.next_f64_bipolar();
@@ -377,6 +459,7 @@ impl MultisampleVoiceEngine {
                 rand_val,
                 None,
             );
+            self.voices[slot].set_velocity_layer_gain(layer_gain);
         }
     }
 
