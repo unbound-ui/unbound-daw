@@ -19,6 +19,7 @@ use crate::granular_morph_dsp::{GrainWindowKind, GranularMorphDspConfig, Granula
 use crate::multiband_adaa_saturator_dsp::{
     DspAdaaOrder, DspCrossoverMode, DspSaturatorParams, DspTopology,
 };
+use crate::nodes::acoustic_drum_studio::AcousticDrumStudioProcessor;
 use crate::nodes::analog_filterbank_studio::AnalogFilterbankStudioProcessor;
 use crate::nodes::channel_vocoder_studio_adapter::{
     ChannelVocoderStudioNodeState, dsp_carrier_from_u8, dsp_mode_from_u8, dsp_sibilance_from_u8,
@@ -71,7 +72,8 @@ use crate::{
     NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER,
     NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_CONSOLE_STUDIO,
     NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER,
-    NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS,
+    NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT,
+    NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO, NODE_KIND_SYNTH_BASS,
     NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO, NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4,
     NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD,
     NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PHYS_MODEL_STUDIO,
@@ -524,6 +526,13 @@ pub(super) fn build_node_processor(
         NODE_KIND_FX_ANALOG_FILTERBANK_STUDIO => {
             let mut processor = NodeProcessor::AnalogFilterbankStudio(Box::new(
                 AnalogFilterbankStudioProcessor::new(sample_rate_hz),
+            ));
+            apply_float_and_bool_params(node, &mut processor);
+            Ok(processor)
+        }
+        NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO => {
+            let mut processor = NodeProcessor::AcousticDrumStudio(Box::new(
+                AcousticDrumStudioProcessor::new(sample_rate_hz),
             ));
             apply_float_and_bool_params(node, &mut processor);
             Ok(processor)

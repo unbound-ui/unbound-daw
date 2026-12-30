@@ -63,6 +63,7 @@ impl DependencyTracker {
             | Command::SetElectricPianoState { .. }
             | Command::SetTonewheelOrganState { .. }
             | Command::SetAnalogFilterbankState { .. }
+            | Command::SetAcousticDrumStudioState { .. }
             | Command::SetTimebase { .. }
             | Command::SetLoopRegion { .. }
             | Command::ApplyTempoWriteOp { .. }
@@ -776,6 +777,7 @@ pub(crate) fn command_primary_track_id(command: &Command) -> Option<TrackId> {
         | Command::SetElectricPianoState { .. }
         | Command::SetTonewheelOrganState { .. }
         | Command::SetAnalogFilterbankState { .. }
+        | Command::SetAcousticDrumStudioState { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddBus { .. }
@@ -942,6 +944,7 @@ fn command_summary(command: &Command) -> String {
         Command::SetElectricPianoState { .. } => "set_electric_piano_state".to_string(),
         Command::SetTonewheelOrganState { .. } => "set_tonewheel_organ_state".to_string(),
         Command::SetAnalogFilterbankState { .. } => "set_analog_filterbank_state".to_string(),
+        Command::SetAcousticDrumStudioState { .. } => "set_acoustic_drum_studio_state".to_string(),
         Command::SetTimebase { .. } => "set_timebase".to_string(),
         Command::SetLoopRegion { .. } => "set_loop_region".to_string(),
         Command::AddTrack { track_id, .. } => format!("add_track({})", track_id.get()),

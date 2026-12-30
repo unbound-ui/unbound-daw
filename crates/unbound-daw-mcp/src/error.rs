@@ -306,6 +306,7 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         BusError::InvalidElectricPianoState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
         BusError::InvalidTonewheelOrganState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
         BusError::InvalidAnalogFilterbankState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
+        BusError::InvalidAcousticDrumState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
     }
 }
 
@@ -372,6 +373,7 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         BusError::InvalidElectricPianoState(_) => "invalid_electric_piano_state",
         BusError::InvalidTonewheelOrganState(_) => "invalid_tonewheel_organ_state",
         BusError::InvalidAnalogFilterbankState(_) => "invalid_analog_filterbank_state",
+        BusError::InvalidAcousticDrumState(_) => "invalid_acoustic_drum_state",
     }
 }
 

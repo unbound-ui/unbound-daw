@@ -1,3 +1,4 @@
+pub mod acoustic_drum_rt;
 pub mod analog_filterbank_rt;
 pub mod audio_capture_virtual;
 pub mod audio_input;
@@ -25,6 +26,9 @@ pub mod snapshot;
 pub mod telemetry_fft;
 pub mod tonewheel_organ_rt;
 
+pub use acoustic_drum_rt::{
+    AcousticDrumRtProcessor, AcousticDrumUiTelemetryConsumer, create_acoustic_drum_rt_channel,
+};
 pub use analog_filterbank_rt::{
     AnalogFilterbankRtProcessor, AnalogFilterbankUiTelemetryConsumer,
     create_analog_filterbank_rt_channel,

@@ -1,5 +1,8 @@
 use std::collections::BTreeMap;
 
+use crate::acoustic_drum_studio_bridge::{
+    store_project_acoustic_drum_studio_optional, validate_acoustic_drum_studio_state,
+};
 use crate::analog_filterbank_studio_bridge::store_project_analog_filterbank_optional;
 use crate::diff::{ProjectDiff, compute_project_diff};
 use crate::dj_stem_studio_bridge::store_project_dj_stem_optional;
@@ -161,6 +164,14 @@ fn apply_command(
             }
             store_project_analog_filterbank_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidAnalogFilterbankState(err.to_string()))?;
+        }
+        Command::SetAcousticDrumStudioState { state } => {
+            if let Some(acdrum_state) = state.as_deref() {
+                validate_acoustic_drum_studio_state(acdrum_state)
+                    .map_err(|err| BusError::InvalidAcousticDrumState(err.to_string()))?;
+            }
+            store_project_acoustic_drum_studio_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidAcousticDrumState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

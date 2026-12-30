@@ -1,3 +1,4 @@
+pub mod acoustic_drum_studio;
 pub mod analog_filterbank_studio;
 pub mod channel_vocoder_studio_adapter;
 pub mod compressor;
@@ -53,6 +54,7 @@ use crate::spectral_dynamics_dsp::SpectralDynamicsTelemetrySnapshot;
 use crate::tape_console_dsp::{TapeConsoleStudioProcessor, TapeConsoleTelemetryFrame};
 use crate::vocal_formant_psola_dsp::VocalFormantTelemetry;
 
+pub use acoustic_drum_studio::AcousticDrumStudioProcessor;
 pub use analog_filterbank_studio::AnalogFilterbankStudioProcessor;
 pub use compressor::{Compressor, CompressorParams};
 pub use dj_stem_studio::DjStemStudioProcessor;
@@ -116,6 +118,7 @@ pub enum NodeProcessor {
     FmAdditiveStudio(Box<FmAdditiveStudioProcessor>),
     ElectricPianoStudio(Box<ElectricPianoStudioProcessor>),
     TonewheelOrganStudio(Box<TonewheelOrganStudioProcessor>),
+    AcousticDrumStudio(Box<AcousticDrumStudioProcessor>),
     DrumDesigner(Box<DrumDesigner>),
     ParametricEq(Box<ParametricEq>),
     SvfFilter(Box<SvfFilter>),
@@ -166,6 +169,7 @@ impl NodeProcessor {
             Self::FmAdditiveStudio(node) => node.active_voice_count(),
             Self::ElectricPianoStudio(node) => node.active_voice_count(),
             Self::TonewheelOrganStudio(node) => node.active_voice_count(),
+            Self::AcousticDrumStudio(node) => node.active_voice_count(),
             Self::DrumDesigner(node) => node.active_voice_count(),
             _ => 0,
         }
@@ -190,6 +194,7 @@ impl NodeProcessor {
                 | Self::FmAdditiveStudio(_)
                 | Self::ElectricPianoStudio(_)
                 | Self::TonewheelOrganStudio(_)
+                | Self::AcousticDrumStudio(_)
                 | Self::DrumDesigner(_)
         )
     }
@@ -326,6 +331,15 @@ impl NodeProcessor {
         }
     }
 
+    pub fn acoustic_drum_studio_telemetry(
+        &self,
+    ) -> Option<crate::acoustic_drum_kit_dsp::AcousticDrumMeterSnapshot> {
+        match self {
+            Self::AcousticDrumStudio(node) => Some(node.last_telemetry()),
+            _ => None,
+        }
+    }
+
     pub fn vocal_pitch_harmony_telemetry(&self) -> Option<VocalFormantTelemetry> {
         match self {
             Self::VocalPitchHarmonyStudio(node) => Some(node.telemetry()),
@@ -418,6 +432,7 @@ impl NodeProcessor {
             Self::FmAdditiveStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::ElectricPianoStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::TonewheelOrganStudio(node) => node.set_float_param_by_hash(param_hash, value),
+            Self::AcousticDrumStudio(node) => node.set_float_param_by_hash(param_hash, value),
             Self::DrumDesigner(node) => node.set_float_param_by_hash(param_hash, value),
             Self::ParametricEq(node) => node.set_float_param_by_hash(normalized_hash, value),
             Self::SvfFilter(node) => node.set_float_param_by_hash(normalized_hash, value),
@@ -488,6 +503,7 @@ impl NodeProcessor {
             Self::FmAdditiveStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::ElectricPianoStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::TonewheelOrganStudio(node) => node.set_enum_index_by_hash(param_hash, index),
+            Self::AcousticDrumStudio(node) => node.set_enum_index_by_hash(param_hash, index),
             Self::DrumDesigner(node) => node.set_float_param_by_hash(param_hash, f64::from(index)),
             Self::TapeDelay(node) => m7_fx_adapter::tape_delay_set_enum(node, param_hash, index),
             Self::ChorusEnsemble(node) => {
@@ -543,6 +559,7 @@ impl NodeProcessor {
             Self::FmAdditiveStudio(node) => node.note_on(pitch, velocity),
             Self::ElectricPianoStudio(node) => node.note_on(pitch, velocity),
             Self::TonewheelOrganStudio(node) => node.note_on(pitch, f64::from(velocity) / 127.0),
+            Self::AcousticDrumStudio(node) => node.note_on(pitch, f64::from(velocity) / 127.0),
             Self::DrumDesigner(node) => node.note_on(pitch, velocity, source),
             _ => {}
         }
@@ -565,6 +582,7 @@ impl NodeProcessor {
             Self::FmAdditiveStudio(node) => node.note_off(pitch),
             Self::ElectricPianoStudio(node) => node.note_off(pitch),
             Self::TonewheelOrganStudio(node) => node.note_off(pitch),
+            Self::AcousticDrumStudio(node) => node.note_off(pitch),
             Self::DrumDesigner(node) => node.note_off(pitch, source),
             _ => {}
         }
@@ -606,6 +624,7 @@ impl NodeProcessor {
             Self::FmAdditiveStudio(node) => node.all_notes_off(),
             Self::ElectricPianoStudio(node) => node.all_notes_off(),
             Self::TonewheelOrganStudio(node) => node.all_notes_off(),
+            Self::AcousticDrumStudio(node) => node.all_notes_off(),
             Self::DrumDesigner(node) => node.all_notes_off(),
             _ => {}
         }
@@ -668,6 +687,7 @@ impl NodeProcessor {
             Self::FmAdditiveStudio(node) => node.process_range(out_l, out_r, start..end),
             Self::ElectricPianoStudio(node) => node.process_range(out_l, out_r, start..end),
             Self::TonewheelOrganStudio(node) => node.process_range_f64(out_l, out_r, start..end),
+            Self::AcousticDrumStudio(node) => node.process_range_f64(out_l, out_r, start..end),
             Self::DrumDesigner(node) => node.render_range(out_l, out_r, start, end),
             Self::ParametricEq(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
             Self::SvfFilter(node) => node.process_range(in_l, in_r, out_l, out_r, start, end),
