@@ -1,11 +1,13 @@
 use serde::{Deserialize, Serialize};
 
+use crate::acoustic::calibration::{
+    BaselineRelativeTolerance, SparseRegionContext, TIER0_DEAD_SILENCE_DBFS,
+    calibrated_profile_thresholds, derive_verdict_status, evaluate_tier0_safety,
+    evaluate_with_baseline, evaluate_with_baseline_and_context, resolve_effective_rms_for_report,
+};
 use crate::acoustic::types::{
     AcousticGateProfile, AcousticGateVerdict, AcousticPolicyError, BandAssertion, BandAssertions,
-    CLEAN_MIX_MAX_LUFS, CLEAN_MIX_MAX_TRUE_PEAK_DBTP, CLEAN_MIX_MIN_LUFS, DEFAULT_MAX_DC_OFFSET,
-    DEFAULT_MIN_RMS_DBFS, DetailedAcousticReport, GateFinding, GateFindingSeverity,
-    GateVerdictStatus, SATURATED_MAX_CLIP_RATIO, SATURATED_MAX_LUFS, SATURATED_MAX_TRUE_PEAK_DBTP,
-    SATURATED_MIN_LUFS,
+    CLEAN_MIX_MAX_LUFS, DetailedAcousticReport, GateFinding, GateFindingSeverity,
 };
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -36,18 +38,43 @@ pub struct AcousticGatePolicy {
 }
 
 impl AcousticGatePolicy {
-    pub fn clean_mix() -> Self {
+    pub fn from_profile(profile: AcousticGateProfile) -> Self {
         Self {
-            profile: AcousticGateProfile::CleanMix,
+            profile,
             ..Self::default()
         }
     }
 
+    pub fn clean_mix() -> Self {
+        Self::from_profile(AcousticGateProfile::CleanMix)
+    }
+
+    pub fn streaming_master() -> Self {
+        Self::from_profile(AcousticGateProfile::StreamingMaster)
+    }
+
+    pub fn club_edm_master() -> Self {
+        Self::from_profile(AcousticGateProfile::ClubEdmMaster)
+    }
+
+    pub fn lofi_saturated() -> Self {
+        Self::from_profile(AcousticGateProfile::LofiSaturated)
+    }
+
+    pub fn ambient_cinematic() -> Self {
+        Self::from_profile(AcousticGateProfile::AmbientCinematic)
+    }
+
+    pub fn solo_stem_percussion() -> Self {
+        Self::from_profile(AcousticGateProfile::SoloStemPercussion)
+    }
+
     pub fn saturated_sound_design() -> Self {
-        Self {
-            profile: AcousticGateProfile::SaturatedSoundDesign,
-            ..Self::default()
-        }
+        Self::from_profile(AcousticGateProfile::SaturatedSoundDesign)
+    }
+
+    pub fn custom() -> Self {
+        Self::from_profile(AcousticGateProfile::Custom)
     }
 
     pub fn validate(&self) -> Result<(), AcousticPolicyError> {
@@ -84,53 +111,53 @@ impl AcousticGatePolicy {
     }
 
     pub fn evaluate(&self, report: &DetailedAcousticReport) -> AcousticGateVerdict {
+        self.evaluate_with_sparse_context(report, None)
+    }
+
+    pub fn evaluate_with_sparse_context(
+        &self,
+        report: &DetailedAcousticReport,
+        sparse_context: Option<SparseRegionContext>,
+    ) -> AcousticGateVerdict {
         let mut findings = Vec::new();
         let core = &report.core;
-        let min_rms_dbfs = self.min_rms_dbfs.unwrap_or(DEFAULT_MIN_RMS_DBFS);
-        let max_dc_offset = self.max_dc_offset.unwrap_or(DEFAULT_MAX_DC_OFFSET);
-        let max_nan_inf = self.max_nan_inf.unwrap_or(0);
+        let calibrated = calibrated_profile_thresholds(self.profile);
+        let min_rms_dbfs = self.min_rms_dbfs.unwrap_or(calibrated.min_rms_dbfs);
+        let max_dc_offset = self.max_dc_offset.unwrap_or(calibrated.max_dc_offset);
+        let effective_rms_dbfs = resolve_effective_rms_for_report(report, sparse_context);
+        let enforce_dead_silence = self
+            .min_rms_dbfs
+            .is_none_or(|explicit_floor| explicit_floor > TIER0_DEAD_SILENCE_DBFS);
 
-        if core.frame_count == 0 {
-            findings.push(GateFinding {
-                code: "empty_render".to_string(),
-                severity: GateFindingSeverity::Fail,
-                metric: "frame_count".to_string(),
-                actual: 0.0,
-                limit: 1.0,
-                message: "rendered audio buffer has zero frames".to_string(),
-            });
-        }
+        evaluate_tier0_safety(
+            report,
+            effective_rms_dbfs,
+            enforce_dead_silence,
+            &mut findings,
+        );
 
-        if core.nan_inf_count > max_nan_inf {
-            findings.push(GateFinding {
-                code: "non_finite_samples".to_string(),
-                severity: GateFindingSeverity::Fail,
-                metric: "nan_inf_count".to_string(),
-                actual: core.nan_inf_count as f64,
-                limit: max_nan_inf as f64,
-                message: format!(
-                    "detected {} non-finite (NaN/Inf) samples exceeding limit {}",
-                    core.nan_inf_count, max_nan_inf
-                ),
-            });
-        }
-
-        if core.rms_dbfs < min_rms_dbfs {
+        if let Some(rms_dbfs) = effective_rms_dbfs
+            && rms_dbfs > TIER0_DEAD_SILENCE_DBFS
+            && rms_dbfs < min_rms_dbfs
+        {
             findings.push(GateFinding {
                 code: "silence_detected".to_string(),
                 severity: GateFindingSeverity::Fail,
                 metric: "rms_dbfs".to_string(),
-                actual: core.rms_dbfs,
+                actual: rms_dbfs,
                 limit: min_rms_dbfs,
                 message: format!(
                     "RMS {:.2} dBFS is below non-silence floor {:.2} dBFS",
-                    core.rms_dbfs, min_rms_dbfs
+                    rms_dbfs, min_rms_dbfs
                 ),
             });
         }
 
         let max_abs_dc = core.dc_offset_l.abs().max(core.dc_offset_r.abs());
-        if max_abs_dc > max_dc_offset {
+        if max_abs_dc.is_finite()
+            && max_abs_dc > max_dc_offset
+            && !findings.iter().any(|f| f.code == "tier0_extreme_dc_offset")
+        {
             findings.push(GateFinding {
                 code: "dc_offset_exceeded".to_string(),
                 severity: GateFindingSeverity::Fail,
@@ -161,240 +188,14 @@ impl AcousticGatePolicy {
         }
 
         match self.profile {
-            AcousticGateProfile::CleanMix => {
-                let max_peak = self
-                    .max_true_peak_dbtp
-                    .unwrap_or(CLEAN_MIX_MAX_TRUE_PEAK_DBTP);
-                let max_clips = self.max_clip_sample_count.unwrap_or(0);
-                let min_lufs = self.min_integrated_lufs.unwrap_or(CLEAN_MIX_MIN_LUFS);
-                let max_lufs = self.max_integrated_lufs.unwrap_or(CLEAN_MIX_MAX_LUFS);
-
-                if core.clip_sample_count > max_clips {
-                    findings.push(GateFinding {
-                        code: "hard_clipping".to_string(),
-                        severity: GateFindingSeverity::Fail,
-                        metric: "clip_sample_count".to_string(),
-                        actual: core.clip_sample_count as f64,
-                        limit: max_clips as f64,
-                        message: format!(
-                            "clip sample count {} exceeds clean_mix limit {}",
-                            core.clip_sample_count, max_clips
-                        ),
-                    });
-                }
-                if report.true_peak_dbtp > max_peak {
-                    findings.push(GateFinding {
-                        code: "true_peak_exceeded".to_string(),
-                        severity: GateFindingSeverity::Fail,
-                        metric: "true_peak_dbtp".to_string(),
-                        actual: report.true_peak_dbtp,
-                        limit: max_peak,
-                        message: format!(
-                            "true peak {:.2} dBTP exceeds clean_mix limit {:.2} dBTP",
-                            report.true_peak_dbtp, max_peak
-                        ),
-                    });
-                }
-                if report.integrated_lufs > max_lufs {
-                    findings.push(GateFinding {
-                        code: "loudness_too_hot".to_string(),
-                        severity: GateFindingSeverity::Fail,
-                        metric: "integrated_lufs".to_string(),
-                        actual: report.integrated_lufs,
-                        limit: max_lufs,
-                        message: format!(
-                            "integrated loudness {:.2} LUFS exceeds clean_mix ceiling {:.2} LUFS",
-                            report.integrated_lufs, max_lufs
-                        ),
-                    });
-                } else if report.integrated_lufs < min_lufs {
-                    findings.push(GateFinding {
-                        code: "loudness_below_target".to_string(),
-                        severity: GateFindingSeverity::Warning,
-                        metric: "integrated_lufs".to_string(),
-                        actual: report.integrated_lufs,
-                        limit: min_lufs,
-                        message: format!(
-                            "integrated loudness {:.2} LUFS is below target floor {:.2} LUFS",
-                            report.integrated_lufs, min_lufs
-                        ),
-                    });
-                }
+            AcousticGateProfile::Custom => {
+                self.evaluate_custom_profile(report, &mut findings);
             }
             AcousticGateProfile::SaturatedSoundDesign => {
-                let max_peak = self
-                    .max_true_peak_dbtp
-                    .unwrap_or(SATURATED_MAX_TRUE_PEAK_DBTP);
-                let max_clip_ratio = self.max_clip_ratio.unwrap_or(SATURATED_MAX_CLIP_RATIO);
-                let min_lufs = self.min_integrated_lufs.unwrap_or(SATURATED_MIN_LUFS);
-                let max_lufs = self.max_integrated_lufs.unwrap_or(SATURATED_MAX_LUFS);
-
-                if report.clip_ratio > max_clip_ratio {
-                    findings.push(GateFinding {
-                        code: "excessive_clipping".to_string(),
-                        severity: GateFindingSeverity::Fail,
-                        metric: "clip_ratio".to_string(),
-                        actual: report.clip_ratio,
-                        limit: max_clip_ratio,
-                        message: format!(
-                            "clip ratio {:.5} exceeds saturated_sound_design limit {:.5}",
-                            report.clip_ratio, max_clip_ratio
-                        ),
-                    });
-                } else if core.clip_sample_count > 0 {
-                    findings.push(GateFinding {
-                        code: "controlled_saturation_clipping".to_string(),
-                        severity: GateFindingSeverity::Warning,
-                        metric: "clip_sample_count".to_string(),
-                        actual: core.clip_sample_count as f64,
-                        limit: 0.0,
-                        message: format!(
-                            "detected {} clipped samples within saturated_sound_design tolerance",
-                            core.clip_sample_count
-                        ),
-                    });
-                }
-
-                if report.true_peak_dbtp > max_peak {
-                    findings.push(GateFinding {
-                        code: "true_peak_exceeded".to_string(),
-                        severity: GateFindingSeverity::Fail,
-                        metric: "true_peak_dbtp".to_string(),
-                        actual: report.true_peak_dbtp,
-                        limit: max_peak,
-                        message: format!(
-                            "true peak {:.2} dBTP exceeds saturated_sound_design limit {:.2} dBTP",
-                            report.true_peak_dbtp, max_peak
-                        ),
-                    });
-                } else if report.true_peak_dbtp > CLEAN_MIX_MAX_TRUE_PEAK_DBTP {
-                    findings.push(GateFinding {
-                        code: "saturated_true_peak_headroom".to_string(),
-                        severity: GateFindingSeverity::Warning,
-                        metric: "true_peak_dbtp".to_string(),
-                        actual: report.true_peak_dbtp,
-                        limit: CLEAN_MIX_MAX_TRUE_PEAK_DBTP,
-                        message: format!(
-                            "true peak {:.2} dBTP is hotter than clean_mix headroom {:.2} dBTP",
-                            report.true_peak_dbtp, CLEAN_MIX_MAX_TRUE_PEAK_DBTP
-                        ),
-                    });
-                }
-
-                if report.integrated_lufs > max_lufs {
-                    findings.push(GateFinding {
-                        code: "loudness_too_hot".to_string(),
-                        severity: GateFindingSeverity::Fail,
-                        metric: "integrated_lufs".to_string(),
-                        actual: report.integrated_lufs,
-                        limit: max_lufs,
-                        message: format!(
-                            "integrated loudness {:.2} LUFS exceeds saturated_sound_design ceiling {:.2} LUFS",
-                            report.integrated_lufs, max_lufs
-                        ),
-                    });
-                } else if report.integrated_lufs > CLEAN_MIX_MAX_LUFS {
-                    findings.push(GateFinding {
-                        code: "saturated_loudness_hot".to_string(),
-                        severity: GateFindingSeverity::Warning,
-                        metric: "integrated_lufs".to_string(),
-                        actual: report.integrated_lufs,
-                        limit: CLEAN_MIX_MAX_LUFS,
-                        message: format!(
-                            "integrated loudness {:.2} LUFS exceeds clean_mix ceiling {:.2} LUFS",
-                            report.integrated_lufs, CLEAN_MIX_MAX_LUFS
-                        ),
-                    });
-                } else if report.integrated_lufs < min_lufs {
-                    findings.push(GateFinding {
-                        code: "loudness_below_target".to_string(),
-                        severity: GateFindingSeverity::Warning,
-                        metric: "integrated_lufs".to_string(),
-                        actual: report.integrated_lufs,
-                        limit: min_lufs,
-                        message: format!(
-                            "integrated loudness {:.2} LUFS is below target floor {:.2} LUFS",
-                            report.integrated_lufs, min_lufs
-                        ),
-                    });
-                }
+                self.evaluate_legacy_saturated_profile(report, &mut findings);
             }
-            AcousticGateProfile::Custom => {
-                if let Some(max_clips) = self.max_clip_sample_count
-                    && core.clip_sample_count > max_clips
-                {
-                    findings.push(GateFinding {
-                        code: "hard_clipping".to_string(),
-                        severity: GateFindingSeverity::Fail,
-                        metric: "clip_sample_count".to_string(),
-                        actual: core.clip_sample_count as f64,
-                        limit: max_clips as f64,
-                        message: format!(
-                            "clip sample count {} exceeds custom limit {}",
-                            core.clip_sample_count, max_clips
-                        ),
-                    });
-                }
-                if let Some(max_ratio) = self.max_clip_ratio
-                    && report.clip_ratio > max_ratio
-                {
-                    findings.push(GateFinding {
-                        code: "excessive_clipping".to_string(),
-                        severity: GateFindingSeverity::Fail,
-                        metric: "clip_ratio".to_string(),
-                        actual: report.clip_ratio,
-                        limit: max_ratio,
-                        message: format!(
-                            "clip ratio {:.5} exceeds custom limit {:.5}",
-                            report.clip_ratio, max_ratio
-                        ),
-                    });
-                }
-                if let Some(max_peak) = self.max_true_peak_dbtp
-                    && report.true_peak_dbtp > max_peak
-                {
-                    findings.push(GateFinding {
-                        code: "true_peak_exceeded".to_string(),
-                        severity: GateFindingSeverity::Fail,
-                        metric: "true_peak_dbtp".to_string(),
-                        actual: report.true_peak_dbtp,
-                        limit: max_peak,
-                        message: format!(
-                            "true peak {:.2} dBTP exceeds custom limit {:.2} dBTP",
-                            report.true_peak_dbtp, max_peak
-                        ),
-                    });
-                }
-                if let Some(min_lufs) = self.min_integrated_lufs
-                    && report.integrated_lufs < min_lufs
-                {
-                    findings.push(GateFinding {
-                        code: "loudness_below_target".to_string(),
-                        severity: GateFindingSeverity::Fail,
-                        metric: "integrated_lufs".to_string(),
-                        actual: report.integrated_lufs,
-                        limit: min_lufs,
-                        message: format!(
-                            "integrated loudness {:.2} LUFS is below custom minimum {:.2} LUFS",
-                            report.integrated_lufs, min_lufs
-                        ),
-                    });
-                }
-                if let Some(max_lufs) = self.max_integrated_lufs
-                    && report.integrated_lufs > max_lufs
-                {
-                    findings.push(GateFinding {
-                        code: "loudness_too_hot".to_string(),
-                        severity: GateFindingSeverity::Fail,
-                        metric: "integrated_lufs".to_string(),
-                        actual: report.integrated_lufs,
-                        limit: max_lufs,
-                        message: format!(
-                            "integrated loudness {:.2} LUFS exceeds custom maximum {:.2} LUFS",
-                            report.integrated_lufs, max_lufs
-                        ),
-                    });
-                }
+            _ => {
+                self.evaluate_calibrated_profile(report, &calibrated, &mut findings);
             }
         }
 
@@ -419,25 +220,396 @@ impl AcousticGatePolicy {
             );
         }
 
-        let status = if findings
-            .iter()
-            .any(|f| f.severity == GateFindingSeverity::Fail)
-        {
-            GateVerdictStatus::Fail
-        } else if findings
-            .iter()
-            .any(|f| f.severity == GateFindingSeverity::Warning)
-        {
-            GateVerdictStatus::Warning
-        } else {
-            GateVerdictStatus::Pass
-        };
+        let status = derive_verdict_status(&findings);
 
         AcousticGateVerdict {
             status,
             profile: self.profile,
             findings,
         }
+    }
+
+    pub fn evaluate_with_baseline(
+        &self,
+        baseline: &DetailedAcousticReport,
+        candidate: &DetailedAcousticReport,
+    ) -> AcousticGateVerdict {
+        evaluate_with_baseline(self, baseline, candidate)
+    }
+
+    pub fn evaluate_with_baseline_and_context(
+        &self,
+        baseline: &DetailedAcousticReport,
+        candidate: &DetailedAcousticReport,
+        sparse_context: Option<SparseRegionContext>,
+        tolerance: BaselineRelativeTolerance,
+    ) -> AcousticGateVerdict {
+        evaluate_with_baseline_and_context(self, baseline, candidate, sparse_context, tolerance)
+    }
+
+    fn evaluate_calibrated_profile(
+        &self,
+        report: &DetailedAcousticReport,
+        calibrated: &crate::acoustic::calibration::CalibratedProfileThresholds,
+        findings: &mut Vec<GateFinding>,
+    ) {
+        let core = &report.core;
+        let profile_label = profile_name(self.profile);
+
+        if let Some(max_clips) = self.max_clip_sample_count {
+            if core.clip_sample_count > max_clips {
+                findings.push(GateFinding {
+                    code: "hard_clipping".to_string(),
+                    severity: GateFindingSeverity::Fail,
+                    metric: "clip_sample_count".to_string(),
+                    actual: core.clip_sample_count as f64,
+                    limit: max_clips as f64,
+                    message: format!(
+                        "clip sample count {} exceeds {profile_label} limit {}",
+                        core.clip_sample_count, max_clips
+                    ),
+                });
+            }
+        } else if let Some(fail_ratio) = self.max_clip_ratio.or(calibrated.fail_clip_ratio) {
+            if fail_ratio == 0.0 {
+                if core.clip_sample_count > 0 || report.clip_ratio > 0.0 {
+                    findings.push(GateFinding {
+                        code: "hard_clipping".to_string(),
+                        severity: GateFindingSeverity::Fail,
+                        metric: "clip_sample_count".to_string(),
+                        actual: core.clip_sample_count as f64,
+                        limit: 0.0,
+                        message: format!(
+                            "clip sample count {} exceeds {profile_label} zero-clipping limit",
+                            core.clip_sample_count
+                        ),
+                    });
+                }
+            } else if report.clip_ratio > fail_ratio {
+                let code = if self.profile == AcousticGateProfile::CleanMix {
+                    "hard_clipping"
+                } else {
+                    "excessive_clipping"
+                };
+                findings.push(GateFinding {
+                    code: code.to_string(),
+                    severity: GateFindingSeverity::Fail,
+                    metric: "clip_ratio".to_string(),
+                    actual: report.clip_ratio,
+                    limit: fail_ratio,
+                    message: format!(
+                        "clip ratio {:.5} exceeds {profile_label} limit {:.5}",
+                        report.clip_ratio, fail_ratio
+                    ),
+                });
+            } else if core.clip_sample_count > 0 || report.clip_ratio > 0.0 {
+                let warn_limit = calibrated.warn_clip_ratio.unwrap_or(0.0);
+                let code = if self.profile == AcousticGateProfile::LofiSaturated {
+                    "controlled_saturation_clipping"
+                } else {
+                    "clip_ratio_warning"
+                };
+                findings.push(GateFinding {
+                    code: code.to_string(),
+                    severity: GateFindingSeverity::Warning,
+                    metric: "clip_ratio".to_string(),
+                    actual: report.clip_ratio,
+                    limit: warn_limit,
+                    message: format!(
+                        "clip ratio {:.5} ({} samples) within {profile_label} soft tolerance {:.5}",
+                        report.clip_ratio, core.clip_sample_count, fail_ratio
+                    ),
+                });
+            }
+        }
+
+        let has_tier0_tp = findings.iter().any(|f| f.code == "tier0_extreme_true_peak");
+        if !has_tier0_tp {
+            let fail_peak = self.max_true_peak_dbtp.or(calibrated.fail_true_peak_dbtp);
+            let warn_peak = calibrated
+                .warn_true_peak_dbtp
+                .filter(|&w| fail_peak.is_none_or(|f| w < f));
+
+            if let Some(fail_limit) = fail_peak
+                && report.true_peak_dbtp > fail_limit
+            {
+                findings.push(GateFinding {
+                    code: "true_peak_exceeded".to_string(),
+                    severity: GateFindingSeverity::Fail,
+                    metric: "true_peak_dbtp".to_string(),
+                    actual: report.true_peak_dbtp,
+                    limit: fail_limit,
+                    message: format!(
+                        "true peak {:.2} dBTP exceeds {profile_label} limit {:.2} dBTP",
+                        report.true_peak_dbtp, fail_limit
+                    ),
+                });
+            } else if let Some(warn_limit) = warn_peak
+                && report.true_peak_dbtp > warn_limit
+            {
+                findings.push(GateFinding {
+                    code: "true_peak_headroom_warning".to_string(),
+                    severity: GateFindingSeverity::Warning,
+                    metric: "true_peak_dbtp".to_string(),
+                    actual: report.true_peak_dbtp,
+                    limit: warn_limit,
+                    message: format!(
+                        "true peak {:.2} dBTP exceeds {profile_label} soft headroom {:.2} dBTP",
+                        report.true_peak_dbtp, warn_limit
+                    ),
+                });
+            }
+        }
+
+        let min_lufs = self.min_integrated_lufs.or(calibrated.min_integrated_lufs);
+        let max_lufs = self.max_integrated_lufs.or(calibrated.max_integrated_lufs);
+
+        if let Some(max_limit) = max_lufs
+            && report.integrated_lufs > max_limit
+        {
+            findings.push(GateFinding {
+                code: "loudness_too_hot".to_string(),
+                severity: GateFindingSeverity::Fail,
+                metric: "integrated_lufs".to_string(),
+                actual: report.integrated_lufs,
+                limit: max_limit,
+                message: format!(
+                    "integrated loudness {:.2} LUFS exceeds {profile_label} ceiling {:.2} LUFS",
+                    report.integrated_lufs, max_limit
+                ),
+            });
+        } else if let Some(min_limit) = min_lufs
+            && report.integrated_lufs < min_limit
+        {
+            findings.push(GateFinding {
+                code: "loudness_below_target".to_string(),
+                severity: GateFindingSeverity::Warning,
+                metric: "integrated_lufs".to_string(),
+                actual: report.integrated_lufs,
+                limit: min_limit,
+                message: format!(
+                    "integrated loudness {:.2} LUFS is below {profile_label} target floor {:.2} LUFS",
+                    report.integrated_lufs, min_limit
+                ),
+            });
+        }
+    }
+
+    fn evaluate_legacy_saturated_profile(
+        &self,
+        report: &DetailedAcousticReport,
+        findings: &mut Vec<GateFinding>,
+    ) {
+        let core = &report.core;
+        let calibrated = calibrated_profile_thresholds(AcousticGateProfile::SaturatedSoundDesign);
+        let max_peak = self
+            .max_true_peak_dbtp
+            .or(calibrated.fail_true_peak_dbtp)
+            .unwrap_or(-0.1);
+        let warn_peak = calibrated.warn_true_peak_dbtp.unwrap_or(-1.0);
+        let max_clip_ratio = self
+            .max_clip_ratio
+            .or(calibrated.fail_clip_ratio)
+            .unwrap_or(0.005);
+        let min_lufs = self
+            .min_integrated_lufs
+            .or(calibrated.min_integrated_lufs)
+            .unwrap_or(-24.0);
+        let max_lufs = self
+            .max_integrated_lufs
+            .or(calibrated.max_integrated_lufs)
+            .unwrap_or(-3.0);
+
+        if report.clip_ratio > max_clip_ratio {
+            findings.push(GateFinding {
+                code: "excessive_clipping".to_string(),
+                severity: GateFindingSeverity::Fail,
+                metric: "clip_ratio".to_string(),
+                actual: report.clip_ratio,
+                limit: max_clip_ratio,
+                message: format!(
+                    "clip ratio {:.5} exceeds saturated_sound_design limit {:.5}",
+                    report.clip_ratio, max_clip_ratio
+                ),
+            });
+        } else if core.clip_sample_count > 0 {
+            findings.push(GateFinding {
+                code: "controlled_saturation_clipping".to_string(),
+                severity: GateFindingSeverity::Warning,
+                metric: "clip_sample_count".to_string(),
+                actual: core.clip_sample_count as f64,
+                limit: 0.0,
+                message: format!(
+                    "detected {} clipped samples within saturated_sound_design tolerance",
+                    core.clip_sample_count
+                ),
+            });
+        }
+
+        let has_tier0_tp = findings.iter().any(|f| f.code == "tier0_extreme_true_peak");
+        if !has_tier0_tp {
+            if report.true_peak_dbtp > max_peak {
+                findings.push(GateFinding {
+                    code: "true_peak_exceeded".to_string(),
+                    severity: GateFindingSeverity::Fail,
+                    metric: "true_peak_dbtp".to_string(),
+                    actual: report.true_peak_dbtp,
+                    limit: max_peak,
+                    message: format!(
+                        "true peak {:.2} dBTP exceeds saturated_sound_design limit {:.2} dBTP",
+                        report.true_peak_dbtp, max_peak
+                    ),
+                });
+            } else if report.true_peak_dbtp > warn_peak {
+                findings.push(GateFinding {
+                    code: "saturated_true_peak_headroom".to_string(),
+                    severity: GateFindingSeverity::Warning,
+                    metric: "true_peak_dbtp".to_string(),
+                    actual: report.true_peak_dbtp,
+                    limit: warn_peak,
+                    message: format!(
+                        "true peak {:.2} dBTP is hotter than clean_mix headroom {:.2} dBTP",
+                        report.true_peak_dbtp, warn_peak
+                    ),
+                });
+            }
+        }
+
+        if report.integrated_lufs > max_lufs {
+            findings.push(GateFinding {
+                code: "loudness_too_hot".to_string(),
+                severity: GateFindingSeverity::Fail,
+                metric: "integrated_lufs".to_string(),
+                actual: report.integrated_lufs,
+                limit: max_lufs,
+                message: format!(
+                    "integrated loudness {:.2} LUFS exceeds saturated_sound_design ceiling {:.2} LUFS",
+                    report.integrated_lufs, max_lufs
+                ),
+            });
+        } else if report.integrated_lufs > CLEAN_MIX_MAX_LUFS {
+            findings.push(GateFinding {
+                code: "saturated_loudness_hot".to_string(),
+                severity: GateFindingSeverity::Warning,
+                metric: "integrated_lufs".to_string(),
+                actual: report.integrated_lufs,
+                limit: CLEAN_MIX_MAX_LUFS,
+                message: format!(
+                    "integrated loudness {:.2} LUFS exceeds clean_mix ceiling {:.2} LUFS",
+                    report.integrated_lufs, CLEAN_MIX_MAX_LUFS
+                ),
+            });
+        } else if report.integrated_lufs < min_lufs {
+            findings.push(GateFinding {
+                code: "loudness_below_target".to_string(),
+                severity: GateFindingSeverity::Warning,
+                metric: "integrated_lufs".to_string(),
+                actual: report.integrated_lufs,
+                limit: min_lufs,
+                message: format!(
+                    "integrated loudness {:.2} LUFS is below target floor {:.2} LUFS",
+                    report.integrated_lufs, min_lufs
+                ),
+            });
+        }
+    }
+
+    fn evaluate_custom_profile(
+        &self,
+        report: &DetailedAcousticReport,
+        findings: &mut Vec<GateFinding>,
+    ) {
+        let core = &report.core;
+        if let Some(max_clips) = self.max_clip_sample_count
+            && core.clip_sample_count > max_clips
+        {
+            findings.push(GateFinding {
+                code: "hard_clipping".to_string(),
+                severity: GateFindingSeverity::Fail,
+                metric: "clip_sample_count".to_string(),
+                actual: core.clip_sample_count as f64,
+                limit: max_clips as f64,
+                message: format!(
+                    "clip sample count {} exceeds custom limit {}",
+                    core.clip_sample_count, max_clips
+                ),
+            });
+        }
+        if let Some(max_ratio) = self.max_clip_ratio
+            && report.clip_ratio > max_ratio
+        {
+            findings.push(GateFinding {
+                code: "excessive_clipping".to_string(),
+                severity: GateFindingSeverity::Fail,
+                metric: "clip_ratio".to_string(),
+                actual: report.clip_ratio,
+                limit: max_ratio,
+                message: format!(
+                    "clip ratio {:.5} exceeds custom limit {:.5}",
+                    report.clip_ratio, max_ratio
+                ),
+            });
+        }
+        let has_tier0_tp = findings.iter().any(|f| f.code == "tier0_extreme_true_peak");
+        if !has_tier0_tp
+            && let Some(max_peak) = self.max_true_peak_dbtp
+            && report.true_peak_dbtp > max_peak
+        {
+            findings.push(GateFinding {
+                code: "true_peak_exceeded".to_string(),
+                severity: GateFindingSeverity::Fail,
+                metric: "true_peak_dbtp".to_string(),
+                actual: report.true_peak_dbtp,
+                limit: max_peak,
+                message: format!(
+                    "true peak {:.2} dBTP exceeds custom limit {:.2} dBTP",
+                    report.true_peak_dbtp, max_peak
+                ),
+            });
+        }
+        if let Some(min_lufs) = self.min_integrated_lufs
+            && report.integrated_lufs < min_lufs
+        {
+            findings.push(GateFinding {
+                code: "loudness_below_target".to_string(),
+                severity: GateFindingSeverity::Fail,
+                metric: "integrated_lufs".to_string(),
+                actual: report.integrated_lufs,
+                limit: min_lufs,
+                message: format!(
+                    "integrated loudness {:.2} LUFS is below custom minimum {:.2} LUFS",
+                    report.integrated_lufs, min_lufs
+                ),
+            });
+        }
+        if let Some(max_lufs) = self.max_integrated_lufs
+            && report.integrated_lufs > max_lufs
+        {
+            findings.push(GateFinding {
+                code: "loudness_too_hot".to_string(),
+                severity: GateFindingSeverity::Fail,
+                metric: "integrated_lufs".to_string(),
+                actual: report.integrated_lufs,
+                limit: max_lufs,
+                message: format!(
+                    "integrated loudness {:.2} LUFS exceeds custom maximum {:.2} LUFS",
+                    report.integrated_lufs, max_lufs
+                ),
+            });
+        }
+    }
+}
+
+const fn profile_name(profile: AcousticGateProfile) -> &'static str {
+    match profile {
+        AcousticGateProfile::CleanMix => "clean_mix",
+        AcousticGateProfile::StreamingMaster => "streaming_master",
+        AcousticGateProfile::ClubEdmMaster => "club_edm_master",
+        AcousticGateProfile::LofiSaturated => "lofi_saturated",
+        AcousticGateProfile::AmbientCinematic => "ambient_cinematic",
+        AcousticGateProfile::SoloStemPercussion => "solo_stem_percussion",
+        AcousticGateProfile::SaturatedSoundDesign => "saturated_sound_design",
+        AcousticGateProfile::Custom => "custom",
     }
 }
 
