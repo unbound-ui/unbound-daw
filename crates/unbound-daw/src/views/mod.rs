@@ -19,6 +19,7 @@ pub mod dsp_curves;
 pub mod eq_dynamics_panel;
 pub mod file_dialog;
 pub mod folder_vca;
+pub mod foley_variation_panel_ui;
 pub mod freeze_panel;
 pub mod freeze_rollback;
 pub mod groove_pool;
