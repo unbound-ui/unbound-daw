@@ -1,5 +1,6 @@
 use crate::acoustic_drum_kit_dsp::AcousticDrumDspParams;
 use crate::channel_vocoder_talkbox_dsp::DspVocoderParams;
+use crate::expression_map_rt_dsp::{CrossfadeLaw, DynamicLayerConfig, ExpressionMapRtConfig};
 use crate::fx_delay_mod::{
     ChorusVoiceCount, DelayRoutingMode, DelaySyncMode, FeedbackPolarity, FlangerMode,
     InterpolationMode, MultiStagePhaser, MultiStagePhaserConfig, NoteDivision, PhaserStages,
@@ -35,6 +36,7 @@ use crate::nodes::dj_stem_studio::DjStemStudioProcessor;
 use crate::nodes::drum_designer::{DrumDesigner, DrumDesignerParams, DrumRoundRobinMode};
 use crate::nodes::drum_trigger_studio_adapter::DrumTriggerStudioNode;
 use crate::nodes::electric_piano_studio::ElectricPianoStudioProcessor;
+use crate::nodes::expression_map_studio_adapter::ExpressionMapStudioNode;
 use crate::nodes::fm_additive_studio::FmAdditiveStudioProcessor;
 use crate::nodes::fm_synth::{FmAlgorithm, SynthFm4, SynthFm4Params};
 use crate::nodes::granular::{GranularParams, GranularSynth, GranularWindowKind};
@@ -75,7 +77,8 @@ use crate::{
     NODE_KIND_FX_ANALOG_SATURATOR, NODE_KIND_FX_BROADCAST_LOUDNESS_QC,
     NODE_KIND_FX_CHANNEL_VOCODER_STUDIO, NODE_KIND_FX_CHORUS_ENSEMBLE, NODE_KIND_FX_COMPRESSOR,
     NODE_KIND_FX_CONTROL_ROOM_MONITOR, NODE_KIND_FX_CONTROL_SURFACE_TAKEOVER,
-    NODE_KIND_FX_DJ_STEM_STUDIO, NODE_KIND_FX_DRUM_TRIGGER_STUDIO, NODE_KIND_FX_GUITAR_TAB_STUDIO,
+    NODE_KIND_FX_DJ_STEM_STUDIO, NODE_KIND_FX_DRUM_TRIGGER_STUDIO,
+    NODE_KIND_FX_EXPRESSION_MAP_STUDIO, NODE_KIND_FX_GUITAR_TAB_STUDIO,
     NODE_KIND_FX_LOFI_BITCRUSHER, NODE_KIND_FX_MID_SIDE_EQ, NODE_KIND_FX_MULTI_PHASER,
     NODE_KIND_FX_MULTIBAND_COMP, NODE_KIND_FX_MULTIBAND_SATURATOR_STUDIO,
     NODE_KIND_FX_MULTITAP_BBD_MOD, NODE_KIND_FX_PARAMETRIC_EQ, NODE_KIND_FX_PITCH_CORRECT,
@@ -533,6 +536,9 @@ pub(super) fn build_node_processor(
             build_acoustic_drum_studio_node(node, sample_rate_hz)
         }
         NODE_KIND_FX_GUITAR_TAB_STUDIO => build_guitar_tab_studio_node(node, sample_rate_hz),
+        NODE_KIND_FX_EXPRESSION_MAP_STUDIO => {
+            build_expression_map_studio_node(node, sample_rate_hz)
+        }
         NODE_KIND_FX_DJ_STEM_STUDIO => {
             let mut processor =
                 NodeProcessor::DjStemStudio(Box::new(DjStemStudioProcessor::new(sample_rate_hz)));
@@ -1501,6 +1507,40 @@ fn build_guitar_tab_studio_node(
         sample_rate_hz,
         strum_params,
         articulation_params,
+        bypass,
+    )));
+    apply_float_and_bool_params(node, &mut processor);
+    Ok(processor)
+}
+
+fn build_expression_map_studio_node(
+    node: &PatchNode,
+    sample_rate_hz: f64,
+) -> Result<NodeProcessor, DspError> {
+    let crossfade_law = match param_enum(node, "crossfade_law", "equal_power")? {
+        "equal_power" => CrossfadeLaw::EqualPower,
+        "linear" => CrossfadeLaw::Linear,
+        _ => return Err(invalid_param(node, "crossfade_law")),
+    };
+    let layer_count = param_float(node, "dynamic_layers", 4.0)?
+        .round()
+        .clamp(1.0, 8.0) as usize;
+    let config = ExpressionMapRtConfig {
+        sample_rate_hz,
+        cc1_tau_ms: param_float(node, "cc1_tau_ms", 14.0)?,
+        cc11_tau_ms: param_float(node, "cc11_tau_ms", 14.0)?,
+        cc21_tau_ms: param_float(node, "cc21_tau_ms", 18.0)?,
+        layer_config: DynamicLayerConfig {
+            layer_count,
+            law: crossfade_law,
+            min_expression_gain: 0.0,
+            vibrato_depth_scale: 1.0,
+        },
+    };
+    let bypass = param_bool(node, "bypass", false)?;
+    let mut processor = NodeProcessor::ExpressionMapStudio(Box::new(ExpressionMapStudioNode::new(
+        sample_rate_hz,
+        config,
         bypass,
     )));
     apply_float_and_bool_params(node, &mut processor);

@@ -928,6 +928,15 @@ pub trait UiEngineBridge: Send {
         Ok(None)
     }
 
+    fn expression_map_studio_load(
+        &self,
+    ) -> Result<
+        Option<unbound_daw_core::expression_map_model::ExpressionMapsStudioState>,
+        BridgeError,
+    > {
+        Ok(None)
+    }
+
     fn guitar_tab_studio_commit(
         &mut self,
         _label: &str,
@@ -953,6 +962,36 @@ pub trait UiEngineBridge: Send {
     fn guitar_tab_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
         Err(BridgeError::InvalidParam(
             "当前桥接未启用吉他指板与六线谱工作台重做".to_string(),
+        ))
+    }
+
+    fn expression_map_studio_commit(
+        &mut self,
+        _label: &str,
+        _state: Option<unbound_daw_core::expression_map_model::ExpressionMapsStudioState>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用管弦乐演奏法映射工作室状态提交".to_string(),
+        ))
+    }
+
+    fn expression_map_studio_health_check(
+        &self,
+    ) -> unbound_daw_core::expression_map_studio_bridge::ExpressionMapExtensionHealth {
+        unbound_daw_core::expression_map_studio_bridge::expression_map_health_check(
+            &self.active_project(),
+        )
+    }
+
+    fn expression_map_studio_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用管弦乐演奏法映射工作室撤销".to_string(),
+        ))
+    }
+
+    fn expression_map_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用管弦乐演奏法映射工作室重做".to_string(),
         ))
     }
 }

@@ -274,6 +274,7 @@ pub mod drum_trigger_model;
 pub mod drum_trigger_studio_bridge;
 pub mod expression_map_compiler;
 pub mod expression_map_model;
+pub mod expression_map_studio_bridge;
 pub mod film_hitpoint_solver;
 pub mod granular_morph_studio_bridge;
 pub mod granular_wavetable_model;

@@ -416,6 +416,7 @@ pub struct WorkspaceViewState {
     pub guitar_tab_studio: guitar_tab_studio_ui::GuitarTabStudioWorkspaceState,
     pub control_room_studio: control_room_studio_ui::ControlRoomStudioWorkspaceState,
     pub sound_library_studio: sound_library_studio_ui::SoundLibraryStudioWorkspaceState,
+    pub expression_map_studio: expression_map_studio_ui::ExpressionMapStudioWorkspaceState,
     pub preset_browser: PresetBrowserUiState,
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
@@ -514,6 +515,8 @@ impl Default for WorkspaceViewState {
             control_room_studio: control_room_studio_ui::ControlRoomStudioWorkspaceState::default(),
             sound_library_studio:
                 sound_library_studio_ui::SoundLibraryStudioWorkspaceState::default(),
+            expression_map_studio:
+                expression_map_studio_ui::ExpressionMapStudioWorkspaceState::default(),
             preset_browser: PresetBrowserUiState::default(),
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
@@ -1585,6 +1588,22 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                         return;
                     }
 
+                    if ctx.workspace.layout.expression_map_studio_drawer_active {
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1600.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(960.0);
+                        let theme_id = crate::views::studio_theme::DawThemeId::from_theme_kind(
+                            ctx.app_state.theme,
+                        );
+                        let mut expmap_state = ctx.workspace.expression_map_studio.clone();
+                        expmap_state.set_theme(theme_id);
+                        expression_map_studio_ui::build_expression_map_studio_view(
+                            &expmap_state,
+                            unbound_app::prelude::Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     match active_group {
                         BottomDrawerGroup::Arrangement => {
                             if ctx.workspace.layout.expr_drawer_active {
@@ -1920,6 +1939,7 @@ pub mod drum_trigger_mixer_ui;
 pub mod drum_trigger_studio_ui;
 pub mod drum_trigger_waveform_ui;
 pub mod expression_map_matrix_ui;
+pub mod expression_map_studio_ui;
 pub mod film_timeline_ruler_ui;
 pub mod guitar_fretboard_canvas_ui;
 pub mod guitar_tab_studio_ui;

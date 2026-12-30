@@ -976,6 +976,37 @@ impl UiEngineBridge for ShellEngineBridge {
     fn guitar_tab_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
         self.guitar_tab_studio_redo_impl()
     }
+
+    fn expression_map_studio_load(
+        &self,
+    ) -> Result<
+        Option<unbound_daw_core::expression_map_model::ExpressionMapsStudioState>,
+        BridgeError,
+    > {
+        self.expression_map_studio_load_impl()
+    }
+
+    fn expression_map_studio_commit(
+        &mut self,
+        label: &str,
+        state: Option<unbound_daw_core::expression_map_model::ExpressionMapsStudioState>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.expression_map_studio_commit_impl(label, state)
+    }
+
+    fn expression_map_studio_health_check(
+        &self,
+    ) -> unbound_daw_core::expression_map_studio_bridge::ExpressionMapExtensionHealth {
+        self.expression_map_studio_health_check_impl()
+    }
+
+    fn expression_map_studio_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.expression_map_studio_undo_impl()
+    }
+
+    fn expression_map_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.expression_map_studio_redo_impl()
+    }
 }
 
 impl ShellEngineBridge {

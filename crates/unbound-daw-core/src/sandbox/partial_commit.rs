@@ -70,6 +70,7 @@ impl DependencyTracker {
             | Command::SetGuitarTabStudioState { .. }
             | Command::SetControlRoomState { .. }
             | Command::SetSoundLibraryState { .. }
+            | Command::SetExpressionMapStudioState { .. }
             | Command::SetTimebase { .. }
             | Command::SetLoopRegion { .. }
             | Command::ApplyTempoWriteOp { .. }
@@ -790,6 +791,7 @@ pub(crate) fn command_primary_track_id(command: &Command) -> Option<TrackId> {
         | Command::SetGuitarTabStudioState { .. }
         | Command::SetControlRoomState { .. }
         | Command::SetSoundLibraryState { .. }
+        | Command::SetExpressionMapStudioState { .. }
         | Command::SetTimebase { .. }
         | Command::SetLoopRegion { .. }
         | Command::AddBus { .. }
@@ -963,6 +965,9 @@ fn command_summary(command: &Command) -> String {
         Command::SetGuitarTabStudioState { .. } => "set_guitar_tab_studio_state".to_string(),
         Command::SetControlRoomState { .. } => "set_control_room_state".to_string(),
         Command::SetSoundLibraryState { .. } => "set_sound_library_state".to_string(),
+        Command::SetExpressionMapStudioState { .. } => {
+            "set_expression_map_studio_state".to_string()
+        }
         Command::SetTimebase { .. } => "set_timebase".to_string(),
         Command::SetLoopRegion { .. } => "set_loop_region".to_string(),
         Command::AddTrack { track_id, .. } => format!("add_track({})", track_id.get()),

@@ -1,0 +1,132 @@
+use unbound_daw_core::patch::{NodeKindId, PortDirection, PortKind, PortSpec};
+
+use super::{
+    DspNodeDescriptor, NODE_KIND_FX_EXPRESSION_MAP_STUDIO, NodeCategory, PORT_AUDIO_IN,
+    PORT_AUDIO_OUT, ParamCurve, ParamUnit, bool_meta, enum_meta, float_meta, port,
+};
+
+fn fx_ports() -> Option<Vec<PortSpec>> {
+    Some(vec![
+        port(PORT_AUDIO_IN, PortKind::Audio, PortDirection::Input)?,
+        port(PORT_AUDIO_OUT, PortKind::Audio, PortDirection::Output)?,
+    ])
+}
+
+pub(super) fn build_expression_map_studio_descriptor() -> Option<DspNodeDescriptor> {
+    Some(DspNodeDescriptor {
+        kind: NodeKindId::new(NODE_KIND_FX_EXPRESSION_MAP_STUDIO).ok()?,
+        display_name: "管弦乐演奏法映射工作室".to_owned(),
+        category: NodeCategory::Fx,
+        ports: fx_ports()?,
+        params: vec![
+            float_meta(
+                "cc1_tau_ms",
+                "动态调制平滑时间",
+                "平滑滤波",
+                0.5,
+                250.0,
+                14.0,
+                0.5,
+                ParamUnit::Ms,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "cc11_tau_ms",
+                "表情包络平滑时间",
+                "平滑滤波",
+                0.5,
+                250.0,
+                14.0,
+                0.5,
+                ParamUnit::Ms,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "cc21_tau_ms",
+                "颤音强度平滑时间",
+                "平滑滤波",
+                0.5,
+                250.0,
+                18.0,
+                0.5,
+                ParamUnit::Ms,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "cc1_target",
+                "动态层次目标值",
+                "动态控制",
+                0.0,
+                1.0,
+                0.72,
+                0.01,
+                ParamUnit::None,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "cc11_target",
+                "表情包络目标值",
+                "动态控制",
+                0.0,
+                1.0,
+                0.85,
+                0.01,
+                ParamUnit::None,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "cc21_target",
+                "颤音深度目标值",
+                "动态控制",
+                0.0,
+                1.0,
+                0.50,
+                0.01,
+                ParamUnit::None,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "active_channel",
+                "路由通道编号",
+                "映射路由",
+                0.0,
+                15.0,
+                0.0,
+                1.0,
+                ParamUnit::None,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "dynamic_layers",
+                "动态交叉淡化层数",
+                "动态分层",
+                1.0,
+                8.0,
+                4.0,
+                1.0,
+                ParamUnit::None,
+                ParamCurve::Linear,
+            )?,
+            enum_meta(
+                "crossfade_law",
+                "交叉淡化律",
+                "动态分层",
+                &["equal_power", "linear"],
+                "equal_power",
+            )?,
+            float_meta(
+                "dynamic_gain_depth",
+                "动态增益调制深度",
+                "输出增益",
+                0.0,
+                1.0,
+                1.0,
+                0.01,
+                ParamUnit::None,
+                ParamCurve::Linear,
+            )?,
+            bool_meta("lookahead_enabled", "预读取补偿开关", "映射路由", true)?,
+            bool_meta("bypass", "旁通开关", "全局", false)?,
+        ],
+    })
+}

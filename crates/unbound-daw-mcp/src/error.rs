@@ -313,6 +313,7 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         BusError::InvalidGuitarTabStudioState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
         BusError::InvalidControlRoomState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
         BusError::InvalidSoundLibraryState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
+        BusError::InvalidExpressionMapStudioState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
     }
 }
 
@@ -386,6 +387,7 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         BusError::InvalidGuitarTabStudioState(_) => "invalid_guitar_tab_studio_state",
         BusError::InvalidControlRoomState(_) => "invalid_control_room_state",
         BusError::InvalidSoundLibraryState(_) => "invalid_sound_library_state",
+        BusError::InvalidExpressionMapStudioState(_) => "invalid_expression_map_studio_state",
     }
 }
 
