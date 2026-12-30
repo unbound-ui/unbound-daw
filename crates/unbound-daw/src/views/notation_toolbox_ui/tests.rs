@@ -1,7 +1,11 @@
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use unbound_ui::math::Vec2;
+use unbound_app::prelude::{
+    AppContext, AppEvent, Application, DirtyFlags, EventOutcome, ViewBuilder,
+};
+use unbound_app::testing::OffscreenTestHarness;
+use unbound_ui::math::{Rect, Vec2};
 
 use crate::views::notation_toolbox_ui::copy::UI_COPY_CATALOG;
 use crate::views::notation_toolbox_ui::guitar_chord_db::{
@@ -17,7 +21,8 @@ use crate::views::notation_toolbox_ui::state::{
 use crate::views::notation_toolbox_ui::symbol_palette::{SYMBOL_CATALOG, symbols_in_category};
 use crate::views::notation_toolbox_ui::theme_map::NotationToolboxPalette;
 use crate::views::notation_toolbox_ui::{
-    MAX_TOOLBOX_DRAW2D_COMMANDS, handle_toolbox_click, handle_toolbox_hover,
+    KEY_NOTATION_TOOLBOX_CANVAS, KEY_NOTATION_TOOLBOX_ROOT, MAX_TOOLBOX_DRAW2D_COMMANDS,
+    build_notation_toolbox_panel, handle_toolbox_click, handle_toolbox_hover,
     render_notation_toolbox_frame,
 };
 use crate::views::studio_theme::contrast::contrast_ratio;
@@ -439,4 +444,116 @@ fn symbol_palette_and_export_preview_interactions() {
             if cfg.page_size == ExportPageSize::Letter
                 && cfg.template == ExportTemplateKind::DualStaffJianpu
     ));
+}
+
+struct NotationToolboxTestApp {
+    state: NotationToolboxState,
+    width: f32,
+    height: f32,
+}
+
+impl NotationToolboxTestApp {
+    fn new(theme_id: DawThemeId, width: f32, height: f32) -> Self {
+        Self {
+            state: NotationToolboxState::full_load_sample(theme_id),
+            width,
+            height,
+        }
+    }
+}
+
+impl Application for NotationToolboxTestApp {
+    type State = NotationToolboxState;
+
+    fn init(&mut self, _ctx: &mut AppContext) -> Self::State {
+        self.state.clone()
+    }
+
+    fn reduce(
+        &mut self,
+        _state: &mut Self::State,
+        _event: AppEvent,
+        _ctx: &mut AppContext,
+    ) -> EventOutcome {
+        EventOutcome::new(DirtyFlags::NONE)
+    }
+
+    fn view(&mut self, state: &Self::State, builder: &mut ViewBuilder<'_>) {
+        build_notation_toolbox_panel(state, self.width, self.height, builder);
+    }
+}
+
+#[test]
+fn notation_toolbox_offscreen_render_dark_light_two_viewports_and_capture() {
+    let capture_dir = std::env::var_os("NOTATION_TOOLBOX_CAPTURE_DIR").map(PathBuf::from);
+    if let Some(dir) = &capture_dir {
+        std::fs::create_dir_all(dir).expect("create capture dir");
+    }
+
+    let cases = [
+        (
+            "notation_toolbox_dark_1280x800",
+            DawThemeId::Dark,
+            1280u32,
+            800u32,
+        ),
+        (
+            "notation_toolbox_light_1280x800",
+            DawThemeId::Light,
+            1280u32,
+            800u32,
+        ),
+        (
+            "notation_toolbox_dark_1024x720",
+            DawThemeId::Dark,
+            1024u32,
+            720u32,
+        ),
+        (
+            "notation_toolbox_light_1024x720",
+            DawThemeId::Light,
+            1024u32,
+            720u32,
+        ),
+    ];
+
+    let mut rendered_1280 = Vec::new();
+    for (name, theme_id, width, height) in cases {
+        let app = NotationToolboxTestApp::new(theme_id, width as f32, height as f32);
+        let Ok(mut harness) = OffscreenTestHarness::try_new(app, width, height) else {
+            return;
+        };
+        harness.runtime_mut().set_theme(theme_id.theme_kind());
+        let img = harness
+            .render_frame(0.0)
+            .expect("render notation toolbox frame");
+
+        let full_rect = Rect::new(0.0, 0.0, width as f32, height as f32);
+        assert!(
+            harness
+                .runtime_mut()
+                .widget_rect(KEY_NOTATION_TOOLBOX_ROOT)
+                .is_some()
+        );
+        assert!(
+            harness
+                .runtime_mut()
+                .widget_rect(KEY_NOTATION_TOOLBOX_CANVAS)
+                .is_some()
+        );
+        assert!(!img.region_is_uniform(full_rect));
+
+        if let Some(dir) = &capture_dir {
+            let png_path = dir.join(format!("{name}.png"));
+            img.save_png(&png_path).expect("save notation toolbox png");
+        }
+        if width == 1280 {
+            rendered_1280.push(img);
+        }
+    }
+
+    if rendered_1280.len() == 2 {
+        let full_rect = Rect::new(0.0, 0.0, 1280.0, 800.0);
+        assert!(rendered_1280[0].diff_region_ratio(&rendered_1280[1], full_rect, 4) > 0.15);
+    }
 }
