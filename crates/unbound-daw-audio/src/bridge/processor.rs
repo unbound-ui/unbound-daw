@@ -386,6 +386,11 @@ impl AudioRenderProcessor {
                         active.set_modular_macro(slot, value);
                     }
                 }
+                EngineCommand::UpdateSpatialReverbTail { params } => {
+                    if let Some(active) = self.active_plan.as_deref_mut() {
+                        active.update_spatial_reverb_rt_params(params);
+                    }
+                }
             }
         }
 

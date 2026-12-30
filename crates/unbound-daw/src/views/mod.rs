@@ -398,6 +398,7 @@ pub struct WorkspaceViewState {
     pub content_browser: ContentBrowserViewState,
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
     pub modular_studio: modular_studio_view::ModularStudioState,
+    pub spatial_reverb_studio: spatial_reverb_studio_view::SpatialReverbStudioState,
     pub streaming_delivery: streaming_delivery::StreamingDeliveryWizardState,
     pub m6: crate::views::groove_pool::M6WorkspaceViewState,
     pub hardware_prefs: hardware_prefs::HardwarePrefsViewState,
@@ -465,6 +466,7 @@ impl Default for WorkspaceViewState {
             content_browser: ContentBrowserViewState::default(),
             perf_export_hud: perf_export_hud::PerfExportHudState::default(),
             modular_studio: modular_studio_view::ModularStudioState::default(),
+            spatial_reverb_studio: spatial_reverb_studio_view::SpatialReverbStudioState::default(),
             m6: crate::views::groove_pool::M6WorkspaceViewState::default(),
         }
     }
@@ -1048,6 +1050,28 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                             .or_else(|| track.clips.values().next())
                     });
 
+                    if ctx.workspace.layout.spatial_reverb_studio_drawer_active {
+                        let mut studio_state = ctx.workspace.spatial_reverb_studio.clone();
+                        let mapped_theme = match ctx.app_state.theme {
+                            ThemeKind::Dark => crate::views::studio_theme::ssot::DawThemeId::Dark,
+                            ThemeKind::Light => crate::views::studio_theme::ssot::DawThemeId::Light,
+                            ThemeKind::HighContrast => {
+                                crate::views::studio_theme::ssot::DawThemeId::HighContrast
+                            }
+                        };
+                        if studio_state.theme_id.theme_kind() != ctx.app_state.theme {
+                            studio_state.set_theme(mapped_theme);
+                        }
+                        let panel_w = (bottom_rect.size.x - 16.0).max(1288.0);
+                        let panel_h = (bottom_rect.size.y - 36.0).max(480.0);
+                        spatial_reverb_studio_view::build_spatial_reverb_studio_view(
+                            &studio_state,
+                            Vec2::new(panel_w, panel_h),
+                            bottom_slot,
+                        );
+                        return;
+                    }
+
                     if ctx.workspace.layout.modular_studio_drawer_active {
                         let mut studio_state = ctx.workspace.modular_studio.clone();
                         let mapped_theme = match ctx.app_state.theme {
@@ -1556,6 +1580,7 @@ pub mod rtpc_transition_panel_ui;
 pub mod session_clip_matrix_ui;
 pub mod session_launch_inspector_ui;
 pub mod spatial_dome_ui;
+pub mod spatial_reverb_studio_view;
 pub mod surround_matrix_ui;
 pub mod tape_console_studio_ui;
 pub mod tape_transport_deck_ui;

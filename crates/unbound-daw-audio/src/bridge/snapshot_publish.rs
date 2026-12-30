@@ -3,7 +3,7 @@ use unbound_daw_dsp::{BLOCK_FRAMES, BlockOutput, linear_to_dbfs};
 use super::AudioRenderProcessor;
 use crate::snapshot::{
     ChannelMeterSnapshot, EngineSnapshot, M6EngineTelemetry, MAX_METER_BUSES, MAX_METER_TRACKS,
-    ModularEngineTelemetry, TrackPerfSnapshot,
+    ModularEngineTelemetry, SpatialReverbEngineTelemetry, TrackPerfSnapshot,
 };
 
 impl AudioRenderProcessor {
@@ -72,10 +72,12 @@ impl AudioRenderProcessor {
         let mut track_perf_count = 0usize;
         let mut m6 = M6EngineTelemetry::initial();
         let mut modular = ModularEngineTelemetry::initial();
+        let mut spatial_reverb = SpatialReverbEngineTelemetry::initial();
 
         if let Some(active) = self.active_plan.as_deref() {
             m6 = active.m6_telemetry_snapshot();
             modular = active.modular_dsp_telemetry();
+            spatial_reverb = active.spatial_reverb_dsp_telemetry();
             frozen_bypass_track_count =
                 active.frozen_bypass_track_count().min(usize::from(u8::MAX)) as u8;
             active_track_dsp_nodes =
@@ -152,6 +154,7 @@ impl AudioRenderProcessor {
             track_perfs,
             m6,
             modular,
+            spatial_reverb,
         };
         self.active_voices = active_voices;
         self.last_snapshot = snapshot;

@@ -4,6 +4,7 @@ mod factory;
 mod m6_compile;
 mod modular_compile;
 mod runtime;
+mod spatial_reverb_compile;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -42,6 +43,10 @@ pub use runtime::{
     CompiledSend, CompiledTrack, MasterDcBlocker, MidiEventKind, ScheduledMidiEvent,
     TrackLoadMetric, equal_power_pan_gains,
 };
+pub use spatial_reverb_compile::{
+    CompiledSpatialReverbState, MAX_SPATIAL_REVERB_IR_PARTITIONS, SpatialReverbDspTelemetry,
+    SpatialReverbRtParams, map_core_early_to_dsp, map_core_partitions_to_dsp, map_core_tail_to_dsp,
+};
 
 #[derive(Debug, Clone)]
 pub struct CompiledRenderPlan {
@@ -61,6 +66,7 @@ pub struct CompiledRenderPlan {
     pub(crate) use_group_bus_fast_path: bool,
     pub(crate) m6: CompiledM6State,
     pub(crate) modular: CompiledModularState,
+    pub(crate) spatial_reverb: CompiledSpatialReverbState,
 }
 
 impl CompiledRenderPlan {
@@ -182,6 +188,7 @@ impl CompiledRenderPlan {
             &mut resampled_cache,
         )?;
         let modular = CompiledModularState::compile(project, sample_rate, seed);
+        let spatial_reverb = CompiledSpatialReverbState::compile(project, sample_rate, seed);
         let use_group_bus_fast_path = group_bus_adapter.is_some()
             && !buses.is_empty()
             && tracks.iter().all(|t| t.sends.is_empty())
@@ -215,6 +222,7 @@ impl CompiledRenderPlan {
             use_group_bus_fast_path,
             m6,
             modular,
+            spatial_reverb,
         })
     }
 
@@ -670,5 +678,21 @@ impl CompiledRenderPlan {
 
     pub fn modular_state_mut(&mut self) -> &mut CompiledModularState {
         &mut self.modular
+    }
+
+    pub fn update_spatial_reverb_rt_params(&mut self, params: SpatialReverbRtParams) {
+        self.spatial_reverb.update_rt_params(params);
+    }
+
+    pub fn spatial_reverb_dsp_telemetry(&self) -> SpatialReverbDspTelemetry {
+        self.spatial_reverb.dsp_telemetry()
+    }
+
+    pub fn spatial_reverb_state(&self) -> &CompiledSpatialReverbState {
+        &self.spatial_reverb
+    }
+
+    pub fn spatial_reverb_state_mut(&mut self) -> &mut CompiledSpatialReverbState {
+        &mut self.spatial_reverb
     }
 }

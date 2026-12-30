@@ -198,6 +198,12 @@ pub enum WorkspaceAction {
     ModularPatchbayIntent(crate::views::modular_patchbay_canvas_ui::ModularPatchbayIntent),
     ModularMacroBrowserAction(crate::views::modular_macro_browser_ui::ModularMacroBrowserAction),
     ModularCommitPatch,
+    SelectSpatialReverbStudioTab,
+    SpatialReverbFloorplanIntent(
+        crate::views::acoustic_room_floorplan_ui::AcousticRoomFloorplanIntent,
+    ),
+    SpatialReverbConsoleAction(crate::views::reverb_decay_console_ui::ReverbDecayConsoleAction),
+    SpatialReverbCommitState,
     SelectM6DrawerTab(crate::views::groove_pool::M6DrawerTab),
     ToggleWorkspaceViewMode,
     LoadM3Preset(String),

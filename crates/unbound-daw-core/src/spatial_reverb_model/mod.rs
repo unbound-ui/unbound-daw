@@ -1,4 +1,5 @@
 pub mod error;
+pub mod extension;
 pub mod materials;
 pub mod params;
 pub mod persistence;
@@ -9,6 +10,14 @@ pub mod room;
 mod tests;
 
 pub use error::SpatialReverbModelError;
+pub use extension::{
+    SPATIAL_REVERB_ISOLATED_SIBLING_KEYS, SpatialReverbExtensionDescriptor,
+    SpatialReverbExtensionHealth, SpatialReverbIrPackage, convert_early_to_ir_synth,
+    convert_placement_to_ir_synth, convert_room_to_ir_synth, convert_tail_to_ir_synth,
+    load_project_spatial_reverb_optional, spatial_reverb_extension_descriptor,
+    spatial_reverb_health_check, store_project_spatial_reverb_optional,
+    synthesize_spatial_reverb_ir_package,
+};
 pub use materials::{
     ABSORPTION_BAND_FREQS_HZ, MAX_ABSORPTION_COEFF, MAX_SCATTERING_COEFF, MIN_ABSORPTION_COEFF,
     MIN_SCATTERING_COEFF, WALL_FACE_COUNT, WallFace, WallMaterialPreset, WallMaterialSpec,

@@ -83,6 +83,18 @@ impl DawApp {
                 self.handle_modular_macro_browser_action(state, action)
             }
             WorkspaceAction::ModularCommitPatch => self.handle_modular_commit_patch(state),
+            WorkspaceAction::SelectSpatialReverbStudioTab => {
+                self.select_spatial_reverb_studio_tab()
+            }
+            WorkspaceAction::SpatialReverbFloorplanIntent(intent) => {
+                self.handle_spatial_reverb_floorplan_intent(state, intent)
+            }
+            WorkspaceAction::SpatialReverbConsoleAction(action) => {
+                self.handle_spatial_reverb_console_action(state, action)
+            }
+            WorkspaceAction::SpatialReverbCommitState => {
+                self.handle_spatial_reverb_commit_state(state)
+            }
             WorkspaceAction::SelectM6DrawerTab(tab) => self.select_m6_drawer_tab(state, tab),
             WorkspaceAction::ToggleWorkspaceViewMode => self.toggle_workspace_view_mode(state),
             WorkspaceAction::LoadM3Preset(preset_id) => {

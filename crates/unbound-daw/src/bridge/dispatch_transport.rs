@@ -851,6 +851,40 @@ impl UiEngineBridge for ShellEngineBridge {
     ) -> unbound_daw_core::modular_patch_graph::ModularExtensionHealth {
         self.modular_health_check_impl()
     }
+
+    fn spatial_reverb_load(
+        &self,
+    ) -> Result<
+        Option<unbound_daw_core::spatial_reverb_model::SpatialReverbProjectState>,
+        BridgeError,
+    > {
+        self.spatial_reverb_load_impl()
+    }
+
+    fn spatial_reverb_commit(
+        &mut self,
+        label: &str,
+        state: Option<unbound_daw_core::spatial_reverb_model::SpatialReverbProjectState>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.spatial_reverb_commit_impl(label, state)
+    }
+
+    fn spatial_reverb_update_tail_rt(
+        &mut self,
+        params: unbound_daw_dsp::SpatialReverbRtParams,
+    ) -> Result<unbound_daw_audio::SpatialReverbEngineTelemetry, BridgeError> {
+        self.spatial_reverb_update_tail_rt_impl(params)
+    }
+
+    fn spatial_reverb_telemetry(&mut self) -> unbound_daw_audio::SpatialReverbEngineTelemetry {
+        self.spatial_reverb_telemetry_impl()
+    }
+
+    fn spatial_reverb_health_check(
+        &self,
+    ) -> unbound_daw_core::spatial_reverb_model::SpatialReverbExtensionHealth {
+        self.spatial_reverb_health_check_impl()
+    }
 }
 
 impl ShellEngineBridge {
