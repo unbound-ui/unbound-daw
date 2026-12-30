@@ -281,11 +281,12 @@ fn all_four_themes_wcag_contrast_audit() {
 
 #[test]
 fn full_load_primitive_budget_four_themes_dual_res() {
-    assert!(
+    const _: () = assert!(
         EUCLIDEAN_WHEEL_BUDGET_REFERENCE + MARKOV_LSYSTEM_STUDIO_MAX_PRIMITIVES
             <= POLYRHYTHM_STUDIO_COMBINED_MAX_PRIMITIVES
     );
-    assert!(POLYRHYTHM_STUDIO_COMBINED_MAX_PRIMITIVES <= POLYRHYTHM_STUDIO_FRAME_CEILING);
+    const _: () =
+        assert!(POLYRHYTHM_STUDIO_COMBINED_MAX_PRIMITIVES <= POLYRHYTHM_STUDIO_FRAME_CEILING);
 
     for theme_id in DawThemeId::ALL {
         let theme = StudioThemeTokens::for_theme(theme_id);
@@ -374,9 +375,7 @@ fn markov_matrix_drag_weight_and_row_normalization() {
     apply_markov_lsystem_action(&mut state, &MarkovLSystemAction::NormalizeMatrixRow(1));
     assert!((state.row_weight_sum(1) - 1.0).abs() < 1e-5);
 
-    for col in 0..MAX_MARKOV_STATES {
-        state.matrix_weights[3][col] = 0.0;
-    }
+    state.matrix_weights[3].fill(0.0);
     apply_markov_lsystem_action(&mut state, &MarkovLSystemAction::NormalizeAllMatrixRows);
     assert!((state.row_weight_sum(3) - 1.0).abs() < 1e-5);
     assert!((state.matrix_weight(3, 0) - 1.0 / MAX_MARKOV_STATES as f32).abs() < 1e-5);

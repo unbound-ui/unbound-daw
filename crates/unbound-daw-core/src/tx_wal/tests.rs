@@ -239,7 +239,7 @@ fn build_random_transaction(
 
     Transaction {
         id: tx_id,
-        actor: if step % 2 == 0 {
+        actor: if step.is_multiple_of(2) {
             Actor::Human
         } else {
             Actor::Agent

@@ -107,7 +107,7 @@ pub fn step_grid_background_color(is_dark: bool) -> Draw2dColor {
 }
 
 pub fn step_beat_group_fill_color(beat_group: usize, is_dark: bool) -> Draw2dColor {
-    let even_group = beat_group % 2 == 0;
+    let even_group = beat_group.is_multiple_of(2);
     if is_dark {
         if even_group {
             Draw2dColor::Rgba([30, 41, 59, 255])

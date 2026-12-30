@@ -373,8 +373,12 @@ fn interactive_hit_testing_and_state_transitions() {
     apply_vocal_pitch_blob_action(&mut state, &sib_actions[0]);
     assert!(!state.show_sibilance_zones);
 
-    for voice in 0..VOCAL_BLOB_CANVAS_VOICE_LAYERS {
-        let rect = layout.voice_focus_rects[voice];
+    for (voice, &rect) in layout
+        .voice_focus_rects
+        .iter()
+        .enumerate()
+        .take(VOCAL_BLOB_CANVAS_VOICE_LAYERS)
+    {
         let pt = Vec2::new(rect.origin.x + 10.0, rect.origin.y + 10.0);
         let v_actions = handle_vocal_pitch_blob_pointer(&state, viewport, pt, PointerPhase::Down);
         assert_eq!(

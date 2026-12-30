@@ -96,7 +96,8 @@ fn center_of(rect: Rect) -> (f32, f32) {
 
 #[test]
 fn primitive_count_within_1050_all_themes() {
-    assert!(1300 + W5_MAX_PRIMITIVES <= W4_W5_COMBINED_BUDGET && W4_W5_COMBINED_BUDGET <= 2400);
+    const _: () =
+        assert!(1300 + W5_MAX_PRIMITIVES <= W4_W5_COMBINED_BUDGET && W4_W5_COMBINED_BUDGET <= 2400);
 
     let viewports = [(1280.0_f32, 420.0_f32), (1024.0_f32, 380.0_f32)];
     let state = SaturatorConsoleViewState::full_load_showcase();
@@ -359,8 +360,8 @@ fn knob_drag_double_click_reset_and_preset_ab_interaction() {
     apply_saturator_console_action(&mut state, SaturatorConsoleAction::ToggleAutoLevelComp);
     assert!(!state.auto_level_comp);
 
-    for band_idx in 0..CONSOLE_BAND_COUNT {
-        let (x, y) = center_of(layout.band_tabs[band_idx]);
+    for (band_idx, &tab) in layout.band_tabs.iter().enumerate().take(CONSOLE_BAND_COUNT) {
+        let (x, y) = center_of(tab);
         assert_eq!(
             hit_test_saturator_console(&state, viewport, x, y),
             Some(SaturatorConsoleAction::SelectBand(band_idx as u8))
@@ -369,8 +370,8 @@ fn knob_drag_double_click_reset_and_preset_ab_interaction() {
     apply_saturator_console_action(&mut state, SaturatorConsoleAction::SelectBand(2));
     assert_eq!(state.selected_band, 2);
 
-    for order_idx in 0..3_usize {
-        let (x, y) = center_of(layout.adaa_btns[order_idx]);
+    for (order_idx, &btn) in layout.adaa_btns.iter().enumerate().take(3) {
+        let (x, y) = center_of(btn);
         assert_eq!(
             hit_test_saturator_console(&state, viewport, x, y),
             Some(SaturatorConsoleAction::SetAdaaOrder(2, order_idx as u8))
@@ -379,8 +380,13 @@ fn knob_drag_double_click_reset_and_preset_ab_interaction() {
     apply_saturator_console_action(&mut state, SaturatorConsoleAction::SetAdaaOrder(2, 0));
     assert_eq!(state.bands[2].adaa_order_index, 0);
 
-    for topo_idx in 0..CONSOLE_TOPOLOGY_COUNT {
-        let (x, y) = center_of(layout.topology_btns[topo_idx]);
+    for (topo_idx, &btn) in layout
+        .topology_btns
+        .iter()
+        .enumerate()
+        .take(CONSOLE_TOPOLOGY_COUNT)
+    {
+        let (x, y) = center_of(btn);
         assert_eq!(
             hit_test_saturator_console(&state, viewport, x, y),
             Some(SaturatorConsoleAction::SetTopology(2, topo_idx as u8))

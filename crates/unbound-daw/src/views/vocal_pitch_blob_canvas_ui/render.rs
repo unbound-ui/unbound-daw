@@ -647,7 +647,7 @@ fn push_piano_ruler_and_grid(
     let mut beat = 0_u32;
     while beat <= total_beats {
         let x = layout.beat_to_x(beat as f32, state.visible_beats);
-        let is_bar = beat % 4 == 0;
+        let is_bar = beat.is_multiple_of(4);
         cmds.push(Draw2dCommand::Line {
             start: Vec2::new(x, layout.canvas_plot_rect.origin.y),
             end: Vec2::new(
@@ -662,7 +662,7 @@ fn push_piano_ruler_and_grid(
             width: if is_bar { 1.1 } else { 0.6 },
             opacity: if is_bar { 0.72 } else { 0.35 },
         });
-        if beat < total_beats && beat % 2 == 0 {
+        if beat < total_beats && beat.is_multiple_of(2) {
             let label_x = (x + 4.0)
                 .min(layout.beat_ruler_rect.origin.x + layout.beat_ruler_rect.size.x - 42.0);
             cmds.push(Draw2dCommand::text(

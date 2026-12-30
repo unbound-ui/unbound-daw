@@ -273,7 +273,7 @@ fn vu_ballistics_iec_ansi_step_response() {
         "VU needle at 300ms should be 0 VU +- 0.5 dB, got {vu_at_300ms:.3}"
     );
     assert!(
-        peak_seen <= 0.8 && peak_seen >= 0.0,
+        (0.0..=0.8).contains(&peak_seen),
         "VU overshoot should be modest and non-divergent, peak={peak_seen:.3}"
     );
     assert!(

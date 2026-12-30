@@ -67,7 +67,7 @@ fn synthwave_trigger(track_index: usize, step: usize) -> StepTrigger {
             }
         }
         2 => {
-            if step % 2 == 0 {
+            if step.is_multiple_of(2) {
                 let vel = if step % 4 == 2 { 0.85 } else { 0.45 };
                 StepTrigger {
                     active: true,
@@ -85,7 +85,7 @@ fn synthwave_trigger(track_index: usize, step: usize) -> StepTrigger {
             StepTrigger {
                 active: true,
                 freq_hz: midi_to_hz(bar_root + octave_shift),
-                velocity: if step % 2 == 0 { 0.95 } else { 0.72 },
+                velocity: if step.is_multiple_of(2) { 0.95 } else { 0.72 },
             }
         }
         4 => {
@@ -112,7 +112,7 @@ fn synthwave_trigger(track_index: usize, step: usize) -> StepTrigger {
             }
         }
         6 => {
-            if step % 8 == 0 || step % 8 == 5 {
+            if step.is_multiple_of(8) || step % 8 == 5 {
                 const SHIMMER_NOTES: [u8; 4] = [81, 77, 84, 79];
                 StepTrigger {
                     active: true,
@@ -134,7 +134,7 @@ fn lofi_trigger(track_index: usize, step: usize) -> StepTrigger {
                 StepTrigger {
                     active: true,
                     freq_hz: 108.0,
-                    velocity: if step % 16 == 0 { 0.95 } else { 0.72 },
+                    velocity: if step.is_multiple_of(16) { 0.95 } else { 0.72 },
                 }
             } else {
                 INACTIVE
@@ -253,12 +253,12 @@ fn pop_trigger(track_index: usize, step: usize) -> StepTrigger {
             }
         }
         3 => {
-            if step % 2 == 0 {
+            if step.is_multiple_of(2) {
                 const POP_BASS: [u8; 4] = [36, 43, 45, 41];
                 StepTrigger {
                     active: true,
                     freq_hz: midi_to_hz(POP_BASS[(step / 8) % POP_BASS.len()]),
-                    velocity: if step % 4 == 0 { 0.95 } else { 0.68 },
+                    velocity: if step.is_multiple_of(4) { 0.95 } else { 0.68 },
                 }
             } else {
                 INACTIVE

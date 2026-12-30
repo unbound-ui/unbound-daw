@@ -471,7 +471,7 @@ jobs:
           changed = [c.strip() for c in changed if c.strip()]
 
           def glob_to_regex(pattern: str) -> re.Pattern:
-              p = pattern.strip().lstrip("./")
+              p = pattern.strip().removeprefix("./")
               out = ["^"]
               i, n = 0, len(p)
               while i < n:

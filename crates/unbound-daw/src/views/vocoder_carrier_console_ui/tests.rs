@@ -106,7 +106,8 @@ fn center_of(rect: Rect) -> (f32, f32) {
 
 #[test]
 fn primitive_count_within_1050_all_themes_and_combined_budget() {
-    assert!(1300 + W5_MAX_PRIMITIVES <= W4_W5_COMBINED_BUDGET && W4_W5_COMBINED_BUDGET <= 2400);
+    const _: () =
+        assert!(1300 + W5_MAX_PRIMITIVES <= W4_W5_COMBINED_BUDGET && W4_W5_COMBINED_BUDGET <= 2400);
 
     let viewports = [(1280.0_f32, 420.0_f32), (1024.0_f32, 380.0_f32)];
     let state = VocoderConsoleViewState::full_load_showcase();
@@ -335,8 +336,13 @@ fn hit_test_modes_carrier_knobs_and_preset_ab_actions() {
     let mut state = VocoderConsoleViewState::full_load_showcase();
     let layout = VocoderConsoleLayout::compute(viewport);
 
-    for cat_idx in 0..CONSOLE_CATEGORY_COUNT {
-        let (x, y) = center_of(layout.category_pills[cat_idx]);
+    for (cat_idx, &pill) in layout
+        .category_pills
+        .iter()
+        .enumerate()
+        .take(CONSOLE_CATEGORY_COUNT)
+    {
+        let (x, y) = center_of(pill);
         assert_eq!(
             hit_test_vocoder_console(&state, viewport, x, y),
             Some(VocoderConsoleAction::SelectCategory(cat_idx as u8))
@@ -378,8 +384,8 @@ fn hit_test_modes_carrier_knobs_and_preset_ab_actions() {
     apply_vocoder_console_action(&mut state, VocoderConsoleAction::CopyActiveSlotToOther);
     assert_eq!(state.active_ab_slot, 0);
 
-    for mode_idx in 0..CONSOLE_MODE_COUNT {
-        let (x, y) = center_of(layout.mode_btns[mode_idx]);
+    for (mode_idx, &btn) in layout.mode_btns.iter().enumerate().take(CONSOLE_MODE_COUNT) {
+        let (x, y) = center_of(btn);
         assert_eq!(
             hit_test_vocoder_console(&state, viewport, x, y),
             Some(VocoderConsoleAction::SetEngineMode(mode_idx as u8))
@@ -388,8 +394,13 @@ fn hit_test_modes_carrier_knobs_and_preset_ab_actions() {
     apply_vocoder_console_action(&mut state, VocoderConsoleAction::SetEngineMode(2));
     assert_eq!(state.active_mode_index, 2);
 
-    for band_idx in 0..CONSOLE_BAND_PRESET_COUNT {
-        let (x, y) = center_of(layout.band_btns[band_idx]);
+    for (band_idx, &btn) in layout
+        .band_btns
+        .iter()
+        .enumerate()
+        .take(CONSOLE_BAND_PRESET_COUNT)
+    {
+        let (x, y) = center_of(btn);
         assert_eq!(
             hit_test_vocoder_console(&state, viewport, x, y),
             Some(VocoderConsoleAction::SetBandCountPreset(band_idx as u8))
@@ -398,8 +409,13 @@ fn hit_test_modes_carrier_knobs_and_preset_ab_actions() {
     apply_vocoder_console_action(&mut state, VocoderConsoleAction::SetBandCountPreset(3));
     assert_eq!(state.active_band_preset_index, 3);
 
-    for carrier_idx in 0..CONSOLE_CARRIER_COUNT {
-        let (x, y) = center_of(layout.carrier_cards[carrier_idx]);
+    for (carrier_idx, &card) in layout
+        .carrier_cards
+        .iter()
+        .enumerate()
+        .take(CONSOLE_CARRIER_COUNT)
+    {
+        let (x, y) = center_of(card);
         assert_eq!(
             hit_test_vocoder_console(&state, viewport, x, y),
             Some(VocoderConsoleAction::SetCarrierSource(carrier_idx as u8))
@@ -408,8 +424,13 @@ fn hit_test_modes_carrier_knobs_and_preset_ab_actions() {
     apply_vocoder_console_action(&mut state, VocoderConsoleAction::SetCarrierSource(4));
     assert_eq!(state.active_carrier_index, 4);
 
-    for oct_idx in 0..CONSOLE_OCTAVE_COUNT {
-        let (x, y) = center_of(layout.octave_btns[oct_idx]);
+    for (oct_idx, &btn) in layout
+        .octave_btns
+        .iter()
+        .enumerate()
+        .take(CONSOLE_OCTAVE_COUNT)
+    {
+        let (x, y) = center_of(btn);
         assert_eq!(
             hit_test_vocoder_console(&state, viewport, x, y),
             Some(VocoderConsoleAction::SetCarrierOctave((oct_idx as i8) - 2))
@@ -427,8 +448,13 @@ fn hit_test_modes_carrier_knobs_and_preset_ab_actions() {
     apply_vocoder_console_action(&mut state, VocoderConsoleAction::ToggleChordHold);
     assert_eq!(state.chord_hold_enabled, !prev_chord);
 
-    for sib_idx in 0..CONSOLE_SIBILANCE_COUNT {
-        let (x, y) = center_of(layout.sibilance_btns[sib_idx]);
+    for (sib_idx, &btn) in layout
+        .sibilance_btns
+        .iter()
+        .enumerate()
+        .take(CONSOLE_SIBILANCE_COUNT)
+    {
+        let (x, y) = center_of(btn);
         assert_eq!(
             hit_test_vocoder_console(&state, viewport, x, y),
             Some(VocoderConsoleAction::SetSibilanceMode(sib_idx as u8))

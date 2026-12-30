@@ -402,11 +402,9 @@ fn perturb_params(
                     next.insert(key.to_string(), ParamValue::Enum(variants[idx].clone()));
                 }
             }
-            ParamSpec::Bool { .. } => {
-                if rng.next_unit() < radius * 0.35 {
-                    let cur = matches!(base.get(key), Some(ParamValue::Bool(true)));
-                    next.insert(key.to_string(), ParamValue::Bool(!cur));
-                }
+            ParamSpec::Bool { .. } if rng.next_unit() < radius * 0.35 => {
+                let cur = matches!(base.get(key), Some(ParamValue::Bool(true)));
+                next.insert(key.to_string(), ParamValue::Bool(!cur));
             }
             _ => {}
         }

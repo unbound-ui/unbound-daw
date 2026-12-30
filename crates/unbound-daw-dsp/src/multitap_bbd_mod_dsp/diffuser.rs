@@ -50,7 +50,7 @@ impl SchroederAllpass {
 fn nearest_odd_coprime(target: usize, offset: usize) -> usize {
     let base = target.max(3) | 1;
     let mut candidate = base + offset * 2;
-    while candidate % 3 == 0 || candidate % 5 == 0 {
+    while candidate.is_multiple_of(3) || candidate.is_multiple_of(5) {
         candidate += 2;
     }
     candidate

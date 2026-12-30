@@ -113,7 +113,7 @@ pub fn ms_to_tick_delta(ms: f64, bpm: f64) -> i64 {
 }
 
 pub fn swing_offset_ticks(step_index: usize, step_duration_ticks: u64, swing_amount: f32) -> i64 {
-    if step_index % 2 == 0 || !swing_amount.is_finite() {
+    if step_index.is_multiple_of(2) || !swing_amount.is_finite() {
         return 0;
     }
     let amt = swing_amount.clamp(0.0, 1.0) as f64;

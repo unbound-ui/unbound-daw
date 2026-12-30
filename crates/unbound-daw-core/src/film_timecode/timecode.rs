@@ -88,7 +88,7 @@ impl SmpteTimecode {
         }
         if self.rate.is_drop_frame()
             && self.seconds == 0
-            && self.minutes % 10 != 0
+            && !self.minutes.is_multiple_of(10)
             && self.frames < 2
         {
             return Err(FilmTimecodeError::DroppedFrame {

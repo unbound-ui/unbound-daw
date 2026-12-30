@@ -244,16 +244,20 @@ fn hit_test_detects_all_8_drum_pieces_and_mic_handles() {
     let bounds = Rect::new(0.0, 0.0, 1280.0, 720.0);
     let layout = AcousticDrumStageLayout::compute(bounds, &state);
 
-    for idx in 0..DRUM_PIECE_COUNT {
-        let piece = DrumPieceKind::ALL[idx];
-        let pt = layout.stage_layout.piece_centers[idx];
+    for (&piece, &pt) in DrumPieceKind::ALL
+        .iter()
+        .zip(layout.stage_layout.piece_centers.iter())
+        .take(DRUM_PIECE_COUNT)
+    {
         let hit = hit_test_acoustic_drum_stage(bounds, pt, &state);
         assert_eq!(hit, Some(AcousticDrumStageHit::DrumPiece(piece)));
     }
 
-    for idx in 0..MIC_HANDLE_COUNT {
-        let mic = MicHandleKind::ALL[idx];
-        let pt = layout.stage_layout.mic_centers[idx];
+    for (&mic, &pt) in MicHandleKind::ALL
+        .iter()
+        .zip(layout.stage_layout.mic_centers.iter())
+        .take(MIC_HANDLE_COUNT)
+    {
         let hit = hit_test_acoustic_drum_stage(bounds, pt, &state);
         assert_eq!(hit, Some(AcousticDrumStageHit::MicHandle(mic)));
     }

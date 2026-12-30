@@ -124,7 +124,7 @@ impl ConsoleMsegViewState {
         Self {
             enabled: true,
             loop_mode: ConsoleLoopMode::SustainLoop,
-            tempo_sync: channel_index % 2 == 0,
+            tempo_sync: channel_index.is_multiple_of(2),
             point_count: 6,
             loop_start_idx: 1,
             loop_end_idx: 4,
