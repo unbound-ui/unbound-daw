@@ -110,13 +110,17 @@ impl Application for FoleyVariationTestApp {
 
 #[test]
 fn build_view_renders_all_four_themes() {
+    let out_dir = std::env::var_os("FOLEY_W5_VISUAL_DIR").map(PathBuf::from);
+    if let Some(dir) = &out_dir {
+        fs::create_dir_all(dir).expect("create visual dir");
+    }
     let themes = [
-        DawThemeId::Dark,
-        DawThemeId::Light,
-        DawThemeId::WarmAnalog,
-        DawThemeId::HighContrast,
+        (DawThemeId::Dark, "dark"),
+        (DawThemeId::Light, "light"),
+        (DawThemeId::WarmAnalog, "warm-analog"),
+        (DawThemeId::HighContrast, "high-contrast"),
     ];
-    for theme in themes {
+    for (theme, slug) in themes {
         let state = make_max_load_state(theme);
         let stats = count_foley_variation_panel_primitives(&state, 560.0, 760.0);
         assert!(stats.total_primitives <= FOLEY_VARIATION_PANEL_MAX_PRIMITIVES);
@@ -127,6 +131,13 @@ fn build_view_renders_all_four_themes() {
         };
         if let Ok(mut harness) = OffscreenTestHarness::try_new(app, 560, 760) {
             harness.runtime_mut().set_theme(theme.theme_kind());
+            let img = harness.render_frame(0.0).expect("render offscreen frame");
+            let full_rect = unbound_app::prelude::Rect::new(0.0, 0.0, 560.0, 760.0);
+            assert!(!img.region_is_uniform(full_rect));
+            if let Some(dir) = &out_dir {
+                let png_path = dir.join(format!("foley-variation-panel-{slug}.png"));
+                img.save_png(&png_path).expect("save preview png");
+            }
         }
     }
 }
