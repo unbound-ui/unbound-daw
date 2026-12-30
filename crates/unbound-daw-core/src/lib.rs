@@ -289,6 +289,7 @@ pub mod vocal_harmony_model;
 pub mod vocal_voice_leading;
 
 pub mod analog_filterbank_model;
+pub mod analog_filterbank_planner;
 pub mod channel_vocoder_model;
 pub mod electric_piano_model;
 pub mod electric_piano_planner;
