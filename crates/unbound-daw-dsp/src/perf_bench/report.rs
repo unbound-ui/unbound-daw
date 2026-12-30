@@ -3,7 +3,7 @@ use std::fmt::Write;
 use serde::{Deserialize, Serialize};
 
 use super::fixtures::{StressProfile, SubsystemTrackCounts};
-use super::gate::{BenchGateVerdict, ParityMetrics};
+use super::gate::{BenchGateVerdict, BudgetTier, ParityMetrics};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HotspotCategory {
@@ -187,6 +187,156 @@ impl PerfBenchReport {
             out.push('}');
         }
         out.push_str("]}}");
+        out
+    }
+
+    pub fn to_markdown(&self) -> String {
+        let mut out = String::with_capacity(512);
+        let status = if self.gate.passed { "PASS" } else { "FAIL" };
+        let _ = writeln!(
+            out,
+            "### PerfBench `{}` ({} tracks, {} Hz / {}f x {} blocks)",
+            self.profile.as_str(),
+            self.track_count,
+            self.sample_rate_hz,
+            self.block_frames,
+            self.block_count
+        );
+        let _ = writeln!(out);
+        let _ = writeln!(
+            out,
+            "| Metric | Value |\n| --- | --- |\n| Status | {} |\n| p50 / p95 / p99 / max (us) | {:.2} / {:.2} / {:.2} / {:.2} |\n| RTF | {:.4} |\n| Peak / True Peak (dBFS / dBTP) | {:.2} / {:.2} |\n| NaN / Inf / Clips | {} / {} |\n| Parity max_abs / rms | {:.3e} / {:.3e} |",
+            status,
+            self.timings.p50_us,
+            self.timings.p95_us,
+            self.timings.p99_us,
+            self.timings.max_us,
+            self.timings.rtf,
+            self.acoustic.peak_dbfs,
+            self.acoustic.true_peak_dbtp,
+            self.acoustic.nan_inf_count,
+            self.acoustic.clip_sample_count,
+            self.parity.max_abs_diff,
+            self.parity.rms_diff,
+        );
+        out
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatrixScenarioEntry {
+    pub scenario_id: String,
+    pub title: String,
+    pub tier: BudgetTier,
+    pub report: PerfBenchReport,
+    pub kernel_offline_parity: Option<ParityMetrics>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PerfBenchMatrixReport {
+    pub schema_version: u32,
+    pub seed: u64,
+    pub all_passed: bool,
+    pub entries: Vec<MatrixScenarioEntry>,
+}
+
+impl PerfBenchMatrixReport {
+    pub fn from_entries(seed: u64, entries: Vec<MatrixScenarioEntry>) -> Self {
+        let all_passed = !entries.is_empty()
+            && entries.iter().all(|e| {
+                e.report.gate.passed && e.kernel_offline_parity.as_ref().is_none_or(|p| p.passed)
+            });
+        Self {
+            schema_version: 1,
+            seed,
+            all_passed,
+            entries,
+        }
+    }
+
+    pub fn to_deterministic_json(&self) -> String {
+        let mut out = String::with_capacity(4096);
+        let _ = write!(
+            out,
+            "{{\"schema_version\":{},\"seed\":{},\"all_passed\":{},\"entries\":[",
+            self.schema_version, self.seed, self.all_passed
+        );
+        for (idx, entry) in self.entries.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"scenario_id\":");
+            push_json_string(&mut out, &entry.scenario_id);
+            out.push_str(",\"title\":");
+            push_json_string(&mut out, &entry.title);
+            let _ = write!(
+                out,
+                ",\"tier\":\"{}\",\"kernel_offline_parity\":",
+                entry.tier.as_str()
+            );
+            if let Some(p) = &entry.kernel_offline_parity {
+                let _ = write!(
+                    out,
+                    "{{\"max_abs_diff\":{},\"rms_diff\":{},\"compared_frames\":{},\"passed\":{}}}",
+                    fmt_f64_scientific_or_fixed(p.max_abs_diff),
+                    fmt_f64_scientific_or_fixed(p.rms_diff),
+                    p.compared_frames,
+                    p.passed,
+                );
+            } else {
+                out.push_str("null");
+            }
+            let _ = write!(
+                out,
+                ",\"report\":{}}}",
+                entry.report.to_deterministic_json()
+            );
+        }
+        out.push_str("]}");
+        out
+    }
+
+    pub fn to_markdown(&self) -> String {
+        let mut out = String::with_capacity(1024);
+        let overall = if self.all_passed { "PASS" } else { "FAIL" };
+        let _ = writeln!(
+            out,
+            "## PerfBench Matrix Report (seed={}, status={})",
+            self.seed, overall
+        );
+        let _ = writeln!(out);
+        let _ = writeln!(
+            out,
+            "| Scenario | Tracks | SR / Block | p50 (us) | p95 (us) | p99 (us) | RTF | Peak (dBFS) | Parity max_abs | Status |"
+        );
+        let _ = writeln!(
+            out,
+            "| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
+        );
+        for entry in &self.entries {
+            let r = &entry.report;
+            let row_ok = r.gate.passed
+                && entry
+                    .kernel_offline_parity
+                    .as_ref()
+                    .is_none_or(|p| p.passed);
+            let status = if row_ok { "PASS" } else { "FAIL" };
+            let _ = writeln!(
+                out,
+                "| {} | {} | {} Hz / {}f | {:.2} | {:.2} | {:.2} | {:.4} | {:.2} | {:.3e} | {} |",
+                entry.scenario_id,
+                r.track_count,
+                r.sample_rate_hz,
+                r.block_frames,
+                r.timings.p50_us,
+                r.timings.p95_us,
+                r.timings.p99_us,
+                r.timings.rtf,
+                r.acoustic.peak_dbfs,
+                r.parity.max_abs_diff,
+                status,
+            );
+        }
         out
     }
 }
