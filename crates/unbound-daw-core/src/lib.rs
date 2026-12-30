@@ -240,4 +240,5 @@ pub use timebase::{
     SampleRange, SampleRate, Tick, TickDelta, TickDuration, TickRange, TimeSignature, Timebase,
     TimebaseError,
 };
+pub mod keymap_matrix;
 pub mod notation_layout;
