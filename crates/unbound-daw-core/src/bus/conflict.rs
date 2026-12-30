@@ -15,6 +15,13 @@ pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef>
                     path: Some("name".to_string()),
                 });
             }
+            Command::SetProjectArchiveMetadata { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "project".to_string(),
+                    entity_id: "project".to_string(),
+                    path: Some("archive_metadata".to_string()),
+                });
+            }
             Command::SetTimebase { .. } => {
                 set.insert(ConflictEntityRef {
                     entity_kind: "project".to_string(),

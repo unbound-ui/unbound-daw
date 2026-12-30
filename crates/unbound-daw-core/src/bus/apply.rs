@@ -5,6 +5,7 @@ use crate::freeze::TrackFreezeState;
 use crate::midi_record::TrackRecordArm;
 use crate::model::{BusTarget, MixerBus, Project, Track};
 use crate::patch::{NodeRegistry, PatchGraph};
+use crate::project_archive::store_project_archive_metadata;
 
 use super::apply_arrangement::apply_arrangement_command;
 use super::command::{Command, Transaction};
@@ -76,6 +77,10 @@ fn apply_command(
     match command {
         Command::RenameProject { name } => {
             project.name = name.clone();
+        }
+        Command::SetProjectArchiveMetadata { metadata } => {
+            store_project_archive_metadata(project, metadata)
+                .map_err(|err| BusError::InvalidProjectArchiveMetadata(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

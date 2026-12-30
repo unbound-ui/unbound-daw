@@ -3,6 +3,9 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use unbound_app::CapabilityError;
+use unbound_daw_core::arrangement::{ProposalKind, ProposalStatus};
+use unbound_daw_core::bus::BusError;
+use unbound_daw_core::id::ProjectRevision;
 use unbound_daw_core::timebase::{SampleRate, Tick, TickRange};
 use unbound_daw_dsp::RenderSeed;
 
@@ -16,7 +19,7 @@ use crate::ref_master_mix::profile::{
     RefAcousticProfile, extract_profile_from_pcm, load_stereo_wav, render_project_pcm,
 };
 use crate::ref_master_mix::report::{AcousticWeights, compare_profiles};
-use crate::service::McpSessionHost;
+use crate::service::{McpSessionHost, StoredProposal};
 use crate::tools::telemetry::DEFAULT_SAMPLE_RATE_HZ;
 use crate::tools::{ExecutionMode, parse_args};
 
@@ -102,6 +105,8 @@ struct RefMatchMasterMixArgs {
     optimize_tracks: bool,
     #[serde(default = "default_apply_mode")]
     apply_mode: String,
+    #[serde(default)]
+    expected_revision: Option<ProjectRevision>,
     #[serde(default)]
     mode: ExecutionMode,
 }
@@ -200,6 +205,7 @@ fn extract_from_source(
                 tick_range,
                 host.max_render_duration_secs(),
                 host.registry(),
+                host.audio_assets(),
             )?;
             extract_profile_from_pcm(&left, &right, sr)
         }
@@ -275,8 +281,34 @@ pub fn ref_match_master_mix(
     let tick_range = TickRange::new(Tick::new(args.start_tick), Tick::new(args.end_tick))
         .map_err(|err| McpError::invalid_field("tick_range", err.to_string()))?;
 
+    let base_revision = host.bus().revision();
+    if let Some(expected_revision) = args.expected_revision
+        && expected_revision != base_revision
+    {
+        return Err(McpError::BaseRevisionConflict {
+            expected: expected_revision,
+            actual: base_revision,
+        });
+    }
+
     let project = host.working_snapshot(args.mode);
+    if args.optimize_tracks
+        && let Some((&track_id, _)) = project
+            .tracks
+            .iter()
+            .find(|(_, track)| track.freeze_state.is_frozen())
+    {
+        return Err(McpError::Bus(BusError::TrackFrozenWriteProtected {
+            track_id,
+        }));
+    }
+
     let registry = host.registry().clone();
+    let audio_assets = host.audio_assets().clone();
+    let proposal_id = host.allocate_proposal_id()?;
+    let pending_proposals = host.pending_async_proposals_handle();
+    let apply_mode_requested = args.apply_mode.clone();
+    let reference_hash = target_profile.source_hash.clone();
     let opts = RefMatchOptions {
         tick_range,
         sample_rate,
@@ -296,13 +328,56 @@ pub fn ref_match_master_mix(
             let outcome = run_ref_master_mix_optimization(
                 &project,
                 &registry,
+                &audio_assets,
                 &target_profile,
                 &opts,
                 Some(&cancel),
                 Some(&progress),
             )
             .map_err(|err| CapabilityError::internal(err.to_string()))?;
-            serde_json::to_value(outcome).map_err(|err| CapabilityError::internal(err.to_string()))
+            if cancel.is_cancelled() {
+                return Err(CapabilityError::internal(
+                    "reference match optimization cancelled",
+                ));
+            }
+            let mut value = serde_json::to_value(&outcome)
+                .map_err(|err| CapabilityError::internal(err.to_string()))?;
+            if !outcome.proposed_commands.is_empty() {
+                let proposal = StoredProposal {
+                    id: proposal_id,
+                    kind: ProposalKind::Mastering,
+                    status: ProposalStatus::Draft,
+                    base_revision,
+                    reference_hash,
+                    tick_range,
+                    commands: outcome.proposed_commands,
+                    arrangement_diff: None,
+                    mastering_diff: None,
+                    preview_metrics: None,
+                    spectral_similarity_before: None,
+                    spectral_similarity_after: None,
+                    committed_revision: None,
+                };
+                pending_proposals
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push(proposal);
+                if let Some(obj) = value.as_object_mut() {
+                    obj.insert("proposal_id".to_string(), json!(proposal_id.get()));
+                    obj.insert("base_revision".to_string(), json!(base_revision.get()));
+                    obj.insert("applied_to_bus".to_string(), json!(false));
+                    obj.insert("commit_tool".to_string(), json!("daw_proposal_commit"));
+                    obj.insert(
+                        "commit_status".to_string(),
+                        json!(if apply_mode_requested == "commit" {
+                            "staged_for_proposal_commit"
+                        } else {
+                            "proposal_ready_for_review"
+                        }),
+                    );
+                }
+            }
+            Ok(value)
         })
         .map_err(|err| McpError::Internal(err.to_string()))?;
     serde_json::to_value(handle).map_err(McpError::Serde)
@@ -356,6 +431,7 @@ pub fn ref_compare_acoustic_report(
                 tick_range,
                 host.max_render_duration_secs(),
                 host.registry(),
+                host.audio_assets(),
             )?;
             extract_profile_from_pcm(&left, &right, sr)?
         }
@@ -414,6 +490,70 @@ fn source_input_schema() -> Value {
     })
 }
 
+fn ref_acoustic_profile_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+            "source_hash",
+            "sample_rate_hz",
+            "duration_secs",
+            "spectral_bands",
+            "spectral_tilt_db_per_oct",
+            "integrated_lufs",
+            "lufs_gated",
+            "true_peak_dbtp",
+            "lra_lu",
+            "crest_factor_db",
+            "rms_dbfs",
+            "peak_dbfs",
+            "stereo_correlation",
+            "mid_side_ratio_db",
+            "stereo_width",
+            "nan_inf_count",
+            "clip_sample_count"
+        ],
+        "properties": {
+            "source_hash": { "type": "string", "minLength": 1 },
+            "sample_rate_hz": { "type": "integer", "minimum": 8000 },
+            "duration_secs": { "type": "number", "exclusiveMinimum": 0.0 },
+            "spectral_bands": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "sub_bass_dbfs",
+                    "bass_dbfs",
+                    "low_mid_dbfs",
+                    "high_mid_dbfs",
+                    "presence_dbfs",
+                    "brilliance_dbfs"
+                ],
+                "properties": {
+                    "sub_bass_dbfs": { "type": "number" },
+                    "bass_dbfs": { "type": "number" },
+                    "low_mid_dbfs": { "type": "number" },
+                    "high_mid_dbfs": { "type": "number" },
+                    "presence_dbfs": { "type": "number" },
+                    "brilliance_dbfs": { "type": "number" }
+                }
+            },
+            "spectral_tilt_db_per_oct": { "type": "number" },
+            "integrated_lufs": { "type": "number" },
+            "lufs_gated": { "type": "boolean" },
+            "true_peak_dbtp": { "type": "number" },
+            "lra_lu": { "type": "number" },
+            "crest_factor_db": { "type": "number" },
+            "rms_dbfs": { "type": "number" },
+            "peak_dbfs": { "type": "number" },
+            "stereo_correlation": { "type": "number" },
+            "mid_side_ratio_db": { "type": "number" },
+            "stereo_width": { "type": "number" },
+            "nan_inf_count": { "type": "integer", "minimum": 0 },
+            "clip_sample_count": { "type": "integer", "minimum": 0 }
+        }
+    })
+}
+
 fn weights_schema() -> Value {
     json!({
         "type": "object",
@@ -452,7 +592,7 @@ pub fn ref_master_mix_tool_descriptors() -> Vec<ToolDescriptor> {
                 "additionalProperties": false,
                 "required": ["start_tick", "end_tick"],
                 "properties": {
-                    "target_profile": { "type": "object" },
+                    "target_profile": ref_acoustic_profile_schema(),
                     "reference_source": source_input_schema(),
                     "start_tick": { "type": "integer", "minimum": 0 },
                     "end_tick": { "type": "integer", "minimum": 1 },
@@ -464,6 +604,7 @@ pub fn ref_master_mix_tool_descriptors() -> Vec<ToolDescriptor> {
                     "weights": weights_schema(),
                     "optimize_tracks": { "type": "boolean" },
                     "apply_mode": { "type": "string", "enum": ["preview", "commit"] },
+                    "expected_revision": { "type": "integer", "minimum": 0 },
                     "mode": { "type": "string", "enum": ["commit", "preview"] }
                 }
             }),
@@ -476,8 +617,8 @@ pub fn ref_master_mix_tool_descriptors() -> Vec<ToolDescriptor> {
                 "additionalProperties": false,
                 "required": ["target_profile"],
                 "properties": {
-                    "target_profile": { "type": "object" },
-                    "current_profile": { "type": "object" },
+                    "target_profile": ref_acoustic_profile_schema(),
+                    "current_profile": ref_acoustic_profile_schema(),
                     "start_tick": { "type": "integer", "minimum": 0 },
                     "end_tick": { "type": "integer", "minimum": 1 },
                     "sample_rate_hz": { "type": "integer", "minimum": 8000 },

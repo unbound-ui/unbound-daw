@@ -18,6 +18,7 @@ const BAND_CENTERS_HZ: [f64; 6] = [40.0, 125.0, 375.0, 1_100.0, 3_500.0, 10_000.
 const MAX_INLINE_DURATION_SECS: f64 = 120.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RefAcousticProfile {
     pub source_hash: String,
     pub sample_rate_hz: u32,
@@ -74,6 +75,7 @@ pub fn render_project_pcm(
     tick_range: TickRange,
     max_duration_secs: f64,
     registry: &DspNodeRegistry,
+    assets: &AudioAssetStore,
 ) -> Result<(Vec<f32>, Vec<f32>), McpError> {
     let (start_sample, end_sample) = if let Some(tempo_map) = &project.tempo_map {
         let integrator = TempoIntegrator::compile(tempo_map.clone(), sample_rate)
@@ -106,7 +108,6 @@ pub fn render_project_pcm(
             "render duration {duration_secs:.3}s exceeds limit {max_duration_secs:.3}s"
         )));
     }
-    let assets = AudioAssetStore::new();
     let buffer = OfflineRenderer::render_buffer_with_assets(
         project,
         sample_rate,
@@ -114,7 +115,7 @@ pub fn render_project_pcm(
         start_sample,
         end_sample,
         registry,
-        &assets,
+        assets,
     )?;
     Ok((buffer.left, buffer.right))
 }

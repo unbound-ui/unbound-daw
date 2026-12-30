@@ -22,6 +22,7 @@ pub struct BandEnergies {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SpectralBandProfile {
     pub sub_bass_dbfs: f64,
     pub bass_dbfs: f64,

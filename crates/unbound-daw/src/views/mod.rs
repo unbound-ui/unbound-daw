@@ -174,6 +174,11 @@ pub const KEY_TRANSPORT_TEMPO_GROUP: u64 = daw_key("daw_transport_tempo_group");
 pub const KEY_TRANSPORT_EDIT_GROUP: u64 = daw_key("daw_transport_edit_group");
 pub const KEY_OPEN_PROJECT_BTN: u64 = daw_key("daw_open_project_btn");
 pub const KEY_SAVE_PROJECT_BTN: u64 = daw_key("daw_save_project_btn");
+pub const KEY_PROJECT_ARCHIVE_BTN: u64 = daw_key("daw_project_archive_btn");
+pub const KEY_HARDWARE_PREFS_BTN: u64 = daw_key("daw_hardware_prefs_btn");
+pub const KEY_COLLAB_REVIEW_BTN: u64 = daw_key("daw_collab_review_btn");
+pub const KEY_M8_MODAL_OVERLAY: u64 = daw_key("daw_m8_modal_overlay");
+pub const KEY_M8_MODAL_CLOSE_BTN: u64 = daw_key("daw_m8_modal_close_btn");
 pub const KEY_PLAY_BTN: u64 = daw_key("daw_play_btn");
 pub const KEY_STOP_BTN: u64 = daw_key("daw_stop_btn");
 pub const KEY_LOOP_BTN: u64 = daw_key("daw_loop_btn");
@@ -186,6 +191,7 @@ pub const KEY_BPM_UP_BTN: u64 = daw_key("daw_bpm_up_btn");
 pub const KEY_UNDO_BTN: u64 = daw_key("daw_undo_btn");
 pub const KEY_REDO_BTN: u64 = daw_key("daw_redo_btn");
 pub const KEY_EXPORT_BTN: u64 = daw_key("daw_export_btn");
+pub const KEY_STREAMING_DELIVERY_BTN: u64 = daw_key("daw_streaming_delivery_btn");
 pub const KEY_THEME_SEGMENTED: u64 = daw_key("daw_theme_segmented");
 
 pub const KEY_WORKSPACE_ROW: u64 = daw_key("daw_workspace_row");
@@ -366,6 +372,9 @@ pub struct WorkspaceViewState {
     pub perf_export_hud: perf_export_hud::PerfExportHudState,
     pub streaming_delivery: streaming_delivery::StreamingDeliveryWizardState,
     pub m6: crate::views::groove_pool::M6WorkspaceViewState,
+    pub hardware_prefs: hardware_prefs::HardwarePrefsViewState,
+    pub project_archive: project_archive::ProjectArchiveViewState,
+    pub collab_proposal_review: collab_proposal_review::ProposalReviewState,
 }
 
 impl Default for WorkspaceViewState {
@@ -413,6 +422,9 @@ impl Default for WorkspaceViewState {
             last_export_summary: None,
             freeze_ui: FreezeWorkspaceState::default(),
             streaming_delivery: Default::default(),
+            hardware_prefs: hardware_prefs::HardwarePrefsViewState::default(),
+            project_archive: project_archive::ProjectArchiveViewState::default(),
+            collab_proposal_review: collab_proposal_review::ProposalReviewState::default(),
             piano_roll_expr: PianoRollExprState::default(),
             timeline_elastic: TimelineElasticState::default(),
             sampler_matrix: SamplerMatrixViewState::default(),
@@ -585,6 +597,97 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                 viewport.scale_factor,
             );
             build_welcome_hub_view(&ctx.workspace.welcome_hub, hub_metrics, root);
+        } else if ctx.workspace.layout.has_open_m8_modal() {
+            let modal_w = (viewport.width_px - 24.0).max(360.0);
+            let modal_h = (viewport.height_px - 68.0).max(300.0);
+            let modal_title = if ctx.workspace.layout.hardware_prefs_open {
+                "硬件与音频偏好设置"
+            } else if ctx.workspace.layout.project_archive_open {
+                "工程归档与缺失素材重定位"
+            } else if ctx.workspace.layout.streaming_delivery_open {
+                "流媒体成品导出与合规交付"
+            } else {
+                "协作方案审阅工作台"
+            };
+            let overlay_desc = RawNodeDesc::container()
+                .column()
+                .width(Dim::px(viewport.width_px))
+                .height(Dim::px(viewport.height_px))
+                .fill(Token::SURFACE.raw())
+                .padding(Edges::ltrb(12.0, 8.0, 12.0, 12.0))
+                .gap(8.0);
+            root.container(KEY_M8_MODAL_OVERLAY, overlay_desc, |modal| {
+                let header_desc = RawNodeDesc::container()
+                    .row()
+                    .width(Dim::percent(100.0))
+                    .fill(Token::SURFACE_RAISED.raw())
+                    .padding(Edges::ltrb(10.0, 6.0, 10.0, 6.0))
+                    .gap(8.0);
+                modal.container(ui_key!("daw_m8_modal_header"), header_desc, |hdr| {
+                    hdr.text(
+                        ui_key!("daw_m8_modal_title"),
+                        modal_title,
+                        TextStyle::sized(15.0),
+                    );
+                    let close_btn = ButtonDesc::new(unbound_ui::math::Rect::ZERO, "返回工作台")
+                        .with_variant(ButtonVariant::Secondary)
+                        .compact()
+                        .with_accessible_name("关闭当前设置或向导浮层并返回工作台");
+                    hdr.button_action(
+                        KEY_M8_MODAL_CLOSE_BTN,
+                        close_btn,
+                        crate::views::viewmodel::WorkspaceAction::CloseM8Overlays,
+                    );
+                });
+
+                if ctx.workspace.layout.hardware_prefs_open {
+                    let mut hw_state = ctx.workspace.hardware_prefs.clone();
+                    hw_state.theme = ctx.app_state.theme;
+                    let metrics = hardware_prefs::HardwarePrefsViewportMetrics::from_viewport(
+                        modal_w,
+                        modal_h,
+                        viewport.scale_factor,
+                    );
+                    hardware_prefs::build_hardware_prefs_view(&hw_state, metrics, modal);
+                } else if ctx.workspace.layout.project_archive_open {
+                    let mut archive_state = ctx.workspace.project_archive.clone();
+                    archive_state.theme = ctx.app_state.theme;
+                    let metrics = project_archive::ProjectArchiveViewportMetrics::from_viewport(
+                        modal_w,
+                        modal_h,
+                        viewport.scale_factor,
+                    );
+                    project_archive::build_project_archive_panel(&archive_state, metrics, modal);
+                } else if ctx.workspace.layout.streaming_delivery_open {
+                    let mut delivery_state = ctx.workspace.streaming_delivery.clone();
+                    delivery_state.theme = ctx.app_state.theme;
+                    let metrics =
+                        streaming_delivery::StreamingDeliveryViewportMetrics::from_viewport(
+                            modal_w,
+                            modal_h,
+                            viewport.scale_factor,
+                        );
+                    streaming_delivery::build_streaming_delivery_wizard(
+                        &delivery_state,
+                        metrics,
+                        modal,
+                    );
+                } else if ctx.workspace.layout.collab_proposal_review_open {
+                    let mut review_state = ctx.workspace.collab_proposal_review.clone();
+                    review_state.theme = ctx.app_state.theme;
+                    let metrics =
+                        collab_proposal_review::ProposalReviewViewportMetrics::from_viewport(
+                            modal_w,
+                            modal_h,
+                            viewport.scale_factor,
+                        );
+                    collab_proposal_review::build_collab_proposal_review_panel(
+                        &review_state,
+                        metrics,
+                        modal,
+                    );
+                }
+            });
         } else {
             let mut shell_state = ctx.workspace.shell.clone();
             shell_state.theme = ctx.app_state.theme;
@@ -629,10 +732,53 @@ pub fn build_workspace_shell(ctx: &WorkspaceShellContext<'_>, view: &mut ViewBui
                             .compact()
                             .with_accessible_name("撤销上一步操作");
                         row.button_action(KEY_UNDO_BTN, undo_btn, DawAction::Undo);
+                        let archive_btn = ButtonDesc::new(unbound_ui::math::Rect::ZERO, "归档")
+                            .with_variant(ButtonVariant::Subtle)
+                            .compact()
+                            .with_accessible_name("打开工程归档与素材打包");
+                        row.button_action(
+                            KEY_PROJECT_ARCHIVE_BTN,
+                            archive_btn,
+                            crate::views::viewmodel::WorkspaceAction::OpenProjectArchive,
+                        );
+                        if ctx.workspace.project_bundle.missing_asset_count > 0 {
+                            let missing_label = format!(
+                                "缺失 {} 项",
+                                ctx.workspace.project_bundle.missing_asset_count
+                            );
+                            let missing_btn =
+                                ButtonDesc::new(unbound_ui::math::Rect::ZERO, missing_label)
+                                    .with_variant(ButtonVariant::Secondary)
+                                    .compact()
+                                    .with_accessible_name("打开缺失素材智能重定位");
+                            row.button_action(
+                                ui_key!("daw_top_missing_assets_btn"),
+                                missing_btn,
+                                crate::views::viewmodel::WorkspaceAction::OpenAssetRelocator,
+                            );
+                        }
+                        let hw_btn = ButtonDesc::new(unbound_ui::math::Rect::ZERO, "硬件")
+                            .with_variant(ButtonVariant::Subtle)
+                            .compact()
+                            .with_accessible_name("打开硬件与音频偏好设置");
+                        row.button_action(
+                            KEY_HARDWARE_PREFS_BTN,
+                            hw_btn,
+                            crate::views::viewmodel::WorkspaceAction::OpenHardwarePrefs,
+                        );
+                        let delivery_btn = ButtonDesc::new(unbound_ui::math::Rect::ZERO, "交付")
+                            .with_variant(ButtonVariant::Subtle)
+                            .compact()
+                            .with_accessible_name("打开流媒体成品导出向导");
+                        row.button_action(
+                            KEY_STREAMING_DELIVERY_BTN,
+                            delivery_btn,
+                            crate::views::viewmodel::WorkspaceAction::OpenStreamingDelivery,
+                        );
                         let export_btn = ButtonDesc::new(unbound_ui::math::Rect::ZERO, "导出")
                             .with_variant(ButtonVariant::Subtle)
                             .compact()
-                            .with_accessible_name("导出母带音频");
+                            .with_accessible_name("快速导出 WAV 音频");
                         row.button_action(KEY_EXPORT_BTN, export_btn, DawAction::ExportWav);
                         build_compact_theme_switcher(&ctx.workspace.studio_theme, row);
                     });

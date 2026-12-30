@@ -256,4 +256,10 @@ pub enum WorkspaceAction {
         widget_key: Option<u64>,
         kind: Option<TextInputFieldKind>,
     },
+    OpenHardwarePrefs,
+    OpenProjectArchive,
+    OpenAssetRelocator,
+    OpenStreamingDelivery,
+    OpenCollabProposalReview,
+    CloseM8Overlays,
 }

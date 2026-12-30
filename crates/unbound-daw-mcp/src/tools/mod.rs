@@ -49,6 +49,7 @@ pub fn dispatch_tool(
     name: &str,
     arguments: Value,
 ) -> Result<Value, McpError> {
+    host.drain_pending_async_proposals();
     let normalized = to_mcp_tool_name(name);
     match normalized.as_str() {
         "job_status" => {

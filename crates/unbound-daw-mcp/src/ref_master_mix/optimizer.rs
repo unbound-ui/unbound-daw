@@ -13,6 +13,7 @@ use unbound_daw_core::patch::{
     PortRef,
 };
 use unbound_daw_core::timebase::{SampleRate, TickRange};
+use unbound_daw_dsp::audio_clip::AudioAssetStore;
 use unbound_daw_dsp::{
     DspNodeRegistry, NODE_KIND_FX_COMPRESSOR, NODE_KIND_FX_PARAMETRIC_EQ,
     NODE_KIND_FX_SOFT_LIMITER, NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_OUTPUT, PORT_AUDIO_IN,
@@ -118,7 +119,7 @@ pub struct RefMatchOutcome {
 
 fn check_cancelled(cancel: Option<&CancellationToken>) -> Result<(), McpError> {
     if cancel.is_some_and(CancellationToken::is_cancelled) {
-        return Err(McpError::Internal(
+        return Err(McpError::Cancelled(
             "reference match optimization cancelled".to_string(),
         ));
     }
@@ -306,6 +307,7 @@ struct CandidateEval {
 fn evaluate_candidate(
     base_project: &Arc<Project>,
     registry: &DspNodeRegistry,
+    assets: &AudioAssetStore,
     target: &RefAcousticProfile,
     opts: &RefMatchOptions,
     mut params: MasterChainParams,
@@ -329,6 +331,7 @@ fn evaluate_candidate(
             opts.tick_range,
             opts.max_duration_secs,
             registry,
+            assets,
         )?;
         extract_profile_from_pcm(&left, &right, opts.sample_rate)
     };
@@ -453,6 +456,7 @@ fn collect_residual_limitations(
 pub fn run_ref_master_mix_optimization(
     project: &Arc<Project>,
     registry: &DspNodeRegistry,
+    assets: &AudioAssetStore,
     target: &RefAcousticProfile,
     opts: &RefMatchOptions,
     cancel: Option<&CancellationToken>,
@@ -474,6 +478,7 @@ pub fn run_ref_master_mix_optimization(
         opts.tick_range,
         opts.max_duration_secs,
         registry,
+        assets,
     )?;
     let before_profile = extract_profile_from_pcm(&base_l, &base_r, opts.sample_rate)?;
     let before_comparison = compare_profiles(
@@ -522,6 +527,7 @@ pub fn run_ref_master_mix_optimization(
     let seed_eval = evaluate_candidate(
         project,
         registry,
+        assets,
         target,
         opts,
         seed_params,
@@ -619,8 +625,15 @@ pub fn run_ref_master_mix_optimization(
             if trial == best_params {
                 continue;
             }
-            let eval =
-                evaluate_candidate(project, registry, target, opts, trial, &track_proposals)?;
+            let eval = evaluate_candidate(
+                project,
+                registry,
+                assets,
+                target,
+                opts,
+                trial,
+                &track_proposals,
+            )?;
             if candidate_is_safe(&eval, opts.true_peak_ceiling_dbtp)
                 && eval.comparison.composite_error < best_error - 1e-4
             {
@@ -658,6 +671,7 @@ pub fn run_ref_master_mix_optimization(
                 let eval = evaluate_candidate(
                     project,
                     registry,
+                    assets,
                     target,
                     opts,
                     best_params,
@@ -688,6 +702,7 @@ pub fn run_ref_master_mix_optimization(
                 let eval = evaluate_candidate(
                     project,
                     registry,
+                    assets,
                     target,
                     opts,
                     best_params,

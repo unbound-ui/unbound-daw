@@ -162,6 +162,18 @@ pub struct ControlInspectSummary {
     pub active_preset_id: Option<String>,
     pub group_bus_count: usize,
     pub last_actor: Option<String>,
+    pub hardware_prefs_open: bool,
+    pub hardware_output_device_id: Option<String>,
+    pub hardware_sample_rate_hz: u32,
+    pub hardware_buffer_frames: u32,
+    pub project_archive_open: bool,
+    pub project_archive_tab: String,
+    pub project_archive_missing_count: usize,
+    pub streaming_delivery_open: bool,
+    pub streaming_delivery_certificate_passed: Option<bool>,
+    pub collab_proposal_review_open: bool,
+    pub collab_proposal_count: usize,
+    pub collab_proposal_active_slot: String,
 }
 
 impl ControlInspectSummary {
@@ -275,6 +287,18 @@ impl ControlInspectSummary {
             active_preset_id: None,
             group_bus_count: 0,
             last_actor: snapshot.last_actor.clone(),
+            hardware_prefs_open: false,
+            hardware_output_device_id: None,
+            hardware_sample_rate_hz: snapshot.sample_rate_hz,
+            hardware_buffer_frames: 256,
+            project_archive_open: false,
+            project_archive_tab: "confirm".to_string(),
+            project_archive_missing_count: 0,
+            streaming_delivery_open: false,
+            streaming_delivery_certificate_passed: None,
+            collab_proposal_review_open: false,
+            collab_proposal_count: 0,
+            collab_proposal_active_slot: "original_a".to_string(),
         }
     }
 
@@ -512,6 +536,63 @@ impl ControlInspectSummary {
             .values()
             .filter(|b| b.kind == BusKind::Group)
             .count();
+        summary.hardware_prefs_open = workspace.layout.hardware_prefs_open;
+        summary.hardware_output_device_id = Some(
+            workspace
+                .hardware_prefs
+                .snapshot
+                .config
+                .audio
+                .output_device_id
+                .clone(),
+        );
+        summary.hardware_sample_rate_hz = workspace
+            .hardware_prefs
+            .snapshot
+            .config
+            .audio
+            .sample_rate
+            .as_hz();
+        summary.hardware_buffer_frames = workspace
+            .hardware_prefs
+            .snapshot
+            .config
+            .audio
+            .buffer_frames
+            .as_frames();
+        summary.project_archive_open = workspace.layout.project_archive_open;
+        summary.project_archive_tab = match workspace.project_archive.active_tab {
+            crate::views::project_archive::ArchiveDialogTab::ArchiveConfirm => {
+                "confirm".to_string()
+            }
+            crate::views::project_archive::ArchiveDialogTab::MetadataEditor => {
+                "metadata".to_string()
+            }
+            crate::views::project_archive::ArchiveDialogTab::MissingAssetRelocator => {
+                "relocator".to_string()
+            }
+        };
+        summary.project_archive_missing_count = workspace.project_archive.missing_rows.len();
+        summary.streaming_delivery_open = workspace.layout.streaming_delivery_open;
+        summary.streaming_delivery_certificate_passed = workspace
+            .streaming_delivery
+            .certificate_preview
+            .as_ref()
+            .map(|c| c.all_passed);
+        summary.collab_proposal_review_open = workspace.layout.collab_proposal_review_open;
+        summary.collab_proposal_count = workspace.collab_proposal_review.proposals.len();
+        summary.collab_proposal_active_slot = match workspace.collab_proposal_review.active_slot {
+            crate::views::collab_proposal_review::AuditionSlot::Baseline => "baseline".to_string(),
+            crate::views::collab_proposal_review::AuditionSlot::ProposalA => {
+                "proposal_a".to_string()
+            }
+            crate::views::collab_proposal_review::AuditionSlot::ProposalB => {
+                "proposal_b".to_string()
+            }
+            crate::views::collab_proposal_review::AuditionSlot::ProposalC => {
+                "proposal_c".to_string()
+            }
+        };
         summary
     }
 }

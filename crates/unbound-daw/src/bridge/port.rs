@@ -699,4 +699,79 @@ pub trait UiEngineBridge: Send {
             "当前桥接未启用步进音序器烘焙".to_string(),
         ))
     }
+
+    fn hardware_prefs_snapshot(
+        &self,
+    ) -> Option<unbound_daw_audio::hardware_prefs::HardwarePrefsSnapshot> {
+        None
+    }
+
+    fn execute_hardware_prefs_ctl(
+        &mut self,
+        _name: &str,
+        _params: &serde_json::Value,
+    ) -> Result<serde_json::Value, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用硬件偏好设置引擎".to_string(),
+        ))
+    }
+
+    fn project_archive_metadata(
+        &self,
+    ) -> Result<unbound_daw_core::project_archive::ProjectArchiveMetadata, BridgeError> {
+        Ok(unbound_daw_core::project_archive::ProjectArchiveMetadata::default())
+    }
+
+    fn update_project_archive_metadata(
+        &mut self,
+        _metadata: &unbound_daw_core::project_archive::ProjectArchiveMetadata,
+    ) -> Result<unbound_daw_core::project_archive::ProjectArchiveMetadata, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用工程归档元数据编辑".to_string(),
+        ))
+    }
+
+    fn collect_all_and_save_archive(
+        &mut self,
+        _path: &std::path::Path,
+        _options: &unbound_daw_core::project_archive::ArchiveOptions,
+    ) -> Result<crate::bridge::project_archive::BridgeArchiveSaveResult, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用工程归档打包引擎".to_string(),
+        ))
+    }
+
+    fn load_project_archive(
+        &mut self,
+        _path: &std::path::Path,
+        _lenient: bool,
+    ) -> Result<crate::bridge::project_archive::BridgeArchiveLoadResult, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用工程归档加载引擎".to_string(),
+        ))
+    }
+
+    fn scan_missing_asset_candidates(
+        &self,
+        _missing: &[unbound_daw_core::project_archive::MissingAssetDescriptor],
+        _search_dirs: &[std::path::PathBuf],
+    ) -> Result<unbound_daw_core::project_archive::RelocationScanReport, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用缺失素材扫描引擎".to_string(),
+        ))
+    }
+
+    fn apply_missing_asset_relocations(
+        &mut self,
+        _missing: &[unbound_daw_core::project_archive::MissingAssetDescriptor],
+        _scan_report: Option<&unbound_daw_core::project_archive::RelocationScanReport>,
+        _resolutions: &BTreeMap<
+            AudioAssetId,
+            unbound_daw_core::project_archive::RelocationResolution,
+        >,
+    ) -> Result<unbound_daw_core::project_archive::RelocationApplyReport, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用缺失素材重定位引擎".to_string(),
+        ))
+    }
 }

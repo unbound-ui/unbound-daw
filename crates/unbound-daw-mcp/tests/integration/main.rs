@@ -10,6 +10,7 @@ mod e7_arrangement_mastering;
 mod e7_optimizer_and_tempo;
 mod e8_w1_mcp_freeze;
 mod m4_perf_export;
+mod m8_consolidation;
 mod m8_music_theory;
 mod m8_patch_synth_v2;
 mod m8_ref_master_mix;

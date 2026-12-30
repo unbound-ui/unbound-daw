@@ -11,17 +11,21 @@ use crate::app::{ActivePointerCapture, DawApp, DawAppState};
 use crate::bridge::TransportState;
 use crate::control::{DawControlCapabilityProvider, resolve_capability_expected_revision};
 use crate::views::audio_widgets::AudioWidgetAction;
+use crate::views::collab_proposal_review::ProposalReviewAction;
 use crate::views::command_palette::CommandPaletteAction;
 use crate::views::dsp_curves::DspCurvesAction;
 use crate::views::freeze_panel::FreezePanelAction;
+use crate::views::hardware_prefs::HardwarePrefsViewAction;
 use crate::views::mastering_rack::MasteringRackAction;
 use crate::views::mixer::MixerPanoramaAction;
 use crate::views::perf_export_hud::PerfExportHudAction;
 use crate::views::piano_roll_compose::PianoRollComposeAction;
 use crate::views::piano_roll_expr::PianoRollExprAction;
 use crate::views::piano_roll_lanes::PianoRollLanesAction;
+use crate::views::project_archive::ProjectArchiveAction;
 use crate::views::sampler_matrix::SamplerMatrixAction;
 use crate::views::shortcuts::NativeFocusEvent;
+use crate::views::streaming_delivery::StreamingDeliveryAction;
 use crate::views::studio_theme::StudioThemeAction;
 use crate::views::studio_theme::preset::StudioThemeId;
 use crate::views::studio_transport::StudioTransportAction;
@@ -159,6 +163,22 @@ impl Application for DawApp {
                 return EventOutcome::new(dirty);
             }
             if let Some(dirty) = self.try_handle_m6_event(state, &event, ctx) {
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<HardwarePrefsViewAction>(ctx) {
+                let dirty = self.apply_hardware_prefs_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<ProjectArchiveAction>(ctx) {
+                let dirty = self.apply_project_archive_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<StreamingDeliveryAction>(ctx) {
+                let dirty = self.apply_streaming_delivery_action(state, action);
+                return EventOutcome::new(dirty);
+            }
+            if let Some(action) = event.action::<ProposalReviewAction>(ctx) {
+                let dirty = self.apply_collab_proposal_review_action(state, action);
                 return EventOutcome::new(dirty);
             }
             if let Some(dirty) = self.handle_tempo_track_click(state, node) {

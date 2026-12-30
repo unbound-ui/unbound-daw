@@ -4,9 +4,11 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use unbound_app::CapabilityError;
-use unbound_daw_core::id::{IdAllocator, TrackId};
+use unbound_daw_core::arrangement::{ProposalKind, ProposalStatus};
+use unbound_daw_core::bus::BusError;
+use unbound_daw_core::id::{IdAllocator, ProjectRevision, TrackId};
 use unbound_daw_core::patch::{ParamValue, PatchGraph};
-use unbound_daw_core::timebase::SampleRate;
+use unbound_daw_core::timebase::{SampleRate, Tick, TickRange};
 
 use crate::error::McpError;
 use crate::patch_synth_v2::catalog::{EngineFamily, inventory_engines};
@@ -17,7 +19,7 @@ use crate::patch_synth_v2::search::{
     MatchAudioOptions, build_single_instrument_patch, run_multi_engine_patch_match,
 };
 use crate::protocol::ToolDescriptor;
-use crate::service::McpSessionHost;
+use crate::service::{McpSessionHost, StoredProposal};
 use crate::tools::telemetry::DEFAULT_SAMPLE_RATE_HZ;
 use crate::tools::{ExecutionMode, parse_args};
 
@@ -73,6 +75,8 @@ struct MatchAudioArgs {
     render_duration_secs: Option<f64>,
     #[serde(default)]
     apply_to_track_id: Option<TrackId>,
+    #[serde(default)]
+    expected_revision: Option<ProjectRevision>,
     #[serde(default)]
     mode: ExecutionMode,
 }
@@ -146,13 +150,24 @@ pub fn patch_v2_match_audio(
             "render_duration_secs must be finite and in [0.20, 2.50]",
         ));
     }
+    let base_revision = host.bus().revision();
+    if let Some(expected_revision) = args.expected_revision
+        && expected_revision != base_revision
+    {
+        return Err(McpError::BaseRevisionConflict {
+            expected: expected_revision,
+            actual: base_revision,
+        });
+    }
     if let Some(track_id) = args.apply_to_track_id {
         let snapshot = host.working_snapshot(args.mode);
-        if !snapshot.tracks.contains_key(&track_id) {
-            return Err(McpError::EntityNotFound(format!(
-                "track {} not found",
-                track_id.get()
-            )));
+        let track = snapshot.tracks.get(&track_id).ok_or_else(|| {
+            McpError::EntityNotFound(format!("track {} not found", track_id.get()))
+        })?;
+        if track.freeze_state.is_frozen() {
+            return Err(McpError::Bus(BusError::TrackFrozenWriteProtected {
+                track_id,
+            }));
         }
     }
 
@@ -162,6 +177,13 @@ pub fn patch_v2_match_audio(
         args.reference_samples.as_deref(),
         args.sample_rate_hz,
     )?;
+
+    let staged_proposal_id = if args.apply_to_track_id.is_some() {
+        Some(host.allocate_proposal_id()?)
+    } else {
+        None
+    };
+    let pending_proposals = host.pending_async_proposals_handle();
 
     let options = MatchAudioOptions {
         sample_rate_hz: sample_rate.get(),
@@ -188,7 +210,43 @@ pub fn patch_v2_match_audio(
                 Some(&progress),
             )
             .map_err(|err| CapabilityError::internal(err.to_string()))?;
-            serde_json::to_value(result).map_err(|err| CapabilityError::internal(err.to_string()))
+            if cancel.is_cancelled() {
+                return Err(CapabilityError::internal(
+                    "patch_v2_match_audio job cancelled",
+                ));
+            }
+            let mut value = serde_json::to_value(&result)
+                .map_err(|err| CapabilityError::internal(err.to_string()))?;
+            if let (Some(proposal_id), Some(cmd)) = (staged_proposal_id, result.apply_command)
+                && let Ok(tick_range) = TickRange::new(Tick::ZERO, Tick::new(1920))
+            {
+                let proposal = StoredProposal {
+                    id: proposal_id,
+                    kind: ProposalKind::Arrangement,
+                    status: ProposalStatus::Draft,
+                    base_revision,
+                    reference_hash: format!("patch_v2_seed_{}", options.seed),
+                    tick_range,
+                    commands: vec![cmd],
+                    arrangement_diff: None,
+                    mastering_diff: None,
+                    preview_metrics: None,
+                    spectral_similarity_before: None,
+                    spectral_similarity_after: None,
+                    committed_revision: None,
+                };
+                pending_proposals
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push(proposal);
+                if let Some(obj) = value.as_object_mut() {
+                    obj.insert("proposal_id".to_string(), json!(proposal_id.get()));
+                    obj.insert("base_revision".to_string(), json!(base_revision.get()));
+                    obj.insert("applied_to_bus".to_string(), json!(false));
+                    obj.insert("commit_tool".to_string(), json!("daw_proposal_commit"));
+                }
+            }
+            Ok(value)
         })
         .map_err(|err| McpError::Internal(err.to_string()))?;
 
@@ -269,6 +327,7 @@ pub fn patch_synth_v2_tool_descriptors() -> Vec<ToolDescriptor> {
                     "note_velocity": { "type": "integer", "minimum": 1, "maximum": 127 },
                     "render_duration_secs": { "type": "number", "minimum": 0.2, "maximum": 2.5 },
                     "apply_to_track_id": { "type": "integer", "minimum": 1 },
+                    "expected_revision": { "type": "integer", "minimum": 0 },
                     "mode": { "type": "string", "enum": ["commit", "preview"] }
                 }
             }),

@@ -260,6 +260,19 @@ impl DawApp {
             WorkspaceAction::SetTextInputFocus { widget_key, kind } => {
                 self.handle_set_text_input_focus(widget_key, kind)
             }
+            WorkspaceAction::OpenHardwarePrefs => self.open_hardware_prefs_modal(),
+            WorkspaceAction::OpenProjectArchive => self.open_project_archive_modal(
+                crate::views::project_archive::ArchiveDialogTab::ArchiveConfirm,
+            ),
+            WorkspaceAction::OpenAssetRelocator => self.open_project_archive_modal(
+                crate::views::project_archive::ArchiveDialogTab::MissingAssetRelocator,
+            ),
+            WorkspaceAction::OpenStreamingDelivery => self.open_streaming_delivery_modal(),
+            WorkspaceAction::OpenCollabProposalReview => self.open_collab_proposal_review_modal(),
+            WorkspaceAction::CloseM8Overlays => {
+                self.workspace.layout.close_all_m8_modals();
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT
+            }
             ref tx_action => {
                 let is_ensure_lane =
                     matches!(tx_action, WorkspaceAction::EnsureTrackAutomationLane { .. });

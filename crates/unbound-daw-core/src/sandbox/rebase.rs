@@ -423,6 +423,9 @@ pub(crate) fn extract_commands_footprint(
             Command::RenameProject { .. } => {
                 fp.project_metadata.insert("name");
             }
+            Command::SetProjectArchiveMetadata { .. } => {
+                fp.project_metadata.insert("archive_metadata");
+            }
             Command::SetTimebase { .. } => {
                 fp.project_metadata.insert("timebase");
             }

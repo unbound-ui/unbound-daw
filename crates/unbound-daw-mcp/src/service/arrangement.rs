@@ -71,6 +71,36 @@ impl McpSessionHost {
             .insert(proposal.id, proposal);
     }
 
+    pub fn pending_async_proposals_handle(
+        &self,
+    ) -> std::sync::Arc<std::sync::Mutex<Vec<StoredProposal>>> {
+        std::sync::Arc::clone(&self.pending_async_proposals)
+    }
+
+    pub fn drain_pending_async_proposals(&mut self) {
+        let mut guard = self
+            .pending_async_proposals
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for proposal in guard.drain(..) {
+            self.arrangement_store
+                .proposals
+                .insert(proposal.id, proposal);
+        }
+    }
+
+    pub fn audio_assets(&self) -> &unbound_daw_dsp::audio_clip::AudioAssetStore {
+        &self.audio_assets
+    }
+
+    pub fn audio_assets_mut(&mut self) -> &mut unbound_daw_dsp::audio_clip::AudioAssetStore {
+        &mut self.audio_assets
+    }
+
+    pub fn set_audio_assets(&mut self, assets: unbound_daw_dsp::audio_clip::AudioAssetStore) {
+        self.audio_assets = assets;
+    }
+
     pub fn get_proposal(&self, proposal_id: ProposalId) -> Result<&StoredProposal, McpError> {
         self.arrangement_store
             .proposals

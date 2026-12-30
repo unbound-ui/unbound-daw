@@ -412,6 +412,17 @@ impl DawApp {
                 self.workspace.layout.perf_export_drawer_active = true;
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT
             }
+            CommandPaletteTarget::OpenHardwarePrefs => self.open_hardware_prefs_modal(),
+            CommandPaletteTarget::OpenProjectArchive => self.open_project_archive_modal(
+                crate::views::project_archive::ArchiveDialogTab::ArchiveConfirm,
+            ),
+            CommandPaletteTarget::OpenAssetRelocator => self.open_project_archive_modal(
+                crate::views::project_archive::ArchiveDialogTab::MissingAssetRelocator,
+            ),
+            CommandPaletteTarget::OpenStreamingDelivery => self.open_streaming_delivery_modal(),
+            CommandPaletteTarget::OpenCollabProposalReview => {
+                self.open_collab_proposal_review_modal()
+            }
             CommandPaletteTarget::OpenShortcutCheatsheet => {
                 self.apply_command_palette_action(state, CommandPaletteAction::OpenCheatsheet)
             }

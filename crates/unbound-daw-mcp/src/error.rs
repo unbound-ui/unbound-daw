@@ -101,6 +101,8 @@ pub enum McpError {
     SamplerMastering(#[from] SamplerMasteringError),
     #[error("serialization error: {0}")]
     Serde(#[from] serde_json::Error),
+    #[error("job cancelled: {0}")]
+    Cancelled(String),
     #[error("internal error: {0}")]
     Internal(String),
 }
@@ -142,7 +144,7 @@ impl McpError {
             Self::SamplerMastering(err) => sampler_mastering_error_rpc_code(err),
             Self::Bus(bus_err) => bus_error_rpc_code(bus_err),
             Self::Dsp(dsp_err) => dsp_error_rpc_code(dsp_err),
-            Self::Persist(_) | Self::Internal(_) => JSONRPC_INTERNAL_ERROR,
+            Self::Persist(_) | Self::Cancelled(_) | Self::Internal(_) => JSONRPC_INTERNAL_ERROR,
         }
     }
 
@@ -171,6 +173,7 @@ impl McpError {
             Self::Bus(bus_err) => bus_error_machine_code(bus_err),
             Self::Dsp(dsp_err) => dsp_error_machine_code(dsp_err),
             Self::Persist(_) => "persistence_error",
+            Self::Cancelled(_) => "job_cancelled",
             Self::Internal(_) => "internal_error",
         }
     }
@@ -282,6 +285,7 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         | BusError::InsufficientAllocatedNoteIds { .. }
         | BusError::TrackAlreadyFrozen(_)
         | BusError::TrackNotFrozen(_)
+        | BusError::InvalidProjectArchiveMetadata(_)
         | BusError::Model(_)
         | BusError::TempoWrite(_)
         | BusError::SessionLauncher(_)
@@ -337,6 +341,7 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         BusError::MissingSplitNoteId { .. } => "missing_split_note_id",
         BusError::MissingDuplicateNoteId { .. } => "missing_duplicate_note_id",
         BusError::InsufficientAllocatedNoteIds { .. } => "insufficient_allocated_note_ids",
+        BusError::InvalidProjectArchiveMetadata(_) => "invalid_project_archive_metadata",
         BusError::Model(_) => "model_invariant_violation",
         BusError::TempoWrite(_) => "tempo_write_violation",
         BusError::SessionLauncher(_) => "session_launcher_violation",

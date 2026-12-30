@@ -30,6 +30,7 @@ pub fn hardware_prefs_control_commands() -> Vec<ControlCommandSpec> {
             risk: CommandRisk::ReadOnly,
             params_schema: json!({
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                     "now_ms": { "type": "integer", "minimum": 0 }
                 }
@@ -39,7 +40,7 @@ pub fn hardware_prefs_control_commands() -> Vec<ControlCommandSpec> {
             name: CTL_HARDWARE_PREFS_REFRESH.to_owned(),
             description: "重新扫描音频输出/输入设备与 MIDI 输入端口".to_owned(),
             risk: CommandRisk::ReadOnly,
-            params_schema: json!({ "type": "object", "properties": {} }),
+            params_schema: json!({ "type": "object", "additionalProperties": false, "properties": {} }),
         },
         ControlCommandSpec {
             name: CTL_HARDWARE_PREFS_SET_OUTPUT.to_owned(),
@@ -47,6 +48,7 @@ pub fn hardware_prefs_control_commands() -> Vec<ControlCommandSpec> {
             risk: CommandRisk::Mutating,
             params_schema: json!({
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["device_id"],
                 "properties": {
                     "device_id": { "type": "string" }
@@ -59,6 +61,7 @@ pub fn hardware_prefs_control_commands() -> Vec<ControlCommandSpec> {
             risk: CommandRisk::Mutating,
             params_schema: json!({
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                     "device_id": { "type": ["string", "null"] }
                 }
@@ -70,6 +73,7 @@ pub fn hardware_prefs_control_commands() -> Vec<ControlCommandSpec> {
             risk: CommandRisk::Mutating,
             params_schema: json!({
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["sample_rate_hz"],
                 "properties": {
                     "sample_rate_hz": { "type": "integer", "enum": [44100, 48000, 96000] }
@@ -82,6 +86,7 @@ pub fn hardware_prefs_control_commands() -> Vec<ControlCommandSpec> {
             risk: CommandRisk::Mutating,
             params_schema: json!({
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["buffer_frames"],
                 "properties": {
                     "buffer_frames": { "type": "integer", "enum": [64, 128, 256, 512, 1024, 2048] }
@@ -94,6 +99,7 @@ pub fn hardware_prefs_control_commands() -> Vec<ControlCommandSpec> {
             risk: CommandRisk::Mutating,
             params_schema: json!({
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["port_id", "enabled"],
                 "properties": {
                     "port_id": { "type": "string" },
@@ -107,6 +113,7 @@ pub fn hardware_prefs_control_commands() -> Vec<ControlCommandSpec> {
             risk: CommandRisk::Mutating,
             params_schema: json!({
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                     "duration_ms": { "type": "integer", "minimum": 40, "maximum": 5000 }
                 }
@@ -116,19 +123,65 @@ pub fn hardware_prefs_control_commands() -> Vec<ControlCommandSpec> {
             name: CTL_HARDWARE_PREFS_SAVE.to_owned(),
             description: "原子持久化当前硬件音频与 MIDI 偏好配置".to_owned(),
             risk: CommandRisk::Mutating,
-            params_schema: json!({ "type": "object", "properties": {} }),
+            params_schema: json!({ "type": "object", "additionalProperties": false, "properties": {} }),
         },
         ControlCommandSpec {
             name: CTL_HARDWARE_PREFS_RESET.to_owned(),
             description: "恢复硬件音频与 MIDI 默认安全配置".to_owned(),
             risk: CommandRisk::Destructive,
-            params_schema: json!({ "type": "object", "properties": {} }),
+            params_schema: json!({ "type": "object", "additionalProperties": false, "properties": {} }),
         },
     ]
 }
 
 fn map_prefs_err(err: HardwarePrefsError) -> BridgeError {
     BridgeError::InvalidParam(err.to_string())
+}
+
+pub enum ActiveHardwarePrefsBridge {
+    System(HardwarePrefsBridge<SystemAudioDeviceEnumerator>),
+    Virtual(HardwarePrefsBridge<VirtualAudioDeviceEnumerator>),
+}
+
+impl ActiveHardwarePrefsBridge {
+    pub fn new_for_mode(
+        mode: crate::config::AudioOutputMode,
+        config_path: Option<PathBuf>,
+    ) -> Result<Self, BridgeError> {
+        match mode {
+            crate::config::AudioOutputMode::Auto | crate::config::AudioOutputMode::Hardware => {
+                match HardwarePrefsBridge::new_system(config_path.clone()) {
+                    Ok(bridge) => Ok(Self::System(bridge)),
+                    Err(_) => Ok(Self::Virtual(HardwarePrefsBridge::new_virtual(
+                        config_path,
+                    )?)),
+                }
+            }
+            crate::config::AudioOutputMode::NullManual => Ok(Self::Virtual(
+                HardwarePrefsBridge::new_virtual(config_path)?,
+            )),
+        }
+    }
+
+    pub fn snapshot(&self, now_ms: u64) -> HardwarePrefsSnapshot {
+        match self {
+            Self::System(b) => b.snapshot(now_ms),
+            Self::Virtual(b) => b.snapshot(now_ms),
+        }
+    }
+
+    pub fn execute_control_command(
+        &mut self,
+        name: &str,
+        params: &Value,
+        transport: TransportStateSnapshot,
+        now_ms: u64,
+    ) -> Result<Value, BridgeError> {
+        match self {
+            Self::System(b) => b.execute_control_command(name, params, transport, now_ms),
+            Self::Virtual(b) => b.execute_control_command(name, params, transport, now_ms),
+        }
+    }
 }
 
 pub struct HardwarePrefsBridge<E: AudioDeviceEnumerator = SystemAudioDeviceEnumerator> {

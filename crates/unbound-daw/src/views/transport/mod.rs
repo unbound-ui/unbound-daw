@@ -21,8 +21,8 @@ use crate::views::viewmodel::WorkspaceAction;
 use crate::views::{
     DawAction, KEY_BPM_DOWN_BTN, KEY_BPM_UP_BTN, KEY_EXPORT_BTN, KEY_LOOP_BTN,
     KEY_OPEN_PROJECT_BTN, KEY_PLAY_BTN, KEY_REDO_BTN, KEY_SAVE_PROJECT_BTN, KEY_STOP_BTN,
-    KEY_THEME_SEGMENTED, KEY_TRANSPORT_BAR, KEY_TRANSPORT_EDIT_GROUP, KEY_TRANSPORT_PROJECT_GROUP,
-    KEY_TRANSPORT_TEMPO_GROUP, KEY_UNDO_BTN,
+    KEY_STREAMING_DELIVERY_BTN, KEY_THEME_SEGMENTED, KEY_TRANSPORT_BAR, KEY_TRANSPORT_EDIT_GROUP,
+    KEY_TRANSPORT_PROJECT_GROUP, KEY_TRANSPORT_TEMPO_GROUP, KEY_UNDO_BTN,
 };
 
 pub use midi_group::{
@@ -266,6 +266,21 @@ fn build_project_and_playback_group(
             WorkspaceAction::RequestSaveProject,
         );
 
+        let archive_label = if layout.narrow {
+            "归档"
+        } else {
+            "工程归档"
+        };
+        let archive_btn = ButtonDesc::new(Rect::ZERO, archive_label)
+            .with_variant(ButtonVariant::Subtle)
+            .compact()
+            .with_accessible_name("打开工程归档与素材打包");
+        group.button_action(
+            crate::views::KEY_PROJECT_ARCHIVE_BTN,
+            archive_btn,
+            WorkspaceAction::OpenProjectArchive,
+        );
+
         if let Some(bundle) = project_bundle {
             if let Some(unsaved) = bundle.unsaved_badge_label() {
                 group.badge(
@@ -274,9 +289,14 @@ fn build_project_and_playback_group(
                 );
             }
             if let Some(missing) = bundle.missing_assets_badge_label(layout.narrow) {
-                group.badge(
+                let missing_btn = ButtonDesc::new(Rect::ZERO, missing)
+                    .with_variant(ButtonVariant::Secondary)
+                    .compact()
+                    .with_accessible_name("打开缺失素材智能重定位");
+                group.button_action(
                     ui_key!("daw_project_missing_assets_badge"),
-                    BadgeDesc::label(missing),
+                    missing_btn,
+                    WorkspaceAction::OpenAssetRelocator,
                 );
             }
         }
@@ -393,18 +413,42 @@ fn build_edit_and_view_group(
             .with_accessible_name("重做");
         group.button_action(KEY_REDO_BTN, redo_btn, DawAction::Redo);
 
+        let hw_label = if layout.narrow {
+            "硬件"
+        } else {
+            "硬件设置"
+        };
+        let hw_btn = ButtonDesc::new(Rect::ZERO, hw_label)
+            .with_variant(ButtonVariant::Subtle)
+            .compact()
+            .with_accessible_name("打开硬件与音频偏好设置");
+        group.button_action(
+            crate::views::KEY_HARDWARE_PREFS_BTN,
+            hw_btn,
+            WorkspaceAction::OpenHardwarePrefs,
+        );
+
         let export_label = if layout.narrow {
             "导出"
         } else if is_offline {
             "离线导出"
         } else {
-            "导出 WAV"
+            "成品导出"
         };
+        let delivery_btn = ButtonDesc::new(Rect::ZERO, "交付")
+            .with_variant(ButtonVariant::Subtle)
+            .compact()
+            .with_accessible_name("打开流媒体成品导出向导");
+        group.button_action(
+            KEY_STREAMING_DELIVERY_BTN,
+            delivery_btn,
+            WorkspaceAction::OpenStreamingDelivery,
+        );
         let export_btn = ButtonDesc::new(Rect::ZERO, export_label)
             .with_variant(ButtonVariant::Secondary)
             .with_shell_icon(FluentIcon::Save)
             .compact()
-            .with_accessible_name("导出 WAV");
+            .with_accessible_name("导出 WAV 音频");
         group.button_action(KEY_EXPORT_BTN, export_btn, DawAction::ExportWav);
 
         let selected_theme = usize::from(state.theme == ThemeKind::Light);

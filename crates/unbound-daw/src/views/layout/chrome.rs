@@ -343,6 +343,16 @@ pub fn build_collab_strip_for_budget(
             WorkspaceAction::OpenCollabDiff,
         );
 
+        let review_btn = ButtonDesc::new(Rect::ZERO, if compact { "审阅" } else { "方案审阅" })
+            .with_variant(ButtonVariant::Subtle)
+            .compact()
+            .with_accessible_name("打开协作方案审阅工作台");
+        row.button_action(
+            ui_key!("daw_collab_proposal_review_btn"),
+            review_btn,
+            WorkspaceAction::OpenCollabProposalReview,
+        );
+
         let ab_btn =
             ButtonDesc::toggle_button(if compact { "A/B" } else { "A/B 试听" }, ab_preview_active)
                 .compact()

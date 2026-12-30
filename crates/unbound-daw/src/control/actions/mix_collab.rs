@@ -77,6 +77,56 @@ pub(crate) fn sound_match_and_automix_control_commands() -> Vec<ControlCommandSp
             "一键回滚智能混音变更",
             empty_schema(),
         ),
+        mutating_cmd(
+            "daw.collab.proposal_open",
+            "打开协作方案审阅工作台（可载入演示多方案快照用于对比审阅）",
+            json!({
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "load_demo_proposals": { "type": "boolean" }
+                }
+            }),
+        ),
+        mutating_cmd(
+            "daw.collab.proposal_close",
+            "关闭协作方案审阅工作台",
+            json!({ "type": "object", "additionalProperties": false, "properties": {} }),
+        ),
+        mutating_cmd(
+            "daw.collab.proposal_select",
+            "在协作方案审阅工作台中选中指定候选方案",
+            json!({
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["proposal_id"],
+                "properties": {
+                    "proposal_id": { "type": "string" }
+                }
+            }),
+        ),
+        mutating_cmd(
+            "daw.collab.proposal_audition_slot",
+            "切换协作方案审阅工作台的 A/B/C 试听槽位",
+            json!({
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["slot"],
+                "properties": {
+                    "slot": { "type": "string", "enum": ["baseline", "a", "b", "c", "original_a", "proposal_a", "proposal_b", "proposal_c"] }
+                }
+            }),
+        ),
+        mutating_cmd(
+            "daw.collab.proposal_accept_selected",
+            "按当前勾选的轨道或参数条目局部采纳协作候选方案",
+            json!({ "type": "object", "additionalProperties": false, "properties": {} }),
+        ),
+        mutating_cmd(
+            "daw.collab.proposal_accept_all",
+            "一键采纳当前激活协作候选方案的全部变更",
+            json!({ "type": "object", "additionalProperties": false, "properties": {} }),
+        ),
     ]
 }
 
@@ -372,6 +422,92 @@ pub(crate) fn try_execute(
             workspace.automix = bridge.automix_snapshot();
             workspace.diff_overlay = bridge.diff_overlay_snapshot();
             snap
+        }
+        "daw.collab.proposal_open" => {
+            let load_demo = params
+                .get("load_demo_proposals")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            if load_demo && !workspace.collab_proposal_review.has_proposals() {
+                let demo_snap =
+                    crate::views::collab_proposal_review::sample_three_proposals_snapshot();
+                let _ = workspace.collab_proposal_review.apply_action(
+                    crate::views::collab_proposal_review::ProposalReviewAction::LoadSnapshot(
+                        demo_snap,
+                    ),
+                );
+            }
+            workspace.collab_proposal_review.playhead_tick = bridge.snapshot().playhead_tick;
+            workspace.layout.open_collab_proposal_review();
+            bridge.snapshot()
+        }
+        "daw.collab.proposal_close" => {
+            workspace.layout.collab_proposal_review_open = false;
+            bridge.snapshot()
+        }
+        "daw.collab.proposal_select" => {
+            let pid = req_str(params, "proposal_id")?;
+            let slot = workspace
+                .collab_proposal_review
+                .proposals
+                .iter()
+                .find(|p| p.proposal_id == pid)
+                .map(|p| p.slot)
+                .ok_or_else(|| BridgeError::InvalidParam(format!("未找到协作方案：{pid}")))?;
+            workspace
+                .collab_proposal_review
+                .apply_action(
+                    crate::views::collab_proposal_review::ProposalReviewAction::SwitchAuditionSlot(
+                        slot,
+                    ),
+                )
+                .map_err(|err| BridgeError::InvalidParam(format!("{err:?}")))?;
+            bridge.snapshot()
+        }
+        "daw.collab.proposal_audition_slot" => {
+            let raw = req_str(params, "slot")?;
+            let slot = match raw.trim().to_ascii_lowercase().as_str() {
+                "baseline" | "original_a" => {
+                    crate::views::collab_proposal_review::AuditionSlot::Baseline
+                }
+                "a" | "proposal_a" => crate::views::collab_proposal_review::AuditionSlot::ProposalA,
+                "b" | "proposal_b" => crate::views::collab_proposal_review::AuditionSlot::ProposalB,
+                "c" | "proposal_c" => crate::views::collab_proposal_review::AuditionSlot::ProposalC,
+                other => {
+                    return Err(BridgeError::InvalidParam(format!(
+                        "未知方案试听槽位：{other}"
+                    )));
+                }
+            };
+            workspace
+                .collab_proposal_review
+                .apply_action(
+                    crate::views::collab_proposal_review::ProposalReviewAction::SwitchAuditionSlot(
+                        slot,
+                    ),
+                )
+                .map_err(|err| BridgeError::InvalidParam(format!("{err:?}")))?;
+            bridge.snapshot()
+        }
+        "daw.collab.proposal_accept_selected" => {
+            workspace
+                .collab_proposal_review
+                .apply_action(
+                    crate::views::collab_proposal_review::ProposalReviewAction::AcceptSelectedChanges,
+                )
+                .map_err(|err| BridgeError::InvalidParam(format!("{err:?}")))?;
+            let _ = workspace.collab_proposal_review.drain_events();
+            bridge.snapshot()
+        }
+        "daw.collab.proposal_accept_all" => {
+            workspace
+                .collab_proposal_review
+                .apply_action(
+                    crate::views::collab_proposal_review::ProposalReviewAction::AcceptAllChanges,
+                )
+                .map_err(|err| BridgeError::InvalidParam(format!("{err:?}")))?;
+            let _ = workspace.collab_proposal_review.drain_events();
+            bridge.snapshot()
         }
         _ => return Ok(None),
     };

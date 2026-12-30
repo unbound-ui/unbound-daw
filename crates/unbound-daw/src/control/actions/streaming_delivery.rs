@@ -7,56 +7,95 @@ use crate::bridge::streaming_delivery::{
     execute_streaming_delivery_export_from_bridge, sync_streaming_delivery_stems_from_bridge,
 };
 use crate::bridge::{BridgeError, EngineSnapshot, UiEngineBridge};
-use crate::control::actions::{empty_schema, mutating_cmd, readonly_cmd};
+use crate::control::actions::{mutating_cmd, readonly_cmd};
 use crate::views::WorkspaceViewState;
 use crate::views::streaming_delivery::{
     DitherModeOption, StemExportScopeOption, StreamingDeliveryAction, StreamingDeliveryEvent,
     StreamingFormatOption, StreamingPresetOption,
 };
 
+fn strict_empty_schema() -> Value {
+    json!({ "type": "object", "additionalProperties": false, "properties": {} })
+}
+
+fn configure_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "preset": { "type": "string" },
+            "target_lufs": { "type": "number" },
+            "ceiling_dbtp": { "type": "number" },
+            "format": { "type": "string" },
+            "dither": { "type": "string" },
+            "enable_true_peak_limiter": { "type": "boolean" },
+            "scope": { "type": "string" },
+            "output_title": { "type": "string" },
+            "write_certificates": { "type": "boolean" }
+        }
+    })
+}
+
+fn export_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "preset": { "type": "string" },
+            "target_lufs": { "type": "number" },
+            "ceiling_dbtp": { "type": "number" },
+            "format": { "type": "string" },
+            "dither": { "type": "string" },
+            "enable_true_peak_limiter": { "type": "boolean" },
+            "scope": { "type": "string" },
+            "output_title": { "type": "string" },
+            "write_certificates": { "type": "boolean" },
+            "output_dir": { "type": "string" }
+        }
+    })
+}
+
 pub fn streaming_delivery_control_commands() -> Vec<ControlCommandSpec> {
     vec![
+        mutating_cmd(
+            "daw.delivery.open",
+            "打开商业流媒体成品交付向导并同步分轨列表",
+            strict_empty_schema(),
+        ),
+        mutating_cmd(
+            "daw.delivery.close",
+            "关闭商业流媒体成品交付向导",
+            strict_empty_schema(),
+        ),
+        mutating_cmd(
+            "daw.delivery.configure",
+            "配置流媒体交付向导的平台响度预设、格式、抖动、真峰值限幅器与分轨范围",
+            configure_schema(),
+        ),
+        mutating_cmd(
+            "daw.delivery.run",
+            "执行商业级流媒体成品与全分轨包异步导出并生成合规证书与 SHA-256 清单",
+            export_schema(),
+        ),
+        readonly_cmd(
+            "daw.delivery.report_get",
+            "读取最近一次流媒体成品交付合规证书与导出状态",
+            strict_empty_schema(),
+        ),
         readonly_cmd(
             "daw.m8.delivery.sync_stems",
             "同步当前工程的全部可导出分轨至流媒体交付向导",
-            empty_schema(),
+            strict_empty_schema(),
         ),
         mutating_cmd(
             "daw.m8.delivery.configure",
             "配置商业流媒体交付向导的平台响度预设、格式、抖动、真峰值限幅器与分轨范围",
-            json!({
-                "type": "object",
-                "properties": {
-                    "preset": { "type": "string" },
-                    "target_lufs": { "type": "number" },
-                    "ceiling_dbtp": { "type": "number" },
-                    "format": { "type": "string" },
-                    "dither": { "type": "string" },
-                    "enable_true_peak_limiter": { "type": "boolean" },
-                    "scope": { "type": "string" },
-                    "output_title": { "type": "string" },
-                    "write_certificates": { "type": "boolean" }
-                }
-            }),
+            configure_schema(),
         ),
         mutating_cmd(
             "daw.m8.delivery.export",
             "执行商业级流媒体成品与全分轨包导出并生成 JSON/Markdown 合规证书与 SHA-256 清单",
-            json!({
-                "type": "object",
-                "properties": {
-                    "preset": { "type": "string" },
-                    "target_lufs": { "type": "number" },
-                    "ceiling_dbtp": { "type": "number" },
-                    "format": { "type": "string" },
-                    "dither": { "type": "string" },
-                    "enable_true_peak_limiter": { "type": "boolean" },
-                    "scope": { "type": "string" },
-                    "output_title": { "type": "string" },
-                    "write_certificates": { "type": "boolean" },
-                    "output_dir": { "type": "string" }
-                }
-            }),
+            export_schema(),
         ),
     ]
 }
@@ -177,15 +216,24 @@ pub fn try_execute(
     params: &Value,
 ) -> Result<Option<EngineSnapshot>, BridgeError> {
     match name {
-        "daw.m8.delivery.sync_stems" => {
+        "daw.delivery.open" => {
+            sync_streaming_delivery_stems_from_bridge(bridge, &mut workspace.streaming_delivery);
+            workspace.layout.open_streaming_delivery();
+            Ok(Some(bridge.snapshot()))
+        }
+        "daw.delivery.close" => {
+            workspace.layout.streaming_delivery_open = false;
+            Ok(Some(bridge.snapshot()))
+        }
+        "daw.delivery.report_get" | "daw.m8.delivery.sync_stems" => {
             sync_streaming_delivery_stems_from_bridge(bridge, &mut workspace.streaming_delivery);
             Ok(Some(bridge.snapshot()))
         }
-        "daw.m8.delivery.configure" => {
+        "daw.delivery.configure" | "daw.m8.delivery.configure" => {
             apply_delivery_params(workspace, params)?;
             Ok(Some(bridge.snapshot()))
         }
-        "daw.m8.delivery.export" => {
+        "daw.delivery.run" | "daw.m8.delivery.export" => {
             if workspace.streaming_delivery.stems.is_empty() {
                 sync_streaming_delivery_stems_from_bridge(
                     bridge,

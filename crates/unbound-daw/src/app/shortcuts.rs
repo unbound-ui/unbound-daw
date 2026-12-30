@@ -119,6 +119,17 @@ impl DawApp {
         if text_input_focused && !(modifiers.ctrl || modifiers.meta) && key != AppKey::Escape {
             return DirtyFlags::NONE;
         }
+        if key == AppKey::Escape && self.workspace.layout.has_open_m8_modal() {
+            self.workspace.layout.close_all_m8_modals();
+            return DirtyFlags::PAINT | DirtyFlags::LAYOUT;
+        }
+        if (modifiers.ctrl || modifiers.meta)
+            && !modifiers.shift
+            && !modifiers.alt
+            && key == AppKey::Character(',')
+        {
+            return self.open_hardware_prefs_modal();
+        }
 
         if !text_input_focused && self.workspace.timeline_clip_ops.context_menu.open {
             let nav = match key {

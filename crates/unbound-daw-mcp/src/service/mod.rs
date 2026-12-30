@@ -10,7 +10,7 @@ mod telemetry;
 pub use arrangement::StoredProposal;
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use unbound_app::CapabilityRegistry;
@@ -29,6 +29,7 @@ use unbound_daw_core::model::Project;
 use unbound_daw_core::patch::NonEmptyString;
 use unbound_daw_core::preview::PreviewSession;
 use unbound_daw_dsp::DspNodeRegistry;
+use unbound_daw_dsp::audio_clip::AudioAssetStore;
 use unbound_mcp::McpPolicy;
 
 use crate::automix::AutoMixSession;
@@ -61,6 +62,8 @@ pub struct McpSessionHost {
     pub(super) next_automix_session_id: u64,
     pub(super) automix_owns_preview: bool,
     pub(super) arrangement_store: arrangement::ArrangementStore,
+    pub(super) pending_async_proposals: Arc<Mutex<Vec<StoredProposal>>>,
+    pub(super) audio_assets: AudioAssetStore,
     pub(crate) sampler_mastering_store: crate::sampler_mastering::SamplerMasteringStore,
     pub(super) proposal_owns_preview: Option<ProposalId>,
     pub(super) revision_snapshots: BTreeMap<ProjectRevision, Arc<Project>>,
@@ -91,6 +94,8 @@ impl McpSessionHost {
             next_automix_session_id: 1,
             automix_owns_preview: false,
             arrangement_store: arrangement::ArrangementStore::new(),
+            pending_async_proposals: Arc::new(Mutex::new(Vec::new())),
+            audio_assets: AudioAssetStore::new(),
             sampler_mastering_store,
             proposal_owns_preview: None,
             revision_snapshots,

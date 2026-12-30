@@ -2,12 +2,14 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use unbound_daw_core::NonEmptyString;
+use unbound_daw_core::bus::{Actor, Command, Transaction};
 use unbound_daw_core::id::AudioAssetId;
 use unbound_daw_core::project_archive::{
     ArchiveManifestV2, ArchiveOptions, ArchiveSourceFormat, ArchiveSummary, MissingAssetDescriptor,
     ProjectArchiveMetadata, RelocationApplyReport, RelocationResolution, RelocationScanReport,
     apply_relocations, collect_all_and_save_archive, load_archive_or_legacy,
-    load_project_archive_metadata, scan_relocation_candidates, store_project_archive_metadata,
+    load_project_archive_metadata, scan_relocation_candidates,
 };
 use unbound_daw_dsp::{AudioAssetStore, decode_audio_asset_wav_bytes};
 
@@ -51,13 +53,25 @@ impl ShellEngineBridge {
         &mut self,
         metadata: &ProjectArchiveMetadata,
     ) -> Result<ProjectArchiveMetadata, BridgeError> {
-        let mut project = (*self.host.bus().snapshot()).clone();
-        store_project_archive_metadata(&mut project, metadata)
+        let normalized = metadata.normalized();
+        normalized
+            .validate()
             .map_err(|err| BridgeError::InvalidParam(format!("工程元数据校验失败：{err}")))?;
-        let saved = load_project_archive_metadata(&project)
-            .map_err(|err| BridgeError::InvalidParam(format!("读取工程元数据失败：{err}")))?;
-        self.reload_project(project)?;
-        Ok(saved)
+        let label = NonEmptyString::new("更新工程归档元数据")
+            .map_err(|err| BridgeError::InvalidParam(err.to_string()))?;
+        let tx = Transaction {
+            id: self
+                .allocator
+                .allocate_transaction()
+                .map_err(|err| BridgeError::InvalidParam(err.to_string()))?,
+            actor: Actor::Human,
+            label,
+            commands: vec![Command::SetProjectArchiveMetadata {
+                metadata: Box::new(normalized),
+            }],
+        };
+        let _ = self.dispatch_transaction_impl(tx)?;
+        self.project_archive_metadata()
     }
 
     pub fn collect_all_and_save_archive(
