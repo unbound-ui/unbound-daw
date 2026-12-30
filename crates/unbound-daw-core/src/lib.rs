@@ -240,6 +240,7 @@ pub use timebase::{
     SampleRange, SampleRate, Tick, TickDelta, TickDuration, TickRange, TimeSignature, Timebase,
     TimebaseError,
 };
+pub mod foley_ucs_batch;
 pub mod keymap_matrix;
 pub mod notation_layout;
 pub mod notation_model;
