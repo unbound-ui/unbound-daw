@@ -2,7 +2,7 @@ use unbound_daw_core::{
     NonEmptyString, guitar_fingering_tab, guitar_fretboard_model, model, timebase,
 };
 
-#[path = "../src/guitar_rig_bridge.rs"]
+#[path = "../../src/guitar_rig_bridge.rs"]
 mod guitar_rig_bridge;
 
 use guitar_fingering_tab::{
