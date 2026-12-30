@@ -301,6 +301,7 @@ pub mod fm_additive_studio_bridge;
 pub mod fm_additive_synth_model;
 pub mod fm_harmonic_resynth_planner;
 pub mod harmonic_exciter_planner;
+pub mod multiband_saturator_bridge;
 pub mod multiband_saturator_model;
 pub mod multitap_delay_mod_model;
 pub mod multitap_mod_fx_studio_bridge;

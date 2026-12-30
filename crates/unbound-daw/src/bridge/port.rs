@@ -844,4 +844,41 @@ pub trait UiEngineBridge: Send {
     ) -> unbound_daw_core::spatial_reverb_model::SpatialReverbExtensionHealth {
         unbound_daw_core::spatial_reverb_model::spatial_reverb_health_check(&self.active_project())
     }
+
+    fn multiband_saturator_load(
+        &self,
+    ) -> Result<
+        Option<unbound_daw_core::multiband_saturator_model::SaturatorStudioState>,
+        BridgeError,
+    > {
+        Ok(None)
+    }
+
+    fn multiband_saturator_commit(
+        &mut self,
+        _label: &str,
+        _state: Option<unbound_daw_core::multiband_saturator_model::SaturatorStudioState>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用多段谐波激励与饱和状态提交".to_string(),
+        ))
+    }
+
+    fn multiband_saturator_health_check(
+        &self,
+    ) -> unbound_daw_core::multiband_saturator_bridge::SaturatorExtensionHealth {
+        unbound_daw_core::multiband_saturator_bridge::saturator_health_check(&self.active_project())
+    }
+
+    fn multiband_saturator_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用多段谐波激励与饱和撤销".to_string(),
+        ))
+    }
+
+    fn multiband_saturator_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        Err(BridgeError::InvalidParam(
+            "当前桥接未启用多段谐波激励与饱和重做".to_string(),
+        ))
+    }
 }

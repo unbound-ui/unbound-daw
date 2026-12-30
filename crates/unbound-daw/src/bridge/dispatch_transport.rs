@@ -885,6 +885,37 @@ impl UiEngineBridge for ShellEngineBridge {
     ) -> unbound_daw_core::spatial_reverb_model::SpatialReverbExtensionHealth {
         self.spatial_reverb_health_check_impl()
     }
+
+    fn multiband_saturator_load(
+        &self,
+    ) -> Result<
+        Option<unbound_daw_core::multiband_saturator_model::SaturatorStudioState>,
+        BridgeError,
+    > {
+        self.multiband_saturator_load_impl()
+    }
+
+    fn multiband_saturator_commit(
+        &mut self,
+        label: &str,
+        state: Option<unbound_daw_core::multiband_saturator_model::SaturatorStudioState>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.multiband_saturator_commit_impl(label, state)
+    }
+
+    fn multiband_saturator_health_check(
+        &self,
+    ) -> unbound_daw_core::multiband_saturator_bridge::SaturatorExtensionHealth {
+        self.multiband_saturator_health_check_impl()
+    }
+
+    fn multiband_saturator_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.multiband_saturator_undo_impl()
+    }
+
+    fn multiband_saturator_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.multiband_saturator_redo_impl()
+    }
 }
 
 impl ShellEngineBridge {

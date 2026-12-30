@@ -7,6 +7,7 @@ use crate::freeze::TrackFreezeState;
 use crate::midi_record::TrackRecordArm;
 use crate::model::{BusTarget, MixerBus, Project, Track};
 use crate::modular_patch_graph::{compile_patch_plan, store_project_modular_patch};
+use crate::multiband_saturator_bridge::store_project_saturator_optional;
 use crate::patch::{NodeRegistry, PatchGraph};
 use crate::project_archive::store_project_archive_metadata;
 use crate::spatial_reverb_model::store_project_spatial_reverb_optional;
@@ -121,6 +122,15 @@ fn apply_command(
             }
             store_project_dj_stem_optional(project, state.as_deref())
                 .map_err(|err| BusError::InvalidDjStemState(err.to_string()))?;
+        }
+        Command::SetMultibandSaturatorState { state } => {
+            if let Some(saturator_state) = state {
+                saturator_state
+                    .validate()
+                    .map_err(|err| BusError::InvalidMultibandSaturatorState(err.to_string()))?;
+            }
+            store_project_saturator_optional(project, state.as_deref())
+                .map_err(|err| BusError::InvalidMultibandSaturatorState(err.to_string()))?;
         }
         Command::SetTimebase { timebase } => {
             project.timebase = *timebase;

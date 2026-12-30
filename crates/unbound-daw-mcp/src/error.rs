@@ -302,6 +302,7 @@ fn bus_error_rpc_code(err: &BusError) -> i64 {
         | BusError::InvalidFmAdditiveState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
         BusError::DrumTriggerStudio(_) => ERR_MODEL_OR_PATCH_INVARIANT,
         BusError::InvalidDjStemState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
+        BusError::InvalidMultibandSaturatorState(_) => ERR_MODEL_OR_PATCH_INVARIANT,
     }
 }
 
@@ -364,6 +365,7 @@ fn bus_error_machine_code(err: &BusError) -> &'static str {
         BusError::InvalidFmAdditiveState(_) => "invalid_fm_additive_state",
         BusError::DrumTriggerStudio(_) => "drum_trigger_studio_error",
         BusError::InvalidDjStemState(_) => "invalid_dj_stem_state",
+        BusError::InvalidMultibandSaturatorState(_) => "invalid_multiband_saturator_state",
     }
 }
 

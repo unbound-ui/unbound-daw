@@ -53,6 +53,7 @@ mod w2_fm_additive_dsp;
 mod w2_granular_morph_dsp;
 mod w2_modfx_studio_dsp;
 mod w2_modular_integration;
+mod w2_multiband_saturator_dsp;
 mod w2_physical_model_dsp;
 mod w2_polyrhythm_dsp;
 mod w2_spatial_reverb_integration;
