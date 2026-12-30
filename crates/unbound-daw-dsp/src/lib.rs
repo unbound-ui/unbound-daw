@@ -314,6 +314,7 @@ pub mod vocal_formant_psola_dsp;
 pub mod waveguide_string_dsp;
 
 pub mod audio_restoration_dsp;
+pub mod auto_ducking_dsp;
 pub mod demo_project_bootstrap;
 pub mod deterministic_replay_cert;
 pub mod drum_slicer_dsp;
