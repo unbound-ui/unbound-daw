@@ -288,5 +288,6 @@ pub mod multitap_bbd_mod_dsp;
 pub mod polyrhythm_midi_gen_dsp;
 pub mod polyrhythm_studio_adapter;
 pub mod spectral_dynamics_dsp;
+pub mod tonewheel_rotary_dsp;
 pub mod vocal_formant_psola_dsp;
 pub mod waveguide_string_dsp;
