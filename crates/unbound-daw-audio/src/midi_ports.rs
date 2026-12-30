@@ -56,14 +56,85 @@ pub struct MidiPortDelta {
     pub current: Vec<MidiPortDescriptor>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MidiHotplugDisposition {
+    NoChange,
+    ActiveDisconnectedNeedsAllNotesOff { port: MidiPortDescriptor },
+    PreferredReconnected { port: MidiPortDescriptor },
+    TopologyChanged,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct MidiPortWatcher {
     known: BTreeMap<String, MidiPortDescriptor>,
+    preferred_port_id: Option<String>,
+    awaiting_reconnect: bool,
 }
 
 impl MidiPortWatcher {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn set_preferred_port(&mut self, port_id: Option<String>) {
+        self.preferred_port_id = port_id;
+        self.awaiting_reconnect = false;
+    }
+
+    pub fn preferred_port_id(&self) -> Option<&str> {
+        self.preferred_port_id.as_deref()
+    }
+
+    pub fn is_awaiting_reconnect(&self) -> bool {
+        self.awaiting_reconnect
+    }
+
+    pub fn poll_hotplug_with_recovery(
+        &mut self,
+        backend: &dyn MidiPortBackend,
+        active_port_id: Option<&str>,
+    ) -> Result<(Vec<MidiHotplugEvent>, MidiHotplugDisposition), MidiPortError> {
+        let events = self.poll_hotplug_events(backend, active_port_id)?;
+        if events.is_empty() {
+            return Ok((events, MidiHotplugDisposition::NoChange));
+        }
+
+        for event in &events {
+            if let MidiHotplugEvent::Disconnected {
+                port,
+                was_active: true,
+            } = event
+            {
+                if self.preferred_port_id.is_none() {
+                    self.preferred_port_id = Some(port.port_id.as_str().to_owned());
+                }
+                self.awaiting_reconnect = true;
+                return Ok((
+                    events.clone(),
+                    MidiHotplugDisposition::ActiveDisconnectedNeedsAllNotesOff {
+                        port: port.clone(),
+                    },
+                ));
+            }
+        }
+
+        if self.awaiting_reconnect
+            && let Some(preferred) = self.preferred_port_id.as_deref()
+        {
+            for event in &events {
+                if let MidiHotplugEvent::Connected { port } = event
+                    && port.port_id.as_str() == preferred
+                {
+                    self.awaiting_reconnect = false;
+                    return Ok((
+                        events.clone(),
+                        MidiHotplugDisposition::PreferredReconnected { port: port.clone() },
+                    ));
+                }
+            }
+        }
+
+        Ok((events, MidiHotplugDisposition::TopologyChanged))
     }
 
     pub fn poll_diff(

@@ -8,6 +8,7 @@ pub mod cpal_backend;
 #[cfg(feature = "cpal-backend")]
 pub mod cpal_input;
 pub mod hardware_prefs;
+pub mod hotplug;
 pub mod midi_input;
 pub mod midi_ports;
 pub mod midi_recorder;

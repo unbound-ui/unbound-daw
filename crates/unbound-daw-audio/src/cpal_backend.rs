@@ -1,12 +1,14 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{BufferSize, Device, SampleFormat, Stream, StreamConfig};
+use cpal::{BufferSize, Device, Error as CpalError, ErrorKind, SampleFormat, Stream, StreamConfig};
 use unbound_daw_core::timebase::SampleRate;
 
 use crate::backend::{AudioBackend, AudioError};
 use crate::bridge::AudioRenderProcessor;
+use crate::hotplug::{
+    ProcessorReturnSlot, ReclaimableProcessor, StreamErrorSignal, StreamFaultClass,
+};
 use crate::ring_adapter::VariableBlockAdapter;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +40,21 @@ impl CpalOutputSampleFormat {
             Self::U16 => 2,
             Self::F64 => 1,
         }
+    }
+}
+
+pub fn classify_cpal_stream_error(err: &CpalError) -> StreamFaultClass {
+    match err.kind() {
+        ErrorKind::Xrun => StreamFaultClass::TransientXrun,
+        ErrorKind::DeviceNotAvailable | ErrorKind::HostUnavailable => {
+            StreamFaultClass::DeviceDisconnected
+        }
+        ErrorKind::StreamInvalidated => StreamFaultClass::StreamInvalidated,
+        ErrorKind::DeviceChanged => StreamFaultClass::DeviceRerouted,
+        ErrorKind::PermissionDenied
+        | ErrorKind::UnsupportedConfig
+        | ErrorKind::UnsupportedOperation => StreamFaultClass::PermissionOrConfig,
+        _ => StreamFaultClass::BackendFatal,
     }
 }
 
@@ -156,6 +173,7 @@ fn collect_supported_output_ranges(
 fn select_output_stream_config(
     device: &Device,
     target_sample_rate: SampleRate,
+    require_exact_sample_rate: bool,
 ) -> Result<(CpalOutputSampleFormat, StreamConfig), AudioError> {
     if let Ok(default_cfg) = device.default_output_config()
         && let Some(sample_format) = CpalOutputSampleFormat::from_cpal(default_cfg.sample_format())
@@ -167,7 +185,7 @@ fn select_output_stream_config(
 
     let specs = collect_supported_output_ranges(device)?;
     if let Some((sample_format, channels, sample_rate)) =
-        select_best_output_range(&specs, target_sample_rate, true)
+        select_best_output_range(&specs, target_sample_rate, require_exact_sample_rate)
     {
         return Ok((
             sample_format,
@@ -179,6 +197,14 @@ fn select_output_stream_config(
         ));
     }
 
+    if !require_exact_sample_rate
+        && let Ok(default_cfg) = device.default_output_config()
+        && let Some(sample_format) = CpalOutputSampleFormat::from_cpal(default_cfg.sample_format())
+        && default_cfg.channels() > 0
+    {
+        return Ok((sample_format, default_cfg.into()));
+    }
+
     Err(AudioError::UnsupportedStreamConfig(format!(
         "output device does not support {} Hz with a compatible sample format",
         target_sample_rate.get()
@@ -188,8 +214,11 @@ fn select_output_stream_config(
 pub struct CpalBackend {
     sample_rate: SampleRate,
     processor: Option<AudioRenderProcessor>,
+    return_slot: Arc<ProcessorReturnSlot>,
+    error_signal: Arc<StreamErrorSignal>,
     stream: Option<Stream>,
     running: bool,
+    allow_adaptive_sample_rate: bool,
     active_channels: u16,
     active_format: Option<CpalOutputSampleFormat>,
     device_name: Option<String>,
@@ -201,12 +230,20 @@ impl CpalBackend {
         Self {
             sample_rate,
             processor: Some(processor),
+            return_slot: ProcessorReturnSlot::new(),
+            error_signal: Arc::new(StreamErrorSignal::new()),
             stream: None,
             running: false,
+            allow_adaptive_sample_rate: false,
             active_channels: 0,
             active_format: None,
             device_name: None,
         }
+    }
+
+    pub fn with_adaptive_sample_rate(mut self, allow: bool) -> Self {
+        self.allow_adaptive_sample_rate = allow;
+        self
     }
 
     pub fn probe_default_output_config(
@@ -259,6 +296,187 @@ impl CpalBackend {
     pub fn device_name(&self) -> Option<&str> {
         self.device_name.as_deref()
     }
+
+    pub fn error_signal(&self) -> Arc<StreamErrorSignal> {
+        Arc::clone(&self.error_signal)
+    }
+
+    pub fn last_fault(&self) -> Option<StreamFaultClass> {
+        self.error_signal.last_fault()
+    }
+
+    pub fn callback_heartbeats(&self) -> u64 {
+        self.error_signal.callback_heartbeats()
+    }
+
+    pub fn start_with_policy(
+        &mut self,
+        require_exact_sample_rate: bool,
+    ) -> Result<SampleRate, AudioError> {
+        if self.running {
+            return Err(AudioError::BackendAlreadyRunning);
+        }
+
+        self.reclaim_returned_processor();
+        let host = cpal::default_host();
+        let device = host
+            .default_output_device()
+            .ok_or(AudioError::NoOutputDevice)?;
+        let device_name = device_display_name(&device);
+        let (sample_format, config) =
+            select_output_stream_config(&device, self.sample_rate, require_exact_sample_rate)?;
+        let negotiated_sr = SampleRate::new(config.sample_rate).map_err(|_| {
+            AudioError::UnsupportedStreamConfig(format!(
+                "invalid negotiated sample rate {}",
+                config.sample_rate
+            ))
+        })?;
+        let channels = usize::from(config.channels);
+
+        let processor = self.processor.take().ok_or(AudioError::BackendNotRunning)?;
+        let mut reclaimable = ReclaimableProcessor::new(processor, Arc::clone(&self.return_slot));
+        let mut adapter = VariableBlockAdapter::new();
+        self.error_signal.reset();
+        let cb_signal = Arc::clone(&self.error_signal);
+        let err_signal = Arc::clone(&self.error_signal);
+        let err_fn = move |err: CpalError| {
+            let fault = classify_cpal_stream_error(&err);
+            err_signal.record_fault(fault);
+        };
+
+        let stream_res = match sample_format {
+            CpalOutputSampleFormat::F32 => device.build_output_stream(
+                config,
+                move |data: &mut [f32], _| {
+                    if let Some(processor) = reclaimable.processor_mut() {
+                        let xruns = cb_signal.take_pending_xruns();
+                        for _ in 0..xruns {
+                            processor.record_xrun();
+                        }
+                        adapter.fill_interleaved_timed(processor, data, channels);
+                        cb_signal.record_callback_heartbeat();
+                    }
+                },
+                err_fn,
+                None,
+            ),
+            CpalOutputSampleFormat::I16 => device.build_output_stream(
+                config,
+                move |data: &mut [i16], _| {
+                    if let Some(processor) = reclaimable.processor_mut() {
+                        let xruns = cb_signal.take_pending_xruns();
+                        for _ in 0..xruns {
+                            processor.record_xrun();
+                        }
+                        adapter.fill_interleaved_i16_timed(processor, data, channels);
+                        cb_signal.record_callback_heartbeat();
+                    }
+                },
+                err_fn,
+                None,
+            ),
+            CpalOutputSampleFormat::U16 => device.build_output_stream(
+                config,
+                move |data: &mut [u16], _| {
+                    if let Some(processor) = reclaimable.processor_mut() {
+                        let xruns = cb_signal.take_pending_xruns();
+                        for _ in 0..xruns {
+                            processor.record_xrun();
+                        }
+                        adapter.fill_interleaved_u16_timed(processor, data, channels);
+                        cb_signal.record_callback_heartbeat();
+                    }
+                },
+                err_fn,
+                None,
+            ),
+            CpalOutputSampleFormat::I32 => device.build_output_stream(
+                config,
+                move |data: &mut [i32], _| {
+                    if let Some(processor) = reclaimable.processor_mut() {
+                        let xruns = cb_signal.take_pending_xruns();
+                        for _ in 0..xruns {
+                            processor.record_xrun();
+                        }
+                        adapter.fill_interleaved_i32_timed(processor, data, channels);
+                        cb_signal.record_callback_heartbeat();
+                    }
+                },
+                err_fn,
+                None,
+            ),
+            CpalOutputSampleFormat::F64 => device.build_output_stream(
+                config,
+                move |data: &mut [f64], _| {
+                    if let Some(processor) = reclaimable.processor_mut() {
+                        let xruns = cb_signal.take_pending_xruns();
+                        for _ in 0..xruns {
+                            processor.record_xrun();
+                        }
+                        adapter.fill_interleaved_f64_timed(processor, data, channels);
+                        cb_signal.record_callback_heartbeat();
+                    }
+                },
+                err_fn,
+                None,
+            ),
+        };
+
+        let stream = match stream_res {
+            Ok(stream) => stream,
+            Err(err) => {
+                self.reclaim_returned_processor();
+                return Err(AudioError::StreamBuildFailed(err.to_string()));
+            }
+        };
+
+        if let Err(err) = stream.play() {
+            drop(stream);
+            self.reclaim_returned_processor();
+            return Err(AudioError::StreamPlayFailed(err.to_string()));
+        }
+
+        self.stream = Some(stream);
+        self.running = true;
+        self.sample_rate = negotiated_sr;
+        self.active_channels = config.channels;
+        self.active_format = Some(sample_format);
+        self.device_name = Some(device_name);
+        Ok(negotiated_sr)
+    }
+
+    pub fn take_processor(&mut self) -> Result<AudioRenderProcessor, AudioError> {
+        if self.running {
+            let _ = self.stop();
+        }
+        self.reclaim_returned_processor();
+        self.processor.take().ok_or(AudioError::BackendNotRunning)
+    }
+
+    pub fn replace_processor(&mut self, processor: AudioRenderProcessor) -> Result<(), AudioError> {
+        if self.running {
+            return Err(AudioError::BackendAlreadyRunning);
+        }
+        self.sample_rate = processor.sample_rate();
+        self.processor = Some(processor);
+        Ok(())
+    }
+
+    pub fn into_processor(mut self) -> Option<AudioRenderProcessor> {
+        if self.running {
+            let _ = self.stop();
+        }
+        self.reclaim_returned_processor();
+        self.processor.take()
+    }
+
+    fn reclaim_returned_processor(&mut self) {
+        if self.processor.is_none()
+            && let Some(returned) = self.return_slot.take()
+        {
+            self.processor = Some(returned);
+        }
+    }
 }
 
 impl AudioBackend for CpalBackend {
@@ -267,101 +485,8 @@ impl AudioBackend for CpalBackend {
     }
 
     fn start(&mut self) -> Result<(), AudioError> {
-        if self.running {
-            return Err(AudioError::BackendAlreadyRunning);
-        }
-
-        let host = cpal::default_host();
-        let device = host
-            .default_output_device()
-            .ok_or(AudioError::NoOutputDevice)?;
-        let device_name = device_display_name(&device);
-        let (sample_format, config) = select_output_stream_config(&device, self.sample_rate)?;
-        let channels = usize::from(config.channels);
-
-        let mut processor = self.processor.take().ok_or(AudioError::BackendNotRunning)?;
-        let mut adapter = VariableBlockAdapter::new();
-        let pending_xruns = Arc::new(AtomicU64::new(0));
-        let err_xruns = Arc::clone(&pending_xruns);
-        let err_fn = move |_err| {
-            err_xruns.fetch_add(1, Ordering::AcqRel);
-        };
-
-        let stream_res = match sample_format {
-            CpalOutputSampleFormat::F32 => device.build_output_stream(
-                config,
-                move |data: &mut [f32], _| {
-                    let xruns = pending_xruns.swap(0, Ordering::AcqRel);
-                    for _ in 0..xruns {
-                        processor.record_xrun();
-                    }
-                    adapter.fill_interleaved_timed(&mut processor, data, channels);
-                },
-                err_fn,
-                None,
-            ),
-            CpalOutputSampleFormat::I16 => device.build_output_stream(
-                config,
-                move |data: &mut [i16], _| {
-                    let xruns = pending_xruns.swap(0, Ordering::AcqRel);
-                    for _ in 0..xruns {
-                        processor.record_xrun();
-                    }
-                    adapter.fill_interleaved_i16_timed(&mut processor, data, channels);
-                },
-                err_fn,
-                None,
-            ),
-            CpalOutputSampleFormat::U16 => device.build_output_stream(
-                config,
-                move |data: &mut [u16], _| {
-                    let xruns = pending_xruns.swap(0, Ordering::AcqRel);
-                    for _ in 0..xruns {
-                        processor.record_xrun();
-                    }
-                    adapter.fill_interleaved_u16_timed(&mut processor, data, channels);
-                },
-                err_fn,
-                None,
-            ),
-            CpalOutputSampleFormat::I32 => device.build_output_stream(
-                config,
-                move |data: &mut [i32], _| {
-                    let xruns = pending_xruns.swap(0, Ordering::AcqRel);
-                    for _ in 0..xruns {
-                        processor.record_xrun();
-                    }
-                    adapter.fill_interleaved_i32_timed(&mut processor, data, channels);
-                },
-                err_fn,
-                None,
-            ),
-            CpalOutputSampleFormat::F64 => device.build_output_stream(
-                config,
-                move |data: &mut [f64], _| {
-                    let xruns = pending_xruns.swap(0, Ordering::AcqRel);
-                    for _ in 0..xruns {
-                        processor.record_xrun();
-                    }
-                    adapter.fill_interleaved_f64_timed(&mut processor, data, channels);
-                },
-                err_fn,
-                None,
-            ),
-        };
-
-        let stream = stream_res.map_err(|err| AudioError::StreamBuildFailed(err.to_string()))?;
-
-        stream
-            .play()
-            .map_err(|e| AudioError::StreamPlayFailed(e.to_string()))?;
-
-        self.stream = Some(stream);
-        self.running = true;
-        self.active_channels = config.channels;
-        self.active_format = Some(sample_format);
-        self.device_name = Some(device_name);
-        Ok(())
+        let require_exact = !self.allow_adaptive_sample_rate;
+        self.start_with_policy(require_exact).map(|_| ())
     }
 
     fn stop(&mut self) -> Result<(), AudioError> {
@@ -370,6 +495,7 @@ impl AudioBackend for CpalBackend {
         }
         self.stream = None;
         self.running = false;
+        self.reclaim_returned_processor();
         Ok(())
     }
 
@@ -382,6 +508,9 @@ impl Drop for CpalBackend {
     fn drop(&mut self) {
         if self.running {
             let _ = self.stop();
+        } else {
+            self.stream = None;
+            self.reclaim_returned_processor();
         }
     }
 }

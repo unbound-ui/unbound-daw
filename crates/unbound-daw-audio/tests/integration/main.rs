@@ -13,4 +13,5 @@ mod m1_freeze_bypass_realtime;
 mod m4_audio_rt_budget;
 mod m7_audio_telemetry_fft;
 mod m8_hardware_prefs;
+mod m9_hotplug;
 mod realtime_bridge_and_null_clock;
