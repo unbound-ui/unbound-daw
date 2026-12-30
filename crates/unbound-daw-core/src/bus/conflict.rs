@@ -57,6 +57,13 @@ pub fn collect_affected_entities(commands: &[Command]) -> Vec<ConflictEntityRef>
                     path: Some("multiband_harmonic_saturator_v1".to_string()),
                 });
             }
+            Command::SetElectricPianoState { .. } => {
+                set.insert(ConflictEntityRef {
+                    entity_kind: "project".to_string(),
+                    entity_id: "project".to_string(),
+                    path: Some("electric_piano_studio_v1".to_string()),
+                });
+            }
             Command::SetTimebase { .. } => {
                 set.insert(ConflictEntityRef {
                     entity_kind: "project".to_string(),

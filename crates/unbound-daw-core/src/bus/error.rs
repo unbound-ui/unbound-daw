@@ -135,6 +135,8 @@ pub enum BusError {
     InvalidDjStemState(String),
     #[error("invalid multiband saturator state: {0}")]
     InvalidMultibandSaturatorState(String),
+    #[error("invalid electric piano state: {0}")]
+    InvalidElectricPianoState(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]

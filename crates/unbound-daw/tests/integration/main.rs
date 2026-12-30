@@ -52,6 +52,7 @@ mod views_mixer_ruler_ghost;
 mod views_timeline_pianoroll;
 mod w2_dj_stem_studio_e2e;
 mod w2_drum_trigger_studio_e2e;
+mod w2_electric_piano_studio_e2e;
 mod w2_fm_additive_studio_e2e;
 mod w2_granular_morph_studio_e2e;
 mod w2_modfx_studio_e2e;
