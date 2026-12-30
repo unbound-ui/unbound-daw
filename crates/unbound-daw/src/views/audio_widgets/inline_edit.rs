@@ -21,6 +21,12 @@ pub enum ParamUnit {
     Raw,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InlineEditTarget {
+    Knob,
+    Fader,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum InlineEditError {
     EmptyInput,
@@ -197,7 +203,7 @@ fn parse_pan(trimmed: &str) -> Result<f64, InlineEditError> {
     }
     if let Some(rest) = upper.strip_prefix('L') {
         let mag = parse_finite_number(rest)?;
-        if mag < 0.0 || mag > 100.0 {
+        if !(0.0..=100.0).contains(&mag) {
             return Err(InlineEditError::OutOfRange {
                 min: -1.0,
                 max: 1.0,
@@ -209,7 +215,7 @@ fn parse_pan(trimmed: &str) -> Result<f64, InlineEditError> {
     }
     if let Some(rest) = compact.strip_prefix('左') {
         let mag = parse_finite_number(rest)?;
-        if mag < 0.0 || mag > 100.0 {
+        if !(0.0..=100.0).contains(&mag) {
             return Err(InlineEditError::OutOfRange {
                 min: -1.0,
                 max: 1.0,
@@ -221,7 +227,7 @@ fn parse_pan(trimmed: &str) -> Result<f64, InlineEditError> {
     }
     if let Some(rest) = upper.strip_prefix('R') {
         let mag = parse_finite_number(rest)?;
-        if mag < 0.0 || mag > 100.0 {
+        if !(0.0..=100.0).contains(&mag) {
             return Err(InlineEditError::OutOfRange {
                 min: -1.0,
                 max: 1.0,
@@ -233,7 +239,7 @@ fn parse_pan(trimmed: &str) -> Result<f64, InlineEditError> {
     }
     if let Some(rest) = compact.strip_prefix('右') {
         let mag = parse_finite_number(rest)?;
-        if mag < 0.0 || mag > 100.0 {
+        if !(0.0..=100.0).contains(&mag) {
             return Err(InlineEditError::OutOfRange {
                 min: -1.0,
                 max: 1.0,
@@ -271,6 +277,22 @@ pub fn build_inline_numeric_editor(
     width_px: f32,
     view: &mut ViewBuilder<'_>,
 ) {
+    build_inline_numeric_editor_for_target(
+        widget_id,
+        InlineEditTarget::Knob,
+        editor,
+        width_px,
+        view,
+    );
+}
+
+pub fn build_inline_numeric_editor_for_target(
+    widget_id: u64,
+    target: InlineEditTarget,
+    editor: &InlineNumericEditorState,
+    width_px: f32,
+    view: &mut ViewBuilder<'_>,
+) {
     let input_key = widget_id ^ 0x494E_4C49_4E45_0001;
     let commit_key = widget_id ^ 0x494E_4C49_4E45_0002;
     let cancel_key = widget_id ^ 0x494E_4C49_4E45_0003;
@@ -294,28 +316,31 @@ pub fn build_inline_numeric_editor(
         row.text_input_sized(input_key, input_desc, (width_px - 76.0).max(56.0));
         row.declare_semantic(input_key, Role::TextInput, COPY_ACC_INLINE_INPUT);
 
+        let commit_action = match target {
+            InlineEditTarget::Knob => AudioWidgetAction::CommitKnobInlineEdit {
+                widget_id,
+                raw_text: editor.draft_text.clone(),
+            },
+            InlineEditTarget::Fader => AudioWidgetAction::CommitFaderInlineEdit {
+                widget_id,
+                raw_text: editor.draft_text.clone(),
+            },
+        };
         let commit_btn = ButtonDesc::new(Rect::ZERO, COPY_INLINE_EDIT_COMMIT)
             .with_variant(ButtonVariant::Primary)
             .compact()
             .with_accessible_name(COPY_ACC_INLINE_COMMIT);
-        row.button_action(
-            commit_key,
-            commit_btn,
-            AudioWidgetAction::CommitKnobInlineEdit {
-                widget_id,
-                raw_text: editor.draft_text.clone(),
-            },
-        );
+        row.button_action(commit_key, commit_btn, commit_action);
 
+        let cancel_action = match target {
+            InlineEditTarget::Knob => AudioWidgetAction::CancelKnobInlineEdit { widget_id },
+            InlineEditTarget::Fader => AudioWidgetAction::CancelFaderInlineEdit { widget_id },
+        };
         let cancel_btn = ButtonDesc::new(Rect::ZERO, COPY_INLINE_EDIT_CANCEL)
             .with_variant(ButtonVariant::Subtle)
             .compact()
             .with_accessible_name(COPY_ACC_INLINE_CANCEL);
-        row.button_action(
-            cancel_key,
-            cancel_btn,
-            AudioWidgetAction::CancelKnobInlineEdit { widget_id },
-        );
+        row.button_action(cancel_key, cancel_btn, cancel_action);
     });
 
     if let Some(error_msg) = &editor.last_error {

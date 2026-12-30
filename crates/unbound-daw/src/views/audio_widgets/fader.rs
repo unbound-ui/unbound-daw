@@ -7,14 +7,20 @@ use unbound_ui::widgets::{Draw2dColor, Draw2dCommand, GradientDirection};
 
 use crate::views::audio_widgets::AudioWidgetAction;
 use crate::views::audio_widgets::copy::{
-    COPY_FADER_NEG_INF, COPY_FADER_UNITY_LABEL, format_decibel, format_fader_accessible_name,
-    format_fader_diff_badge,
+    COPY_FADER_NEG_INF, format_decibel, format_fader_accessible_name, format_fader_diff_badge,
+    format_fader_edit_accessible_name,
 };
+use crate::views::audio_widgets::inline_edit::{
+    InlineEditError, InlineEditTarget, InlineNumericEditorState, ParamUnit,
+    build_inline_numeric_editor_for_target,
+};
+use crate::views::audio_widgets::value_bubble::{ValueBubbleModel, build_value_bubble_overlay};
 
 pub const FADER_MIN_DB: f64 = -60.0;
 pub const FADER_MAX_DB: f64 = 6.0;
 pub const FADER_UNITY_DB: f64 = 0.0;
 pub const FADER_FINE_PRECISION_SCALE: f64 = 10.0;
+pub const FADER_UNITY_DETENT_PX: f32 = 3.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FaderCurvePoint {
@@ -253,6 +259,10 @@ pub struct FaderState {
     pub dragging: bool,
     pub drag_anchor_y: f32,
     pub drag_anchor_norm: f64,
+    pub last_pointer_y: f32,
+    pub drag_start_db: f64,
+    pub detent_snapped: bool,
+    pub inline_editor: InlineNumericEditorState,
     pub diff_overlay: Option<FaderDiffOverlay>,
     pub revision: u64,
 }
@@ -273,6 +283,10 @@ impl FaderState {
             dragging: false,
             drag_anchor_y: 0.0,
             drag_anchor_norm: 0.0,
+            last_pointer_y: 0.0,
+            drag_start_db: clamped,
+            detent_snapped: false,
+            inline_editor: InlineNumericEditorState::new(),
             diff_overlay: None,
             revision: 0,
         })
@@ -284,6 +298,10 @@ impl FaderState {
 
     pub fn formatted_db(&self) -> String {
         format_decibel(self.gain_db, self.spec.curve.min_db())
+    }
+
+    pub fn value_bubble(&self) -> ValueBubbleModel {
+        ValueBubbleModel::from_fader(self)
     }
 
     pub fn set_db(&mut self, gain_db: f64) -> Result<bool, FaderError> {
@@ -305,21 +323,31 @@ impl FaderState {
     }
 
     pub fn begin_drag(&mut self, pointer_y: f32) {
-        self.dragging = true;
-        self.active = true;
-        self.drag_anchor_y = if pointer_y.is_finite() {
+        let safe_y = if pointer_y.is_finite() {
             pointer_y
         } else {
             0.0
         };
+        self.dragging = true;
+        self.active = true;
+        self.fine_mode = false;
+        self.drag_anchor_y = safe_y;
+        self.last_pointer_y = safe_y;
         self.drag_anchor_norm = self.norm();
+        self.drag_start_db = self.gain_db;
+        self.detent_snapped = false;
     }
 
     pub fn drag_to(&mut self, pointer_y: f32, shift_held: bool) -> bool {
         if !self.dragging || !pointer_y.is_finite() {
             return false;
         }
-        self.fine_mode = shift_held;
+        if self.fine_mode != shift_held {
+            self.drag_anchor_y = self.last_pointer_y;
+            self.drag_anchor_norm = self.norm();
+            self.fine_mode = shift_held;
+        }
+        self.last_pointer_y = pointer_y;
         let travel_px = f64::from((self.spec.track_height_px - 28.0).max(40.0));
         let divisor = if shift_held {
             travel_px * self.spec.fine_scale
@@ -327,7 +355,16 @@ impl FaderState {
             travel_px
         };
         let dy = f64::from(self.drag_anchor_y - pointer_y);
-        let next_norm = (self.drag_anchor_norm + dy / divisor).clamp(0.0, 1.0);
+        let raw_norm = (self.drag_anchor_norm + dy / divisor).clamp(0.0, 1.0);
+        let unity_norm = self.spec.curve.db_to_norm(FADER_UNITY_DB);
+        let detent_norm = f64::from(FADER_UNITY_DETENT_PX) / travel_px;
+        let next_norm = if !shift_held && (raw_norm - unity_norm).abs() <= detent_norm {
+            self.detent_snapped = true;
+            unity_norm
+        } else {
+            self.detent_snapped = false;
+            raw_norm
+        };
         let next_db = self.spec.curve.norm_to_db(next_norm);
         if (next_db - self.gain_db).abs() <= 1e-9 {
             return false;
@@ -341,6 +378,7 @@ impl FaderState {
         self.dragging = false;
         self.active = false;
         self.fine_mode = false;
+        self.detent_snapped = false;
     }
 
     pub fn apply_wheel(&mut self, wheel_steps: f32, shift_held: bool) -> bool {
@@ -364,6 +402,7 @@ impl FaderState {
     }
 
     pub fn double_click_reset(&mut self) -> bool {
+        self.detent_snapped = false;
         if (self.gain_db - self.spec.default_db).abs() <= 1e-9 {
             return false;
         }
@@ -371,6 +410,91 @@ impl FaderState {
         self.revision = self.revision.saturating_add(1);
         true
     }
+
+    pub fn open_inline_edit(&mut self) {
+        let text = self.formatted_db();
+        self.inline_editor.open(text);
+        self.revision = self.revision.saturating_add(1);
+    }
+
+    pub fn cancel_inline_edit(&mut self) {
+        self.inline_editor.cancel();
+        self.revision = self.revision.saturating_add(1);
+    }
+
+    pub fn commit_inline_edit(&mut self, raw_text: &str) -> Result<f64, InlineEditError> {
+        self.inline_editor.set_draft(raw_text);
+        let result = self.inline_editor.commit(
+            ParamUnit::Decibel,
+            self.spec.curve.min_db(),
+            self.spec.curve.max_db(),
+        );
+        self.revision = self.revision.saturating_add(1);
+        match result {
+            Ok(parsed) => {
+                self.gain_db = parsed;
+                Ok(parsed)
+            }
+            Err(err) => Err(err),
+        }
+    }
+
+    pub fn cap_rect_for_canvas(&self, canvas_size: Vec2) -> Rect {
+        let w = canvas_size.x.max(68.0);
+        let h = canvas_size.y.max(120.0);
+        let pad_y = 14.0;
+        let track_top = pad_y;
+        let track_bottom = h - pad_y;
+        let center_x = w * 0.5;
+        let cap_w = 24.0;
+        let cap_h = 18.0;
+        let current_y = fader_norm_to_y(self.norm(), track_top, track_bottom);
+        Rect::new(
+            center_x - cap_w * 0.5,
+            current_y - cap_h * 0.5,
+            cap_w,
+            cap_h,
+        )
+    }
+
+    pub fn track_slot_rect_for_canvas(&self, canvas_size: Vec2) -> Rect {
+        let w = canvas_size.x.max(68.0);
+        let h = canvas_size.y.max(120.0);
+        let pad_y = 14.0;
+        let track_top = pad_y;
+        let track_bottom = h - pad_y;
+        let center_x = w * 0.5;
+        let slot_w = 6.0;
+        Rect::new(
+            center_x - slot_w * 0.5,
+            track_top,
+            slot_w,
+            track_bottom - track_top,
+        )
+    }
+
+    pub fn is_point_on_cap_or_slot(&self, point: Vec2, canvas_size: Vec2) -> bool {
+        if !point.x.is_finite() || !point.y.is_finite() {
+            return false;
+        }
+        let cap = self.cap_rect_for_canvas(canvas_size);
+        let slot = self.track_slot_rect_for_canvas(canvas_size);
+        rect_contains(cap, point) || rect_contains(slot, point)
+    }
+
+    pub fn double_click_track_at(&mut self, point: Vec2, canvas_size: Vec2) -> bool {
+        if !self.is_point_on_cap_or_slot(point, canvas_size) {
+            return false;
+        }
+        self.double_click_reset()
+    }
+}
+
+fn rect_contains(rect: Rect, point: Vec2) -> bool {
+    point.x >= rect.origin.x
+        && point.x <= rect.origin.x + rect.size.x
+        && point.y >= rect.origin.y
+        && point.y <= rect.origin.y + rect.size.y
 }
 
 pub fn fader_norm_to_y(norm: f64, track_top: f32, track_bottom: f32) -> f32 {
@@ -624,10 +748,11 @@ pub fn build_fader_widget(state: &FaderState, dark: bool, view: &mut ViewBuilder
     let widget_id = state.spec.id;
     let value_text = state.formatted_db();
     let acc_name = format_fader_accessible_name(&state.spec.label, &value_text, state.fine_mode);
+    let container_w = state.spec.width_px.max(96.0);
 
     let col_desc = RawNodeDesc::container()
         .column()
-        .width(Dim::px(state.spec.width_px.max(96.0)))
+        .width(Dim::px(container_w))
         .gap(4.0);
     view.container(widget_id, col_desc, |col| {
         col.text(
@@ -642,18 +767,36 @@ pub fn build_fader_widget(state: &FaderState, dark: bool, view: &mut ViewBuilder
         col.canvas_draw_list(canvas_key, Some(canvas_size), cmds);
         col.declare_semantic(canvas_key, Role::Slider, acc_name);
 
-        let reset_btn = ButtonDesc::new(Rect::ZERO, value_text.clone())
-            .with_variant(ButtonVariant::Subtle)
-            .compact()
-            .with_accessible_name(format!(
-                "双击或点击复位{}至 {COPY_FADER_UNITY_LABEL}",
-                state.spec.label
-            ));
-        col.button_action(
-            widget_id ^ 0x4641_4445_0003,
-            reset_btn,
-            AudioWidgetAction::ResetFader { widget_id },
-        );
+        if state.inline_editor.active {
+            build_inline_numeric_editor_for_target(
+                widget_id,
+                InlineEditTarget::Fader,
+                &state.inline_editor,
+                container_w,
+                col,
+            );
+        } else {
+            let edit_btn = ButtonDesc::new(Rect::ZERO, value_text.clone())
+                .with_variant(ButtonVariant::Subtle)
+                .compact()
+                .with_accessible_name(format_fader_edit_accessible_name(
+                    &state.spec.label,
+                    &value_text,
+                ));
+            col.button_action(
+                widget_id ^ 0x4641_4445_0003,
+                edit_btn,
+                AudioWidgetAction::OpenFaderInlineEdit { widget_id },
+            );
+
+            if let Some(err) = &state.inline_editor.last_error {
+                col.text(
+                    widget_id ^ 0x4641_4445_0005,
+                    err.clone(),
+                    TextStyle::sized(10.0),
+                );
+            }
+        }
 
         if let Some(diff) = state.diff_overlay {
             col.badge(
@@ -666,4 +809,13 @@ pub fn build_fader_widget(state: &FaderState, dark: bool, view: &mut ViewBuilder
             );
         }
     });
+
+    let bubble = state.value_bubble();
+    if bubble.visible {
+        let anchor_rect = view
+            .widget_rect(widget_id)
+            .unwrap_or_else(|| Rect::new(0.0, 0.0, container_w, state.spec.track_height_px + 48.0));
+        let viewport = view.viewport_rect();
+        build_value_bubble_overlay(&bubble, anchor_rect, viewport, dark, view);
+    }
 }

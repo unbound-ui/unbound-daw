@@ -4,6 +4,7 @@ pub mod fader;
 pub mod inline_edit;
 pub mod knob;
 pub mod led_meter;
+pub mod value_bubble;
 
 #[cfg(test)]
 mod tests;
@@ -31,7 +32,8 @@ use crate::views::audio_widgets::fader::{
 };
 use crate::views::audio_widgets::inline_edit::{InlineEditError, ParamUnit};
 use crate::views::audio_widgets::knob::{
-    KNOB_FINE_PRECISION_SCALE, KnobError, KnobMode, KnobSpec, KnobState, build_knob_widget,
+    KNOB_FINE_PRECISION_SCALE, KnobError, KnobKeyCommand, KnobMode, KnobSpec, KnobState,
+    build_knob_widget,
 };
 use crate::views::audio_widgets::led_meter::{
     LED_METER_CLIP_THRESHOLD_DBFS, LED_METER_DEFAULT_FLOOR_DBFS, LED_METER_RED_THRESHOLD_DBFS,
@@ -108,6 +110,11 @@ pub enum AudioWidgetAction {
         delta_y: f32,
         shift_held: bool,
     },
+    KnobKey {
+        widget_id: u64,
+        command: KnobKeyCommand,
+        shift_held: bool,
+    },
     ResetKnob {
         widget_id: u64,
     },
@@ -133,8 +140,28 @@ pub enum AudioWidgetAction {
     ResetFader {
         widget_id: u64,
     },
+    OpenFaderInlineEdit {
+        widget_id: u64,
+    },
+    CommitFaderInlineEdit {
+        widget_id: u64,
+        raw_text: String,
+    },
+    CancelFaderInlineEdit {
+        widget_id: u64,
+    },
+    FaderDoubleClickTrack {
+        widget_id: u64,
+        point: Vec2,
+        canvas_size: Vec2,
+    },
     ResetMeterClip {
         widget_id: u64,
+    },
+    MeterClickAt {
+        widget_id: u64,
+        point: Vec2,
+        canvas_size: Vec2,
     },
     ToggleBypass {
         widget_id: u64,
@@ -340,6 +367,14 @@ impl AudioWidgetShowcaseState {
                 .knob_mut(widget_id)
                 .ok_or(AudioWidgetError::UnknownWidget(widget_id))?
                 .drag_by_delta(delta_y, shift_held),
+            AudioWidgetAction::KnobKey {
+                widget_id,
+                command,
+                shift_held,
+            } => self
+                .knob_mut(widget_id)
+                .ok_or(AudioWidgetError::UnknownWidget(widget_id))?
+                .apply_key(command, shift_held),
             AudioWidgetAction::ResetKnob { widget_id } => self
                 .knob_mut(widget_id)
                 .ok_or(AudioWidgetError::UnknownWidget(widget_id))?
@@ -393,11 +428,63 @@ impl AudioWidgetShowcaseState {
                 }
                 self.channel_fader.double_click_reset()
             }
+            AudioWidgetAction::OpenFaderInlineEdit { widget_id } => {
+                if widget_id != self.channel_fader.spec.id {
+                    return Err(AudioWidgetError::UnknownWidget(widget_id));
+                }
+                self.channel_fader.open_inline_edit();
+                true
+            }
+            AudioWidgetAction::CommitFaderInlineEdit {
+                widget_id,
+                raw_text,
+            } => {
+                if widget_id != self.channel_fader.spec.id {
+                    return Err(AudioWidgetError::UnknownWidget(widget_id));
+                }
+                match self.channel_fader.commit_inline_edit(&raw_text) {
+                    Ok(_) => true,
+                    Err(err) => {
+                        self.revision = self.revision.saturating_add(1);
+                        return Err(AudioWidgetError::InlineEdit(err));
+                    }
+                }
+            }
+            AudioWidgetAction::CancelFaderInlineEdit { widget_id } => {
+                if widget_id != self.channel_fader.spec.id {
+                    return Err(AudioWidgetError::UnknownWidget(widget_id));
+                }
+                self.channel_fader.cancel_inline_edit();
+                true
+            }
+            AudioWidgetAction::FaderDoubleClickTrack {
+                widget_id,
+                point,
+                canvas_size,
+            } => {
+                if widget_id != self.channel_fader.spec.id {
+                    return Err(AudioWidgetError::UnknownWidget(widget_id));
+                }
+                self.channel_fader.double_click_track_at(point, canvas_size)
+            }
             AudioWidgetAction::ResetMeterClip { widget_id } => {
                 if widget_id == self.stereo_meter.spec.id {
                     self.stereo_meter.reset_clip()
                 } else if widget_id == self.mono_meter.spec.id {
                     self.mono_meter.reset_clip()
+                } else {
+                    return Err(AudioWidgetError::UnknownWidget(widget_id));
+                }
+            }
+            AudioWidgetAction::MeterClickAt {
+                widget_id,
+                point,
+                canvas_size,
+            } => {
+                if widget_id == self.stereo_meter.spec.id {
+                    self.stereo_meter.click_at(point, canvas_size)
+                } else if widget_id == self.mono_meter.spec.id {
+                    self.mono_meter.click_at(point, canvas_size)
                 } else {
                     return Err(AudioWidgetError::UnknownWidget(widget_id));
                 }

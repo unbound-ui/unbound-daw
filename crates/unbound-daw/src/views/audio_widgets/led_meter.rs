@@ -6,14 +6,55 @@ use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 use crate::views::audio_widgets::AudioWidgetAction;
 use crate::views::audio_widgets::copy::{
     COPY_ACC_METER_CLIP_RESET, COPY_METER_CHANNEL_LEFT, COPY_METER_CHANNEL_MONO,
-    COPY_METER_CHANNEL_RIGHT, COPY_METER_CLIP_IDLE, COPY_METER_CLIP_LATCHED, format_decibel,
-    format_meter_accessible_name,
+    COPY_METER_CHANNEL_RIGHT, COPY_METER_CLIP_LAMP_ACTIVE, COPY_METER_CLIP_LAMP_IDLE,
+    format_decibel, format_meter_accessible_name,
 };
 
 pub const LED_METER_DEFAULT_FLOOR_DBFS: f32 = -60.0;
 pub const LED_METER_YELLOW_THRESHOLD_DBFS: f32 = -12.0;
 pub const LED_METER_RED_THRESHOLD_DBFS: f32 = -3.0;
 pub const LED_METER_CLIP_THRESHOLD_DBFS: f32 = 0.0;
+pub const LED_METER_IEC_TICKS_DBFS: [f32; 5] = [-60.0, -24.0, -12.0, -6.0, 0.0];
+
+const IEC_SCALE_KNOTS: [(f32, f32); 5] = [
+    (-60.0, 0.0),
+    (-24.0, 0.35),
+    (-12.0, 0.65),
+    (-6.0, 0.825),
+    (0.0, 1.0),
+];
+
+fn iec_dbfs_to_norm_standard(dbfs: f32) -> f32 {
+    if !dbfs.is_finite() || dbfs <= -60.0 {
+        return 0.0;
+    }
+    if dbfs >= 0.0 {
+        return 1.0;
+    }
+    for pair in IEC_SCALE_KNOTS.windows(2) {
+        if dbfs >= pair[0].0 && dbfs <= pair[1].0 {
+            let t = (dbfs - pair[0].0) / (pair[1].0 - pair[0].0);
+            return (pair[0].1 + t * (pair[1].1 - pair[0].1)).clamp(0.0, 1.0);
+        }
+    }
+    0.0
+}
+
+fn iec_norm_to_dbfs_standard(norm: f32) -> f32 {
+    if !norm.is_finite() || norm <= 0.0 {
+        return -60.0;
+    }
+    if norm >= 1.0 {
+        return 0.0;
+    }
+    for pair in IEC_SCALE_KNOTS.windows(2) {
+        if norm >= pair[0].1 && norm <= pair[1].1 {
+            let t = (norm - pair[0].1) / (pair[1].1 - pair[0].1);
+            return pair[0].0 + t * (pair[1].0 - pair[0].0);
+        }
+    }
+    -60.0
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeterOrientation {
@@ -127,14 +168,30 @@ impl LedMeterSpec {
         if !dbfs.is_finite() || dbfs <= self.floor_dbfs {
             return 0.0;
         }
+        if dbfs >= self.clip_threshold_dbfs {
+            return 1.0;
+        }
         let span = self.clip_threshold_dbfs - self.floor_dbfs;
-        ((dbfs.clamp(self.floor_dbfs, self.clip_threshold_dbfs) - self.floor_dbfs) / span)
-            .clamp(0.0, 1.0)
+        let linear = ((dbfs - self.floor_dbfs) / span).clamp(0.0, 1.0);
+        let mapped_db = -60.0 + linear * 60.0;
+        iec_dbfs_to_norm_standard(mapped_db)
+    }
+
+    pub fn norm_to_dbfs(&self, norm: f32) -> f32 {
+        if !norm.is_finite() || norm <= 0.0 {
+            return self.floor_dbfs;
+        }
+        if norm >= 1.0 {
+            return self.clip_threshold_dbfs;
+        }
+        let mapped_db = iec_norm_to_dbfs_standard(norm);
+        let linear = ((mapped_db + 60.0) / 60.0).clamp(0.0, 1.0);
+        self.floor_dbfs + linear * (self.clip_threshold_dbfs - self.floor_dbfs)
     }
 
     pub fn segment_threshold_dbfs(&self, segment_index: usize) -> f32 {
         let frac = (segment_index + 1) as f32 / self.segment_count as f32;
-        self.floor_dbfs + frac * (self.clip_threshold_dbfs - self.floor_dbfs)
+        self.norm_to_dbfs(frac)
     }
 
     pub fn lit_segment_count(&self, dbfs: f32) -> usize {
@@ -156,6 +213,25 @@ pub fn linear_amplitude_to_dbfs(linear: f32) -> f32 {
         return f32::NEG_INFINITY;
     }
     (20.0 * linear.log10()).min(6.0)
+}
+
+pub fn clip_lamp_rect(spec: &LedMeterSpec, canvas_size: Vec2) -> Rect {
+    let w = canvas_size.x.max(44.0);
+    let h = canvas_size.y.max(44.0);
+    let pad = 6.0;
+    match spec.orientation {
+        MeterOrientation::Vertical => {
+            let clip_h = 8.0;
+            Rect::new(pad, pad, (w - pad * 2.0).max(12.0), clip_h)
+        }
+        MeterOrientation::Horizontal => {
+            let label_w = 14.0;
+            let clip_w = 10.0;
+            let bar_left = pad + label_w + 2.0;
+            let bar_right = (w - pad - clip_w - 4.0).max(bar_left + 16.0);
+            Rect::new(bar_right + 4.0, pad, clip_w, (h - pad * 2.0).max(12.0))
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -296,6 +372,25 @@ impl LedMeterState {
             false
         }
     }
+
+    pub fn hit_test_clip_lamp(&self, point: Vec2, canvas_size: Vec2) -> bool {
+        if !point.x.is_finite() || !point.y.is_finite() {
+            return false;
+        }
+        let rect = clip_lamp_rect(&self.spec, canvas_size);
+        point.x >= rect.origin.x
+            && point.x <= rect.origin.x + rect.size.x
+            && point.y >= rect.origin.y
+            && point.y <= rect.origin.y + rect.size.y
+    }
+
+    pub fn click_at(&mut self, point: Vec2, canvas_size: Vec2) -> bool {
+        if self.hit_test_clip_lamp(point, canvas_size) {
+            self.reset_clip()
+        } else {
+            false
+        }
+    }
 }
 
 fn zone_colors(zone: LedSegmentZone, dark: bool) -> (Draw2dColor, Draw2dColor, Draw2dColor) {
@@ -373,6 +468,11 @@ pub fn build_led_meter_draw_commands(
     } else {
         Draw2dColor::Rgba([64, 72, 88, 255])
     };
+    let tick_color = if dark {
+        Draw2dColor::Rgba([92, 104, 126, 200])
+    } else {
+        Draw2dColor::Rgba([128, 138, 156, 200])
+    };
 
     let channels: Vec<(&str, &ChannelMeterState)> = match state.spec.channel_mode {
         MeterChannelMode::Mono => vec![(COPY_METER_CHANNEL_MONO, &state.left)],
@@ -382,7 +482,7 @@ pub fn build_led_meter_draw_commands(
         ],
     };
 
-    let mut cmds = Vec::with_capacity(state.spec.segment_count * channels.len() + 24);
+    let mut cmds = Vec::with_capacity(state.spec.segment_count * channels.len() + 32);
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(0.0, 0.0, w, h),
         radii: [5.0; 4],
@@ -409,6 +509,17 @@ pub fn build_led_meter_draw_commands(
             let seg_h = ((bar_h - seg_gap * (seg_count.saturating_sub(1) as f32))
                 / seg_count as f32)
                 .max(2.0);
+
+            for tick_db in LED_METER_IEC_TICKS_DBFS {
+                let tick_y = bar_bottom - state.spec.dbfs_to_norm(tick_db) * bar_h;
+                cmds.push(Draw2dCommand::Line {
+                    start: Vec2::new(1.5, tick_y),
+                    end: Vec2::new(pad - 1.0, tick_y),
+                    color: tick_color,
+                    width: 1.0,
+                    opacity: 0.9,
+                });
+            }
 
             for (ch_idx, (ch_label, ch)) in channels.iter().enumerate() {
                 let x = pad + ch_idx as f32 * (ch_w + gap_x);
@@ -503,6 +614,17 @@ pub fn build_led_meter_draw_commands(
                 / seg_count as f32)
                 .max(2.0);
 
+            for tick_db in LED_METER_IEC_TICKS_DBFS {
+                let tick_x = bar_left + state.spec.dbfs_to_norm(tick_db) * bar_w;
+                cmds.push(Draw2dCommand::Line {
+                    start: Vec2::new(tick_x, 1.5),
+                    end: Vec2::new(tick_x, pad - 1.0),
+                    color: tick_color,
+                    width: 1.0,
+                    opacity: 0.9,
+                });
+            }
+
             for (ch_idx, (ch_label, ch)) in channels.iter().enumerate() {
                 let y = pad + ch_idx as f32 * (ch_h + gap_y);
 
@@ -593,7 +715,7 @@ pub fn build_led_meter_widget(
     let widget_id = state.spec.id;
     let clipped = state.is_clipped();
     let acc_name = format_meter_accessible_name(&state.spec.label, clipped);
-    let container_w = canvas_size.x.max(112.0);
+    let container_w = canvas_size.x.max(44.0);
 
     let col_desc = RawNodeDesc::container()
         .column()
@@ -603,7 +725,22 @@ pub fn build_led_meter_widget(
         col.text(
             widget_id ^ 0x4D45_5452_0001,
             state.spec.label.clone(),
-            TextStyle::sized(11.5),
+            TextStyle::sized(11.0),
+        );
+
+        let clip_lamp_label = if clipped {
+            COPY_METER_CLIP_LAMP_ACTIVE
+        } else {
+            COPY_METER_CLIP_LAMP_IDLE
+        };
+        let clip_lamp_btn = ButtonDesc::new(Rect::ZERO, clip_lamp_label)
+            .with_variant(ButtonVariant::Subtle)
+            .compact()
+            .with_accessible_name(COPY_ACC_METER_CLIP_RESET);
+        col.button_action(
+            widget_id ^ 0x4D45_5452_0004,
+            clip_lamp_btn,
+            AudioWidgetAction::ResetMeterClip { widget_id },
         );
 
         let cmds = build_led_meter_draw_commands(state, dark, canvas_size);
@@ -634,25 +771,6 @@ pub fn build_led_meter_widget(
             widget_id ^ 0x4D45_5452_0003,
             readout,
             TextStyle::sized(10.0),
-        );
-
-        let clip_btn_label = if clipped {
-            COPY_METER_CLIP_LATCHED
-        } else {
-            COPY_METER_CLIP_IDLE
-        };
-        let clip_btn = ButtonDesc::new(Rect::ZERO, clip_btn_label)
-            .with_variant(if clipped {
-                ButtonVariant::Primary
-            } else {
-                ButtonVariant::Subtle
-            })
-            .compact()
-            .with_accessible_name(COPY_ACC_METER_CLIP_RESET);
-        col.button_action(
-            widget_id ^ 0x4D45_5452_0004,
-            clip_btn,
-            AudioWidgetAction::ResetMeterClip { widget_id },
         );
     });
 }

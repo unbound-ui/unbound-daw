@@ -6,23 +6,51 @@ use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::views::audio_widgets::AudioWidgetAction;
-use crate::views::audio_widgets::copy::{
-    COPY_KNOB_FINE_ACTIVE, format_knob_accessible_name, format_knob_value,
-};
+use crate::views::audio_widgets::copy::{format_knob_accessible_name, format_knob_value};
 use crate::views::audio_widgets::inline_edit::{
     InlineEditError, InlineNumericEditorState, ParamUnit, build_inline_numeric_editor,
 };
+use crate::views::audio_widgets::value_bubble::{ValueBubbleModel, build_value_bubble_overlay};
 
 pub const KNOB_ARC_START_DEG: f32 = 135.0;
 pub const KNOB_ARC_SWEEP_DEG: f32 = 270.0;
 pub const KNOB_ARC_SEGMENTS: usize = 36;
 pub const KNOB_DRAG_FULL_RANGE_PX: f32 = 160.0;
 pub const KNOB_FINE_PRECISION_SCALE: f64 = 10.0;
+pub const KNOB_CENTER_DETENT_PX: f32 = 3.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum KnobMode {
     Unipolar,
     Bipolar { center_value: f64 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KnobModulationKind {
+    Modulation,
+    Automation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct KnobModulationArc {
+    pub amount_norm: f64,
+    pub kind: KnobModulationKind,
+}
+
+impl KnobModulationArc {
+    pub fn target_norm(&self, base_norm: f64) -> f64 {
+        if !self.amount_norm.is_finite() || !base_norm.is_finite() {
+            return base_norm.clamp(0.0, 1.0);
+        }
+        (base_norm + self.amount_norm).clamp(0.0, 1.0)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KnobKeyCommand {
+    StepUp,
+    StepDown,
+    Reset,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -153,6 +181,9 @@ pub struct KnobInteractionState {
     pub dragging: bool,
     pub drag_anchor_y: f32,
     pub drag_anchor_norm: f64,
+    pub last_pointer_y: f32,
+    pub drag_start_value: f64,
+    pub detent_snapped: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -161,6 +192,7 @@ pub struct KnobState {
     pub value: f64,
     pub interaction: KnobInteractionState,
     pub inline_editor: InlineNumericEditorState,
+    pub modulation_arc: Option<KnobModulationArc>,
     pub revision: u64,
 }
 
@@ -173,8 +205,12 @@ impl KnobState {
         Ok(Self {
             spec,
             value: clamped,
-            interaction: KnobInteractionState::default(),
+            interaction: KnobInteractionState {
+                drag_start_value: clamped,
+                ..KnobInteractionState::default()
+            },
             inline_editor: InlineNumericEditorState::new(),
+            modulation_arc: None,
             revision: 0,
         })
     }
@@ -192,6 +228,15 @@ impl KnobState {
         )
     }
 
+    pub fn value_bubble(&self) -> ValueBubbleModel {
+        ValueBubbleModel::from_knob(self)
+    }
+
+    pub fn set_modulation_arc(&mut self, arc: Option<KnobModulationArc>) {
+        self.modulation_arc = arc;
+        self.revision = self.revision.saturating_add(1);
+    }
+
     pub fn set_value(&mut self, value: f64) -> Result<bool, KnobError> {
         if !value.is_finite() {
             return Err(KnobError::NonFiniteValue(value));
@@ -206,28 +251,52 @@ impl KnobState {
     }
 
     pub fn begin_drag(&mut self, pointer_y: f32) {
-        self.interaction.dragging = true;
-        self.interaction.active = true;
-        self.interaction.drag_anchor_y = if pointer_y.is_finite() {
+        let safe_y = if pointer_y.is_finite() {
             pointer_y
         } else {
             0.0
         };
+        self.interaction.dragging = true;
+        self.interaction.active = true;
+        self.interaction.fine_mode = false;
+        self.interaction.drag_anchor_y = safe_y;
+        self.interaction.last_pointer_y = safe_y;
         self.interaction.drag_anchor_norm = self.norm();
+        self.interaction.drag_start_value = self.value;
+        self.interaction.detent_snapped = false;
     }
 
     pub fn drag_to(&mut self, pointer_y: f32, shift_held: bool) -> bool {
         if !self.interaction.dragging || !pointer_y.is_finite() {
             return false;
         }
-        self.interaction.fine_mode = shift_held;
+        if self.interaction.fine_mode != shift_held {
+            self.interaction.drag_anchor_y = self.interaction.last_pointer_y;
+            self.interaction.drag_anchor_norm = self.norm();
+            self.interaction.fine_mode = shift_held;
+        }
+        self.interaction.last_pointer_y = pointer_y;
         let dy = f64::from(self.interaction.drag_anchor_y - pointer_y);
         let divisor = if shift_held {
             f64::from(KNOB_DRAG_FULL_RANGE_PX) * self.spec.fine_scale
         } else {
             f64::from(KNOB_DRAG_FULL_RANGE_PX)
         };
-        let next_norm = (self.interaction.drag_anchor_norm + dy / divisor).clamp(0.0, 1.0);
+        let raw_norm = (self.interaction.drag_anchor_norm + dy / divisor).clamp(0.0, 1.0);
+        let next_norm = if !shift_held && matches!(self.spec.mode, KnobMode::Bipolar { .. }) {
+            let center_norm = self.spec.center_norm();
+            let detent_norm = f64::from(KNOB_CENTER_DETENT_PX) / f64::from(KNOB_DRAG_FULL_RANGE_PX);
+            if (raw_norm - center_norm).abs() <= detent_norm {
+                self.interaction.detent_snapped = true;
+                center_norm
+            } else {
+                self.interaction.detent_snapped = false;
+                raw_norm
+            }
+        } else {
+            self.interaction.detent_snapped = false;
+            raw_norm
+        };
         let next_value = self.spec.norm_to_value(next_norm);
         if (next_value - self.value).abs() <= 1e-9 {
             return false;
@@ -261,6 +330,7 @@ impl KnobState {
         self.interaction.dragging = false;
         self.interaction.active = false;
         self.interaction.fine_mode = false;
+        self.interaction.detent_snapped = false;
     }
 
     pub fn apply_wheel(&mut self, wheel_steps: f32, shift_held: bool) -> bool {
@@ -281,6 +351,17 @@ impl KnobState {
         self.value = next_value;
         self.revision = self.revision.saturating_add(1);
         true
+    }
+
+    pub fn apply_key(&mut self, command: KnobKeyCommand, shift_held: bool) -> bool {
+        match command {
+            KnobKeyCommand::StepUp => self.apply_wheel(1.0, shift_held),
+            KnobKeyCommand::StepDown => self.apply_wheel(-1.0, shift_held),
+            KnobKeyCommand::Reset => {
+                self.interaction.detent_snapped = false;
+                self.double_click_reset()
+            }
+        }
     }
 
     pub fn double_click_reset(&mut self) -> bool {
@@ -393,7 +474,7 @@ pub fn build_knob_draw_commands(
         Draw2dColor::Rgba([24, 32, 46, 255])
     };
 
-    let mut cmds = Vec::with_capacity(12);
+    let mut cmds = Vec::with_capacity(14);
 
     if state.interaction.hovered || state.interaction.active || state.interaction.focused {
         let halo_color = if state.interaction.focused {
@@ -450,6 +531,49 @@ pub fn build_knob_draw_commands(
             closed: false,
             opacity: 1.0,
         });
+    }
+
+    if let Some(mod_arc) = state.modulation_arc {
+        let target_norm = mod_arc.target_norm(current_norm);
+        if (target_norm - current_norm).abs() > 1e-4 {
+            let (mod_start, mod_end) = if target_norm >= current_norm {
+                (current_norm, target_norm)
+            } else {
+                (target_norm, current_norm)
+            };
+            let mod_color = match mod_arc.kind {
+                KnobModulationKind::Modulation => {
+                    if dark {
+                        Draw2dColor::Rgba([72, 232, 184, 240])
+                    } else {
+                        Draw2dColor::Rgba([16, 158, 120, 240])
+                    }
+                }
+                KnobModulationKind::Automation => {
+                    if dark {
+                        Draw2dColor::Rgba([196, 124, 255, 240])
+                    } else {
+                        Draw2dColor::Rgba([138, 66, 214, 240])
+                    }
+                }
+            };
+            let mod_pts = sample_knob_arc_points(
+                center,
+                arc_radius + 3.2,
+                mod_start,
+                mod_end,
+                ((mod_end - mod_start).abs() * KNOB_ARC_SEGMENTS as f64)
+                    .ceil()
+                    .max(4.0) as usize,
+            );
+            cmds.push(Draw2dCommand::Polyline {
+                points: mod_pts,
+                color: mod_color,
+                width: 2.2,
+                closed: false,
+                opacity: 0.95,
+            });
+        }
     }
 
     if let KnobMode::Bipolar { .. } = state.spec.mode {
@@ -547,13 +671,7 @@ pub fn build_knob_widget(state: &KnobState, dark: bool, view: &mut ViewBuilder<'
                 AudioWidgetAction::OpenKnobInlineEdit { widget_id },
             );
 
-            if state.interaction.fine_mode {
-                col.text(
-                    widget_id ^ 0x4B4E_4F42_0004,
-                    COPY_KNOB_FINE_ACTIVE,
-                    TextStyle::sized(10.0),
-                );
-            } else if let Some(err) = &state.inline_editor.last_error {
+            if let Some(err) = &state.inline_editor.last_error {
                 col.text(
                     widget_id ^ 0x4B4E_4F42_0005,
                     err.clone(),
@@ -562,4 +680,13 @@ pub fn build_knob_widget(state: &KnobState, dark: bool, view: &mut ViewBuilder<'
             }
         }
     });
+
+    let bubble = state.value_bubble();
+    if bubble.visible {
+        let anchor_rect = view
+            .widget_rect(widget_id)
+            .unwrap_or_else(|| Rect::new(0.0, 0.0, container_width, canvas_dim + 42.0));
+        let viewport = view.viewport_rect();
+        build_value_bubble_overlay(&bubble, anchor_rect, viewport, dark, view);
+    }
 }

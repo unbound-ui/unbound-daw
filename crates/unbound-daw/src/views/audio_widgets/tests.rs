@@ -22,13 +22,18 @@ use crate::views::audio_widgets::inline_edit::{
     InlineEditError, ParamUnit, parse_inline_param_value,
 };
 use crate::views::audio_widgets::knob::{
-    KNOB_ARC_START_DEG, KNOB_ARC_SWEEP_DEG, KNOB_FINE_PRECISION_SCALE, KnobError, KnobMode,
-    KnobSpec, KnobState, build_knob_draw_commands, knob_norm_to_angle_rad,
+    KNOB_ARC_START_DEG, KNOB_ARC_SWEEP_DEG, KNOB_FINE_PRECISION_SCALE, KnobError, KnobKeyCommand,
+    KnobMode, KnobModulationArc, KnobModulationKind, KnobSpec, KnobState, build_knob_draw_commands,
+    knob_norm_to_angle_rad,
 };
 use crate::views::audio_widgets::led_meter::{
     LED_METER_CLIP_THRESHOLD_DBFS, LED_METER_DEFAULT_FLOOR_DBFS, LED_METER_RED_THRESHOLD_DBFS,
     LED_METER_YELLOW_THRESHOLD_DBFS, LedMeterError, LedMeterSpec, LedMeterState, LedSegmentZone,
-    MeterChannelMode, MeterOrientation, build_led_meter_draw_commands,
+    MeterChannelMode, MeterOrientation, build_led_meter_draw_commands, clip_lamp_rect,
+};
+use crate::views::audio_widgets::value_bubble::{
+    VALUE_BUBBLE_FINE_WIDTH_PX, VALUE_BUBBLE_WIDTH_PX, build_value_bubble_draw_commands,
+    compute_value_bubble_bounds,
 };
 use crate::views::audio_widgets::{
     AudioWidgetAction, AudioWidgetError, AudioWidgetShowcaseState, AudioWidgetViewportMetrics,
@@ -567,4 +572,324 @@ fn ui_copy_catalog_has_zero_internal_tokens() {
             );
         }
     }
+}
+
+#[test]
+fn knob_shift_mid_drag_reanchor_prevents_value_jump() {
+    let spec = KnobSpec::new(
+        40,
+        "干湿比",
+        ParamUnit::Percent,
+        KnobMode::Unipolar,
+        0.0,
+        100.0,
+        50.0,
+        0.05,
+        KNOB_FINE_PRECISION_SCALE,
+        56.0,
+    )
+    .expect("valid mix knob");
+    let mut knob = KnobState::new(spec, 50.0).expect("init mix knob");
+
+    knob.begin_drag(200.0);
+    assert!(knob.drag_to(160.0, false));
+    let before_shift_on = knob.value;
+    assert!((before_shift_on - 75.0).abs() < 1e-4);
+
+    knob.drag_to(160.0, true);
+    assert!((knob.value - before_shift_on).abs() < 1e-4);
+
+    assert!(knob.drag_to(140.0, true));
+    let after_fine = knob.value;
+    assert!((after_fine - (before_shift_on + 1.25)).abs() < 1e-4);
+
+    knob.drag_to(140.0, false);
+    assert!((knob.value - after_fine).abs() < 1e-4);
+
+    assert!(knob.drag_to(124.0, false));
+    assert!((knob.value - (after_fine + 10.0)).abs() < 1e-4);
+    knob.end_drag();
+}
+
+#[test]
+fn fader_shift_mid_drag_reanchor_prevents_gain_jump() {
+    let spec = FaderSpec::new(
+        41,
+        "通道推子",
+        FADER_UNITY_DB,
+        FaderCurve::console_standard(),
+        STANDARD_FADER_TICKS.to_vec(),
+        FADER_FINE_PRECISION_SCALE,
+        196.0,
+        88.0,
+    )
+    .expect("valid fader");
+    let mut fader = FaderState::new(spec, -12.0).expect("init fader");
+
+    fader.begin_drag(200.0);
+    assert!(fader.drag_to(170.0, false));
+    let before_shift_on = fader.gain_db;
+
+    fader.drag_to(170.0, true);
+    assert!((fader.gain_db - before_shift_on).abs() < 1e-4);
+
+    assert!(fader.drag_to(150.0, true));
+    let after_fine = fader.gain_db;
+    assert!(after_fine > before_shift_on);
+
+    fader.drag_to(150.0, false);
+    assert!((fader.gain_db - after_fine).abs() < 1e-4);
+    fader.end_drag();
+}
+
+#[test]
+fn bipolar_knob_and_fader_magnetic_detent_snaps_and_bypasses_on_shift() {
+    let pan_spec = KnobSpec::new(
+        42,
+        "声像",
+        ParamUnit::Pan,
+        KnobMode::Bipolar { center_value: 0.0 },
+        -1.0,
+        1.0,
+        0.0,
+        0.05,
+        KNOB_FINE_PRECISION_SCALE,
+        56.0,
+    )
+    .expect("valid pan");
+    let mut pan = KnobState::new(pan_spec, -0.25).expect("init pan");
+    pan.begin_drag(100.0);
+    pan.drag_to(82.0, false);
+    assert!(pan.interaction.detent_snapped);
+    assert!(pan.value.abs() < 1e-9);
+
+    pan.drag_to(82.0, true);
+    assert!(pan.drag_to(70.0, true));
+    assert!(!pan.interaction.detent_snapped);
+    assert!(pan.value > 0.0);
+    pan.end_drag();
+
+    let fader_spec = FaderSpec::new(
+        43,
+        "通道推子",
+        FADER_UNITY_DB,
+        FaderCurve::console_standard(),
+        STANDARD_FADER_TICKS.to_vec(),
+        FADER_FINE_PRECISION_SCALE,
+        196.0,
+        88.0,
+    )
+    .expect("valid fader");
+    let mut fader = FaderState::new(fader_spec, -3.0).expect("init fader");
+    let travel_px = 196.0 - 28.0;
+    let delta_to_unity_px = ((fader.spec.curve.db_to_norm(0.0) - fader.norm()) * travel_px) as f32;
+    fader.begin_drag(150.0);
+    fader.drag_to(150.0 - delta_to_unity_px + 2.0, false);
+    assert!(fader.detent_snapped);
+    assert!((fader.gain_db - 0.0).abs() < 1e-9);
+
+    fader.drag_to(150.0 - delta_to_unity_px + 2.0, true);
+    assert!(fader.drag_to(150.0 - delta_to_unity_px - 8.0, true));
+    assert!(!fader.detent_snapped);
+    assert!(fader.gain_db > 0.0);
+    fader.end_drag();
+}
+
+#[test]
+fn fader_inline_edit_and_double_click_cap_or_slot_reset() {
+    let spec = FaderSpec::new(
+        44,
+        "通道推子",
+        FADER_UNITY_DB,
+        FaderCurve::console_standard(),
+        STANDARD_FADER_TICKS.to_vec(),
+        FADER_FINE_PRECISION_SCALE,
+        196.0,
+        88.0,
+    )
+    .expect("valid fader");
+    let mut fader = FaderState::new(spec, -3.0).expect("init fader");
+    let canvas_size = Vec2::new(88.0, 196.0);
+
+    fader.open_inline_edit();
+    assert!(fader.inline_editor.active);
+    let parsed = fader.commit_inline_edit("-6.5 dB").expect("valid db");
+    assert!((parsed - (-6.5)).abs() < 1e-6);
+    assert!((fader.gain_db - (-6.5)).abs() < 1e-6);
+    assert!(!fader.inline_editor.active);
+
+    let err = fader
+        .commit_inline_edit("bad_db")
+        .expect_err("invalid db rejected");
+    assert_eq!(err, InlineEditError::InvalidFormat);
+    assert!((fader.gain_db - (-6.5)).abs() < 1e-6);
+
+    let cap = fader.cap_rect_for_canvas(canvas_size);
+    let cap_center = Vec2::new(
+        cap.origin.x + cap.size.x * 0.5,
+        cap.origin.y + cap.size.y * 0.5,
+    );
+    assert!(fader.double_click_track_at(cap_center, canvas_size));
+    assert!((fader.gain_db - 0.0).abs() < 1e-6);
+
+    fader.set_db(-12.0).expect("set -12");
+    let slot = fader.track_slot_rect_for_canvas(canvas_size);
+    let slot_point = Vec2::new(slot.origin.x + slot.size.x * 0.5, slot.origin.y + 8.0);
+    assert!(fader.double_click_track_at(slot_point, canvas_size));
+    assert!((fader.gain_db - 0.0).abs() < 1e-6);
+
+    fader.set_db(-12.0).expect("set -12 again");
+    assert!(!fader.double_click_track_at(Vec2::new(2.0, 2.0), canvas_size));
+    assert!((fader.gain_db - (-12.0)).abs() < 1e-6);
+}
+
+#[test]
+fn knob_modulation_outer_arc_and_keyboard_stepping() {
+    let spec = KnobSpec::new(
+        45,
+        "截止频率",
+        ParamUnit::Hertz,
+        KnobMode::Unipolar,
+        20.0,
+        20_000.0,
+        1_000.0,
+        0.05,
+        KNOB_FINE_PRECISION_SCALE,
+        56.0,
+    )
+    .expect("valid cutoff");
+    let mut knob = KnobState::new(spec, 5_000.0).expect("init cutoff");
+
+    let base_polylines = build_knob_draw_commands(&knob, true, Vec2::new(68.0, 68.0))
+        .iter()
+        .filter(|c| matches!(c, Draw2dCommand::Polyline { .. }))
+        .count();
+    assert_eq!(base_polylines, 2);
+
+    knob.set_modulation_arc(Some(KnobModulationArc {
+        amount_norm: 0.2,
+        kind: KnobModulationKind::Modulation,
+    }));
+    let mod_polylines = build_knob_draw_commands(&knob, true, Vec2::new(68.0, 68.0))
+        .iter()
+        .filter(|c| matches!(c, Draw2dCommand::Polyline { .. }))
+        .count();
+    assert_eq!(mod_polylines, 3);
+
+    knob.set_modulation_arc(Some(KnobModulationArc {
+        amount_norm: -0.15,
+        kind: KnobModulationKind::Automation,
+    }));
+    let auto_polylines = build_knob_draw_commands(&knob, false, Vec2::new(68.0, 68.0))
+        .iter()
+        .filter(|c| matches!(c, Draw2dCommand::Polyline { .. }))
+        .count();
+    assert_eq!(auto_polylines, 3);
+
+    let start_val = knob.value;
+    assert!(knob.apply_key(KnobKeyCommand::StepUp, false));
+    let coarse_step = knob.value - start_val;
+    assert!(knob.apply_key(KnobKeyCommand::StepDown, false));
+    assert!((knob.value - start_val).abs() < 1e-4);
+
+    assert!(knob.apply_key(KnobKeyCommand::StepUp, true));
+    let fine_step = knob.value - start_val;
+    assert!((coarse_step / fine_step - 10.0).abs() < 1e-4);
+
+    assert!(knob.apply_key(KnobKeyCommand::Reset, false));
+    assert!((knob.value - 1_000.0).abs() < 1e-6);
+}
+
+#[test]
+fn led_meter_iec_log_scale_and_clickable_clip_lamp() {
+    let spec = LedMeterSpec::new(
+        46,
+        "立体声电平",
+        MeterOrientation::Vertical,
+        MeterChannelMode::Stereo,
+        24,
+        LED_METER_DEFAULT_FLOOR_DBFS,
+        LED_METER_YELLOW_THRESHOLD_DBFS,
+        LED_METER_RED_THRESHOLD_DBFS,
+        LED_METER_CLIP_THRESHOLD_DBFS,
+        1.0,
+        24.0,
+        0.35,
+    )
+    .expect("valid iec meter");
+
+    assert!((spec.dbfs_to_norm(-60.0) - 0.0).abs() < 1e-5);
+    assert!((spec.dbfs_to_norm(-24.0) - 0.35).abs() < 1e-5);
+    assert!((spec.dbfs_to_norm(-12.0) - 0.65).abs() < 1e-5);
+    assert!((spec.dbfs_to_norm(-6.0) - 0.825).abs() < 1e-5);
+    assert!((spec.dbfs_to_norm(0.0) - 1.0).abs() < 1e-5);
+
+    for db in [-60.0_f32, -36.0, -24.0, -18.0, -12.0, -6.0, -3.0, 0.0] {
+        let norm = spec.dbfs_to_norm(db);
+        let back = spec.norm_to_dbfs(norm);
+        assert!((back - db).abs() < 1e-3);
+    }
+
+    let high_density = (spec.dbfs_to_norm(0.0) - spec.dbfs_to_norm(-6.0)) / 6.0;
+    let low_density = (spec.dbfs_to_norm(-24.0) - spec.dbfs_to_norm(-60.0)) / 36.0;
+    assert!(high_density > low_density * 2.5);
+
+    let mut meter = LedMeterState::new(spec);
+    let canvas_size = Vec2::new(62.0, 156.0);
+    meter.update_stereo(1.08, 0.5, 0.4, 0.3, 0.016);
+    assert!(meter.is_clipped());
+
+    assert!(!meter.click_at(Vec2::new(30.0, 100.0), canvas_size));
+    assert!(meter.is_clipped());
+
+    let lamp = clip_lamp_rect(&meter.spec, canvas_size);
+    let lamp_center = Vec2::new(
+        lamp.origin.x + lamp.size.x * 0.5,
+        lamp.origin.y + lamp.size.y * 0.5,
+    );
+    assert!(meter.click_at(lamp_center, canvas_size));
+    assert!(!meter.is_clipped());
+}
+
+#[test]
+fn value_bubble_model_and_bounds_stay_within_viewport() {
+    let spec = KnobSpec::new(
+        47,
+        "均衡增益",
+        ParamUnit::Decibel,
+        KnobMode::Bipolar { center_value: 0.0 },
+        -18.0,
+        18.0,
+        0.0,
+        0.05,
+        KNOB_FINE_PRECISION_SCALE,
+        56.0,
+    )
+    .expect("valid eq");
+    let mut knob = KnobState::new(spec, 3.0).expect("init eq");
+    assert!(!knob.value_bubble().visible);
+
+    knob.interaction.hovered = true;
+    let hover_bubble = knob.value_bubble();
+    assert!(hover_bubble.visible);
+    assert!((hover_bubble.bubble_size().x - VALUE_BUBBLE_WIDTH_PX).abs() < 1e-4);
+    assert!(hover_bubble.delta_text.contains('Δ'));
+
+    knob.begin_drag(100.0);
+    knob.drag_to(90.0, true);
+    let fine_bubble = knob.value_bubble();
+    assert!(fine_bubble.fine_mode);
+    assert!((fine_bubble.bubble_size().x - VALUE_BUBBLE_FINE_WIDTH_PX).abs() < 1e-4);
+    assert!(fine_bubble.accessible_summary().contains("精调 ×0.1"));
+
+    let cmds = build_value_bubble_draw_commands(&fine_bubble, true, fine_bubble.bubble_size());
+    assert!(cmds.len() >= 6);
+
+    let viewport = unbound_ui::math::Rect::new(0.0, 0.0, 320.0, 240.0);
+    let top_edge_anchor = unbound_ui::math::Rect::new(260.0, 2.0, 60.0, 48.0);
+    let bounds = compute_value_bubble_bounds(top_edge_anchor, viewport, fine_bubble.bubble_size());
+    assert!(bounds.origin.x >= 4.0);
+    assert!(bounds.origin.x + bounds.size.x <= viewport.size.x);
+    assert!(bounds.origin.y >= 4.0);
+    assert!(bounds.origin.y + bounds.size.y <= viewport.size.y);
 }
