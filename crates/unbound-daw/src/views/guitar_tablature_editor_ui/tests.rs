@@ -225,11 +225,13 @@ fn guitar_tablature_all_four_themes_contrast_audit() {
 
 #[test]
 fn primitive_budget_full_load_four_themes_two_resolutions() {
-    assert!(
-        MAX_GUITAR_TABLATURE_PRIMITIVES + MAX_GUITAR_FRETBOARD_BUDGET_REF
-            <= MAX_COMBINED_GUITAR_STUDIO_PRIMITIVES
-    );
-    assert!(MAX_COMBINED_GUITAR_STUDIO_PRIMITIVES <= 2400);
+    const {
+        assert!(
+            MAX_GUITAR_TABLATURE_PRIMITIVES + MAX_GUITAR_FRETBOARD_BUDGET_REF
+                <= MAX_COMBINED_GUITAR_STUDIO_PRIMITIVES
+        );
+        assert!(MAX_COMBINED_GUITAR_STUDIO_PRIMITIVES <= 2400);
+    }
 
     let viewports = [Vec2::new(1280.0, 800.0), Vec2::new(1024.0, 720.0)];
     for theme_id in DawThemeId::ALL {

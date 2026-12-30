@@ -394,6 +394,18 @@ pub fn spherical_to_cartesian(
     ))
 }
 
+const BOUNDARY_SNAP_EPSILON: f64 = 1e-12;
+
+fn snap_boundary(value: f64, min: f64, max: f64) -> f64 {
+    if value < min && (min - value) <= BOUNDARY_SNAP_EPSILON {
+        min
+    } else if value > max && (value - max) <= BOUNDARY_SNAP_EPSILON {
+        max
+    } else {
+        value
+    }
+}
+
 pub fn cartesian_to_spherical(
     cartesian: CartesianPosition,
 ) -> Result<SphericalPosition, SpatialBedError> {
@@ -417,15 +429,23 @@ pub fn cartesian_to_spherical(
     if distance_m <= 1e-15 {
         return Err(SpatialBedError::InvalidCartesianZeroVector);
     }
-    let elevation_deg = normalize_zero(cartesian.z.atan2(horizontal).to_degrees());
+    let elevation_deg = normalize_zero(
+        cartesian
+            .z
+            .atan2(horizontal)
+            .to_degrees()
+            .clamp(MIN_ELEVATION_DEG, MAX_ELEVATION_DEG),
+    );
     let azimuth_deg = if horizontal <= 1e-15 {
         0.0
     } else {
         normalize_azimuth_deg((-cartesian.x).atan2(cartesian.y).to_degrees())
+            .clamp(MIN_AZIMUTH_DEG, MAX_AZIMUTH_DEG)
     };
+    let distance_m = normalize_zero(snap_boundary(distance_m, MIN_DISTANCE_M, MAX_DISTANCE_M));
     Ok(SphericalPosition {
         azimuth_deg,
         elevation_deg,
-        distance_m: normalize_zero(distance_m),
+        distance_m,
     })
 }

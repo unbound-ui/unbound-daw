@@ -393,9 +393,11 @@ fn offscreen_render_dark_and_light_at_standard_and_narrow_viewports() {
     let themes = [(DawThemeId::Dark, "dark"), (DawThemeId::Light, "light")];
     for (width, height, vp_slug) in viewports {
         for (theme_id, theme_slug) in themes {
-            let mut state = NotationCanvasState::default();
-            state.theme_id = theme_id;
-            state.view_mode = NotationViewMode::DualSync;
+            let mut state = NotationCanvasState {
+                theme_id,
+                view_mode: NotationViewMode::DualSync,
+                ..Default::default()
+            };
             state.select_single(2);
             let app = NotationCanvasHarnessApp {
                 initial_state: state,
