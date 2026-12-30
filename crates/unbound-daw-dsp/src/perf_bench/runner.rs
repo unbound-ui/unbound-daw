@@ -8,6 +8,10 @@ use crate::mastering_chain::{MasteringChain, SidechainSource};
 use crate::plan::CompiledRenderPlan;
 use crate::registry::DspNodeRegistry;
 use crate::sampler_matrix::{CompiledSamplerMatrix, SamplerMatrixEngine, SamplerNoteEvent};
+use crate::simd_kernels::{
+    BENCH_BLOCK_FRAMES, BENCH_SAMPLE_RATE_HZ, BENCH_TRACK_COUNT, Bench64TrackConfig,
+    Bench64TrackReport, run_64track_benchmark,
+};
 use crate::stretch::ElasticStretchEngine;
 use crate::telemetry::analyze_stereo_slices_detailed;
 use crate::{BLOCK_FRAMES, RenderSeed};
@@ -142,6 +146,94 @@ impl PerfBenchSession {
 
     pub const fn subsystem_timings_us(&self) -> [f64; 4] {
         self.subsystem_us
+    }
+
+    pub const SIMD_PARITY_MAX_ABS_DIFF: f64 = 1e-5;
+
+    pub fn run_simd_kernels_bench(
+        config: Bench64TrackConfig,
+    ) -> Result<Bench64TrackReport, PerfBenchError> {
+        if config.track_count == 0 {
+            return Err(PerfBenchError::InvalidBudget {
+                field: "simd_track_count",
+                value: 0.0,
+            });
+        }
+        if config.block_frames == 0 {
+            return Err(PerfBenchError::InvalidBudget {
+                field: "simd_block_frames",
+                value: 0.0,
+            });
+        }
+        if config.blocks == 0 {
+            return Err(PerfBenchError::InvalidBlockCount { block_count: 0 });
+        }
+        if !config.sample_rate_hz.is_finite() || config.sample_rate_hz <= 0.0 {
+            return Err(PerfBenchError::InvalidBudget {
+                field: "simd_sample_rate_hz",
+                value: config.sample_rate_hz,
+            });
+        }
+        run_64track_benchmark(config).ok_or(PerfBenchError::InvalidBudget {
+            field: "simd_kernels",
+            value: 0.0,
+        })
+    }
+
+    pub fn verify_simd_kernels_parity(
+        report: &Bench64TrackReport,
+        max_abs_diff_limit: f64,
+    ) -> Result<(), PerfBenchError> {
+        if !max_abs_diff_limit.is_finite() || max_abs_diff_limit <= 0.0 {
+            return Err(PerfBenchError::InvalidBudget {
+                field: "simd_max_abs_diff_limit",
+                value: max_abs_diff_limit,
+            });
+        }
+        let throughput_metrics = [
+            ("simd_audio_duration_us", report.audio_duration_us),
+            ("simd_scalar_elapsed_us", report.scalar_elapsed_us),
+            ("simd_elapsed_us", report.simd_elapsed_us),
+            ("simd_scalar_rtf", report.scalar_rtf),
+            ("simd_rtf", report.simd_rtf),
+        ];
+        for (field, value) in throughput_metrics {
+            if !value.is_finite() || value <= 0.0 {
+                return Err(PerfBenchError::InvalidBudget { field, value });
+            }
+        }
+        if !report.rtf_improvement_pct.is_finite() {
+            return Err(PerfBenchError::InvalidBudget {
+                field: "simd_rtf_improvement_pct",
+                value: report.rtf_improvement_pct,
+            });
+        }
+        let parity_metrics = [
+            ("simd_max_abs_diff", report.max_abs_diff),
+            ("simd_synth_max_abs_diff", report.synth_max_abs_diff),
+            ("simd_eq_max_abs_diff", report.eq_max_abs_diff),
+            ("simd_comp_max_abs_diff", report.comp_max_abs_diff),
+            ("simd_mod_max_abs_diff", report.mod_max_abs_diff),
+            ("simd_limiter_max_abs_diff", report.limiter_max_abs_diff),
+        ];
+        for (field, value) in parity_metrics {
+            if !value.is_finite() || value < 0.0 || value >= max_abs_diff_limit {
+                return Err(PerfBenchError::InvalidBudget { field, value });
+            }
+        }
+        Ok(())
+    }
+
+    pub fn run_default_simd_kernels_gate() -> Result<Bench64TrackReport, PerfBenchError> {
+        let config = Bench64TrackConfig {
+            track_count: BENCH_TRACK_COUNT,
+            block_frames: BENCH_BLOCK_FRAMES,
+            blocks: 16,
+            sample_rate_hz: BENCH_SAMPLE_RATE_HZ,
+        };
+        let report = Self::run_simd_kernels_bench(config)?;
+        Self::verify_simd_kernels_parity(&report, Self::SIMD_PARITY_MAX_ABS_DIFF)?;
+        Ok(report)
     }
 
     pub fn render_next_block(
@@ -479,4 +571,119 @@ fn build_hotspots(
             .then_with(|| a.name.cmp(&b.name))
     });
     entries
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_report() -> Bench64TrackReport {
+        Bench64TrackReport {
+            scalar_elapsed_us: 1_000.0,
+            simd_elapsed_us: 400.0,
+            audio_duration_us: 20_000.0,
+            scalar_rtf: 0.05,
+            simd_rtf: 0.02,
+            rtf_improvement_pct: 60.0,
+            max_abs_diff: 1e-7,
+            synth_max_abs_diff: 1e-7,
+            eq_max_abs_diff: 2e-7,
+            comp_max_abs_diff: 3e-7,
+            mod_max_abs_diff: 4e-7,
+            limiter_max_abs_diff: 1e-7,
+        }
+    }
+
+    #[test]
+    fn simd_kernels_bench_compares_throughput_and_parity() {
+        let report = match PerfBenchSession::run_default_simd_kernels_gate() {
+            Ok(report) => report,
+            Err(err) => panic!("simd_kernels gate failed: {err}"),
+        };
+        assert!(report.audio_duration_us > 0.0);
+        assert!(report.scalar_elapsed_us > 0.0);
+        assert!(report.simd_elapsed_us > 0.0);
+        assert!(report.scalar_rtf > 0.0);
+        assert!(report.simd_rtf > 0.0);
+        assert!(
+            report.simd_elapsed_us < report.scalar_elapsed_us,
+            "expected simd elapsed ({:.2} us) < scalar elapsed ({:.2} us)",
+            report.simd_elapsed_us,
+            report.scalar_elapsed_us
+        );
+        assert!(report.rtf_improvement_pct > 0.0);
+        assert!(report.max_abs_diff < PerfBenchSession::SIMD_PARITY_MAX_ABS_DIFF);
+        assert!(report.synth_max_abs_diff < PerfBenchSession::SIMD_PARITY_MAX_ABS_DIFF);
+        assert!(report.eq_max_abs_diff < PerfBenchSession::SIMD_PARITY_MAX_ABS_DIFF);
+        assert!(report.comp_max_abs_diff < PerfBenchSession::SIMD_PARITY_MAX_ABS_DIFF);
+        assert!(report.mod_max_abs_diff < PerfBenchSession::SIMD_PARITY_MAX_ABS_DIFF);
+        assert!(report.limiter_max_abs_diff < PerfBenchSession::SIMD_PARITY_MAX_ABS_DIFF);
+    }
+
+    #[test]
+    fn simd_kernels_custom_track_count_matches_scalar() {
+        let config = Bench64TrackConfig {
+            track_count: 8,
+            block_frames: BENCH_BLOCK_FRAMES,
+            blocks: 8,
+            sample_rate_hz: BENCH_SAMPLE_RATE_HZ,
+        };
+        let report = match PerfBenchSession::run_simd_kernels_bench(config) {
+            Ok(report) => report,
+            Err(err) => panic!("custom simd_kernels bench failed: {err}"),
+        };
+        if let Err(err) = PerfBenchSession::verify_simd_kernels_parity(
+            &report,
+            PerfBenchSession::SIMD_PARITY_MAX_ABS_DIFF,
+        ) {
+            panic!("custom parity failed: {err}; report={report:?}");
+        }
+    }
+
+    #[test]
+    fn simd_kernels_parity_rejects_excessive_error_and_invalid_inputs() {
+        let ok_report = sample_report();
+        assert!(
+            PerfBenchSession::verify_simd_kernels_parity(
+                &ok_report,
+                PerfBenchSession::SIMD_PARITY_MAX_ABS_DIFF
+            )
+            .is_ok()
+        );
+
+        let mut bad_parity = ok_report;
+        bad_parity.synth_max_abs_diff = 1e-4;
+        assert!(
+            PerfBenchSession::verify_simd_kernels_parity(
+                &bad_parity,
+                PerfBenchSession::SIMD_PARITY_MAX_ABS_DIFF
+            )
+            .is_err()
+        );
+
+        let mut bad_nan = ok_report;
+        bad_nan.eq_max_abs_diff = f64::NAN;
+        assert!(
+            PerfBenchSession::verify_simd_kernels_parity(
+                &bad_nan,
+                PerfBenchSession::SIMD_PARITY_MAX_ABS_DIFF
+            )
+            .is_err()
+        );
+
+        assert!(PerfBenchSession::verify_simd_kernels_parity(&ok_report, 0.0).is_err());
+        assert!(PerfBenchSession::verify_simd_kernels_parity(&ok_report, f64::NAN).is_err());
+
+        let zero_tracks = Bench64TrackConfig {
+            track_count: 0,
+            ..Bench64TrackConfig::default()
+        };
+        assert!(PerfBenchSession::run_simd_kernels_bench(zero_tracks).is_err());
+
+        let zero_blocks = Bench64TrackConfig {
+            blocks: 0,
+            ..Bench64TrackConfig::default()
+        };
+        assert!(PerfBenchSession::run_simd_kernels_bench(zero_blocks).is_err());
+    }
 }
