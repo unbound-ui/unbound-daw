@@ -141,6 +141,8 @@ pub enum BusError {
     InvalidTonewheelOrganState(String),
     #[error("invalid analog filterbank state: {0}")]
     InvalidAnalogFilterbankState(String),
+    #[error("invalid acoustic drum studio state: {0}")]
+    InvalidAcousticDrumStudioState(String),
     #[error(transparent)]
     Id(#[from] IdError),
     #[error(transparent)]

@@ -3,6 +3,7 @@ use std::num::NonZeroUsize;
 
 use serde::{Deserialize, Serialize};
 
+use crate::acoustic_drum_model::AcousticDrumStudioState;
 use crate::analog_filterbank_model::AnalogFilterbankStudioState;
 use crate::arranger_track::ArrangerCommand;
 use crate::audio_clip::{AudioAssetRef, AudioClip};
@@ -103,6 +104,9 @@ pub enum Command {
     },
     SetAnalogFilterbankState {
         state: Option<Box<AnalogFilterbankStudioState>>,
+    },
+    SetAcousticDrumStudioState {
+        state: Option<Box<AcousticDrumStudioState>>,
     },
     SetTimebase {
         timebase: Timebase,

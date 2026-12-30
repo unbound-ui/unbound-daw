@@ -1,3 +1,4 @@
+use crate::acoustic_drum_kit_dsp::AcousticDrumDspParams;
 use crate::channel_vocoder_talkbox_dsp::DspVocoderParams;
 use crate::fx_delay_mod::{
     ChorusVoiceCount, DelayRoutingMode, DelaySyncMode, FeedbackPolarity, FlangerMode,
@@ -19,6 +20,7 @@ use crate::granular_morph_dsp::{GrainWindowKind, GranularMorphDspConfig, Granula
 use crate::multiband_adaa_saturator_dsp::{
     DspAdaaOrder, DspCrossoverMode, DspSaturatorParams, DspTopology,
 };
+use crate::nodes::acoustic_drum_studio_adapter::AcousticDrumStudioNode;
 use crate::nodes::analog_filterbank_studio::AnalogFilterbankStudioProcessor;
 use crate::nodes::channel_vocoder_studio_adapter::{
     ChannelVocoderStudioNodeState, dsp_carrier_from_u8, dsp_mode_from_u8, dsp_sibilance_from_u8,
@@ -71,7 +73,8 @@ use crate::{
     NODE_KIND_FX_STEREO_CHORUS, NODE_KIND_FX_STEREO_DELAY, NODE_KIND_FX_STEREO_FLANGER,
     NODE_KIND_FX_STEREO_IMAGER, NODE_KIND_FX_SVF_FILTER, NODE_KIND_FX_TAPE_CONSOLE_STUDIO,
     NODE_KIND_FX_TAPE_DELAY, NODE_KIND_FX_TRANSIENT_SHAPER,
-    NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT, NODE_KIND_SYNTH_BASS,
+    NODE_KIND_FX_VOCAL_PITCH_HARMONY_STUDIO, NODE_KIND_OUTPUT,
+    NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO, NODE_KIND_SYNTH_BASS,
     NODE_KIND_SYNTH_ELECTRIC_PIANO_STUDIO, NODE_KIND_SYNTH_FM_ADDITIVE_STUDIO, NODE_KIND_SYNTH_FM4,
     NODE_KIND_SYNTH_GRANULAR, NODE_KIND_SYNTH_GRANULAR_MORPH, NODE_KIND_SYNTH_LEAD,
     NODE_KIND_SYNTH_PAD, NODE_KIND_SYNTH_PHYS_MODEL, NODE_KIND_SYNTH_PHYS_MODEL_STUDIO,
@@ -514,6 +517,9 @@ pub(super) fn build_node_processor(
             ));
             apply_float_and_bool_params(node, &mut processor);
             Ok(processor)
+        }
+        NODE_KIND_SYNTH_ACOUSTIC_DRUM_STUDIO => {
+            build_acoustic_drum_studio_node(node, sample_rate_hz)
         }
         NODE_KIND_FX_DJ_STEM_STUDIO => {
             let mut processor =
@@ -1347,4 +1353,57 @@ fn build_channel_vocoder_studio_node(
     let bypass = param_bool(node, "bypass", false)?;
     let state = ChannelVocoderStudioNodeState::new(sample_rate_hz, params, bypass);
     Ok(NodeProcessor::ChannelVocoderStudio(Box::new(state)))
+}
+
+#[inline(never)]
+fn build_acoustic_drum_studio_node(
+    node: &PatchNode,
+    sample_rate_hz: f64,
+) -> Result<NodeProcessor, DspError> {
+    let shell_material_index = match param_enum(node, "shell_material", "maple")? {
+        "maple" => 0,
+        "birch" => 1,
+        "mahogany" => 2,
+        "brass" => 3,
+        "steel" => 4,
+        _ => return Err(invalid_param(node, "shell_material")),
+    };
+    let room_profile_index = match param_enum(node, "room_profile", "wood_studio")? {
+        "dry_booth" => 0,
+        "wood_studio" => 1,
+        "stone_live_room" => 2,
+        "concert_hall" => 3,
+        _ => return Err(invalid_param(node, "room_profile")),
+    };
+    let mut params = AcousticDrumDspParams::default();
+    let selected_piece = param_float(node, "selected_piece", 1.0)?
+        .round()
+        .clamp(0.0, 7.0) as usize;
+    params.pieces[selected_piece].shell_material_index = shell_material_index;
+    params.pieces[selected_piece].tuning_hz = param_float(node, "tuning_hz", 185.0)? as f32;
+    params.pieces[selected_piece].damping = param_float(node, "damping", 0.35)? as f32;
+    params.pieces[selected_piece].strike_radius = param_float(node, "strike_radius", 0.20)? as f32;
+    params.pieces[1].snare_wire_tension = param_float(node, "snare_wire_tension", 0.65)? as f32;
+    params.pieces[1].snare_sympathetic_gain =
+        param_float(node, "snare_sympathetic_gain", 0.35)? as f32;
+    params.pieces[2].hihat_openness = param_float(node, "hihat_openness", 0.15)? as f32;
+    params.overhead_height_m = param_float(node, "overhead_height_m", 2.1)? as f32;
+    params.overhead_spread_m = param_float(node, "overhead_spread_m", 1.4)? as f32;
+    params.room_distance_m = param_float(node, "room_distance_m", 4.0)? as f32;
+    params.room_width_m = param_float(node, "room_width_m", 3.2)? as f32;
+    params.room_profile_index = room_profile_index;
+    params.room_decay_s = param_float(node, "room_decay_s", 0.85)? as f32;
+    params.global_bleed_scale = param_float(node, "global_bleed_scale", 0.65)? as f32;
+    params.master_drive = 1.0 + (param_float(node, "master_drive", 0.15)? as f32).clamp(0.0, 2.0);
+    let master_db = (param_float(node, "master_output_db", 0.0)? as f32).clamp(-36.0, 12.0);
+    params.master_output_linear = 10.0_f32.powf(master_db / 20.0);
+    params.mics[2].phase_invert = param_bool(node, "snare_bottom_phase_invert", true)?;
+    let bypass = param_bool(node, "bypass", false)?;
+    let mut processor = NodeProcessor::AcousticDrumStudio(Box::new(AcousticDrumStudioNode::new(
+        sample_rate_hz,
+        params,
+        bypass,
+    )));
+    apply_float_and_bool_params(node, &mut processor);
+    Ok(processor)
 }

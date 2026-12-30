@@ -916,6 +916,35 @@ impl UiEngineBridge for ShellEngineBridge {
     fn multiband_saturator_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
         self.multiband_saturator_redo_impl()
     }
+
+    fn acoustic_drum_studio_load(
+        &self,
+    ) -> Result<Option<unbound_daw_core::acoustic_drum_model::AcousticDrumStudioState>, BridgeError>
+    {
+        self.acoustic_drum_studio_load_impl()
+    }
+
+    fn acoustic_drum_studio_commit(
+        &mut self,
+        label: &str,
+        state: Option<unbound_daw_core::acoustic_drum_model::AcousticDrumStudioState>,
+    ) -> Result<EngineSnapshot, BridgeError> {
+        self.acoustic_drum_studio_commit_impl(label, state)
+    }
+
+    fn acoustic_drum_studio_health_check(
+        &self,
+    ) -> unbound_daw_core::acoustic_drum_studio_bridge::AcousticDrumExtensionHealth {
+        self.acoustic_drum_studio_health_check_impl()
+    }
+
+    fn acoustic_drum_studio_undo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.acoustic_drum_studio_undo_impl()
+    }
+
+    fn acoustic_drum_studio_redo(&mut self) -> Result<EngineSnapshot, BridgeError> {
+        self.acoustic_drum_studio_redo_impl()
+    }
 }
 
 impl ShellEngineBridge {
