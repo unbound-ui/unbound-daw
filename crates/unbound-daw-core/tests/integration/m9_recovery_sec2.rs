@@ -5,9 +5,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use unbound_daw_core::autosave::AutosavePolicy;
+#[cfg(unix)]
+use unbound_daw_core::autosave_runtime::inspect_session_lease;
 use unbound_daw_core::autosave_runtime::{
     AutosaveRuntime, AutosaveRuntimeConfig, AutosaveRuntimeError, AutosaveRuntimeOpenParams,
-    ProcessLivenessProbe, SESSION_LOCK_FILE_NAME, inspect_session_lease, read_session_lease,
+    ProcessLivenessProbe, SESSION_LOCK_FILE_NAME, read_session_lease,
     recover_workspace_after_crash,
 };
 use unbound_daw_core::bundle::sha256_hex;
@@ -15,12 +17,14 @@ use unbound_daw_core::id::ProjectRevision;
 use unbound_daw_core::recovery_guard::{
     DEFAULT_MAX_JSON_DEPTH, RecoveryGuardError, check_json_bytes_depth,
 };
+#[cfg(unix)]
+use unbound_daw_core::snapshot_recovery::recover_latest_healthy;
 use unbound_daw_core::snapshot_recovery::{
     DeltaKey, DeltaOp, FRAME_MAGIC, MANIFEST_FILE_NAME, RetentionPolicy,
     SNAPSHOT_FORMAT_VERSION_V1, SnapshotFrameHeader, SnapshotFrameKind, SnapshotJournal,
     SnapshotRecoveryError, apply_json_delta, compress_bytes, decompress_bytes,
-    diagnose_checkpoint_chain, encode_frame_bytes, read_manifest_file, recover_latest_healthy,
-    verify_frame_bytes, verify_project_envelope_json,
+    diagnose_checkpoint_chain, encode_frame_bytes, read_manifest_file, verify_frame_bytes,
+    verify_project_envelope_json,
 };
 use unbound_daw_core::{
     BeatUnit, BpmMilli, BusTarget, FiniteF64, GainDb, MidiClip, MidiNote, MidiPitch, MidiVelocity,

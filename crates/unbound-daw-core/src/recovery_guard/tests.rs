@@ -4,11 +4,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::snapshot_recovery::{DeltaKey, DeltaOp, compress_bytes, decompress_bytes_with_budget};
 
+#[cfg(unix)]
+use super::remove_sandboxed_frame_file;
 use super::{
     DEFAULT_MAX_JSON_DEPTH, Lz77Budget, RecoveryGuardError, RecoveryGuardPolicy,
     check_delta_ops_depth, check_frame_section_limits, check_json_bytes_depth,
     check_json_value_depth, read_sandboxed_file_bounded, read_sandboxed_frame_file,
-    remove_sandboxed_frame_file, resolve_sandboxed_path, validate_frame_file_name,
+    resolve_sandboxed_path, validate_frame_file_name,
 };
 
 static UNIT_TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
