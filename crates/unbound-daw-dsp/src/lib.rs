@@ -36,6 +36,7 @@ pub mod sampler_matrix;
 pub mod sidechain_bus;
 pub mod simd_kernels;
 pub mod smoother;
+pub mod streaming_stem_export;
 pub mod stretch;
 pub mod telemetry;
 pub mod tempo;
