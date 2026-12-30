@@ -1,4 +1,5 @@
 pub mod amp_sim;
+pub mod analog_tape_dsp;
 pub mod audio_clip;
 pub mod audio_slicing;
 pub mod audio_to_harmony;
