@@ -97,7 +97,8 @@ fn assert_command_within_viewport(cmd: &Draw2dCommand, width: f32, height: f32) 
 
 #[test]
 fn primitive_budget_le_1050_and_combined_le_2350_across_4_themes() {
-    assert!(1300 + W5_MAX_PRIMITIVES <= W4_W5_COMBINED_BUDGET && W4_W5_COMBINED_BUDGET <= 2400);
+    const _: () =
+        assert!(1300 + W5_MAX_PRIMITIVES <= W4_W5_COMBINED_BUDGET && W4_W5_COMBINED_BUDGET <= 2400);
 
     let viewports = [(1280.0_f32, 420.0_f32), (1024.0_f32, 380.0_f32)];
     let state = OrganConsoleViewState::full_load_showcase();
@@ -141,8 +142,13 @@ fn hit_test_preset_rotary_percussion_scanner_and_knobs_accurate() {
     let mut state = OrganConsoleViewState::full_load_showcase();
     let layout = OrganConsoleLayout::compute(viewport);
 
-    for cat in 0..ORGAN_CATEGORY_COUNT {
-        let (x, y) = center_of(layout.category_pills[cat]);
+    for (cat, &pill) in layout
+        .category_pills
+        .iter()
+        .enumerate()
+        .take(ORGAN_CATEGORY_COUNT)
+    {
+        let (x, y) = center_of(pill);
         assert_eq!(
             hit_test_organ_console(&state, viewport, x, y),
             Some(OrganConsoleAction::SelectCategory(cat as u8))
@@ -184,8 +190,13 @@ fn hit_test_preset_rotary_percussion_scanner_and_knobs_accurate() {
     apply_organ_console_action(&mut state, OrganConsoleAction::CopyActiveSlotToInactive);
     assert_eq!(state.active_ab_slot, 0);
 
-    for m in 0..ORGAN_TONEWHEEL_MODEL_COUNT {
-        let (x, y) = center_of(layout.tonewheel_btns[m]);
+    for (m, &btn) in layout
+        .tonewheel_btns
+        .iter()
+        .enumerate()
+        .take(ORGAN_TONEWHEEL_MODEL_COUNT)
+    {
+        let (x, y) = center_of(btn);
         assert_eq!(
             hit_test_organ_console(&state, viewport, x, y),
             Some(OrganConsoleAction::SelectTonewheelModel(m as u8))
@@ -194,8 +205,13 @@ fn hit_test_preset_rotary_percussion_scanner_and_knobs_accurate() {
     apply_organ_console_action(&mut state, OrganConsoleAction::SelectTonewheelModel(2));
     assert_eq!(state.tonewheel_model_index, 2);
 
-    for m in 0..ORGAN_MANUAL_COUNT {
-        let (x, y) = center_of(layout.manual_btns[m]);
+    for (m, &btn) in layout
+        .manual_btns
+        .iter()
+        .enumerate()
+        .take(ORGAN_MANUAL_COUNT)
+    {
+        let (x, y) = center_of(btn);
         assert_eq!(
             hit_test_organ_console(&state, viewport, x, y),
             Some(OrganConsoleAction::SelectManual(m as u8))
@@ -204,8 +220,13 @@ fn hit_test_preset_rotary_percussion_scanner_and_knobs_accurate() {
     apply_organ_console_action(&mut state, OrganConsoleAction::SelectManual(1));
     assert_eq!(state.active_manual_index, 1);
 
-    for s in 0..ORGAN_ROTARY_SPEED_COUNT {
-        let (x, y) = center_of(layout.rotary_speed_btns[s]);
+    for (s, &btn) in layout
+        .rotary_speed_btns
+        .iter()
+        .enumerate()
+        .take(ORGAN_ROTARY_SPEED_COUNT)
+    {
+        let (x, y) = center_of(btn);
         assert_eq!(
             hit_test_organ_console(&state, viewport, x, y),
             Some(OrganConsoleAction::SetRotarySpeed(s as u8))
@@ -239,8 +260,13 @@ fn hit_test_preset_rotary_percussion_scanner_and_knobs_accurate() {
     apply_organ_console_action(&mut state, OrganConsoleAction::TogglePercussionEnabled);
     assert_ne!(state.percussion_enabled, prev_en);
 
-    for sc in 0..ORGAN_SCANNER_MODE_COUNT {
-        let (x, y) = center_of(layout.scanner_mode_btns[sc]);
+    for (sc, &btn) in layout
+        .scanner_mode_btns
+        .iter()
+        .enumerate()
+        .take(ORGAN_SCANNER_MODE_COUNT)
+    {
+        let (x, y) = center_of(btn);
         assert_eq!(
             hit_test_organ_console(&state, viewport, x, y),
             Some(OrganConsoleAction::SelectScannerMode(sc as u8))
@@ -257,8 +283,8 @@ fn hit_test_preset_rotary_percussion_scanner_and_knobs_accurate() {
         Some(OrganConsoleAction::ToggleScannerLower)
     );
 
-    for idx in 0..ORGAN_KNOB_COUNT {
-        let (x, y) = center_of(layout.knob_cards[idx]);
+    for (idx, &card) in layout.knob_cards.iter().enumerate().take(ORGAN_KNOB_COUNT) {
+        let (x, y) = center_of(card);
         let hit = hit_test_organ_console(&state, viewport, x, y);
         assert!(hit.is_some(), "knob {idx} hit test returned None");
 

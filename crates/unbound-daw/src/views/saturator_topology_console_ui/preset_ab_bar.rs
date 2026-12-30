@@ -113,7 +113,7 @@ pub fn push_preset_ab_bar(
         10.0,
     );
 
-    let slot_a_active = state.active_slot % 2 == 0;
+    let slot_a_active = state.active_slot.is_multiple_of(2);
     let slot_a_fill = if slot_a_active {
         colors.accent_primary
     } else {

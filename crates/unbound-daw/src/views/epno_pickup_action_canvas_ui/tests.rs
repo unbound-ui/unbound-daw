@@ -113,8 +113,10 @@ fn assert_command_within_viewport(cmd: &Draw2dCommand, width: f32, height: f32) 
 fn default_canvas_state_stays_within_1300_primitive_budget() {
     let viewports = [Vec2::new(1280.0, 720.0), Vec2::new(1024.0, 640.0)];
     for theme_id in DawThemeId::ALL {
-        let mut state = EpnoPickupCanvasState::default();
-        state.theme_id = theme_id;
+        let state = EpnoPickupCanvasState {
+            theme_id,
+            ..EpnoPickupCanvasState::default()
+        };
         for size in viewports {
             let (cmds, stats) = build_epno_canvas_commands_with_stats(&state, size);
             println!(

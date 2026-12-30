@@ -144,7 +144,7 @@ impl HarmonicCombTracker {
             let include = match self.filter_mode {
                 HarmonicFilterMode::All => true,
                 HarmonicFilterMode::OddOnly => partial % 2 == 1,
-                HarmonicFilterMode::EvenOnly => partial % 2 == 0,
+                HarmonicFilterMode::EvenOnly => partial.is_multiple_of(2),
             };
             if include {
                 let center_freq = self.f0_hz * (partial as f64);

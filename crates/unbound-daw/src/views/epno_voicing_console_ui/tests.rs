@@ -139,7 +139,7 @@ fn combined_w4_w5_budget_sums_under_2400() {
         EPNO_W4_PRIMITIVE_BUDGET + EPNO_W5_PRIMITIVE_BUDGET,
         EPNO_W4_W5_COMBINED_BUDGET
     );
-    assert!(EPNO_W4_W5_COMBINED_BUDGET <= 2400);
+    const _: () = assert!(EPNO_W4_W5_COMBINED_BUDGET <= 2400);
 
     let state = EpnoConsoleState::default();
     let (_, stats) =
@@ -156,8 +156,13 @@ fn preset_category_filter_and_ab_slot_toggle_work() {
     let layout = EpnoConsoleLayout::compute(size);
     let mut state = EpnoConsoleState::default();
 
-    for cat in 0..EPNO_CATEGORY_COUNT {
-        let (x, y) = center_of(layout.category_pills[cat]);
+    for (cat, &pill) in layout
+        .category_pills
+        .iter()
+        .enumerate()
+        .take(EPNO_CATEGORY_COUNT)
+    {
+        let (x, y) = center_of(pill);
         assert_eq!(
             hit_test_epno_voicing_console(&state, size, x, y),
             Some(EpnoConsoleIntent::SelectCategory(cat))

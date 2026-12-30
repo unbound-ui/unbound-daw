@@ -106,7 +106,7 @@ fn center_of(rect: Rect) -> (f32, f32) {
 
 #[test]
 fn primitive_count_within_1050_all_themes_and_viewports() {
-    assert!(
+    const _: () = assert!(
         1300 + ANAFILT_W5_MAX_PRIMITIVES <= ANAFILT_W4_W5_COMBINED_BUDGET
             && ANAFILT_W4_W5_COMBINED_BUDGET <= 2400
     );

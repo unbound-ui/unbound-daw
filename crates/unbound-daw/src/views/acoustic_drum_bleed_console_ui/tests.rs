@@ -95,7 +95,7 @@ fn assert_command_within_bounds(cmd: &Draw2dCommand, bounds: Rect) {
 
 #[test]
 fn primitive_budget_stays_within_1050_across_all_4_themes() {
-    assert!(
+    const _: () = assert!(
         1300 + ACDRUM_W5_MAX_PRIMITIVES <= ACDRUM_W4_W5_COMBINED_BUDGET
             && ACDRUM_W4_W5_COMBINED_BUDGET <= 2400
     );
@@ -301,9 +301,13 @@ fn hit_test_detects_presets_ab_and_5_shell_materials() {
     let layout = AcousticDrumConsoleLayout::compute(bounds);
     let mut state = AcousticDrumConsoleViewState::default();
 
-    for idx in 0..ACDRUM_CONSOLE_CATEGORY_COUNT {
-        let hit =
-            hit_test_acoustic_drum_console(bounds, center_of(layout.category_pills[idx]), &state);
+    for (idx, &pill) in layout
+        .category_pills
+        .iter()
+        .enumerate()
+        .take(ACDRUM_CONSOLE_CATEGORY_COUNT)
+    {
+        let hit = hit_test_acoustic_drum_console(bounds, center_of(pill), &state);
         assert_eq!(hit, Some(AcousticDrumConsoleHit::SelectCategory(idx as u8)));
         apply_acoustic_drum_console_hit(&mut state, hit.expect("category hit"));
         assert_eq!(state.active_category_index, idx as u8);

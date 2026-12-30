@@ -120,7 +120,11 @@ impl LtcFrameRate {
                 rate: self,
             });
         }
-        if self.is_drop_frame() && tc.seconds == 0 && (tc.minutes % 10 != 0) && tc.frames < 2 {
+        if self.is_drop_frame()
+            && tc.seconds == 0
+            && !tc.minutes.is_multiple_of(10)
+            && tc.frames < 2
+        {
             return Err(FilmCueAudioError::InvalidTimecode {
                 hours: tc.hours,
                 minutes: tc.minutes,

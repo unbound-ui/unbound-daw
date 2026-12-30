@@ -254,7 +254,7 @@ fn all_four_themes_wcag_contrast_audit() {
 
 #[test]
 fn full_load_primitive_budget() {
-    assert!(
+    const _: () = assert!(
         WAVETABLE_GRAIN_CANVAS_BUDGET_PRIMITIVES + GRANULAR_MOD_MATRIX_MAX_PRIMITIVES
             <= GRANULAR_SYNTH_COMBINED_MAX_PRIMITIVES
     );

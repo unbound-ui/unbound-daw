@@ -113,7 +113,7 @@ fn scale_fold_map_unfolded_and_folded_bijection_invariants() {
         let pitch = folded.row_to_pitch(row).expect("folded pitch");
         assert_eq!(folded.pitch_to_row(pitch), Some(row));
         assert!(spec.is_pitch_in_scale(pitch));
-        assert_eq!(folded.is_tonic_row(row), pitch % 12 == 0);
+        assert_eq!(folded.is_tonic_row(row), pitch.is_multiple_of(12));
     }
 
     let stepped_up = folded.step_pitch_by_rows(60, 1);
