@@ -262,3 +262,4 @@ pub mod film_cue_audio_dsp;
 pub mod partitioned_ir_reverb_dsp;
 
 pub mod ambisonics_hoa_dsp;
+pub mod guitar_strum_articulation_dsp;
