@@ -376,7 +376,12 @@ fn lerp_draw2d_color(near: Rgba8, far: Rgba8, t: f32, alpha: u8) -> Draw2dColor 
             .round()
             .clamp(0.0, 255.0) as u8
     };
-    Draw2dColor::Rgba([mix(near.r, far.r), mix(near.g, far.g), mix(near.b, far.b), alpha])
+    Draw2dColor::Rgba([
+        mix(near.r, far.r),
+        mix(near.g, far.g),
+        mix(near.b, far.b),
+        alpha,
+    ])
 }
 
 pub fn build_wavetable_draw_commands(
