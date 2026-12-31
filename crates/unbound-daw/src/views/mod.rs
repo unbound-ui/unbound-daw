@@ -2216,5 +2216,6 @@ pub mod hydro_lofar_waterfall_ui;
 pub mod ice_shelf_calving_ledger_ui;
 pub mod interactive_guide_cheatsheet_ui;
 pub mod perspective_nav_bar_ui;
+pub mod podcast_chapter_publish_ui;
 pub mod quick_command_palette_ui;
 pub mod startup_launchpad_ui;
