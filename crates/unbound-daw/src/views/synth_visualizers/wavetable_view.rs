@@ -10,6 +10,8 @@ use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
+use crate::views::studio_theme::palette::Rgba8;
+use crate::views::studio_theme::ssot::{DawThemeId, tokens_for};
 use crate::views::synth_visualizers::copy::{
     COPY_WT_ACC_CANVAS, COPY_WT_DRAG_HINT, COPY_WT_LABEL_BANK, COPY_WT_LABEL_MOD_OFFSET,
     COPY_WT_LABEL_MORPH, COPY_WT_LABEL_WARP, COPY_WT_MODE_2D, COPY_WT_MODE_3D, COPY_WT_RESET,
@@ -367,6 +369,21 @@ fn downsample_warped_frame(
     }
 }
 
+fn lerp_draw2d_color(near: Rgba8, far: Rgba8, t: f32, alpha: u8) -> Draw2dColor {
+    let t = t.clamp(0.0, 1.0);
+    let mix = |a: u8, b: u8| -> u8 {
+        ((a as f32) + ((b as f32) - (a as f32)) * t)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+    Draw2dColor::Rgba([
+        mix(near.r, far.r),
+        mix(near.g, far.g),
+        mix(near.b, far.b),
+        alpha,
+    ])
+}
+
 pub fn build_wavetable_draw_commands(
     state: &WavetableVisualizerState,
     canvas_size: Vec2,
@@ -374,43 +391,15 @@ pub fn build_wavetable_draw_commands(
 ) -> Vec<Draw2dCommand> {
     let w = canvas_size.x.max(220.0);
     let h = canvas_size.y.max(120.0);
-    let dark = matches!(theme, ThemeKind::Dark);
+    let tokens = tokens_for(DawThemeId::from_theme_kind(theme));
 
-    let bg = if dark {
-        Draw2dColor::Rgba([17, 21, 29, 255])
-    } else {
-        Draw2dColor::Rgba([244, 247, 252, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([44, 54, 72, 255])
-    } else {
-        Draw2dColor::Rgba([198, 208, 224, 255])
-    };
-    let grid = if dark {
-        Draw2dColor::Rgba([46, 58, 78, 160])
-    } else {
-        Draw2dColor::Rgba([188, 198, 214, 165])
-    };
-    let accent_core = if dark {
-        Draw2dColor::Rgba([56, 189, 248, 255])
-    } else {
-        Draw2dColor::Rgba([2, 132, 199, 255])
-    };
-    let accent_glow = if dark {
-        Draw2dColor::Rgba([125, 211, 252, 110])
-    } else {
-        Draw2dColor::Rgba([14, 165, 233, 95])
-    };
-    let ghost_color = if dark {
-        Draw2dColor::Rgba([245, 158, 11, 165])
-    } else {
-        Draw2dColor::Rgba([217, 119, 6, 165])
-    };
-    let label_color = if dark {
-        Draw2dColor::Rgba([180, 194, 216, 255])
-    } else {
-        Draw2dColor::Rgba([60, 74, 96, 255])
-    };
+    let bg = tokens.surface.panel.to_draw2d();
+    let border = tokens.border.subtle.to_draw2d();
+    let grid = tokens.border.divider.with_alpha(160).to_draw2d();
+    let accent_core = tokens.accent.primary.to_draw2d();
+    let accent_glow = tokens.waveform.rms_fill.with_alpha(110).to_draw2d();
+    let ghost_color = tokens.status.warning.with_alpha(165).to_draw2d();
+    let label_color = tokens.text.secondary.to_draw2d();
 
     let mut cmds = Vec::with_capacity(24);
     cmds.push(Draw2dCommand::RoundedRect {
@@ -520,13 +509,12 @@ pub fn build_wavetable_draw_commands(
                 let base_x = front_base_x + z * depth_dx;
                 let base_y = front_base_y - z * depth_dy;
                 let depth_alpha = 0.28 + (1.0 - z) * 0.44;
-                let slice_color = if dark {
-                    let c = (110.0 + (1.0 - z) * 70.0) as u8;
-                    Draw2dColor::Rgba([c.saturating_sub(24), c, 215, 220])
-                } else {
-                    let c = (130.0 - (1.0 - z) * 55.0) as u8;
-                    Draw2dColor::Rgba([c, c.saturating_add(16), 175, 215])
-                };
+                let slice_color = lerp_draw2d_color(
+                    tokens.waveform.fill,
+                    tokens.waveform.midi_note_border,
+                    z,
+                    220,
+                );
                 cmds.push(Draw2dCommand::Polyline {
                     points: map_2d_points(&frames[frame_idx], base_x, slice_w, base_y, amp_h),
                     color: slice_color,
