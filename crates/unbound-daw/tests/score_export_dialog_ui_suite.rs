@@ -103,7 +103,7 @@ fn all_four_themes_produce_distinct_color_signatures_within_budget() {
         for j in (i + 1)..signatures.len() {
             assert_ne!(
                 signatures[i].1, signatures[j].1,
-                "themes {:?} and {:?} should emit distinct colors",
+                "主题 {:?} 与 {:?} 应输出不同的颜色",
                 signatures[i].0, signatures[j].0
             );
         }
