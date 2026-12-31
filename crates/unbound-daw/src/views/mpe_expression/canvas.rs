@@ -1,10 +1,11 @@
 use unbound_daw_core::mpe_expression::{ExpressionLane, ExpressionLaneKind};
 use unbound_daw_core::timebase::PPQ;
 use unbound_ui::math::{Rect, Vec2};
+use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::views::mpe_expression::state::MpeWorkbenchState;
-use crate::views::tracks::is_dark_theme;
+use crate::views::studio_theme::ssot::{DawThemeId, StudioThemeTokens};
 use crate::views::viewmodel::MAX_FRAME_PRIMITIVES_BUDGET;
 
 const CURVE_SAMPLES_PER_NOTE: usize = 12;
@@ -30,47 +31,60 @@ struct CanvasPalette {
 }
 
 impl CanvasPalette {
-    fn for_theme(dark: bool) -> Self {
-        if dark {
-            Self {
-                bg: Draw2dColor::Rgba([20, 23, 30, 255]),
-                lane_bg_alt: Draw2dColor::Rgba([25, 29, 38, 255]),
-                grid_bar: Draw2dColor::Rgba([62, 70, 86, 175]),
-                grid_beat: Draw2dColor::Rgba([42, 48, 60, 145]),
-                divider: Draw2dColor::Rgba([76, 86, 106, 220]),
-                zero_line: Draw2dColor::Rgba([118, 128, 148, 120]),
-                note_fill: Draw2dColor::Rgba([66, 122, 184, 215]),
-                note_selected_fill: Draw2dColor::Rgba([92, 168, 245, 245]),
-                note_border: Draw2dColor::Rgba([220, 236, 255, 200]),
-                pitch_color: Draw2dColor::Rgba([250, 186, 58, 255]),
-                slide_color: Draw2dColor::Rgba([72, 208, 226, 255]),
-                pressure_color: Draw2dColor::Rgba([184, 134, 252, 255]),
-                velocity_bar: Draw2dColor::Rgba([106, 198, 142, 225]),
-                velocity_bar_selected: Draw2dColor::Rgba([250, 196, 76, 255]),
-                brush_overlay: Draw2dColor::Rgba([255, 118, 118, 235]),
-                clamp_guide: Draw2dColor::Rgba([160, 174, 196, 125]),
-                handle_fill: Draw2dColor::Rgba([255, 255, 255, 240]),
-            }
-        } else {
-            Self {
-                bg: Draw2dColor::Rgba([247, 249, 252, 255]),
-                lane_bg_alt: Draw2dColor::Rgba([237, 241, 248, 255]),
-                grid_bar: Draw2dColor::Rgba([182, 192, 208, 210]),
-                grid_beat: Draw2dColor::Rgba([212, 219, 230, 185]),
-                divider: Draw2dColor::Rgba([162, 173, 190, 235]),
-                zero_line: Draw2dColor::Rgba([128, 139, 158, 150]),
-                note_fill: Draw2dColor::Rgba([44, 112, 192, 220]),
-                note_selected_fill: Draw2dColor::Rgba([26, 94, 186, 250]),
-                note_border: Draw2dColor::Rgba([255, 255, 255, 220]),
-                pitch_color: Draw2dColor::Rgba([206, 108, 12, 255]),
-                slide_color: Draw2dColor::Rgba([16, 132, 156, 255]),
-                pressure_color: Draw2dColor::Rgba([118, 62, 204, 255]),
-                velocity_bar: Draw2dColor::Rgba([36, 146, 86, 225]),
-                velocity_bar_selected: Draw2dColor::Rgba([214, 118, 18, 255]),
-                brush_overlay: Draw2dColor::Rgba([214, 52, 68, 235]),
-                clamp_guide: Draw2dColor::Rgba([112, 124, 144, 145]),
-                handle_fill: Draw2dColor::Rgba([24, 30, 42, 240]),
-            }
+    fn for_theme(theme: ThemeKind) -> Self {
+        let theme_id = DawThemeId::from_theme_kind(theme);
+        let tokens = StudioThemeTokens::for_theme(theme_id);
+        let dark = theme_id.is_dark();
+        Self {
+            bg: tokens.surface.panel.to_draw2d(),
+            lane_bg_alt: tokens.surface.canvas.to_draw2d(),
+            grid_bar: tokens
+                .timeline
+                .grid_bar
+                .with_alpha(if dark { 175 } else { 210 })
+                .to_draw2d(),
+            grid_beat: tokens
+                .timeline
+                .grid_beat
+                .with_alpha(if dark { 145 } else { 185 })
+                .to_draw2d(),
+            divider: tokens
+                .border
+                .divider
+                .with_alpha(if dark { 220 } else { 235 })
+                .to_draw2d(),
+            zero_line: tokens
+                .text
+                .disabled
+                .with_alpha(if dark { 120 } else { 150 })
+                .to_draw2d(),
+            note_fill: tokens
+                .waveform
+                .midi_note_fill
+                .with_alpha(if dark { 215 } else { 220 })
+                .to_draw2d(),
+            note_selected_fill: tokens
+                .waveform
+                .midi_note_selected
+                .with_alpha(if dark { 245 } else { 250 })
+                .to_draw2d(),
+            note_border: tokens
+                .waveform
+                .midi_note_border
+                .with_alpha(if dark { 200 } else { 220 })
+                .to_draw2d(),
+            pitch_color: tokens.status.warning.to_draw2d(),
+            slide_color: tokens.accent.primary.to_draw2d(),
+            pressure_color: tokens.status.collab_diff.to_draw2d(),
+            velocity_bar: tokens.status.success.with_alpha(225).to_draw2d(),
+            velocity_bar_selected: tokens.acoustic_meter.yellow.to_draw2d(),
+            brush_overlay: tokens.status.error.with_alpha(235).to_draw2d(),
+            clamp_guide: tokens
+                .text
+                .secondary
+                .with_alpha(if dark { 125 } else { 145 })
+                .to_draw2d(),
+            handle_fill: tokens.text.primary.with_alpha(240).to_draw2d(),
         }
     }
 
@@ -144,7 +158,7 @@ fn push_lane_curve(cmds: &mut Vec<Draw2dCommand>, lane: &ExpressionLane, ctx: &L
             cmds.push(Draw2dCommand::Rect {
                 rect: Rect::new(cx - 3.5, cy - 3.5, 7.0, 7.0),
                 fill: ctx.handle_color,
-                stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+                stroke: Draw2dColor::Token(Token::NONE),
                 stroke_width: 0.0,
                 opacity: 1.0,
             });
@@ -159,13 +173,13 @@ pub fn build_mpe_expression_canvas_commands(
 ) -> Vec<Draw2dCommand> {
     let w = canvas_w.max(240.0);
     let h = canvas_h.max(240.0);
-    let palette = CanvasPalette::for_theme(is_dark_theme(state.theme));
+    let palette = CanvasPalette::for_theme(state.theme);
     let mut cmds = Vec::with_capacity(512);
 
     cmds.push(Draw2dCommand::Rect {
         rect: Rect::new(0.0, 0.0, w, h),
         fill: palette.bg,
-        stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+        stroke: Draw2dColor::Token(Token::NONE),
         stroke_width: 0.0,
         opacity: 1.0,
     });
@@ -182,7 +196,7 @@ pub fn build_mpe_expression_canvas_commands(
             cmds.push(Draw2dCommand::Rect {
                 rect: Rect::new(0.0, lane_top, w, single_lane_h),
                 fill: palette.lane_bg_alt,
-                stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+                stroke: Draw2dColor::Token(Token::NONE),
                 stroke_width: 0.0,
                 opacity: 1.0,
             });
@@ -207,7 +221,7 @@ pub fn build_mpe_expression_canvas_commands(
     cmds.push(Draw2dCommand::Rect {
         rect: Rect::new(0.0, vel_top, w, vel_h),
         fill: palette.lane_bg_alt,
-        stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+        stroke: Draw2dColor::Token(Token::NONE),
         stroke_width: 0.0,
         opacity: 1.0,
     });
@@ -296,7 +310,7 @@ pub fn build_mpe_expression_canvas_commands(
             stroke: if is_selected {
                 palette.note_border
             } else {
-                Draw2dColor::Rgba([0, 0, 0, 0])
+                Draw2dColor::Token(Token::NONE)
             },
             stroke_width: if is_selected { 1.5 } else { 0.0 },
             opacity: 0.95,
@@ -368,7 +382,7 @@ pub fn build_mpe_expression_canvas_commands(
                 } else {
                     palette.velocity_bar
                 },
-                stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+                stroke: Draw2dColor::Token(Token::NONE),
                 stroke_width: 0.0,
                 opacity: 0.92,
             });
