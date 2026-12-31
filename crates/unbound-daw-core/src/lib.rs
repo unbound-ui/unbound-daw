@@ -366,6 +366,7 @@ pub mod glacier_cryoseism_rift_model;
 pub mod hot_backup_vault;
 pub mod hydro_sonar_array_model;
 pub mod ice_shelf_melt_flux_ledger_model;
+pub mod mastering_album;
 pub mod ocean_acoustic_propagation_model;
 pub mod orchestral_divisi;
 pub mod podcast_denoise_profile_model;
