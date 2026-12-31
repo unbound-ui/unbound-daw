@@ -2,18 +2,18 @@ use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::views::extension_sdk_ui::copy::{
-    COPY_BTN_ENABLE_CONSENT, COPY_BTN_EXPORT_BUNDLE, COPY_BTN_EXPORT_DISABLED,
-    COPY_BTN_EXT_DISABLE, COPY_BTN_EXT_ENABLE, COPY_BTN_EXT_QUARANTINE, COPY_BTN_EXT_REVERIFY,
-    COPY_BTN_REVOKE_CONSENT, COPY_CONSENT_DENIED, COPY_CONSENT_ENABLED, COPY_CONSENT_HINT,
-    COPY_EMPTY_EXTENSIONS_DESC, COPY_EMPTY_EXTENSIONS_TITLE, COPY_HEADER_BADGE_ALERT,
-    COPY_HEADER_BADGE_SAFE, COPY_INTEGRITY_FAILED, COPY_INTEGRITY_OK, COPY_INTEGRITY_PENDING,
-    COPY_LABEL_BUNDLE_ID, COPY_LABEL_CERT_SCORE, COPY_LABEL_INTEGRITY, COPY_LABEL_PARAM_COUNT,
-    COPY_LABEL_SCRUBBED, COPY_METRIC_AVG_SCORE, COPY_METRIC_ENABLED, COPY_METRIC_QUARANTINED,
-    COPY_METRIC_SCORE_NONE, COPY_METRIC_TOTAL, COPY_PANEL_SUBTITLE, COPY_PANEL_TITLE,
-    COPY_REDACTION_SUMMARY, COPY_SECTION_BUNDLE, COPY_SECTION_CONSENT, COPY_SECTION_REDACTION,
-    COPY_TAB_DIAGNOSTICS, COPY_TAB_EXTENSIONS, COPY_TRUNCATED_NOTICE, COPY_VALUE_BUNDLE_NONE,
-    format_cert_score, format_extension_meta, format_param_count, format_scrubbed_count,
-    format_tab_with_count, signature_badge_label, status_label,
+    COPY_BADGE_SIG_INVALID, COPY_BTN_ENABLE_CONSENT, COPY_BTN_EXPORT_BUNDLE,
+    COPY_BTN_EXPORT_DISABLED, COPY_BTN_EXT_DISABLE, COPY_BTN_EXT_ENABLE, COPY_BTN_EXT_QUARANTINE,
+    COPY_BTN_EXT_REVERIFY, COPY_BTN_REVOKE_CONSENT, COPY_CONSENT_DENIED, COPY_CONSENT_ENABLED,
+    COPY_CONSENT_HINT, COPY_EMPTY_EXTENSIONS_DESC, COPY_EMPTY_EXTENSIONS_TITLE,
+    COPY_HEADER_BADGE_ALERT, COPY_HEADER_BADGE_SAFE, COPY_INTEGRITY_FAILED, COPY_INTEGRITY_OK,
+    COPY_INTEGRITY_PENDING, COPY_LABEL_BUNDLE_ID, COPY_LABEL_CERT_SCORE, COPY_LABEL_INTEGRITY,
+    COPY_LABEL_PARAM_COUNT, COPY_LABEL_SCRUBBED, COPY_METRIC_AVG_SCORE, COPY_METRIC_ENABLED,
+    COPY_METRIC_QUARANTINED, COPY_METRIC_SCORE_NONE, COPY_METRIC_TOTAL, COPY_PANEL_SUBTITLE,
+    COPY_PANEL_TITLE, COPY_REDACTION_SUMMARY, COPY_SECTION_BUNDLE, COPY_SECTION_CONSENT,
+    COPY_SECTION_REDACTION, COPY_TAB_DIAGNOSTICS, COPY_TAB_EXTENSIONS, COPY_TRUNCATED_NOTICE,
+    COPY_VALUE_BUNDLE_NONE, format_cert_score, format_extension_meta, format_param_count,
+    format_scrubbed_count, format_tab_with_count, signature_badge_label, status_label,
 };
 use crate::views::extension_sdk_ui::view_model::{
     ExtensionCardStatus, ExtensionCardView, ExtensionPanelTab, ExtensionSdkPanelViewModel,
@@ -543,13 +543,13 @@ fn push_metrics_strip(
         });
         cmds.push(Draw2dCommand::text(
             Rect::new(cx + 10.0, cy + 8.0, (cell_w - 20.0).max(40.0), 14.0),
-            label,
+            *label,
             9.5,
             PanelColors::draw2d(colors.text_secondary),
         ));
         cmds.push(Draw2dCommand::text(
             Rect::new(cx + 10.0, cy + 26.0, (cell_w - 20.0).max(40.0), 20.0),
-            value,
+            *value,
             13.5,
             PanelColors::draw2d(*color),
         ));
