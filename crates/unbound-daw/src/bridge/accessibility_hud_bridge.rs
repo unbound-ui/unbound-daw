@@ -285,7 +285,17 @@ impl AccessibilityHudBridge {
 
     #[must_use]
     pub fn focus_ring_overlay_commands(&self, viewport_size: Vec2) -> Vec<Draw2dCommand> {
-        build_focus_ring_overlay_commands(&self.orchestrator, viewport_size)
+        let Some(bounds) = self.focus_snapshot.target_bounds else {
+            return Vec::new();
+        };
+        let max_w = viewport_size.x.max(MIN_FOCUS_TARGET_PX);
+        let max_h = viewport_size.y.max(MIN_FOCUS_TARGET_PX);
+        let width = bounds.size.x.clamp(MIN_FOCUS_TARGET_PX, max_w);
+        let height = bounds.size.y.clamp(MIN_FOCUS_TARGET_PX, max_h);
+        let origin_x = bounds.origin.x.clamp(0.0, (max_w - width).max(0.0));
+        let origin_y = bounds.origin.y.clamp(0.0, (max_h - height).max(0.0));
+        let target_rect = Rect::new(origin_x, origin_y, width, height);
+        build_focus_ring_overlay_commands(target_rect, self.effective_theme(), 6.0)
     }
 
     #[must_use]
@@ -474,7 +484,15 @@ impl AccessibilityHudBridge {
         title: impl Into<String>,
         nodes: Vec<FocusNode>,
     ) -> RouteDisposition {
-        let disposition = self.orchestrator.push_trap(trap_id, title, nodes);
+        let mut node_ids = Vec::with_capacity(nodes.len());
+        for node in nodes {
+            let id = node.id.clone();
+            let _ = self.orchestrator.graph.register_node(node);
+            if !id.trim().is_empty() {
+                node_ids.push(id);
+            }
+        }
+        let disposition = self.orchestrator.push_trap(trap_id, title, node_ids);
         self.sync_orchestrator_announcements(HudAnnouncementCategory::ModalTrap);
         self.refresh_focus_snapshot();
         disposition
