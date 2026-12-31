@@ -45,12 +45,10 @@ fn dft_magnitude(samples: &[f32], freq_hz: f32, sample_rate_hz: f32) -> f32 {
 fn rt_zero_heap_allocation_guard() {
     let mut cfg = base_config();
     cfg.presence_boost_db = 3.0;
-    let mut proc = match ForensicEnfEnhanceRtProcessor::new(cfg) {
-        Ok(p) => p,
-        Err(e) => {
-            assert!(false, "初始化失败: {e}");
-            return;
-        }
+    let proc_res = ForensicEnfEnhanceRtProcessor::new(cfg);
+    assert!(proc_res.is_ok(), "初始化失败");
+    let Ok(mut proc) = proc_res else {
+        return;
     };
 
     let mut input = [0.0_f32; 256];
@@ -66,12 +64,9 @@ fn rt_zero_heap_allocation_guard() {
     let mut iter = 0usize;
     while iter < 1_000 {
         let res = assert_no_alloc(|| proc.process_mono_block_rt(&input, &mut output));
-        match res {
-            Ok(tel) => total_frames = tel.processed_frames,
-            Err(e) => {
-                assert!(false, "实时处理失败: {e}");
-                return;
-            }
+        assert!(res.is_ok(), "实时处理失败");
+        if let Ok(tel) = res {
+            total_frames = tel.processed_frames;
         }
         iter += 1;
     }
@@ -92,21 +87,16 @@ fn rt_and_offline_reference_match_within_1e6() {
         idx += 1;
     }
 
-    let (offline, offline_tel) =
-        match ForensicEnfEnhanceRtProcessor::render_offline_reference(cfg, &signal) {
-            Ok(v) => v,
-            Err(e) => {
-                assert!(false, "离线参考渲染失败: {e}");
-                return;
-            }
-        };
+    let offline_res = ForensicEnfEnhanceRtProcessor::render_offline_reference(cfg, &signal);
+    assert!(offline_res.is_ok(), "离线参考渲染失败");
+    let Ok((offline, offline_tel)) = offline_res else {
+        return;
+    };
 
-    let mut rt_proc = match ForensicEnfEnhanceRtProcessor::new(cfg) {
-        Ok(p) => p,
-        Err(e) => {
-            assert!(false, "实时处理器初始化失败: {e}");
-            return;
-        }
+    let rt_proc_res = ForensicEnfEnhanceRtProcessor::new(cfg);
+    assert!(rt_proc_res.is_ok(), "实时处理器初始化失败");
+    let Ok(mut rt_proc) = rt_proc_res else {
+        return;
     };
     let mut rt_out = vec![0.0_f32; total_len];
     let mut offset = 0usize;
@@ -144,14 +134,11 @@ fn notch_attenuation_and_enf_tracking_accuracy() {
         i += 1;
     }
 
-    let (enhanced, tel) =
-        match ForensicEnfEnhanceRtProcessor::render_offline_reference(cfg, &signal) {
-            Ok(v) => v,
-            Err(e) => {
-                assert!(false, "渲染失败: {e}");
-                return;
-            }
-        };
+    let render_res = ForensicEnfEnhanceRtProcessor::render_offline_reference(cfg, &signal);
+    assert!(render_res.is_ok(), "渲染失败");
+    let Ok((enhanced, tel)) = render_res else {
+        return;
+    };
 
     let tail_start = 24_000usize;
     let in_50 = dft_magnitude(&signal[tail_start..], enf_true_hz, sr);
@@ -182,12 +169,10 @@ fn original_read_only_passes_through_unmodified() {
     let mut cfg = base_config();
     cfg.audition_mode = ForensicAuditionMode::OriginalReadOnly;
     let input = [0.1_f32, -0.25, 0.5, -0.75, 0.0, 0.33, -0.12, 0.99];
-    let (out, _tel) = match ForensicEnfEnhanceRtProcessor::render_offline_reference(cfg, &input) {
-        Ok(v) => v,
-        Err(e) => {
-            assert!(false, "原件透传失败: {e}");
-            return;
-        }
+    let pass_res = ForensicEnfEnhanceRtProcessor::render_offline_reference(cfg, &input);
+    assert!(pass_res.is_ok(), "原件透传失败");
+    let Ok((out, _tel)) = pass_res else {
+        return;
     };
     let mut i = 0usize;
     while i < input.len() {
@@ -199,12 +184,10 @@ fn original_read_only_passes_through_unmodified() {
 #[test]
 fn nan_inf_subnormal_sanitization_and_error_checks() {
     let cfg = base_config();
-    let mut proc = match ForensicEnfEnhanceRtProcessor::new(cfg) {
-        Ok(p) => p,
-        Err(e) => {
-            assert!(false, "初始化失败: {e}");
-            return;
-        }
+    let proc_res = ForensicEnfEnhanceRtProcessor::new(cfg);
+    assert!(proc_res.is_ok(), "初始化失败");
+    let Ok(mut proc) = proc_res else {
+        return;
     };
 
     let input = [
@@ -218,12 +201,10 @@ fn nan_inf_subnormal_sanitization_and_error_checks() {
         0.2,
     ];
     let mut output = [0.0_f32; 8];
-    let tel = match proc.process_mono_block_rt(&input, &mut output) {
-        Ok(t) => t,
-        Err(e) => {
-            assert!(false, "异常样本处理失败: {e}");
-            return;
-        }
+    let tel_res = proc.process_mono_block_rt(&input, &mut output);
+    assert!(tel_res.is_ok(), "异常样本处理失败");
+    let Ok(tel) = tel_res else {
+        return;
     };
     assert_eq!(tel.sanitized_sample_count, 4);
     let mut i = 0usize;
@@ -268,12 +249,10 @@ fn source_hygiene_guard() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("src")
         .join("forensic_enf_enhance_rt_dsp");
-    let entries = match fs::read_dir(&dir) {
-        Ok(e) => e,
-        Err(err) => {
-            assert!(false, "读取目录失败: {err}");
-            return;
-        }
+    let entries_res = fs::read_dir(&dir);
+    assert!(entries_res.is_ok(), "读取目录失败");
+    let Ok(entries) = entries_res else {
+        return;
     };
 
     let slash_slash = ["/", "/"].concat();
@@ -294,12 +273,9 @@ fn source_hygiene_guard() {
     ];
 
     for entry_res in entries {
-        let entry = match entry_res {
-            Ok(v) => v,
-            Err(err) => {
-                assert!(false, "遍历目录失败: {err}");
-                return;
-            }
+        assert!(entry_res.is_ok(), "遍历目录失败");
+        let Ok(entry) = entry_res else {
+            return;
         };
         let path = entry.path();
         if path.extension().and_then(|s| s.to_str()) != Some("rs") {
@@ -310,12 +286,10 @@ fn source_hygiene_guard() {
             .and_then(|s| s.to_str())
             .unwrap_or_default()
             .to_string();
-        let content = match fs::read_to_string(&path) {
-            Ok(c) => c,
-            Err(err) => {
-                assert!(false, "读取源码失败 {name}: {err}");
-                return;
-            }
+        let read_res = fs::read_to_string(&path);
+        assert!(read_res.is_ok(), "读取源码失败: {name}");
+        let Ok(content) = read_res else {
+            return;
         };
         assert!(!content.contains(&slash_slash), "{name} 含有行注释");
         assert!(!content.contains(&slash_star), "{name} 含有块注释起始");

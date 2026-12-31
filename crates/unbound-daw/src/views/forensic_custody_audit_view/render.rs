@@ -21,15 +21,16 @@ fn clamped_rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
 
 fn push_badge(
     cmds: &mut Vec<Draw2dCommand>,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
+    rect: Rect,
     label: &str,
     bg: Draw2dColor,
     border: Draw2dColor,
     fg: Draw2dColor,
 ) {
+    let x = rect.origin.x;
+    let y = rect.origin.y;
+    let w = rect.size.x;
+    let h = rect.size.y;
     cmds.push(Draw2dCommand::RoundedRect {
         rect: clamped_rect(x, y, w, h),
         radii: [6.0; 4],
@@ -146,10 +147,7 @@ pub fn build_forensic_custody_audit_commands(
     if state.exhibit_readonly_locked {
         push_badge(
             &mut cmds,
-            pad,
-            badge_y,
-            badge_w,
-            badge_h,
+            clamped_rect(pad, badge_y, badge_w, badge_h),
             copy_value("readonly_badge"),
             color_success_soft,
             color_success,
@@ -158,10 +156,7 @@ pub fn build_forensic_custody_audit_commands(
     } else {
         push_badge(
             &mut cmds,
-            pad,
-            badge_y,
-            badge_w,
-            badge_h,
+            clamped_rect(pad, badge_y, badge_w, badge_h),
             COPY_READONLY_UNLOCKED,
             color_warning_soft,
             color_warning,
@@ -172,10 +167,7 @@ pub fn build_forensic_custody_audit_commands(
     if state.chain_intact {
         push_badge(
             &mut cmds,
-            pad + badge_w + badge_gap,
-            badge_y,
-            badge_w,
-            badge_h,
+            clamped_rect(pad + badge_w + badge_gap, badge_y, badge_w, badge_h),
             copy_value("chain_intact_badge"),
             color_success_soft,
             color_success,
@@ -184,10 +176,7 @@ pub fn build_forensic_custody_audit_commands(
     } else {
         push_badge(
             &mut cmds,
-            pad + badge_w + badge_gap,
-            badge_y,
-            badge_w,
-            badge_h,
+            clamped_rect(pad + badge_w + badge_gap, badge_y, badge_w, badge_h),
             copy_value("chain_broken_badge"),
             color_error_soft,
             color_error,
@@ -198,10 +187,7 @@ pub fn build_forensic_custody_audit_commands(
     if state.sealed {
         push_badge(
             &mut cmds,
-            pad + (badge_w + badge_gap) * 2.0,
-            badge_y,
-            badge_w,
-            badge_h,
+            clamped_rect(pad + (badge_w + badge_gap) * 2.0, badge_y, badge_w, badge_h),
             copy_value("sealed_badge"),
             color_accent_soft,
             color_accent,
@@ -210,10 +196,7 @@ pub fn build_forensic_custody_audit_commands(
     } else {
         push_badge(
             &mut cmds,
-            pad + (badge_w + badge_gap) * 2.0,
-            badge_y,
-            badge_w,
-            badge_h,
+            clamped_rect(pad + (badge_w + badge_gap) * 2.0, badge_y, badge_w, badge_h),
             COPY_ACTIVE_STATE_LABEL,
             color_card,
             color_border_subtle,

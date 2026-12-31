@@ -289,12 +289,10 @@ fn source_hygiene_guard() {
 
     for file_name in files {
         let full_path = dir.join(file_name);
-        let content = match fs::read_to_string(&full_path) {
-            Ok(text) => text,
-            Err(err) => {
-                assert!(false, "读取源码失败: {file_name}: {err}");
-                return;
-            }
+        let read_res = fs::read_to_string(&full_path);
+        assert!(read_res.is_ok(), "读取源码失败: {file_name}");
+        let Ok(content) = read_res else {
+            return;
         };
         assert!(
             !content.contains(&slash_slash),
