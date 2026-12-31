@@ -97,7 +97,10 @@ fn compute_model_digest(model: &LpbfMeltPoolAcousticModel) -> u64 {
         &model.process_window.oxygen_ppm_limit.to_le_bytes(),
     );
 
-    feed_f32(&mut hash, model.calibration.airborne_mic_sensitivity_mv_per_pa);
+    feed_f32(
+        &mut hash,
+        model.calibration.airborne_mic_sensitivity_mv_per_pa,
+    );
     feed_f32(&mut hash, model.calibration.substrate_ae_gain_db);
     feed_bytes(&mut hash, &model.calibration.sample_rate_hz.to_le_bytes());
     feed_f32(&mut hash, model.calibration.argon_flow_velocity_m_per_sec);

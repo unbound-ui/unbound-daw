@@ -5,8 +5,8 @@ use std::path::Path;
 use crate::lpbf_meltpool_acoustic_model::{
     AcousticChannelCalibration, LPBF_MELTPOOL_EXTRA_FIELD_KEY, LpbfAlloyKind,
     LpbfMeltPoolAcousticModel, LpbfModelError, MAX_SCAN_TRACKS_PER_LAYER,
-    MeltPoolAcousticTelemetry, MeltPoolRegime, RecoaterContactSeverity,
-    classify_melt_pool_regime, compute_volumetric_energy_density, default_process_window, fnv1a_64,
+    MeltPoolAcousticTelemetry, MeltPoolRegime, RecoaterContactSeverity, classify_melt_pool_regime,
+    compute_volumetric_energy_density, default_process_window, fnv1a_64,
 };
 
 fn build_sample_model() -> LpbfMeltPoolAcousticModel {
@@ -113,7 +113,10 @@ fn extra_fields_roundtrip_and_fnv1a64_stability() -> Result<(), LpbfModelError> 
 
     let mut tampered = model.clone();
     tampered.active_layer_index = tampered.active_layer_index.wrapping_add(1);
-    assert_eq!(tampered.verify_digest(), Err(LpbfModelError::DigestMismatch));
+    assert_eq!(
+        tampered.verify_digest(),
+        Err(LpbfModelError::DigestMismatch)
+    );
 
     let mut tampered_fields = extra_fields.clone();
     if let Some(serde_json::Value::Object(map)) =
@@ -166,7 +169,10 @@ fn boundary_and_nan_rejection() -> Result<(), LpbfModelError> {
 
     let mut low_sr = build_sample_model();
     low_sr.calibration.sample_rate_hz = 48_000;
-    assert_eq!(low_sr.validate(), Err(LpbfModelError::UnsupportedSampleRate));
+    assert_eq!(
+        low_sr.validate(),
+        Err(LpbfModelError::UnsupportedSampleRate)
+    );
 
     let mut model = build_sample_model();
     for idx in 0..MAX_SCAN_TRACKS_PER_LAYER {
@@ -197,7 +203,13 @@ fn source_hygiene_guard() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("src")
         .join("lpbf_meltpool_acoustic_model");
-    let files = ["mod.rs", "alloy.rs", "regime.rs", "persistence.rs", "tests.rs"];
+    let files = [
+        "mod.rs",
+        "alloy.rs",
+        "regime.rs",
+        "persistence.rs",
+        "tests.rs",
+    ];
 
     let slash_slash = ["/", "/"].concat();
     let slash_star = ["/", "*"].concat();

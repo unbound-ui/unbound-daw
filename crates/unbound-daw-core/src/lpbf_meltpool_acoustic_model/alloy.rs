@@ -135,7 +135,9 @@ pub fn validate_process_window(window: &LpbfProcessWindow) -> Result<f32, LpbfMo
     Ok(ved)
 }
 
-pub fn validate_calibration(calibration: &AcousticChannelCalibration) -> Result<(), LpbfModelError> {
+pub fn validate_calibration(
+    calibration: &AcousticChannelCalibration,
+) -> Result<(), LpbfModelError> {
     if calibration.sample_rate_hz < MIN_SUPPORTED_SAMPLE_RATE_HZ {
         return Err(LpbfModelError::UnsupportedSampleRate);
     }
