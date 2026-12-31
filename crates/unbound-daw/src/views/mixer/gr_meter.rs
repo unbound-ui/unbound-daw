@@ -5,6 +5,7 @@ use unbound_ui::theme::Token;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::views::mixer::copy::{COPY_MIXER_GR_BYPASSED, COPY_MIXER_GR_IDLE};
+use crate::views::studio_theme::ssot::{DawThemeId, tokens_for};
 
 pub const GR_METER_MIN_DB: f32 = -24.0;
 pub const GR_METER_MAX_DB: f32 = 0.0;
@@ -175,20 +176,25 @@ pub fn format_gr_peak_readout(telemetry: ChannelGrTelemetry) -> String {
 }
 
 fn amber_fill_color(is_dark: bool, deep: bool) -> Draw2dColor {
-    match (is_dark, deep) {
-        (true, false) => Draw2dColor::Rgba([245, 173, 41, 255]),
-        (true, true) => Draw2dColor::Rgba([242, 107, 31, 255]),
-        (false, false) => Draw2dColor::Rgba([219, 138, 15, 255]),
-        (false, true) => Draw2dColor::Rgba([209, 77, 20, 255]),
+    let tokens = tokens_for(if is_dark {
+        DawThemeId::Dark
+    } else {
+        DawThemeId::Light
+    });
+    if deep {
+        tokens.acoustic_meter.red.to_draw2d()
+    } else {
+        tokens.acoustic_meter.yellow.to_draw2d()
     }
 }
 
 fn peak_marker_color(is_dark: bool) -> Draw2dColor {
-    if is_dark {
-        Draw2dColor::Rgba([255, 219, 115, 255])
+    let tokens = tokens_for(if is_dark {
+        DawThemeId::Dark
     } else {
-        Draw2dColor::Rgba([189, 61, 10, 255])
-    }
+        DawThemeId::Light
+    });
+    tokens.acoustic_meter.peak_hold.to_draw2d()
 }
 
 pub fn build_gr_meter_draw_commands(

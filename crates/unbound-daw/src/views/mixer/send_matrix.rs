@@ -17,6 +17,7 @@ use crate::views::mixer::copy::{
     format_send_db_readout, format_send_slot_count, send_tap_label,
 };
 use crate::views::mixer::fader_math::{send_level_to_norm, step_send_db};
+use crate::views::studio_theme::ssot::{DawThemeId, tokens_for};
 
 pub const MAX_MIXER_SEND_SLOTS: usize = 8;
 pub const SEND_BAR_WIDTH_PX: f32 = 128.0;
@@ -107,11 +108,14 @@ pub fn send_tap_fill_color(tap: SendTap, enabled: bool, is_dark: bool) -> Draw2d
     if !enabled {
         return Draw2dColor::Token(Token::OUTLINE_STRONG);
     }
-    match (tap, is_dark) {
-        (SendTap::PreFader, true) => Draw2dColor::Rgba([61, 184, 245, 255]),
-        (SendTap::PreFader, false) => Draw2dColor::Rgba([26, 117, 204, 255]),
-        (SendTap::PostFader, true) => Draw2dColor::Rgba([61, 209, 143, 255]),
-        (SendTap::PostFader, false) => Draw2dColor::Rgba([31, 148, 92, 255]),
+    let tokens = tokens_for(if is_dark {
+        DawThemeId::Dark
+    } else {
+        DawThemeId::Light
+    });
+    match tap {
+        SendTap::PreFader => tokens.accent.primary.to_draw2d(),
+        SendTap::PostFader => tokens.acoustic_meter.green.to_draw2d(),
     }
 }
 

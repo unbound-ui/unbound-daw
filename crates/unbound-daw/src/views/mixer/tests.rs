@@ -18,7 +18,7 @@ use unbound_daw_dsp::{
 };
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::ThemeKind;
-use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+use unbound_ui::widgets::Draw2dCommand;
 
 use crate::views::meters::{TrackMeterReading, WorkspaceTelemetry};
 use crate::views::mixer::{
@@ -38,6 +38,7 @@ use crate::views::mixer::{
     resolve_track_gr_telemetry, resolve_track_route_label, step_wet_dry_ratio, update_fx_drag,
     wet_dry_drag_delta_to_ratio, wet_dry_ratio_to_percent,
 };
+use crate::views::studio_theme::ssot::{DawThemeId, tokens_for};
 
 fn build_rich_mixer_project() -> (Project, TrackId, BusId, BusId) {
     let mut project = (*build_demo_project().expect("demo project")).clone();
@@ -590,7 +591,7 @@ fn panorama_strip_canvas_contains_fader_meter_and_gr_commands() {
         -3.5,
         Some((-6.0, -3.5)),
         gr,
-        Draw2dColor::Rgba([51, 179, 230, 255]),
+        tokens_for(DawThemeId::Dark).accent.primary.to_draw2d(),
         geom,
         true,
     );
