@@ -52,7 +52,7 @@ fn four_themes_full_load_within_budget() {
     }
     assert_eq!(FORENSIC_CUSTODY_AUDIT_DRAW2D_BUDGET, 950);
     assert_eq!(FORENSIC_ENF_COMBINED_DRAW2D_BUDGET, 2100);
-    assert!(FORENSIC_ENF_COMBINED_DRAW2D_BUDGET <= 2400);
+    const { assert!(FORENSIC_ENF_COMBINED_DRAW2D_BUDGET <= 2400) };
 }
 
 #[test]
@@ -206,12 +206,10 @@ fn source_hygiene_guard() {
 
     for name in all_files {
         let path = dir.join(name);
-        let content = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(_) => {
-                assert!(false);
-                return;
-            }
+        let read_res = std::fs::read_to_string(&path);
+        assert!(read_res.is_ok());
+        let Ok(content) = read_res else {
+            return;
         };
         assert!(!content.contains(&slash_slash));
         assert!(!content.contains(&slash_star));
