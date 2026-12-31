@@ -39,6 +39,13 @@ use unbound_daw_core::patch::{
     PortDirection, PortKind, PortName, PortSpec, StaticNodeRegistry,
 };
 
+use crate::ab_mix_compare_dsp::{
+    AbMixCompareConfig, DEFAULT_CROSSFADE_MS, MAX_LOUDNESS_TRIM_DB, MAX_PHASE_ALIGN_SAMPLES,
+};
+use crate::foley_impact_dsp::{
+    BrickwallLimiterConfig, FoleyImpactDspConfig, LIMITER_LOOKAHEAD_MAX_SAMPLES,
+    MultibandTransientConfig, SubImpactSynthConfig,
+};
 use crate::nodes::drum_designer::build_drum_designer_descriptor;
 use crate::nodes::fm_synth::build_synth_fm4_descriptor;
 use crate::nodes::granular::build_synth_granular_descriptor;
@@ -105,12 +112,14 @@ pub const NODE_KIND_SYNTH_MICROTONAL_TUNING_STUDIO: &str = "synth.microtonal_tun
 pub const NODE_KIND_FX_SPATIAL_STUDIO: &str = "fx.spatial_studio_v1";
 pub const NODE_KIND_INST_MULTISAMPLE_BUILDER: &str = "inst.multisample_builder";
 pub const NODE_KIND_FX_ADAPTIVE_MUSIC_STUDIO: &str = "fx.adaptive_music_studio";
+pub const NODE_KIND_FX_FOLEY_IMPACT_ENGINE: &str = "fx.foley_impact_engine";
+pub const NODE_KIND_FX_AB_MIX_COMPARE: &str = "fx.ab_mix_compare";
 
 pub const PORT_AUDIO_IN: &str = "audio_in";
 pub const PORT_AUDIO_OUT: &str = "audio_out";
 pub const PORT_MIDI_IN: &str = "midi_in";
 
-const ALL_NODE_KINDS: [&str; 59] = [
+const ALL_NODE_KINDS: [&str; 61] = [
     NODE_KIND_OUTPUT,
     NODE_KIND_SYNTH_POLY,
     NODE_KIND_SYNTH_BASS,
@@ -170,6 +179,8 @@ const ALL_NODE_KINDS: [&str; 59] = [
     NODE_KIND_FX_SPATIAL_STUDIO,
     NODE_KIND_INST_MULTISAMPLE_BUILDER,
     NODE_KIND_FX_ADAPTIVE_MUSIC_STUDIO,
+    NODE_KIND_FX_FOLEY_IMPACT_ENGINE,
+    NODE_KIND_FX_AB_MIX_COMPARE,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -308,6 +319,8 @@ impl DspNodeRegistry {
             fx_spatial_studio::build_spatial_studio_descriptor(),
             inst_multisample_builder::build_multisample_builder_descriptor(),
             fx_adaptive_music_studio::build_adaptive_music_studio_descriptor(),
+            build_foley_impact_engine_descriptor(),
+            build_ab_mix_compare_descriptor(),
         ]
         .into_iter()
         .flatten()
@@ -452,4 +465,462 @@ pub(super) fn fx_ports() -> Option<Vec<PortSpec>> {
         port(PORT_AUDIO_IN, PortKind::Audio, PortDirection::Input)?,
         port(PORT_AUDIO_OUT, PortKind::Audio, PortDirection::Output)?,
     ])
+}
+
+fn build_foley_impact_engine_descriptor() -> Option<DspNodeDescriptor> {
+    let default_cfg = FoleyImpactDspConfig::default();
+    let default_transient: MultibandTransientConfig = default_cfg.transient;
+    let default_sub: SubImpactSynthConfig = default_cfg.sub_synth;
+    let default_limiter: BrickwallLimiterConfig = default_cfg.limiter;
+    let max_lookahead_ms =
+        (LIMITER_LOOKAHEAD_MAX_SAMPLES as f64 / default_cfg.sample_rate_hz) * 1_000.0;
+    Some(DspNodeDescriptor {
+        kind: NodeKindId::new(NODE_KIND_FX_FOLEY_IMPACT_ENGINE).ok()?,
+        display_name: "拟音分层冲击引擎".to_owned(),
+        category: NodeCategory::Fx,
+        ports: fx_ports()?,
+        params: vec![
+            bool_meta(
+                "transient_enabled",
+                "多段瞬态开关",
+                "多段瞬态",
+                default_transient.enabled,
+            )?,
+            float_meta(
+                "low_crossover_hz",
+                "低中分频点",
+                "多段瞬态",
+                20.0,
+                2_000.0,
+                default_transient.low_crossover_hz,
+                10.0,
+                ParamUnit::Hz,
+                ParamCurve::Logarithmic,
+            )?,
+            float_meta(
+                "high_crossover_hz",
+                "中高分频点",
+                "多段瞬态",
+                400.0,
+                16_000.0,
+                default_transient.high_crossover_hz,
+                50.0,
+                ParamUnit::Hz,
+                ParamCurve::Logarithmic,
+            )?,
+            float_meta(
+                "low_attack_db",
+                "低频起音增益",
+                "多段瞬态",
+                -12.0,
+                12.0,
+                default_transient.low_attack_db,
+                0.5,
+                ParamUnit::Db,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "low_sustain_db",
+                "低频延音增益",
+                "多段瞬态",
+                -12.0,
+                12.0,
+                default_transient.low_sustain_db,
+                0.5,
+                ParamUnit::Db,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "mid_attack_db",
+                "中频起音增益",
+                "多段瞬态",
+                -12.0,
+                12.0,
+                default_transient.mid_attack_db,
+                0.5,
+                ParamUnit::Db,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "mid_sustain_db",
+                "中频延音增益",
+                "多段瞬态",
+                -12.0,
+                12.0,
+                default_transient.mid_sustain_db,
+                0.5,
+                ParamUnit::Db,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "high_attack_db",
+                "高频起音增益",
+                "多段瞬态",
+                -12.0,
+                12.0,
+                default_transient.high_attack_db,
+                0.5,
+                ParamUnit::Db,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "high_sustain_db",
+                "高频延音增益",
+                "多段瞬态",
+                -12.0,
+                12.0,
+                default_transient.high_sustain_db,
+                0.5,
+                ParamUnit::Db,
+                ParamCurve::Linear,
+            )?,
+            bool_meta(
+                "sub_synth_enabled",
+                "亚低频合成开关",
+                "亚低频冲击",
+                default_sub.enabled,
+            )?,
+            float_meta(
+                "sub_start_freq_hz",
+                "起始频率",
+                "亚低频冲击",
+                20.0,
+                500.0,
+                default_sub.start_freq_hz,
+                1.0,
+                ParamUnit::Hz,
+                ParamCurve::Logarithmic,
+            )?,
+            float_meta(
+                "sub_end_freq_hz",
+                "终止频率",
+                "亚低频冲击",
+                15.0,
+                300.0,
+                default_sub.end_freq_hz,
+                1.0,
+                ParamUnit::Hz,
+                ParamCurve::Logarithmic,
+            )?,
+            float_meta(
+                "sub_pitch_decay_ms",
+                "音高下滑时间",
+                "亚低频冲击",
+                10.0,
+                400.0,
+                default_sub.pitch_decay_ms,
+                1.0,
+                ParamUnit::Ms,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "sub_attack_ms",
+                "冲击起音时间",
+                "亚低频冲击",
+                0.5,
+                20.0,
+                default_sub.attack_ms,
+                0.5,
+                ParamUnit::Ms,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "sub_amp_decay_ms",
+                "冲击衰减时间",
+                "亚低频冲击",
+                40.0,
+                1_500.0,
+                default_sub.amp_decay_ms,
+                5.0,
+                ParamUnit::Ms,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "sub_harmonic_drive",
+                "谐波饱和激励",
+                "亚低频冲击",
+                0.0,
+                1.0,
+                default_sub.harmonic_drive,
+                0.01,
+                ParamUnit::None,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "sub_click_mix",
+                "击打瞬态混合",
+                "亚低频冲击",
+                0.0,
+                1.0,
+                default_sub.click_mix,
+                0.01,
+                ParamUnit::None,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "sub_gain_db",
+                "亚低频增益",
+                "亚低频冲击",
+                -60.0,
+                12.0,
+                default_sub.gain_db,
+                0.5,
+                ParamUnit::Db,
+                ParamCurve::Linear,
+            )?,
+            bool_meta(
+                "limiter_enabled",
+                "真峰值限幅开关",
+                "真峰值限幅",
+                default_limiter.enabled,
+            )?,
+            float_meta(
+                "ceiling_dbtp",
+                "真峰值天花板",
+                "真峰值限幅",
+                -24.0,
+                0.0,
+                default_limiter.ceiling_dbtp,
+                0.1,
+                ParamUnit::Db,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "lookahead_ms",
+                "限幅前瞻时间",
+                "真峰值限幅",
+                0.1,
+                max_lookahead_ms,
+                default_limiter.lookahead_ms,
+                0.1,
+                ParamUnit::Ms,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "release_ms",
+                "限幅释放时间",
+                "真峰值限幅",
+                5.0,
+                1_000.0,
+                default_limiter.release_ms,
+                5.0,
+                ParamUnit::Ms,
+                ParamCurve::Linear,
+            )?,
+            bool_meta("bypass", "旁通开关", "全局", false)?,
+        ],
+    })
+}
+
+fn build_ab_mix_compare_descriptor() -> Option<DspNodeDescriptor> {
+    let default_cfg = AbMixCompareConfig::default();
+    Some(DspNodeDescriptor {
+        kind: NodeKindId::new(NODE_KIND_FX_AB_MIX_COMPARE).ok()?,
+        display_name: "多版本混音对比引擎".to_owned(),
+        category: NodeCategory::Fx,
+        ports: fx_ports()?,
+        params: vec![
+            enum_meta(
+                "audition_mode",
+                "监听模式",
+                "监听切换",
+                &["slot_a", "slot_b", "slot_c", "delta_ab", "delta_ac"],
+                "slot_a",
+            )?,
+            enum_meta(
+                "reference_slot",
+                "参考基准槽位",
+                "监听切换",
+                &["slot_a", "slot_b", "slot_c"],
+                "slot_a",
+            )?,
+            float_meta(
+                "crossfade_ms",
+                "交叉淡变时间",
+                "监听切换",
+                0.5,
+                250.0,
+                DEFAULT_CROSSFADE_MS,
+                0.5,
+                ParamUnit::Ms,
+                ParamCurve::Linear,
+            )?,
+            bool_meta(
+                "loudness_match_enabled",
+                "响度自动对齐",
+                "响度对齐",
+                default_cfg.loudness_match_enabled,
+            )?,
+            bool_meta(
+                "freeze_loudness_trim",
+                "锁定补偿增益",
+                "响度对齐",
+                default_cfg.freeze_loudness_trim,
+            )?,
+            float_meta(
+                "manual_trim_a_db",
+                "版本 A 手动增益",
+                "响度对齐",
+                -MAX_LOUDNESS_TRIM_DB,
+                MAX_LOUDNESS_TRIM_DB,
+                default_cfg.manual_trim_db[0],
+                0.1,
+                ParamUnit::Db,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "manual_trim_b_db",
+                "版本 B 手动增益",
+                "响度对齐",
+                -MAX_LOUDNESS_TRIM_DB,
+                MAX_LOUDNESS_TRIM_DB,
+                default_cfg.manual_trim_db[1],
+                0.1,
+                ParamUnit::Db,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "manual_trim_c_db",
+                "版本 C 手动增益",
+                "响度对齐",
+                -MAX_LOUDNESS_TRIM_DB,
+                MAX_LOUDNESS_TRIM_DB,
+                default_cfg.manual_trim_db[2],
+                0.1,
+                ParamUnit::Db,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "delay_a_samples",
+                "版本 A 相位延迟",
+                "相位对齐",
+                0.0,
+                MAX_PHASE_ALIGN_SAMPLES as f64,
+                default_cfg.slot_delay_samples[0] as f64,
+                1.0,
+                ParamUnit::None,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "delay_b_samples",
+                "版本 B 相位延迟",
+                "相位对齐",
+                0.0,
+                MAX_PHASE_ALIGN_SAMPLES as f64,
+                default_cfg.slot_delay_samples[1] as f64,
+                1.0,
+                ParamUnit::None,
+                ParamCurve::Linear,
+            )?,
+            float_meta(
+                "delay_c_samples",
+                "版本 C 相位延迟",
+                "相位对齐",
+                0.0,
+                MAX_PHASE_ALIGN_SAMPLES as f64,
+                default_cfg.slot_delay_samples[2] as f64,
+                1.0,
+                ParamUnit::None,
+                ParamCurve::Linear,
+            )?,
+            bool_meta(
+                "polarity_invert_a",
+                "版本 A 极性反转",
+                "相位对齐",
+                default_cfg.slot_polarity_invert[0],
+            )?,
+            bool_meta(
+                "polarity_invert_b",
+                "版本 B 极性反转",
+                "相位对齐",
+                default_cfg.slot_polarity_invert[1],
+            )?,
+            bool_meta(
+                "polarity_invert_c",
+                "版本 C 极性反转",
+                "相位对齐",
+                default_cfg.slot_polarity_invert[2],
+            )?,
+            bool_meta("bypass", "旁通开关", "全局", false)?,
+        ],
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn registry_registers_foley_impact_engine_descriptor() {
+        let registry = DspNodeRegistry::default_registry();
+        assert!(FoleyImpactDspConfig::default().validate().is_ok());
+        assert!(DspNodeRegistry::node_kinds().contains(&NODE_KIND_FX_FOLEY_IMPACT_ENGINE));
+
+        let id = NodeKindId::new(NODE_KIND_FX_FOLEY_IMPACT_ENGINE);
+        assert!(id.is_ok());
+        if let Ok(kind_id) = id {
+            assert!(registry.contains(&kind_id));
+            assert!(registry.lookup(&kind_id).is_some());
+        }
+
+        let desc = registry.descriptor_by_str(NODE_KIND_FX_FOLEY_IMPACT_ENGINE);
+        assert!(desc.is_some());
+        if let Some(d) = desc {
+            assert_eq!(d.category, NodeCategory::Fx);
+            assert_eq!(d.ports.len(), 2);
+            assert_eq!(d.params.len(), 23);
+            assert!(d.param("low_crossover_hz").is_some());
+            assert!(d.param("high_crossover_hz").is_some());
+            assert!(d.param("sub_start_freq_hz").is_some());
+            assert!(d.param("ceiling_dbtp").is_some());
+            assert!(d.param("lookahead_ms").is_some());
+            assert!(d.param("bypass").is_some());
+            let spec = d.to_node_spec();
+            assert_eq!(spec.params.len(), d.params.len());
+        }
+    }
+
+    #[test]
+    fn registry_registers_ab_mix_compare_descriptor() {
+        let registry = DspNodeRegistry::default_registry();
+        assert!(AbMixCompareConfig::default().validate().is_ok());
+        assert!(DspNodeRegistry::node_kinds().contains(&NODE_KIND_FX_AB_MIX_COMPARE));
+
+        let id = NodeKindId::new(NODE_KIND_FX_AB_MIX_COMPARE);
+        assert!(id.is_ok());
+        if let Ok(kind_id) = id {
+            assert!(registry.contains(&kind_id));
+            assert!(registry.lookup(&kind_id).is_some());
+        }
+
+        let desc = registry.descriptor_by_str(NODE_KIND_FX_AB_MIX_COMPARE);
+        assert!(desc.is_some());
+        if let Some(d) = desc {
+            assert_eq!(d.category, NodeCategory::Fx);
+            assert_eq!(d.ports.len(), 2);
+            assert_eq!(d.params.len(), 15);
+            assert!(d.param("audition_mode").is_some());
+            assert!(d.param("reference_slot").is_some());
+            assert!(d.param("crossfade_ms").is_some());
+            assert!(d.param("loudness_match_enabled").is_some());
+            assert!(d.param("delay_b_samples").is_some());
+            assert!(d.param("polarity_invert_b").is_some());
+            assert!(d.param("bypass").is_some());
+            let spec = d.to_node_spec();
+            assert_eq!(spec.params.len(), d.params.len());
+        }
+    }
+
+    #[test]
+    fn registry_node_kinds_are_unique_and_registered() {
+        let registry = DspNodeRegistry::default_registry();
+        let kinds = DspNodeRegistry::node_kinds();
+        let mut seen = BTreeSet::new();
+        for &kind in kinds {
+            assert!(seen.insert(kind));
+            assert!(registry.descriptor_by_str(kind).is_some());
+        }
+        assert_eq!(seen.len(), kinds.len());
+    }
 }
