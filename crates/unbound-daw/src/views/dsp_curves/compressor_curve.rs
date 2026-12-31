@@ -9,6 +9,8 @@ use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
+use crate::views::dsp_curves::theme::DspCurvePalette;
+
 use crate::views::dsp_curves::copy::{
     COPY_COMP_ACC_CANVAS, COPY_COMP_ACTIVE_COMPRESSING, COPY_COMP_BELOW_THRESHOLD,
     COPY_COMP_LABEL_INPUT, COPY_COMP_LABEL_KNEE, COPY_COMP_LABEL_MAKEUP, COPY_COMP_LABEL_OUTPUT,
@@ -575,46 +577,15 @@ pub fn build_compressor_curve_canvas_commands(
     };
     let bounds = CompressorPlotBounds::from_canvas_size(Vec2::new(w, h));
     let dark = is_dark_theme(props.theme);
-    let bg = if dark {
-        Draw2dColor::Rgba([16, 20, 29, 255])
-    } else {
-        Draw2dColor::Rgba([246, 248, 252, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([46, 56, 74, 255])
-    } else {
-        Draw2dColor::Rgba([206, 214, 226, 255])
-    };
-    let grid = if dark {
-        Draw2dColor::Rgba([38, 46, 62, 255])
-    } else {
-        Draw2dColor::Rgba([220, 226, 236, 255])
-    };
-    let diag_color = if dark {
-        Draw2dColor::Rgba([100, 116, 139, 175])
-    } else {
-        Draw2dColor::Rgba([148, 163, 184, 185])
-    };
-    let curve_color = if dark {
-        Draw2dColor::Rgba([56, 189, 248, 255])
-    } else {
-        Draw2dColor::Rgba([2, 132, 199, 255])
-    };
-    let knee_band_color = if dark {
-        Draw2dColor::Rgba([251, 146, 60, 42])
-    } else {
-        Draw2dColor::Rgba([234, 88, 12, 34])
-    };
-    let live_dot_color = if dark {
-        Draw2dColor::Rgba([251, 146, 60, 255])
-    } else {
-        Draw2dColor::Rgba([234, 88, 12, 255])
-    };
-    let label_color = if dark {
-        Draw2dColor::Rgba([168, 180, 202, 255])
-    } else {
-        Draw2dColor::Rgba([76, 88, 108, 255])
-    };
+    let palette = DspCurvePalette::for_theme(dark);
+    let bg = palette.bg;
+    let border = palette.border;
+    let grid = palette.grid;
+    let diag_color = palette.diag_reference;
+    let curve_color = palette.accent_primary;
+    let knee_band_color = palette.knee_band;
+    let live_dot_color = palette.live_dot;
+    let label_color = palette.label;
 
     let mut cmds = Vec::with_capacity(96);
     cmds.push(Draw2dCommand::RoundedRect {
@@ -734,7 +705,7 @@ pub fn build_compressor_curve_canvas_commands(
             center: live_pt,
             radius: 4.5,
             fill: live_dot_color,
-            stroke: Draw2dColor::Rgba([255, 255, 255, 240]),
+            stroke: palette.handle_stroke_soft,
             stroke_width: 1.5,
             opacity: 1.0,
         });
@@ -749,7 +720,7 @@ pub fn build_compressor_curve_canvas_commands(
         center: thr_pos,
         radius: if thr_active { 7.0 } else { 5.5 },
         fill: curve_color,
-        stroke: Draw2dColor::Rgba([255, 255, 255, 245]),
+        stroke: palette.handle_stroke,
         stroke_width: 1.8,
         opacity: 1.0,
     });
@@ -763,7 +734,7 @@ pub fn build_compressor_curve_canvas_commands(
         center: ratio_pos,
         radius: if ratio_active { 6.5 } else { 5.0 },
         fill: live_dot_color,
-        stroke: Draw2dColor::Rgba([255, 255, 255, 245]),
+        stroke: palette.handle_stroke,
         stroke_width: 1.6,
         opacity: 0.98,
     });

@@ -3,6 +3,7 @@ pub mod compressor_curve;
 pub mod copy;
 pub mod eq_curve;
 pub mod gr_history;
+pub(crate) mod theme;
 
 #[cfg(test)]
 mod tests;
