@@ -35,6 +35,7 @@ mod m9_core_track_macros;
 mod m9_plan_sandbox_core;
 mod m9_project_doctor;
 mod m9_recovery_sec2;
+mod mastering_album_integrity_suite;
 mod model;
 mod patch;
 mod persistence;
