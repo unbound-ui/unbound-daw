@@ -48,15 +48,16 @@ fn rms_energy(samples: &[f32]) -> f32 {
     sum / (samples.len().max(1) as f32)
 }
 
-fn must_new_dsp(sample_rate_hz: u32, layout: SpeakerLayoutKind) -> SpatialPannerDsp {
-    match SpatialPannerDsp::new(sample_rate_hz, layout) {
-        Ok(dsp) => dsp,
-        Err(err) => panic!("unexpected constructor error: {err}"),
-    }
+fn must_new_dsp(sample_rate_hz: u32, layout: SpeakerLayoutKind) -> Result<SpatialPannerDsp, String> {
+    SpatialPannerDsp::new(sample_rate_hz, layout)
+        .map_err(|err| format!("初始化空间声像器失败：{err}"))
 }
 
-fn run_vbap_energy_check(layout_kind: SpeakerLayoutKind, expected_channels: usize) {
-    let mut dsp = must_new_dsp(48_000, layout_kind);
+fn run_vbap_energy_check(
+    layout_kind: SpeakerLayoutKind,
+    expected_channels: usize,
+) -> Result<(), String> {
+    let mut dsp = must_new_dsp(48_000, layout_kind)?;
     let mono = [
         0.5f32, -0.5, 0.25, -0.25, 0.6, -0.6, 0.1, -0.1, 0.4, -0.4, 0.3, -0.3, 0.2, -0.2, 0.0, 0.5,
     ];
@@ -70,10 +71,9 @@ fn run_vbap_energy_check(layout_kind: SpeakerLayoutKind, expected_channels: usiz
         spread: 0.35,
         ..SpatialPannerParams::default()
     };
-    let telemetry = match dsp.process_vbap_block(&mono, &mut out_refs, &params) {
-        Ok(t) => t,
-        Err(err) => panic!("unexpected vbap error: {err}"),
-    };
+    let telemetry = dsp
+        .process_vbap_block(&mono, &mut out_refs, &params)
+        .map_err(|err| format!("执行声场分配块处理失败：{err}"))?;
     assert!(telemetry.active_speaker_count >= 1);
     if matches!(layout_kind, SpeakerLayoutKind::Stereo20) {
         assert!(telemetry.last_active_triangle.is_none());
@@ -95,10 +95,11 @@ fn run_vbap_energy_check(layout_kind: SpeakerLayoutKind, expected_channels: usiz
         assert!(approx_eq(frame_energy, expected_energy, 1.0e-4));
         frame += 1;
     }
+    Ok(())
 }
 
 #[test]
-fn constants_and_type_surface_match_contract() {
+fn constants_and_type_surface_match_contract() -> Result<(), String> {
     assert_eq!(MAX_SPEAKER_CHANNELS, 16);
     assert_eq!(MAX_VBAP_TRIANGLES, 32);
     assert_eq!(MAX_ITD_DELAY_SAMPLES, 128);
@@ -121,7 +122,7 @@ fn constants_and_type_surface_match_contract() {
         1.0e-6
     ));
 
-    let dsp = must_new_dsp(48_000, SpeakerLayoutKind::Atmos714);
+    let dsp = must_new_dsp(48_000, SpeakerLayoutKind::Atmos714)?;
     assert_eq!(dsp.sample_rate_hz(), 48_000);
     assert_eq!(dsp.speaker_count(), 12);
     assert_eq!(dsp.layout().speaker_count(), 12);
@@ -137,10 +138,8 @@ fn constants_and_type_surface_match_contract() {
     assert!(approx_eq(vz.z, 1.0, 1.0e-6));
 
     assert!(VbapTriangle::try_new(0, 1, 2, vx, vx, vy).is_none());
-    let tri = match VbapTriangle::try_new(0, 1, 2, vx, vy, vz) {
-        Some(t) => t,
-        None => panic!("expected orthogonal triangle to succeed"),
-    };
+    let tri = VbapTriangle::try_new(0, 1, 2, vx, vy, vz)
+        .ok_or_else(|| "期望正交三角形构建成功".to_owned())?;
     let solved = tri.solve(SpeakerUnitVector::from_cartesian(1.0, 1.0, 1.0));
     let inv_sqrt3 = 1.0 / 3.0f32.sqrt();
     assert!(approx_eq(solved[0], inv_sqrt3, 1.0e-5));
@@ -158,6 +157,7 @@ fn constants_and_type_surface_match_contract() {
         let err_ref: &dyn core::error::Error = &err;
         assert!(!err_ref.to_string().is_empty());
     }
+    Ok(())
 }
 
 #[test]
@@ -206,15 +206,14 @@ fn vbap_energy_conservation_across_all_five_layouts() {
 }
 
 #[test]
-fn vbap_speaker_exact_alignment_and_spread_distribution() {
+fn vbap_speaker_exact_alignment_and_spread_distribution() -> Result<(), String> {
     let layout = SpeakerArrayConfig::for_layout(SpeakerLayoutKind::Atmos916);
     let mut gains = [0.0f32; MAX_SPEAKER_CHANNELS];
     let mut idx = 0usize;
     while idx < layout.speaker_count() {
-        let speaker = match layout.speaker(idx) {
-            Some(v) => v,
-            None => panic!("expected speaker at valid index"),
-        };
+        let speaker = layout
+            .speaker(idx)
+            .ok_or_else(|| "期望有效索引处存在扬声器".to_owned())?;
         let az_deg = speaker.x.atan2(speaker.y).to_degrees();
         let el_deg = speaker.z.clamp(-1.0, 1.0).asin().to_degrees();
         let (_active, _tri) = layout.compute_vbap_gains(az_deg, el_deg, 0.0, &mut gains);
@@ -242,10 +241,11 @@ fn vbap_speaker_exact_alignment_and_spread_distribution() {
         1.0,
         1.0e-5
     ));
+    Ok(())
 }
 
 #[test]
-fn vbap_block_conserves_energy_for_all_five_layouts() {
+fn vbap_block_conserves_energy_for_all_five_layouts() -> Result<(), String> {
     let layouts_and_counts = [
         (SpeakerLayoutKind::Stereo20, 2usize),
         (SpeakerLayoutKind::Surround51, 6usize),
@@ -254,8 +254,9 @@ fn vbap_block_conserves_energy_for_all_five_layouts() {
         (SpeakerLayoutKind::Atmos916, 16usize),
     ];
     for (layout, count) in layouts_and_counts {
-        run_vbap_energy_check(layout, count);
+        run_vbap_energy_check(layout, count)?;
     }
+    Ok(())
 }
 
 #[test]
@@ -286,7 +287,7 @@ fn normalize_vbap_gains_sanitizes_invalid_and_trailing_slots() {
 }
 
 #[test]
-fn constructors_and_processors_reject_invalid_inputs() {
+fn constructors_and_processors_reject_invalid_inputs() -> Result<(), String> {
     assert_eq!(
         SpatialPannerDsp::new(MIN_SAMPLE_RATE_HZ - 1, SpeakerLayoutKind::Stereo20).err(),
         Some(SpatialPannerError::InvalidSampleRate(MIN_SAMPLE_RATE_HZ - 1))
@@ -305,7 +306,7 @@ fn constructors_and_processors_reject_invalid_inputs() {
         assert!(SpatialPannerDsp::from_speaker_count(48_000, valid_count).is_ok());
     }
 
-    let mut dsp = must_new_dsp(48_000, SpeakerLayoutKind::Surround51);
+    let mut dsp = must_new_dsp(48_000, SpeakerLayoutKind::Surround51)?;
     let mono = [0.1f32; 8];
     let mut out_l = [0.0f32; 8];
     let mut out_r = [0.0f32; 8];
@@ -375,12 +376,13 @@ fn constructors_and_processors_reject_invalid_inputs() {
             Some(SpatialPannerError::InvalidHeadRadius)
         );
     }
+    Ok(())
 }
 
 #[test]
-fn binaural_bypass_passes_clean_signal_and_suppresses_itd_ild() {
-    let mut dsp_bypass = must_new_dsp(48_000, SpeakerLayoutKind::Atmos714);
-    let mut dsp_active = must_new_dsp(48_000, SpeakerLayoutKind::Atmos714);
+fn binaural_bypass_passes_clean_signal_and_suppresses_itd_ild() -> Result<(), String> {
+    let mut dsp_bypass = must_new_dsp(48_000, SpeakerLayoutKind::Atmos714)?;
+    let mut dsp_active = must_new_dsp(48_000, SpeakerLayoutKind::Atmos714)?;
     let mut mono = [0.0f32; 128];
     mono[0] = 0.85;
     mono[1] = -0.45;
@@ -406,14 +408,12 @@ fn binaural_bypass_passes_clean_signal_and_suppresses_itd_ild() {
     let mut al = [0.0f32; 128];
     let mut ar = [0.0f32; 128];
 
-    let bt = match dsp_bypass.process_binaural_block(&mono, &mut bl, &mut br, &bypass_params) {
-        Ok(t) => t,
-        Err(err) => panic!("unexpected bypass error: {err}"),
-    };
-    let at = match dsp_active.process_binaural_block(&mono, &mut al, &mut ar, &active_params) {
-        Ok(t) => t,
-        Err(err) => panic!("unexpected active error: {err}"),
-    };
+    let bt = dsp_bypass
+        .process_binaural_block(&mono, &mut bl, &mut br, &bypass_params)
+        .map_err(|err| format!("执行双耳旁通块处理失败：{err}"))?;
+    let at = dsp_active
+        .process_binaural_block(&mono, &mut al, &mut ar, &active_params)
+        .map_err(|err| format!("执行双耳主动块处理失败：{err}"))?;
 
     let mut i = 0usize;
     while i < mono.len() {
@@ -425,10 +425,11 @@ fn binaural_bypass_passes_clean_signal_and_suppresses_itd_ild() {
     assert!(approx_eq(bt.last_ild_db, at.last_ild_db, 1.0e-6));
     assert!(rms_energy(&ar) > rms_energy(&al));
     assert!((rms_energy(&bl) - rms_energy(&al)).abs() > 1.0e-4);
+    Ok(())
 }
 
 #[test]
-fn binaural_itd_ild_elevation_and_distance_match_physics() {
+fn binaural_itd_ild_elevation_and_distance_match_physics() -> Result<(), String> {
     let itd_right_48 = compute_woodworth_itd_samples(90.0, 0.0, DEFAULT_HEAD_RADIUS_M, 48_000);
     let itd_left_48 = compute_woodworth_itd_samples(-90.0, 0.0, DEFAULT_HEAD_RADIUS_M, 48_000);
     let itd_right_96 = compute_woodworth_itd_samples(90.0, 0.0, DEFAULT_HEAD_RADIUS_M, 96_000);
@@ -453,7 +454,7 @@ fn binaural_itd_ild_elevation_and_distance_match_physics() {
     assert!(approx_eq(d0, 1.0, 1.0e-6));
     assert!(d0 > d1 && d1 > d2 && d2 > 0.0);
 
-    let mut dsp = must_new_dsp(48_000, SpeakerLayoutKind::Atmos714);
+    let mut dsp = must_new_dsp(48_000, SpeakerLayoutKind::Atmos714)?;
     let mut impulse = [0.0f32; 256];
     impulse[0] = 0.9;
     let mut out_l = [0.0f32; 256];
@@ -486,10 +487,11 @@ fn binaural_itd_ild_elevation_and_distance_match_physics() {
     }
     assert!(peak_l_idx > peak_r_idx);
     assert!(rms_energy(&out_r) > rms_energy(&out_l));
+    Ok(())
 }
 
 #[test]
-fn sanitizer_and_blocks_clean_nan_inf_subnormals_and_clamp() {
+fn sanitizer_and_blocks_clean_nan_inf_subnormals_and_clamp() -> Result<(), String> {
     let tiny_subnormal = f32::from_bits(1);
     let neg_subnormal = f32::from_bits(0x8000_0001);
     let below_threshold = DENORMAL_FLUSH_THRESHOLD * 0.5;
@@ -536,7 +538,7 @@ fn sanitizer_and_blocks_clean_nan_inf_subnormals_and_clamp() {
     let ceiling = 0.7;
 
     for bypass in [false, true] {
-        let mut dsp = must_new_dsp(48_000, SpeakerLayoutKind::Atmos714);
+        let mut dsp = must_new_dsp(48_000, SpeakerLayoutKind::Atmos714)?;
         let mut out_l = [0.0f32; 10];
         let mut out_r = [0.0f32; 10];
         let params = SpatialPannerParams {
@@ -545,10 +547,9 @@ fn sanitizer_and_blocks_clean_nan_inf_subnormals_and_clamp() {
             safety_ceiling: ceiling,
             ..SpatialPannerParams::default()
         };
-        let tel = match dsp.process_binaural_block(&corrupted, &mut out_l, &mut out_r, &params) {
-            Ok(t) => t,
-            Err(err) => panic!("unexpected sanitization error: {err}"),
-        };
+        let tel = dsp
+            .process_binaural_block(&corrupted, &mut out_l, &mut out_r, &params)
+            .map_err(|err| format!("执行双耳清洗块处理失败：{err}"))?;
         assert_eq!(tel.sanitized_non_finite_count, 3);
         assert_eq!(tel.sanitized_denormal_count, 3);
         assert!(tel.clamped_sample_count > 0);
@@ -568,7 +569,7 @@ fn sanitizer_and_blocks_clean_nan_inf_subnormals_and_clamp() {
         }
     }
 
-    let mut dsp_vbap = must_new_dsp(48_000, SpeakerLayoutKind::Surround51);
+    let mut dsp_vbap = must_new_dsp(48_000, SpeakerLayoutKind::Surround51)?;
     let mut storage = [[0.0f32; 10]; 6];
     let mut outs: Vec<&mut [f32]> = storage.iter_mut().map(|b| &mut b[..]).collect();
     let vbap_params = SpatialPannerParams {
@@ -576,10 +577,9 @@ fn sanitizer_and_blocks_clean_nan_inf_subnormals_and_clamp() {
         safety_ceiling: ceiling,
         ..SpatialPannerParams::default()
     };
-    let tel = match dsp_vbap.process_vbap_block(&corrupted, &mut outs, &vbap_params) {
-        Ok(t) => t,
-        Err(err) => panic!("unexpected vbap sanitization error: {err}"),
-    };
+    let tel = dsp_vbap
+        .process_vbap_block(&corrupted, &mut outs, &vbap_params)
+        .map_err(|err| format!("执行声场分配清洗块处理失败：{err}"))?;
     assert_eq!(tel.sanitized_non_finite_count, 3);
     assert_eq!(tel.sanitized_denormal_count, 3);
     assert!(tel.clamped_sample_count > 0);
@@ -589,6 +589,7 @@ fn sanitizer_and_blocks_clean_nan_inf_subnormals_and_clamp() {
             assert!(s.is_finite() && s.abs() <= ceiling);
         }
     }
+    Ok(())
 }
 
 #[test]
@@ -618,8 +619,8 @@ fn degenerate_directions_and_cues_stay_finite() {
 }
 
 #[test]
-fn reset_restores_bit_exact_determinism() {
-    let mut dsp = must_new_dsp(48_000, SpeakerLayoutKind::Surround71);
+fn reset_restores_bit_exact_determinism() -> Result<(), String> {
+    let mut dsp = must_new_dsp(48_000, SpeakerLayoutKind::Surround71)?;
     let mut mono = [0.0f32; 64];
     let mut i = 0usize;
     while i < mono.len() {
@@ -653,10 +654,11 @@ fn reset_restores_bit_exact_determinism() {
         assert_eq!(r1[k].to_bits(), r2[k].to_bits());
         k += 1;
     }
+    Ok(())
 }
 
 #[test]
-fn realtime_processing_is_zero_allocation_across_layouts_and_modes() {
+fn realtime_processing_is_zero_allocation_across_layouts_and_modes() -> Result<(), String> {
     let mut mono = [0.0f32; 64];
     let mut i = 0usize;
     while i < mono.len() {
@@ -682,7 +684,7 @@ fn realtime_processing_is_zero_allocation_across_layouts_and_modes() {
     };
 
     for layout_kind in ALL_LAYOUTS {
-        let mut dsp = must_new_dsp(48_000, layout_kind);
+        let mut dsp = must_new_dsp(48_000, layout_kind)?;
         let count = dsp.speaker_count();
         let (active_slice, _) = ch_storage.split_at_mut(count);
         let mut out_refs: [&mut [f32]; MAX_SPEAKER_CHANNELS] =
@@ -713,4 +715,5 @@ fn realtime_processing_is_zero_allocation_across_layouts_and_modes() {
             dsp.reset();
         });
     }
+    Ok(())
 }
