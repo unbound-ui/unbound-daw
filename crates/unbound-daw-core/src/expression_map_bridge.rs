@@ -3,6 +3,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::TrackId;
 use crate::expression_map_compiler::{
     ArticulationSpanInput, CompileError, CompileTimelineOutput, CompiledMapBlueprint, LegatoConfig,
     TempoSegment, TimelineNoteInput,
@@ -18,7 +19,7 @@ use crate::expression_map_studio_bridge::{
     load_or_default_project_expression_maps, preset_by_section, preset_to_compiled_blueprint,
     store_project_expression_maps_optional,
 };
-use crate::model::{Project, TrackId};
+use crate::model::Project;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExpressionMapBridgeError {
@@ -66,10 +67,10 @@ impl fmt::Display for ExpressionMapBridgeError {
                 write!(f, "未找到指定声部预设：{section_name}")
             }
             Self::TrackBindingNotFound { track_id } => {
-                write!(f, "轨道 {track_id} 尚未绑定演奏法映射")
+                write!(f, "轨道 {} 尚未绑定演奏法映射", track_id.get())
             }
             Self::TrackBindingDisabled { track_id } => {
-                write!(f, "轨道 {track_id} 的演奏法映射已停用")
+                write!(f, "轨道 {} 的演奏法映射已停用", track_id.get())
             }
             Self::SlotNotFound { preset_id, slot_id } => {
                 write!(f, "预设 {preset_id} 中不存在演奏法槽位 {slot_id}")
@@ -265,7 +266,7 @@ impl ExpressionMapBridge {
             active_direction_slots: BTreeMap::new(),
             track_lookahead_override_ms,
         };
-        binding.validate_against(track_id, &self.state.presets)?;
+        binding.validate_against(track_id.get(), &self.state.presets)?;
         self.state.track_bindings.insert(track_id, binding);
         self.refresh_checksum()
     }
@@ -497,7 +498,7 @@ mod tests {
         let mut bridge = ExpressionMapBridge::new_with_builtins();
         let preset_id = OrchestralSectionPreset::StringsSoloAndEnsemble.preset_id();
         bridge
-            .bind_track(10, preset_id, true, Some(12.0))
+            .bind_track(TrackId::new(10), preset_id, true, Some(12.0))
             .expect("bind should succeed");
 
         let preset = bridge
@@ -513,39 +514,48 @@ mod tests {
             .values()
             .find(|s| s.mode == ArticulationMode::Attribute && s.group_id == dir_slot.group_id)
             .expect("strings must have an attribute slot in same group");
+        let dir_group_id = dir_slot.group_id;
+        let dir_slot_id = dir_slot.id;
+        let attr_slot_id = attr_slot.id;
 
         bridge
-            .set_track_direction_slot(10, dir_slot.group_id, dir_slot.id)
+            .set_track_direction_slot(TrackId::new(10), dir_group_id, dir_slot_id)
             .expect("set direction slot should succeed");
         assert!(
             bridge
-                .active_group_ids_for_track(10)
+                .active_group_ids_for_track(TrackId::new(10))
                 .expect("group ids")
-                .contains(&dir_slot.group_id.get())
+                .contains(&dir_group_id.get())
         );
 
         let only_dir = bridge
-            .resolve_track_slot(10, dir_slot.group_id, &[])
+            .resolve_track_slot(TrackId::new(10), dir_group_id, &[])
             .expect("resolve dir");
-        assert_eq!(only_dir, Some(dir_slot.id));
+        assert_eq!(only_dir, Some(dir_slot_id));
 
         let with_attr = bridge
-            .resolve_track_slot(10, dir_slot.group_id, &[attr_slot.id])
+            .resolve_track_slot(TrackId::new(10), dir_group_id, &[attr_slot_id])
             .expect("resolve attr override");
-        assert_eq!(with_attr, Some(attr_slot.id));
+        assert_eq!(with_attr, Some(attr_slot_id));
 
         bridge
-            .clear_track_direction_slot(10, dir_slot.group_id)
+            .clear_track_direction_slot(TrackId::new(10), dir_group_id)
             .expect("clear direction slot");
-        assert!(bridge.unbind_track(10).expect("unbind"));
-        assert!(!bridge.unbind_track(10).expect("second unbind"));
+        assert!(bridge.unbind_track(TrackId::new(10)).expect("unbind"));
+        assert!(
+            !bridge
+                .unbind_track(TrackId::new(10))
+                .expect("second unbind")
+        );
     }
 
     #[test]
     fn compile_track_timeline_and_toggle_lookahead() {
         let mut bridge = ExpressionMapBridge::new_with_builtins();
         let preset_id = OrchestralSectionPreset::Brass.preset_id();
-        bridge.bind_track(20, preset_id, true, None).expect("bind");
+        bridge
+            .bind_track(TrackId::new(20), preset_id, true, None)
+            .expect("bind");
 
         let first_slot = bridge
             .preset_by_id(preset_id)
@@ -574,7 +584,7 @@ mod tests {
 
         let output = bridge
             .compile_track_timeline(
-                20,
+                TrackId::new(20),
                 notes,
                 spans,
                 sample_tempo(),
@@ -590,7 +600,9 @@ mod tests {
             .set_global_lookahead_enabled(false)
             .expect("disable lookahead");
         assert!(!bridge.global_lookahead_enabled());
-        let bp = bridge.build_track_blueprint(20).expect("blueprint");
+        let bp = bridge
+            .build_track_blueprint(TrackId::new(20))
+            .expect("blueprint");
         assert_eq!(
             bp.slots.len(),
             bridge.preset_by_id(preset_id).expect("p").slots.len()
@@ -602,14 +614,22 @@ mod tests {
         let mut bridge = ExpressionMapBridge::new_with_builtins();
         bridge
             .bind_track(
-                7,
+                TrackId::new(7),
                 OrchestralSectionPreset::Woodwinds.preset_id(),
                 true,
                 None,
             )
             .expect("bind");
 
-        let mut project = Project::default();
+        let timebase = crate::timebase::Timebase::new(
+            crate::timebase::BpmMilli::new(120_000).expect("bpm"),
+            crate::timebase::TimeSignature::new(4, crate::timebase::BeatUnit::Quarter)
+                .expect("time signature"),
+        );
+        let mut project = Project::new(
+            crate::patch::NonEmptyString::new("表情映射桥接测试").expect("project name"),
+            timebase,
+        );
         bridge.save_to_project(&mut project).expect("save project");
         let health = ExpressionMapBridge::health_check(&project);
         assert!(health.present);
@@ -640,16 +660,22 @@ mod tests {
     fn error_paths_are_chinese_and_non_panicking() {
         let mut bridge = ExpressionMapBridge::new_with_builtins();
         let err = bridge
-            .bind_track(1, "missing.preset", true, None)
+            .bind_track(TrackId::new(1), "missing.preset", true, None)
             .expect_err("should fail");
         assert!(err.to_string().contains("未找到指定演奏法映射预设"));
 
-        let err2 = bridge.build_track_blueprint(999).expect_err("should fail");
+        let err2 = bridge
+            .build_track_blueprint(TrackId::new(999))
+            .expect_err("should fail");
         assert!(err2.to_string().contains("尚未绑定演奏法映射"));
 
         let preset_id = OrchestralSectionPreset::StringsSoloAndEnsemble.preset_id();
-        bridge.bind_track(2, preset_id, false, None).expect("bind");
-        let err3 = bridge.build_track_blueprint(2).expect_err("should fail");
+        bridge
+            .bind_track(TrackId::new(2), preset_id, false, None)
+            .expect("bind");
+        let err3 = bridge
+            .build_track_blueprint(TrackId::new(2))
+            .expect_err("should fail");
         assert!(err3.to_string().contains("已停用"));
     }
 
