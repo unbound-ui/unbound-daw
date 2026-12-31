@@ -1,5 +1,5 @@
-use crate::crc32c::ChunkCrc32c;
-use crate::digest::{
+use super::crc32c::ChunkCrc32c;
+use super::digest::{
     SHA256_DIGEST_LEN, SHA256_HEX_LEN, StreamingDigest256, constant_time_eq_bytes,
 };
 

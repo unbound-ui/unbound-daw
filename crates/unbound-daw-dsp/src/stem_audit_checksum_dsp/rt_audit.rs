@@ -1,5 +1,5 @@
-use crate::crc32c::ChunkCrc32c;
-use crate::preflight::DEFAULT_DENORMAL_THRESHOLD;
+use super::crc32c::ChunkCrc32c;
+use super::preflight::DEFAULT_DENORMAL_THRESHOLD;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RtAuditSnapshot {

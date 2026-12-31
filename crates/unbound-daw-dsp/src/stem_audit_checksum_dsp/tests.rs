@@ -1,14 +1,14 @@
 use std::f32::consts::TAU;
 
-use crate::crc32c::{ChunkCrc32c, crc32c_bytes, crc32c_f32_le};
-use crate::digest::{
+use super::crc32c::{ChunkCrc32c, crc32c_bytes, crc32c_f32_le};
+use super::digest::{
     StreamingDigest256, constant_time_eq_bytes, digest256_bytes, digest256_f32_le,
 };
-use crate::preflight::{
+use super::preflight::{
     DEFAULT_DENORMAL_THRESHOLD, IntegrityVerdict, StemPreflightConfig, analyze_interleaved_chunk,
     analyze_interleaved_chunk_rt, verify_chunk_checksum, verify_f32_stem_frame,
 };
-use crate::rt_audit::{
+use super::rt_audit::{
     RtAuditSnapshot, RtFrameChecksumAudit, audit_realtime_block_in_place,
     audit_realtime_block_with_checksum,
 };
