@@ -8,6 +8,7 @@ use crate::views::tracks::is_dark_theme;
 
 pub const GRID_PADDING_PX: f32 = 8.0;
 pub const GRID_CELL_GAP_PX: f32 = 4.0;
+const TRANSPARENT: Draw2dColor = Draw2dColor::Rgba([0, 0, 0, 0]);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StepGridMetrics {
@@ -286,7 +287,7 @@ pub fn build_step_grid_commands(
                     } else {
                         Draw2dColor::Rgba([15, 23, 42, 185])
                     },
-                    stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+                    stroke: TRANSPARENT,
                     stroke_width: 0.0,
                     opacity: 1.0,
                 });

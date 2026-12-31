@@ -13,6 +13,7 @@ use crate::views::tracks::is_dark_theme;
 
 pub const SUBLANE_PADDING_PX: f32 = 8.0;
 pub const SUBLANE_BAR_GAP_PX: f32 = 4.0;
+const TRANSPARENT: Draw2dColor = Draw2dColor::Rgba([0, 0, 0, 0]);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SublaneMetrics {
@@ -265,7 +266,7 @@ pub fn build_sublane_commands(
             } else {
                 Draw2dColor::Rgba([226, 232, 240, 150])
             },
-            stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+            stroke: TRANSPARENT,
             stroke_width: 0.0,
             opacity: 1.0,
         });
@@ -319,7 +320,7 @@ pub fn build_sublane_commands(
                     Draw2dColor::Rgba([180, 83, 9, 255])
                 }
             } else {
-                Draw2dColor::Rgba([0, 0, 0, 0])
+                TRANSPARENT
             },
             stroke_width: if is_selected { 1.5 } else { 0.0 },
             opacity: if cell.active { 0.95 } else { 0.35 },
