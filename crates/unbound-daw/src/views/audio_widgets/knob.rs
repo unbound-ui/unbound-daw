@@ -11,6 +11,7 @@ use crate::views::audio_widgets::inline_edit::{
     InlineEditError, InlineNumericEditorState, ParamUnit, build_inline_numeric_editor,
 };
 use crate::views::audio_widgets::value_bubble::{ValueBubbleModel, build_value_bubble_overlay};
+use crate::views::studio_theme::TRANSPARENT;
 
 pub const KNOB_ARC_START_DEG: f32 = 135.0;
 pub const KNOB_ARC_SWEEP_DEG: f32 = 270.0;
@@ -485,7 +486,7 @@ pub fn build_knob_draw_commands(
         cmds.push(Draw2dCommand::Circle {
             center,
             radius: outer_radius + 3.0,
-            fill: Draw2dColor::Rgba([0, 0, 0, 0]),
+            fill: TRANSPARENT,
             stroke: halo_color,
             stroke_width: if state.interaction.focused { 2.0 } else { 1.5 },
             opacity: if state.interaction.active { 0.85 } else { 0.55 },
@@ -625,7 +626,7 @@ pub fn build_knob_draw_commands(
         center,
         radius: 2.5,
         fill: fill_color,
-        stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+        stroke: TRANSPARENT,
         stroke_width: 0.0,
         opacity: 1.0,
     });

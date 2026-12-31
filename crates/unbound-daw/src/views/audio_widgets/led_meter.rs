@@ -9,6 +9,7 @@ use crate::views::audio_widgets::copy::{
     COPY_METER_CHANNEL_RIGHT, COPY_METER_CLIP_LAMP_ACTIVE, COPY_METER_CLIP_LAMP_IDLE,
     format_decibel, format_meter_accessible_name,
 };
+use crate::views::studio_theme::TRANSPARENT;
 
 pub const LED_METER_DEFAULT_FLOOR_DBFS: f32 = -60.0;
 pub const LED_METER_YELLOW_THRESHOLD_DBFS: f32 = -12.0;
@@ -535,7 +536,7 @@ pub fn build_led_meter_draw_commands(
                     rect: Rect::new(x, pad, ch_w, clip_h),
                     radii: [2.0; 4],
                     fill: clip_fill,
-                    stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+                    stroke: TRANSPARENT,
                     stroke_width: 0.0,
                     opacity: 1.0,
                 });
@@ -555,7 +556,7 @@ pub fn build_led_meter_draw_commands(
                         rect: Rect::new(x, y, ch_w, seg_h),
                         radii: [1.5; 4],
                         fill: if is_peak_lit { lit_c } else { dim_c },
-                        stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+                        stroke: TRANSPARENT,
                         stroke_width: 0.0,
                         opacity: 1.0,
                     });
@@ -570,7 +571,7 @@ pub fn build_led_meter_draw_commands(
                                 (seg_h - 1.0).max(1.0),
                             ),
                             fill: rms_c,
-                            stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+                            stroke: TRANSPARENT,
                             stroke_width: 0.0,
                             opacity: 0.9,
                         });
@@ -650,7 +651,7 @@ pub fn build_led_meter_draw_commands(
                         rect: Rect::new(x, y, seg_w, ch_h),
                         radii: [1.5; 4],
                         fill: if is_peak_lit { lit_c } else { dim_c },
-                        stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+                        stroke: TRANSPARENT,
                         stroke_width: 0.0,
                         opacity: 1.0,
                     });
@@ -665,7 +666,7 @@ pub fn build_led_meter_draw_commands(
                                 rms_h,
                             ),
                             fill: rms_c,
-                            stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+                            stroke: TRANSPARENT,
                             stroke_width: 0.0,
                             opacity: 0.9,
                         });
@@ -695,7 +696,7 @@ pub fn build_led_meter_draw_commands(
                     rect: Rect::new(bar_right + 4.0, y, clip_w, ch_h),
                     radii: [2.0; 4],
                     fill: clip_fill,
-                    stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+                    stroke: TRANSPARENT,
                     stroke_width: 0.0,
                     opacity: 1.0,
                 });

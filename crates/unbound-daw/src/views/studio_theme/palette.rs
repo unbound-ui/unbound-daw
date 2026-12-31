@@ -10,6 +10,7 @@ use crate::views::studio_theme::preset::StudioThemeId;
 
 pub const TRACK_PALETTE_LEN: usize = 8;
 pub const TOKEN_MAPPING_COUNT: usize = 24;
+pub const TRANSPARENT: Draw2dColor = Draw2dColor::Rgba([0, 0, 0, 0]);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Rgba8 {
