@@ -8,7 +8,9 @@ use crate::BLOCK_FRAMES;
 use crate::kernel::BlockOutput;
 use crate::nodes::{SoftLimiter, SoftLimiterParams, db_to_linear};
 use crate::plan::{ChannelBlockMeter, MasterDcBlocker, equal_power_pan_gains};
-use crate::smoother::ParamSmoother;
+use crate::simd_kernels::{
+    BlockGainRamp, BranchlessBlockSmoother, SIMD_LANE_WIDTH, fill_ramp_buffer, mix_add_stereo_ramp,
+};
 use crate::telemetry::analyze_stereo_slices_detailed;
 
 use super::plan::{
@@ -72,10 +74,10 @@ struct TrackMixRuntime {
     mute: bool,
     solo: bool,
     audible: bool,
-    gain_smoother: ParamSmoother,
-    pan_l_smoother: ParamSmoother,
-    pan_r_smoother: ParamSmoother,
-    audibility_smoother: ParamSmoother,
+    gain_smoother: BranchlessBlockSmoother,
+    pan_l_smoother: BranchlessBlockSmoother,
+    pan_r_smoother: BranchlessBlockSmoother,
+    audibility_smoother: BranchlessBlockSmoother,
     delay_line: StereoDelayLine,
     post_l: [f64; BLOCK_FRAMES],
     post_r: [f64; BLOCK_FRAMES],
@@ -94,10 +96,10 @@ struct BusMixRuntime {
     audible: bool,
     compensation_delay_samples: usize,
     cumulative_latency_samples: usize,
-    gain_smoother: ParamSmoother,
-    pan_l_smoother: ParamSmoother,
-    pan_r_smoother: ParamSmoother,
-    audibility_smoother: ParamSmoother,
+    gain_smoother: BranchlessBlockSmoother,
+    pan_l_smoother: BranchlessBlockSmoother,
+    pan_r_smoother: BranchlessBlockSmoother,
+    audibility_smoother: BranchlessBlockSmoother,
     delay_line: StereoDelayLine,
     input_l: [f64; BLOCK_FRAMES],
     input_r: [f64; BLOCK_FRAMES],
@@ -185,10 +187,10 @@ impl GroupBusMixEngine {
                 mute: spec.mute,
                 solo: spec.solo,
                 audible: !spec.mute,
-                gain_smoother: ParamSmoother::new(gain_lin, tau_ms, sr_hz),
-                pan_l_smoother: ParamSmoother::new(pan_l, tau_ms, sr_hz),
-                pan_r_smoother: ParamSmoother::new(pan_r, tau_ms, sr_hz),
-                audibility_smoother: ParamSmoother::new(
+                gain_smoother: BranchlessBlockSmoother::new(gain_lin, tau_ms, sr_hz),
+                pan_l_smoother: BranchlessBlockSmoother::new(pan_l, tau_ms, sr_hz),
+                pan_r_smoother: BranchlessBlockSmoother::new(pan_r, tau_ms, sr_hz),
+                audibility_smoother: BranchlessBlockSmoother::new(
                     if spec.mute { 0.0 } else { 1.0 },
                     tau_ms,
                     sr_hz,
@@ -222,10 +224,10 @@ impl GroupBusMixEngine {
                 audible: !spec.mute,
                 compensation_delay_samples: compiled_bus.compensation_delay_samples,
                 cumulative_latency_samples: compiled_bus.cumulative_latency_samples,
-                gain_smoother: ParamSmoother::new(gain_lin, tau_ms, sr_hz),
-                pan_l_smoother: ParamSmoother::new(pan_l, tau_ms, sr_hz),
-                pan_r_smoother: ParamSmoother::new(pan_r, tau_ms, sr_hz),
-                audibility_smoother: ParamSmoother::new(
+                gain_smoother: BranchlessBlockSmoother::new(gain_lin, tau_ms, sr_hz),
+                pan_l_smoother: BranchlessBlockSmoother::new(pan_l, tau_ms, sr_hz),
+                pan_r_smoother: BranchlessBlockSmoother::new(pan_r, tau_ms, sr_hz),
+                audibility_smoother: BranchlessBlockSmoother::new(
                     if spec.mute { 0.0 } else { 1.0 },
                     tau_ms,
                     sr_hz,
@@ -494,37 +496,37 @@ impl GroupBusMixEngine {
             let in_l = &track_lefts[track_idx];
             let in_r = &track_rights[track_idx];
             let track = &mut self.tracks[track_idx];
-            for i in 0..BLOCK_FRAMES {
-                let g = track.gain_smoother.next();
-                let pl = track.pan_l_smoother.next();
-                let pr = track.pan_r_smoother.next();
-                let aud = track.audibility_smoother.next();
-                let s_l = sanitize_sample(f64::from(in_l[i])) * g * pl * aud;
-                let s_r = sanitize_sample(f64::from(in_r[i])) * g * pr * aud;
-                track.post_l[i] = s_l;
-                track.post_r[i] = s_r;
-            }
+            apply_track_gain_pan_audibility(
+                in_l,
+                in_r,
+                &mut track.post_l,
+                &mut track.post_r,
+                &mut track.gain_smoother,
+                &mut track.pan_l_smoother,
+                &mut track.pan_r_smoother,
+                &mut track.audibility_smoother,
+            );
             track.meter = measure_block_meter(track.id.get(), &track.post_l, &track.post_r);
 
             match track.target_bus_idx {
                 Some(bus_idx) => {
                     let target_bus = &mut self.buses[bus_idx];
-                    for i in 0..BLOCK_FRAMES {
-                        let (dl, dr) = track
-                            .delay_line
-                            .process_sample(track.post_l[i], track.post_r[i]);
-                        target_bus.input_l[i] += dl;
-                        target_bus.input_r[i] += dr;
-                    }
+                    mix_add_delayed_stereo(
+                        &mut target_bus.input_l,
+                        &mut target_bus.input_r,
+                        &track.post_l,
+                        &track.post_r,
+                        &mut track.delay_line,
+                    );
                 }
                 None => {
-                    for i in 0..BLOCK_FRAMES {
-                        let (dl, dr) = track
-                            .delay_line
-                            .process_sample(track.post_l[i], track.post_r[i]);
-                        self.master_l[i] += dl;
-                        self.master_r[i] += dr;
-                    }
+                    mix_add_delayed_stereo(
+                        &mut self.master_l,
+                        &mut self.master_r,
+                        &track.post_l,
+                        &track.post_r,
+                        &mut track.delay_line,
+                    );
                 }
             }
         }
@@ -568,37 +570,37 @@ impl GroupBusMixEngine {
 
         for (track_idx, &(in_l, in_r)) in track_inputs.iter().enumerate() {
             let track = &mut self.tracks[track_idx];
-            for i in 0..BLOCK_FRAMES {
-                let g = track.gain_smoother.next();
-                let pl = track.pan_l_smoother.next();
-                let pr = track.pan_r_smoother.next();
-                let aud = track.audibility_smoother.next();
-                let s_l = sanitize_sample(f64::from(in_l[i])) * g * pl * aud;
-                let s_r = sanitize_sample(f64::from(in_r[i])) * g * pr * aud;
-                track.post_l[i] = s_l;
-                track.post_r[i] = s_r;
-            }
+            apply_track_gain_pan_audibility(
+                in_l,
+                in_r,
+                &mut track.post_l,
+                &mut track.post_r,
+                &mut track.gain_smoother,
+                &mut track.pan_l_smoother,
+                &mut track.pan_r_smoother,
+                &mut track.audibility_smoother,
+            );
             track.meter = measure_block_meter(track.id.get(), &track.post_l, &track.post_r);
 
             match track.target_bus_idx {
                 Some(bus_idx) => {
                     let target_bus = &mut self.buses[bus_idx];
-                    for i in 0..BLOCK_FRAMES {
-                        let (dl, dr) = track
-                            .delay_line
-                            .process_sample(track.post_l[i], track.post_r[i]);
-                        target_bus.input_l[i] += dl;
-                        target_bus.input_r[i] += dr;
-                    }
+                    mix_add_delayed_stereo(
+                        &mut target_bus.input_l,
+                        &mut target_bus.input_r,
+                        &track.post_l,
+                        &track.post_r,
+                        &mut track.delay_line,
+                    );
                 }
                 None => {
-                    for i in 0..BLOCK_FRAMES {
-                        let (dl, dr) = track
-                            .delay_line
-                            .process_sample(track.post_l[i], track.post_r[i]);
-                        self.master_l[i] += dl;
-                        self.master_r[i] += dr;
-                    }
+                    mix_add_delayed_stereo(
+                        &mut self.master_l,
+                        &mut self.master_r,
+                        &track.post_l,
+                        &track.post_r,
+                        &mut track.delay_line,
+                    );
                 }
             }
         }
@@ -617,31 +619,37 @@ impl GroupBusMixEngine {
             let bus = &mut left_slice[idx];
             bus_fx(bus.id, &mut bus.input_l, &mut bus.input_r);
 
-            for i in 0..BLOCK_FRAMES {
-                let g = bus.gain_smoother.next();
-                let pl = bus.pan_l_smoother.next();
-                let pr = bus.pan_r_smoother.next();
-                let aud = bus.audibility_smoother.next();
-                bus.post_l[i] = sanitize_sample(bus.input_l[i]) * g * pl * aud;
-                bus.post_r[i] = sanitize_sample(bus.input_r[i]) * g * pr * aud;
-            }
+            apply_bus_gain_pan_audibility(
+                &bus.input_l,
+                &bus.input_r,
+                &mut bus.post_l,
+                &mut bus.post_r,
+                &mut bus.gain_smoother,
+                &mut bus.pan_l_smoother,
+                &mut bus.pan_r_smoother,
+                &mut bus.audibility_smoother,
+            );
             bus.meter = measure_block_meter(bus.id.get(), &bus.post_l, &bus.post_r);
 
             match bus.parent_bus_idx {
                 Some(parent_idx) if parent_idx > idx => {
                     let parent = &mut right_slice[parent_idx - idx - 1];
-                    for i in 0..BLOCK_FRAMES {
-                        let (dl, dr) = bus.delay_line.process_sample(bus.post_l[i], bus.post_r[i]);
-                        parent.input_l[i] += dl;
-                        parent.input_r[i] += dr;
-                    }
+                    mix_add_delayed_stereo(
+                        &mut parent.input_l,
+                        &mut parent.input_r,
+                        &bus.post_l,
+                        &bus.post_r,
+                        &mut bus.delay_line,
+                    );
                 }
                 _ => {
-                    for i in 0..BLOCK_FRAMES {
-                        let (dl, dr) = bus.delay_line.process_sample(bus.post_l[i], bus.post_r[i]);
-                        self.master_l[i] += dl;
-                        self.master_r[i] += dr;
-                    }
+                    mix_add_delayed_stereo(
+                        &mut self.master_l,
+                        &mut self.master_r,
+                        &bus.post_l,
+                        &bus.post_r,
+                        &mut bus.delay_line,
+                    );
                 }
             }
         }
@@ -653,24 +661,66 @@ impl GroupBusMixEngine {
         }
 
         if cfg.safety_limiter_enabled {
-            for i in 0..BLOCK_FRAMES {
-                let l = self
-                    .safety_limiter
-                    .process_sample(sanitize_sample(self.master_l[i]));
-                let r = self
-                    .safety_limiter
-                    .process_sample(sanitize_sample(self.master_r[i]));
-                self.master_l[i] = l;
-                self.master_r[i] = r;
-                out.left[i] = l as f32;
-                out.right[i] = r as f32;
+            let mut limited_l = [0.0_f64; BLOCK_FRAMES];
+            let mut limited_r = [0.0_f64; BLOCK_FRAMES];
+            self.safety_limiter.process_range(
+                &self.master_l,
+                &self.master_r,
+                &mut limited_l,
+                &mut limited_r,
+                0,
+                BLOCK_FRAMES,
+            );
+            self.master_l = limited_l;
+            self.master_r = limited_r;
+            let (ml_chunks, ml_rem) = self.master_l.as_chunks::<SIMD_LANE_WIDTH>();
+            let (mr_chunks, mr_rem) = self.master_r.as_chunks::<SIMD_LANE_WIDTH>();
+            let (ol_chunks, ol_rem) = out.left.as_chunks_mut::<SIMD_LANE_WIDTH>();
+            let (or_chunks, or_rem) = out.right.as_chunks_mut::<SIMD_LANE_WIDTH>();
+            for (((ml, mr), ol), or) in ml_chunks
+                .iter()
+                .zip(mr_chunks.iter())
+                .zip(ol_chunks.iter_mut())
+                .zip(or_chunks.iter_mut())
+            {
+                for lane in 0..SIMD_LANE_WIDTH {
+                    ol[lane] = ml[lane] as f32;
+                    or[lane] = mr[lane] as f32;
+                }
+            }
+            for (((&ml, &mr), ol), or) in ml_rem
+                .iter()
+                .zip(mr_rem.iter())
+                .zip(ol_rem.iter_mut())
+                .zip(or_rem.iter_mut())
+            {
+                *ol = ml as f32;
+                *or = mr as f32;
             }
         } else {
-            for i in 0..BLOCK_FRAMES {
-                let l = sanitize_sample(self.master_l[i]);
-                let r = sanitize_sample(self.master_r[i]);
-                out.left[i] = l as f32;
-                out.right[i] = r as f32;
+            let (ml_chunks, ml_rem) = self.master_l.as_chunks::<SIMD_LANE_WIDTH>();
+            let (mr_chunks, mr_rem) = self.master_r.as_chunks::<SIMD_LANE_WIDTH>();
+            let (ol_chunks, ol_rem) = out.left.as_chunks_mut::<SIMD_LANE_WIDTH>();
+            let (or_chunks, or_rem) = out.right.as_chunks_mut::<SIMD_LANE_WIDTH>();
+            for (((ml, mr), ol), or) in ml_chunks
+                .iter()
+                .zip(mr_chunks.iter())
+                .zip(ol_chunks.iter_mut())
+                .zip(or_chunks.iter_mut())
+            {
+                for lane in 0..SIMD_LANE_WIDTH {
+                    ol[lane] = sanitize_sample(ml[lane]) as f32;
+                    or[lane] = sanitize_sample(mr[lane]) as f32;
+                }
+            }
+            for (((&ml, &mr), ol), or) in ml_rem
+                .iter()
+                .zip(mr_rem.iter())
+                .zip(ol_rem.iter_mut())
+                .zip(or_rem.iter_mut())
+            {
+                *ol = sanitize_sample(ml) as f32;
+                *or = sanitize_sample(mr) as f32;
             }
         }
 
@@ -847,7 +897,233 @@ impl GroupBusMixEngine {
 }
 
 #[inline]
-fn apply_audibility_target(smoother: &mut ParamSmoother, audible: bool, immediate: bool) {
+#[expect(clippy::too_many_arguments)]
+fn apply_track_gain_pan_audibility(
+    in_l: &[f32],
+    in_r: &[f32],
+    out_l: &mut [f64; BLOCK_FRAMES],
+    out_r: &mut [f64; BLOCK_FRAMES],
+    gain_smoother: &mut BranchlessBlockSmoother,
+    pan_l_smoother: &mut BranchlessBlockSmoother,
+    pan_r_smoother: &mut BranchlessBlockSmoother,
+    audibility_smoother: &mut BranchlessBlockSmoother,
+) {
+    let gain_ramp = gain_smoother.advance_block(BLOCK_FRAMES);
+    let pan_l_ramp = pan_l_smoother.advance_block(BLOCK_FRAMES);
+    let pan_r_ramp = pan_r_smoother.advance_block(BLOCK_FRAMES);
+    let aud_ramp = audibility_smoother.advance_block(BLOCK_FRAMES);
+
+    let (il_chunks, il_rem) = in_l.as_chunks::<SIMD_LANE_WIDTH>();
+    let (ir_chunks, ir_rem) = in_r.as_chunks::<SIMD_LANE_WIDTH>();
+    let (ol_chunks, ol_rem) = out_l.as_chunks_mut::<SIMD_LANE_WIDTH>();
+    let (or_chunks, or_rem) = out_r.as_chunks_mut::<SIMD_LANE_WIDTH>();
+
+    if let (
+        BlockGainRamp::Constant(g),
+        BlockGainRamp::Constant(pl),
+        BlockGainRamp::Constant(pr),
+        BlockGainRamp::Constant(aud),
+    ) = (gain_ramp, pan_l_ramp, pan_r_ramp, aud_ramp)
+    {
+        let scale_l = g * pl * aud;
+        let scale_r = g * pr * aud;
+        for (((il, ir), ol), or) in il_chunks
+            .iter()
+            .zip(ir_chunks.iter())
+            .zip(ol_chunks.iter_mut())
+            .zip(or_chunks.iter_mut())
+        {
+            for lane in 0..SIMD_LANE_WIDTH {
+                ol[lane] = sanitize_sample(f64::from(il[lane])) * scale_l;
+                or[lane] = sanitize_sample(f64::from(ir[lane])) * scale_r;
+            }
+        }
+        for (((&il, &ir), ol), or) in il_rem
+            .iter()
+            .zip(ir_rem.iter())
+            .zip(ol_rem.iter_mut())
+            .zip(or_rem.iter_mut())
+        {
+            *ol = sanitize_sample(f64::from(il)) * scale_l;
+            *or = sanitize_sample(f64::from(ir)) * scale_r;
+        }
+        return;
+    }
+
+    let mut gain_buf = [0.0_f64; BLOCK_FRAMES];
+    let mut pan_l_buf = [0.0_f64; BLOCK_FRAMES];
+    let mut pan_r_buf = [0.0_f64; BLOCK_FRAMES];
+    let mut aud_buf = [0.0_f64; BLOCK_FRAMES];
+    fill_ramp_buffer(&mut gain_buf, gain_ramp);
+    fill_ramp_buffer(&mut pan_l_buf, pan_l_ramp);
+    fill_ramp_buffer(&mut pan_r_buf, pan_r_ramp);
+    fill_ramp_buffer(&mut aud_buf, aud_ramp);
+
+    let (g_chunks, g_rem) = gain_buf.as_chunks::<SIMD_LANE_WIDTH>();
+    let (pl_chunks, pl_rem) = pan_l_buf.as_chunks::<SIMD_LANE_WIDTH>();
+    let (pr_chunks, pr_rem) = pan_r_buf.as_chunks::<SIMD_LANE_WIDTH>();
+    let (a_chunks, a_rem) = aud_buf.as_chunks::<SIMD_LANE_WIDTH>();
+
+    for (((((((il, ir), ol), or), g), pl), pr), a) in il_chunks
+        .iter()
+        .zip(ir_chunks.iter())
+        .zip(ol_chunks.iter_mut())
+        .zip(or_chunks.iter_mut())
+        .zip(g_chunks.iter())
+        .zip(pl_chunks.iter())
+        .zip(pr_chunks.iter())
+        .zip(a_chunks.iter())
+    {
+        for lane in 0..SIMD_LANE_WIDTH {
+            let ga = g[lane] * a[lane];
+            ol[lane] = sanitize_sample(f64::from(il[lane])) * ga * pl[lane];
+            or[lane] = sanitize_sample(f64::from(ir[lane])) * ga * pr[lane];
+        }
+    }
+    for (((((((&il, &ir), ol), or), &g), &pl), &pr), &a) in il_rem
+        .iter()
+        .zip(ir_rem.iter())
+        .zip(ol_rem.iter_mut())
+        .zip(or_rem.iter_mut())
+        .zip(g_rem.iter())
+        .zip(pl_rem.iter())
+        .zip(pr_rem.iter())
+        .zip(a_rem.iter())
+    {
+        let ga = g * a;
+        *ol = sanitize_sample(f64::from(il)) * ga * pl;
+        *or = sanitize_sample(f64::from(ir)) * ga * pr;
+    }
+}
+
+#[inline]
+#[expect(clippy::too_many_arguments)]
+fn apply_bus_gain_pan_audibility(
+    in_l: &[f64; BLOCK_FRAMES],
+    in_r: &[f64; BLOCK_FRAMES],
+    out_l: &mut [f64; BLOCK_FRAMES],
+    out_r: &mut [f64; BLOCK_FRAMES],
+    gain_smoother: &mut BranchlessBlockSmoother,
+    pan_l_smoother: &mut BranchlessBlockSmoother,
+    pan_r_smoother: &mut BranchlessBlockSmoother,
+    audibility_smoother: &mut BranchlessBlockSmoother,
+) {
+    let gain_ramp = gain_smoother.advance_block(BLOCK_FRAMES);
+    let pan_l_ramp = pan_l_smoother.advance_block(BLOCK_FRAMES);
+    let pan_r_ramp = pan_r_smoother.advance_block(BLOCK_FRAMES);
+    let aud_ramp = audibility_smoother.advance_block(BLOCK_FRAMES);
+
+    let (il_chunks, il_rem) = in_l.as_chunks::<SIMD_LANE_WIDTH>();
+    let (ir_chunks, ir_rem) = in_r.as_chunks::<SIMD_LANE_WIDTH>();
+    let (ol_chunks, ol_rem) = out_l.as_chunks_mut::<SIMD_LANE_WIDTH>();
+    let (or_chunks, or_rem) = out_r.as_chunks_mut::<SIMD_LANE_WIDTH>();
+
+    if let (
+        BlockGainRamp::Constant(g),
+        BlockGainRamp::Constant(pl),
+        BlockGainRamp::Constant(pr),
+        BlockGainRamp::Constant(aud),
+    ) = (gain_ramp, pan_l_ramp, pan_r_ramp, aud_ramp)
+    {
+        let scale_l = g * pl * aud;
+        let scale_r = g * pr * aud;
+        for (((il, ir), ol), or) in il_chunks
+            .iter()
+            .zip(ir_chunks.iter())
+            .zip(ol_chunks.iter_mut())
+            .zip(or_chunks.iter_mut())
+        {
+            for lane in 0..SIMD_LANE_WIDTH {
+                ol[lane] = sanitize_sample(il[lane]) * scale_l;
+                or[lane] = sanitize_sample(ir[lane]) * scale_r;
+            }
+        }
+        for (((&il, &ir), ol), or) in il_rem
+            .iter()
+            .zip(ir_rem.iter())
+            .zip(ol_rem.iter_mut())
+            .zip(or_rem.iter_mut())
+        {
+            *ol = sanitize_sample(il) * scale_l;
+            *or = sanitize_sample(ir) * scale_r;
+        }
+        return;
+    }
+
+    let mut gain_buf = [0.0_f64; BLOCK_FRAMES];
+    let mut pan_l_buf = [0.0_f64; BLOCK_FRAMES];
+    let mut pan_r_buf = [0.0_f64; BLOCK_FRAMES];
+    let mut aud_buf = [0.0_f64; BLOCK_FRAMES];
+    fill_ramp_buffer(&mut gain_buf, gain_ramp);
+    fill_ramp_buffer(&mut pan_l_buf, pan_l_ramp);
+    fill_ramp_buffer(&mut pan_r_buf, pan_r_ramp);
+    fill_ramp_buffer(&mut aud_buf, aud_ramp);
+
+    let (g_chunks, g_rem) = gain_buf.as_chunks::<SIMD_LANE_WIDTH>();
+    let (pl_chunks, pl_rem) = pan_l_buf.as_chunks::<SIMD_LANE_WIDTH>();
+    let (pr_chunks, pr_rem) = pan_r_buf.as_chunks::<SIMD_LANE_WIDTH>();
+    let (a_chunks, a_rem) = aud_buf.as_chunks::<SIMD_LANE_WIDTH>();
+
+    for (((((((il, ir), ol), or), g), pl), pr), a) in il_chunks
+        .iter()
+        .zip(ir_chunks.iter())
+        .zip(ol_chunks.iter_mut())
+        .zip(or_chunks.iter_mut())
+        .zip(g_chunks.iter())
+        .zip(pl_chunks.iter())
+        .zip(pr_chunks.iter())
+        .zip(a_chunks.iter())
+    {
+        for lane in 0..SIMD_LANE_WIDTH {
+            let ga = g[lane] * a[lane];
+            ol[lane] = sanitize_sample(il[lane]) * ga * pl[lane];
+            or[lane] = sanitize_sample(ir[lane]) * ga * pr[lane];
+        }
+    }
+    for (((((((&il, &ir), ol), or), &g), &pl), &pr), &a) in il_rem
+        .iter()
+        .zip(ir_rem.iter())
+        .zip(ol_rem.iter_mut())
+        .zip(or_rem.iter_mut())
+        .zip(g_rem.iter())
+        .zip(pl_rem.iter())
+        .zip(pr_rem.iter())
+        .zip(a_rem.iter())
+    {
+        let ga = g * a;
+        *ol = sanitize_sample(il) * ga * pl;
+        *or = sanitize_sample(ir) * ga * pr;
+    }
+}
+
+#[inline]
+fn mix_add_delayed_stereo(
+    dst_l: &mut [f64; BLOCK_FRAMES],
+    dst_r: &mut [f64; BLOCK_FRAMES],
+    src_l: &[f64; BLOCK_FRAMES],
+    src_r: &[f64; BLOCK_FRAMES],
+    delay_line: &mut StereoDelayLine,
+) {
+    if delay_line.delay_samples == 0 {
+        mix_add_stereo_ramp(
+            dst_l,
+            dst_r,
+            src_l,
+            src_r,
+            BlockGainRamp::Constant(1.0),
+            BlockGainRamp::Constant(1.0),
+        );
+        return;
+    }
+    for i in 0..BLOCK_FRAMES {
+        let (dl, dr) = delay_line.process_sample(src_l[i], src_r[i]);
+        dst_l[i] += dl;
+        dst_r[i] += dr;
+    }
+}
+
+#[inline]
+fn apply_audibility_target(smoother: &mut BranchlessBlockSmoother, audible: bool, immediate: bool) {
     let target = if audible { 1.0 } else { 0.0 };
     if immediate {
         smoother.reset(target);
