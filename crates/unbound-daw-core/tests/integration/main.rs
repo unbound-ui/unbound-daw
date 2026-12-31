@@ -72,3 +72,7 @@ mod w2_tuning_studio_bridge;
 mod w2_vocal_pitch_harmony_bridge;
 mod w2_vocoder_studio_bridge;
 mod wave0_contracts;
+#[allow(unused_imports, clippy::too_many_arguments)]
+#[path = "../../src/whitebox_mix_analyzer/mod.rs"]
+mod whitebox_mix_analyzer;
+mod whitebox_mix_analyzer_suite;
