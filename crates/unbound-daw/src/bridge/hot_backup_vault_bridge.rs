@@ -996,16 +996,15 @@ impl HotBackupVaultBridge {
 mod tests {
     use super::*;
 
-    fn new_bridge() -> HotBackupVaultBridge {
-        match HotBackupVaultBridge::with_defaults() {
-            Ok(bridge) => bridge,
-            Err(err) => panic!("初始化热备份桥接失败：{err}"),
-        }
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    fn new_bridge() -> Result<HotBackupVaultBridge, HotBackupVaultBridgeError> {
+        HotBackupVaultBridge::with_defaults()
     }
 
     #[test]
-    fn clean_shutdown_stays_idle_and_reports_clean_banner() {
-        let mut bridge = new_bridge();
+    fn clean_shutdown_stays_idle_and_reports_clean_banner() -> TestResult {
+        let mut bridge = new_bridge()?;
         let phase = bridge.detect_crash_and_enter_wizard();
         assert_eq!(phase, RollbackWizardPhase::Idle);
         let vm = bridge.build_timeline_viewmodel();
@@ -1014,24 +1013,17 @@ mod tests {
         assert_eq!(vm.capacity_slots, DEFAULT_RING_SLOT_COUNT);
         assert_eq!(vm.latest_healthy_slot, None);
         assert!(vm.shutdown_banner_zh.contains("正常退出"));
+        Ok(())
     }
 
     #[test]
-    fn unclean_shutdown_enters_crash_detected_and_sorts_timeline_newest_first() {
-        let mut bridge = new_bridge();
-        assert!(
-            bridge
-                .record_snapshot(1, 1000, b"snap-a", "自动备份 1")
-                .is_ok()
-        );
-        assert!(bridge.append_wal_tx(1, b"tx-1").is_ok());
-        assert!(
-            bridge
-                .record_snapshot(2, 2000, b"snap-b", "自动备份 2")
-                .is_ok()
-        );
-        assert!(bridge.append_wal_tx(2, b"tx-2").is_ok());
-        assert!(bridge.append_wal_tx(3, b"tx-3").is_ok());
+    fn unclean_shutdown_enters_crash_detected_and_sorts_timeline_newest_first() -> TestResult {
+        let mut bridge = new_bridge()?;
+        bridge.record_snapshot(1, 1000, b"snap-a", "自动备份 1")?;
+        bridge.append_wal_tx(1, b"tx-1")?;
+        bridge.record_snapshot(2, 2000, b"snap-b", "自动备份 2")?;
+        bridge.append_wal_tx(2, b"tx-2")?;
+        bridge.append_wal_tx(3, b"tx-3")?;
 
         let phase = bridge.detect_crash_and_enter_wizard();
         assert!(matches!(
@@ -1053,21 +1045,15 @@ mod tests {
         assert!(vm.entries[0].is_selected);
         assert_eq!(vm.entries[0].integrity_label_zh, "完整可恢复");
         assert!(vm.shutdown_banner_zh.contains("异常退出"));
+        Ok(())
     }
 
     #[test]
-    fn ring_buffer_wraparound_respects_slot_capacity_and_budget() {
-        let mut bridge = match HotBackupVaultBridge::new(4, 16 * 1024) {
-            Ok(b) => b,
-            Err(err) => panic!("初始化小容量桥接失败：{err}"),
-        };
+    fn ring_buffer_wraparound_respects_slot_capacity_and_budget() -> TestResult {
+        let mut bridge = HotBackupVaultBridge::new(4, 16 * 1024)?;
         for seq in 1..=10_u64 {
             let payload = format!("project-state-{seq}");
-            assert!(
-                bridge
-                    .record_snapshot(seq, seq * 1000, payload.as_bytes(), "环形快照")
-                    .is_ok()
-            );
+            bridge.record_snapshot(seq, seq * 1000, payload.as_bytes(), "环形快照")?;
         }
         let vm = bridge.build_timeline_viewmodel();
         assert_eq!(vm.total_slots, 4);
@@ -1075,97 +1061,76 @@ mod tests {
         assert!(vm.used_bytes <= vm.max_total_bytes);
         assert_eq!(vm.entries[0].generation_seq, 10);
         assert_eq!(vm.entries[3].generation_seq, 7);
+        Ok(())
     }
 
     #[test]
-    fn pinning_slot_marks_entry_and_updates_audit_history() {
-        let mut bridge = new_bridge();
-        let meta = match bridge.record_snapshot(1, 1000, b"pinned-data", "重要节点") {
-            Ok(val) => val,
-            Err(err) => panic!("写入快照失败：{err}"),
-        };
+    fn pinning_slot_marks_entry_and_updates_audit_history() -> TestResult {
+        let mut bridge = new_bridge()?;
+        let meta = bridge.record_snapshot(1, 1000, b"pinned-data", "重要节点")?;
         assert!(!bridge.is_slot_pinned(meta.slot_index));
-        assert!(bridge.set_slot_pinned(meta.slot_index, true).is_ok());
+        bridge.set_slot_pinned(meta.slot_index, true)?;
         assert!(bridge.is_slot_pinned(meta.slot_index));
 
         let vm = bridge.build_timeline_viewmodel();
         assert!(vm.entries[0].is_pinned);
 
-        assert!(bridge.set_slot_pinned(meta.slot_index, false).is_ok());
+        bridge.set_slot_pinned(meta.slot_index, false)?;
         assert!(!bridge.is_slot_pinned(meta.slot_index));
+        Ok(())
     }
 
     #[test]
-    fn integrity_hash_gate_passes_matching_and_rejects_mismatched_hashes() {
-        let mut bridge = new_bridge();
+    fn integrity_hash_gate_passes_matching_and_rejects_mismatched_hashes() -> TestResult {
+        let mut bridge = new_bridge()?;
         let payload = b"verified-project-payload";
         let (expected_crc, expected_fnv) = compute_payload_digests(payload);
-        let meta = match bridge.record_snapshot(1, 1000, payload, "校验基线") {
-            Ok(val) => val,
-            Err(err) => panic!("写入快照失败：{err}"),
-        };
+        let meta = bridge.record_snapshot(1, 1000, payload, "校验基线")?;
 
-        let pass = match bridge.verify_slot_integrity_gate(
+        let pass = bridge.verify_slot_integrity_gate(
             meta.slot_index,
             Some(expected_crc),
             Some(expected_fnv),
-        ) {
-            Ok(val) => val,
-            Err(err) => panic!("校验门禁执行失败：{err}"),
-        };
+        )?;
         assert!(pass.passed);
         assert_eq!(pass.outcome, IntegrityGateOutcome::Verified);
         assert!(pass.message_zh.contains("双哈希完整性校验通过"));
 
-        let bad_crc = match bridge.verify_slot_integrity_gate(
+        let bad_crc = bridge.verify_slot_integrity_gate(
             meta.slot_index,
             Some(expected_crc ^ 0xFFFF_FFFF),
             Some(expected_fnv),
-        ) {
-            Ok(val) => val,
-            Err(err) => panic!("CRC 不匹配校验执行失败：{err}"),
-        };
+        )?;
         assert!(!bad_crc.passed);
         assert_eq!(bad_crc.outcome, IntegrityGateOutcome::RejectedHashMismatch);
         assert!(bad_crc.message_zh.contains("CRC32C"));
 
-        let bad_fnv = match bridge.verify_slot_integrity_gate(
+        let bad_fnv = bridge.verify_slot_integrity_gate(
             meta.slot_index,
             Some(expected_crc),
             Some(expected_fnv ^ 0x1),
-        ) {
-            Ok(val) => val,
-            Err(err) => panic!("FNV 不匹配校验执行失败：{err}"),
-        };
+        )?;
         assert!(!bad_fnv.passed);
         assert_eq!(bad_fnv.outcome, IntegrityGateOutcome::RejectedHashMismatch);
         assert!(bad_fnv.message_zh.contains("FNV64"));
 
-        let missing = match bridge.verify_slot_integrity_gate(99, None, None) {
-            Ok(val) => val,
-            Err(err) => panic!("缺失槽位校验执行失败：{err}"),
-        };
+        let missing = bridge.verify_slot_integrity_gate(99, None, None)?;
         assert!(!missing.passed);
         assert_eq!(missing.outcome, IntegrityGateOutcome::RejectedSlotMissing);
+        Ok(())
     }
 
     #[test]
-    fn tail_truncated_wal_stream_triggers_tail_repaired_gate_and_banner() {
-        let mut bridge = new_bridge();
-        let meta = match bridge.record_snapshot(1, 1000, b"base-snap", "尾帧测试") {
-            Ok(val) => val,
-            Err(err) => panic!("写入快照失败：{err}"),
-        };
-        assert!(bridge.append_wal_tx(1, b"delta-1").is_ok());
+    fn tail_truncated_wal_stream_triggers_tail_repaired_gate_and_banner() -> TestResult {
+        let mut bridge = new_bridge()?;
+        let meta = bridge.record_snapshot(1, 1000, b"base-snap", "尾帧测试")?;
+        bridge.append_wal_tx(1, b"delta-1")?;
         let mut raw = bridge.vault().export_wal_stream();
         raw.extend_from_slice(&[0xDE, 0xAD, 0xBE, 0xEF, 0x42, 0x99]);
         let scan = bridge.vault_mut().ingest_raw_wal_stream(&raw);
         assert_eq!(scan.discarded_tail_bytes, 6);
 
-        let gate = match bridge.verify_slot_integrity_gate(meta.slot_index, None, None) {
-            Ok(val) => val,
-            Err(err) => panic!("尾帧修复门禁检查失败：{err}"),
-        };
+        let gate = bridge.verify_slot_integrity_gate(meta.slot_index, None, None)?;
         assert!(gate.passed);
         assert_eq!(gate.outcome, IntegrityGateOutcome::TailRepaired);
         assert_eq!(gate.outcome.label_zh(), "尾帧修复后通过");
@@ -1174,27 +1139,18 @@ mod tests {
         assert_eq!(vm.tail_recovered_count, 1);
         assert_eq!(vm.discarded_corrupt_tail_bytes, 6);
         assert!(vm.shutdown_banner_zh.contains("6 字节"));
+        Ok(())
     }
 
     #[test]
-    fn diff_time_point_preview_computes_all_directions() {
-        let mut bridge = new_bridge();
-        let s1 = match bridge.record_snapshot(1, 1000, b"small", "早期快照") {
-            Ok(val) => val,
-            Err(err) => panic!("写入快照 1 失败：{err}"),
-        };
-        assert!(bridge.append_wal_tx(1, b"t1").is_ok());
-        assert!(bridge.append_wal_tx(2, b"t2").is_ok());
-        let s2 = match bridge.record_snapshot(2, 5000, b"much-larger-state", "最新快照") {
-            Ok(val) => val,
-            Err(err) => panic!("写入快照 2 失败：{err}"),
-        };
+    fn diff_time_point_preview_computes_all_directions() -> TestResult {
+        let mut bridge = new_bridge()?;
+        let s1 = bridge.record_snapshot(1, 1000, b"small", "早期快照")?;
+        bridge.append_wal_tx(1, b"t1")?;
+        bridge.append_wal_tx(2, b"t2")?;
+        let s2 = bridge.record_snapshot(2, 5000, b"much-larger-state", "最新快照")?;
 
-        let forward = match bridge.preview_diff_against_baseline(s2.slot_index, Some(s1.slot_index))
-        {
-            Ok(val) => val,
-            Err(err) => panic!("前向差异预览失败：{err}"),
-        };
+        let forward = bridge.preview_diff_against_baseline(s2.slot_index, Some(s1.slot_index))?;
         assert_eq!(
             forward.direction,
             TimePointDiffDirection::ForwardFromBaseline
@@ -1205,44 +1161,29 @@ mod tests {
         assert!(forward.crc32c_changed);
         assert!(forward.fnv64_changed);
 
-        let backward =
-            match bridge.preview_diff_against_baseline(s1.slot_index, Some(s2.slot_index)) {
-                Ok(val) => val,
-                Err(err) => panic!("回退差异预览失败：{err}"),
-            };
+        let backward = bridge.preview_diff_against_baseline(s1.slot_index, Some(s2.slot_index))?;
         assert_eq!(backward.direction, TimePointDiffDirection::BackwardToOlder);
         assert_eq!(backward.lsn_delta, -2);
         assert!(backward.payload_bytes_delta < 0);
         assert!(backward.summary_zh.contains("回退"));
 
-        let same = match bridge.preview_diff_against_baseline(s2.slot_index, Some(s2.slot_index)) {
-            Ok(val) => val,
-            Err(err) => panic!("同点差异预览失败：{err}"),
-        };
+        let same = bridge.preview_diff_against_baseline(s2.slot_index, Some(s2.slot_index))?;
         assert_eq!(same.direction, TimePointDiffDirection::SamePoint);
         assert!(!same.requires_confirmation);
 
-        let standalone = match bridge.preview_diff_against_baseline(s2.slot_index, None) {
-            Ok(val) => val,
-            Err(err) => panic!("独立预览失败：{err}"),
-        };
+        let standalone = bridge.preview_diff_against_baseline(s2.slot_index, None)?;
         assert_eq!(standalone.direction, TimePointDiffDirection::NoBaseline);
         assert!(standalone.requires_confirmation);
+        Ok(())
     }
 
     #[test]
-    fn wizard_state_machine_happy_path_executes_atomic_rollback() {
-        let mut bridge = new_bridge();
-        let s1 = match bridge.record_snapshot(1, 1000, b"v1-base", "快照 1") {
-            Ok(val) => val,
-            Err(err) => panic!("写入快照 1 失败：{err}"),
-        };
-        let s2 = match bridge.record_snapshot(2, 2000, b"v2-latest", "快照 2") {
-            Ok(val) => val,
-            Err(err) => panic!("写入快照 2 失败：{err}"),
-        };
-        assert!(bridge.append_wal_tx(10, b"edit-1").is_ok());
-        assert!(bridge.append_wal_tx(11, b"edit-2").is_ok());
+    fn wizard_state_machine_happy_path_executes_atomic_rollback() -> TestResult {
+        let mut bridge = new_bridge()?;
+        let s1 = bridge.record_snapshot(1, 1000, b"v1-base", "快照 1")?;
+        let s2 = bridge.record_snapshot(2, 2000, b"v2-latest", "快照 2")?;
+        bridge.append_wal_tx(10, b"edit-1")?;
+        bridge.append_wal_tx(11, b"edit-2")?;
 
         let detected = bridge.detect_crash_and_enter_wizard();
         assert!(matches!(
@@ -1250,10 +1191,7 @@ mod tests {
             RollbackWizardPhase::CrashDetected { .. }
         ));
 
-        let selected = match bridge.select_slot(s2.slot_index) {
-            Ok(val) => val,
-            Err(err) => panic!("选择槽位失败：{err}"),
-        };
+        let selected = bridge.select_slot(s2.slot_index)?;
         assert_eq!(
             selected,
             RollbackWizardPhase::SlotSelected {
@@ -1261,43 +1199,27 @@ mod tests {
             }
         );
 
-        let preview = match bridge.preview_selected_diff(Some(s1.slot_index)) {
-            Ok(val) => val,
-            Err(err) => panic!("预览差异失败：{err}"),
-        };
+        let preview = bridge.preview_selected_diff(Some(s1.slot_index))?;
         assert_eq!(
             preview.direction,
             TimePointDiffDirection::ForwardFromBaseline
         );
         assert!(bridge.last_diff_preview().is_some());
 
-        let awaiting = match bridge
-            .request_rollback_confirmation(VaultRestoreDisposition::RollbackActiveSession)
-        {
-            Ok(val) => val,
-            Err(err) => panic!("发起确认失败：{err}"),
-        };
+        let awaiting =
+            bridge.request_rollback_confirmation(VaultRestoreDisposition::RollbackActiveSession)?;
         assert!(matches!(
             awaiting,
             RollbackWizardPhase::AwaitingConfirmation { .. }
         ));
 
-        let (maybe_bundle, receipt) = match bridge.confirm_and_execute_rollback() {
-            Ok(val) => val,
-            Err(err) => panic!("执行回滚失败：{err}"),
-        };
-        let bundle = match maybe_bundle {
-            Some(val) => val,
-            None => panic!("应返回已恢复的数据包"),
-        };
+        let (maybe_bundle, receipt) = bridge.confirm_and_execute_rollback()?;
+        let bundle = maybe_bundle.ok_or("应返回已恢复的数据包")?;
         assert_eq!(bundle.base_payload, b"v2-latest");
         assert_eq!(receipt.replayed_tx_count, 2);
         assert_eq!(receipt.final_lsn, 11);
         assert!(receipt.preserve_original_file);
-        assert!(
-            verify_restored_bundle_hashes(&bundle, receipt.combined_crc32c, receipt.combined_fnv64)
-                .is_ok()
-        );
+        verify_restored_bundle_hashes(&bundle, receipt.combined_crc32c, receipt.combined_fnv64)?;
         assert!(matches!(
             bridge.phase(),
             RollbackWizardPhase::Completed {
@@ -1305,47 +1227,32 @@ mod tests {
                 ..
             }
         ));
+        Ok(())
     }
 
     #[test]
-    fn one_click_crash_rollback_restores_latest_healthy_slot() {
-        let mut bridge = new_bridge();
-        assert!(
-            bridge
-                .record_snapshot(1, 1000, b"crash-base", "崩溃前快照")
-                .is_ok()
-        );
-        assert!(bridge.append_wal_tx(5, b"wal-5").is_ok());
-        assert!(bridge.append_wal_tx(6, b"wal-6").is_ok());
+    fn one_click_crash_rollback_restores_latest_healthy_slot() -> TestResult {
+        let mut bridge = new_bridge()?;
+        bridge.record_snapshot(1, 1000, b"crash-base", "崩溃前快照")?;
+        bridge.append_wal_tx(5, b"wal-5")?;
+        bridge.append_wal_tx(6, b"wal-6")?;
 
-        let (bundle, receipt) = match bridge.one_click_crash_rollback() {
-            Ok(val) => val,
-            Err(err) => panic!("一键回滚失败：{err}"),
-        };
+        let (bundle, receipt) = bridge.one_click_crash_rollback()?;
         assert_eq!(bundle.base_payload, b"crash-base");
         assert_eq!(receipt.replayed_tx_count, 2);
         assert_eq!(receipt.final_lsn, 6);
         assert!(receipt.message_zh.contains("已一键回滚"));
         assert_eq!(bridge.last_receipt(), Some(&receipt));
+        Ok(())
     }
 
     #[test]
-    fn save_as_copy_and_keep_current_project_dispositions_work() {
-        let mut bridge = new_bridge();
-        let meta = match bridge.record_snapshot(1, 1000, b"copy-payload", "副本测试") {
-            Ok(val) => val,
-            Err(err) => panic!("写入快照失败：{err}"),
-        };
-        assert!(bridge.select_slot(meta.slot_index).is_ok());
-        assert!(
-            bridge
-                .request_rollback_confirmation(VaultRestoreDisposition::SaveAsRecoveryCopy)
-                .is_ok()
-        );
-        let (bundle, receipt) = match bridge.confirm_and_execute_rollback() {
-            Ok(val) => val,
-            Err(err) => panic!("另存副本失败：{err}"),
-        };
+    fn save_as_copy_and_keep_current_project_dispositions_work() -> TestResult {
+        let mut bridge = new_bridge()?;
+        let meta = bridge.record_snapshot(1, 1000, b"copy-payload", "副本测试")?;
+        bridge.select_slot(meta.slot_index)?;
+        bridge.request_rollback_confirmation(VaultRestoreDisposition::SaveAsRecoveryCopy)?;
+        let (bundle, receipt) = bridge.confirm_and_execute_rollback()?;
         assert!(bundle.is_some());
         assert_eq!(
             receipt.disposition,
@@ -1353,16 +1260,9 @@ mod tests {
         );
         assert!(receipt.message_zh.contains("另存恢复工程副本"));
 
-        assert!(bridge.select_slot(meta.slot_index).is_ok());
-        assert!(
-            bridge
-                .request_rollback_confirmation(VaultRestoreDisposition::KeepCurrentProject)
-                .is_ok()
-        );
-        let (no_bundle, keep_receipt) = match bridge.confirm_and_execute_rollback() {
-            Ok(val) => val,
-            Err(err) => panic!("保留原工程失败：{err}"),
-        };
+        bridge.select_slot(meta.slot_index)?;
+        bridge.request_rollback_confirmation(VaultRestoreDisposition::KeepCurrentProject)?;
+        let (no_bundle, keep_receipt) = bridge.confirm_and_execute_rollback()?;
         assert!(no_bundle.is_none());
         assert_eq!(
             keep_receipt.disposition,
@@ -1372,11 +1272,12 @@ mod tests {
             bridge.phase(),
             RollbackWizardPhase::Cancelled { .. }
         ));
+        Ok(())
     }
 
     #[test]
-    fn invalid_transitions_and_unconfirmed_execution_fail_explicitly() {
-        let mut bridge = new_bridge();
+    fn invalid_transitions_and_unconfirmed_execution_fail_explicitly() -> TestResult {
+        let mut bridge = new_bridge()?;
         assert_eq!(
             bridge.confirm_and_execute_rollback(),
             Err(HotBackupVaultBridgeError::ConfirmationRequired)
@@ -1393,18 +1294,15 @@ mod tests {
             bridge.one_click_crash_rollback(),
             Err(HotBackupVaultBridgeError::NoHealthySlotAvailable)
         );
+        Ok(())
     }
 
     #[test]
-    fn cancel_reset_and_bounded_transition_history() {
-        let mut bridge = new_bridge();
+    fn cancel_reset_and_bounded_transition_history() -> TestResult {
+        let mut bridge = new_bridge()?;
         for seq in 1..=(MAX_WIZARD_AUDIT_ENTRIES + 10) {
             let payload = format!("history-state-{seq}");
-            assert!(
-                bridge
-                    .record_snapshot(seq as u64, seq as u64 * 10, payload.as_bytes(), "历史记录")
-                    .is_ok()
-            );
+            bridge.record_snapshot(seq as u64, seq as u64 * 10, payload.as_bytes(), "历史记录")?;
         }
         assert_eq!(bridge.transition_history().len(), MAX_WIZARD_AUDIT_ENTRIES);
 
@@ -1414,71 +1312,36 @@ mod tests {
         assert_eq!(bridge.phase(), &RollbackWizardPhase::Idle);
         assert_eq!(bridge.selected_slot(), None);
         assert!(bridge.last_diff_preview().is_none());
+        Ok(())
     }
 
     #[test]
-    fn json_round_trip_for_viewmodels_and_reports() {
-        let mut bridge = new_bridge();
-        let meta = match bridge.record_snapshot(1, 1000, b"json-payload", "序列化验证") {
-            Ok(val) => val,
-            Err(err) => panic!("写入快照失败：{err}"),
-        };
+    fn json_round_trip_for_viewmodels_and_reports() -> TestResult {
+        let mut bridge = new_bridge()?;
+        let meta = bridge.record_snapshot(1, 1000, b"json-payload", "序列化验证")?;
         let vm = bridge.build_timeline_viewmodel();
-        let vm_json = match serde_json::to_string(&vm) {
-            Ok(val) => val,
-            Err(err) => panic!("时间线序列化失败：{err}"),
-        };
-        let vm_back: HotBackupTimelineVm = match serde_json::from_str(&vm_json) {
-            Ok(val) => val,
-            Err(err) => panic!("时间线反序列化失败：{err}"),
-        };
+        let vm_json = serde_json::to_string(&vm)?;
+        let vm_back: HotBackupTimelineVm = serde_json::from_str(&vm_json)?;
         assert_eq!(vm_back, vm);
 
-        let gate = match bridge.verify_slot_integrity_gate(meta.slot_index, None, None) {
-            Ok(val) => val,
-            Err(err) => panic!("门禁报告生成失败：{err}"),
-        };
-        let gate_json = match serde_json::to_string(&gate) {
-            Ok(val) => val,
-            Err(err) => panic!("门禁报告序列化失败：{err}"),
-        };
-        let gate_back: IntegrityGateReport = match serde_json::from_str(&gate_json) {
-            Ok(val) => val,
-            Err(err) => panic!("门禁报告反序列化失败：{err}"),
-        };
+        let gate = bridge.verify_slot_integrity_gate(meta.slot_index, None, None)?;
+        let gate_json = serde_json::to_string(&gate)?;
+        let gate_back: IntegrityGateReport = serde_json::from_str(&gate_json)?;
         assert_eq!(gate_back, gate);
 
-        let preview = match bridge.preview_diff_against_baseline(meta.slot_index, None) {
-            Ok(val) => val,
-            Err(err) => panic!("差异预览生成失败：{err}"),
-        };
-        let preview_json = match serde_json::to_string(&preview) {
-            Ok(val) => val,
-            Err(err) => panic!("差异预览序列化失败：{err}"),
-        };
-        let preview_back: TimePointDiffPreviewVm = match serde_json::from_str(&preview_json) {
-            Ok(val) => val,
-            Err(err) => panic!("差异预览反序列化失败：{err}"),
-        };
+        let preview = bridge.preview_diff_against_baseline(meta.slot_index, None)?;
+        let preview_json = serde_json::to_string(&preview)?;
+        let preview_back: TimePointDiffPreviewVm = serde_json::from_str(&preview_json)?;
         assert_eq!(preview_back, preview);
+        Ok(())
     }
 
     #[test]
-    fn restored_bundle_hash_guard_rejects_tampered_digest() {
-        let mut bridge = new_bridge();
-        assert!(
-            bridge
-                .record_snapshot(1, 1000, b"guard-payload", "哈希守护")
-                .is_ok()
-        );
-        let (bundle, receipt) = match bridge.one_click_crash_rollback() {
-            Ok(val) => val,
-            Err(err) => panic!("回滚失败：{err}"),
-        };
-        assert!(
-            verify_restored_bundle_hashes(&bundle, receipt.combined_crc32c, receipt.combined_fnv64)
-                .is_ok()
-        );
+    fn restored_bundle_hash_guard_rejects_tampered_digest() -> TestResult {
+        let mut bridge = new_bridge()?;
+        bridge.record_snapshot(1, 1000, b"guard-payload", "哈希守护")?;
+        let (bundle, receipt) = bridge.one_click_crash_rollback()?;
+        verify_restored_bundle_hashes(&bundle, receipt.combined_crc32c, receipt.combined_fnv64)?;
         assert_eq!(
             verify_restored_bundle_hashes(
                 &bundle,
@@ -1487,5 +1350,6 @@ mod tests {
             ),
             Err(HotBackupVaultBridgeError::RestoredBundleHashMismatch)
         );
+        Ok(())
     }
 }
