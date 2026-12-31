@@ -48,6 +48,7 @@ mod m9_dsp_sec3_antifragility;
 mod m9_perf_bench_matrix;
 mod mixer_bus_routing;
 mod offline_wav_gate;
+mod podcast_denoise_trim_rt_dsp_suite;
 mod registry_and_telemetry;
 mod simd_nan_immunity_suite;
 mod w2_acoustic_drum_studio_dsp;
