@@ -2210,8 +2210,10 @@ pub mod studio_launcher_hub_ui;
 
 pub mod forensic_custody_audit_view;
 pub mod forensic_enf_timeline_view;
+pub mod glacier_rift_bubble_monitor_ui;
 pub mod hydro_bearing_target_ui;
 pub mod hydro_lofar_waterfall_ui;
+pub mod ice_shelf_calving_ledger_ui;
 pub mod interactive_guide_cheatsheet_ui;
 pub mod perspective_nav_bar_ui;
 pub mod quick_command_palette_ui;
