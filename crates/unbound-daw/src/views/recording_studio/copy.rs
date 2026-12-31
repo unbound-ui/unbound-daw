@@ -34,6 +34,8 @@ pub const COPY_COMP_ALT_A: &str = "拼轨方案甲";
 pub const COPY_COMP_ALT_B: &str = "拼轨方案乙";
 pub const COPY_COMP_ALT_C: &str = "拼轨方案丙";
 pub const COPY_ZERO_CROSS_SNAP: &str = "零交叉吸附";
+pub const COPY_TOGGLE_ON: &str = "开";
+pub const COPY_TOGGLE_OFF: &str = "关";
 pub const COPY_SEAM_FADE_LABEL: &str = "接缝淡化";
 pub const COPY_CURVE_EQUAL_POWER: &str = "等功率曲线";
 pub const COPY_CURVE_LINEAR: &str = "线性曲线";
@@ -83,6 +85,8 @@ pub const UI_COPY_CATALOG: &[&str] = &[
     COPY_COMP_ALT_B,
     COPY_COMP_ALT_C,
     COPY_ZERO_CROSS_SNAP,
+    COPY_TOGGLE_ON,
+    COPY_TOGGLE_OFF,
     COPY_SEAM_FADE_LABEL,
     COPY_CURVE_EQUAL_POWER,
     COPY_CURVE_LINEAR,
