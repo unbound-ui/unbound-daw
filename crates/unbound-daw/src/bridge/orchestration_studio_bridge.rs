@@ -31,7 +31,7 @@ const ORDERED_FAMILIES: [InstrumentFamily; 4] = [
     InstrumentFamily::Percussion,
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum OrchestrationBridgeError {
     Ensemble(OrchestralEnsembleError),
     Divisi(DivisiError),
@@ -1052,9 +1052,9 @@ impl OrchestrationStudioBridge {
             }
             .sanitized();
             self.expression_snapshot.decca_center_delay_ms =
-                compute_decca_center_delay_ms(placement);
+                compute_decca_center_delay_ms(placement.stage_x_meters, placement.stage_y_meters);
             self.expression_snapshot.early_reflection_ms =
-                compute_earliest_reflection_ms(placement);
+                compute_earliest_reflection_ms(placement.stage_x_meters, placement.stage_y_meters);
         }
     }
 }
@@ -1085,13 +1085,7 @@ mod tests {
     }
 
     fn make_note(id: u64, start: u64, duration: u64, pitch: u8, velocity: u8) -> MidiNote {
-        let note_id = match NoteId::new(id) {
-            Ok(value) => value,
-            Err(_) => {
-                assert!(false, "音符编号无效");
-                unreachable!()
-            }
-        };
+        let note_id = NoteId::new(id);
         let dur = match TickDuration::new(duration) {
             Ok(value) => value,
             Err(_) => {
