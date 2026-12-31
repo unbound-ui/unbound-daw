@@ -108,3 +108,4 @@ jobs:
       package_name: unbound-daw
       binary_name: unbound-daw
       delta_enabled: true
+      linux_apt_packages: "lld musl-tools libasound2-dev"
