@@ -1,12 +1,3 @@
-//! Wave-2 独立桥接模块：Amp Designer & Pedalboard Studio（#444）。
-//!
-//! 职责边界：
-//! 1. Core (`unbound_daw_core::amp_pedalboard`) ↔ DSP (`amp_sim` / `cab_convolver` / `pedalboard`)
-//!    ↔ UI (`crate::views::amp_pedalboard_studio`) 双向参数与枚举映射。
-//! 2. 箱体 IR 零延迟无爆音热切换桥接：程序化双麦合成 IR 与用户自定义 WAV IR（单/立体声）热切换与回退。
-//! 3. Bypass 切换与踏板顺序重排/跨区拖拽的 UI Action → Core Command 转换与 Undo/Redo 同步。
-//! 4. 零堆分配音频路径与无锁原子遥测桥接，严守零不安全代码、有序映射与无崩溃红线。
-
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -54,7 +45,6 @@ use crate::views::amp_pedalboard_studio::{
     PedalKind as UiPedalKind, PedalSlotState, PedalZone as UiPedalZone,
 };
 
-/// 桥接层统一错误类型。
 #[derive(Debug, Error)]
 pub enum AmpPedalboardBridgeError {
     #[error("core amp/pedalboard error: {0}")]
@@ -78,14 +68,12 @@ pub enum AmpPedalboardBridgeError {
     EmptyCustomIrMetadata,
 }
 
-/// 箱体卷积器当前激活的 IR 模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CabIrSwitchMode {
     Procedural,
     CustomWav,
 }
 
-/// 箱体 IR 切换与频响预览回执。
 #[derive(Debug, Clone, PartialEq)]
 pub struct CabIrBridgeReport {
     pub mode: CabIrSwitchMode,
@@ -95,10 +83,6 @@ pub struct CabIrBridgeReport {
     pub hot_swapped: bool,
     pub freq_response_64: [FreqResponsePoint; CAB_PREVIEW_POINTS],
 }
-
-// ============================================================================
-// Core ↔ UI ↔ DSP 枚举映射
-// ============================================================================
 
 pub const fn core_topology_to_ui(topology: CoreAmpTopology) -> AmpTopologyKind {
     match topology {
@@ -252,11 +236,6 @@ pub const fn core_pedal_zone_to_dsp(zone: CorePedalZone) -> DspPedalZone {
     }
 }
 
-// ============================================================================
-// 参数归一化与物理量映射
-// ============================================================================
-
-/// 将 Core 主音量（-48..=+12 dB）线性归一化为 UI 旋钮值（0.0..=1.0）。
 pub fn master_db_to_ui_norm(master_db: f64) -> f32 {
     let clamped = if master_db.is_finite() {
         master_db.clamp(CORE_MIN_MASTER_VOLUME_DB, CORE_MAX_MASTER_VOLUME_DB)
@@ -267,7 +246,6 @@ pub fn master_db_to_ui_norm(master_db: f64) -> f32 {
     ((clamped - CORE_MIN_MASTER_VOLUME_DB) / span).clamp(0.0, 1.0) as f32
 }
 
-/// 将 UI 主音量旋钮值（0.0..=1.0）反映射为 Core 主音量（-48..=+12 dB）。
 pub fn ui_norm_to_master_db(norm: f32) -> f64 {
     let safe = if norm.is_finite() {
         f64::from(norm).clamp(0.0, 1.0)
@@ -301,7 +279,6 @@ fn pedal_param(params: &BTreeMap<String, f64>, key: &str, fallback: f64) -> f64 
         .unwrap_or(fallback)
 }
 
-/// 将 Core `AmpHeadSpec` 映射为 DSP `AmpHeadConfig`，并对跨边界物理量做安全钳位。
 pub fn core_amp_head_to_dsp_config(head: &CoreAmpHeadSpec) -> DspAmpHeadConfig {
     let base = match head.topology {
         CoreAmpTopology::AmericanClean => DspAmpHeadConfig::american_clean(),
@@ -350,7 +327,6 @@ pub fn core_amp_head_to_dsp_config(head: &CoreAmpHeadSpec) -> DspAmpHeadConfig {
     }
 }
 
-/// 将 Core `CabModel` 与 `DualMicSpec` 映射为 DSP `DualMicSpec`。
 pub fn core_dual_mic_to_dsp_spec(cab: CoreCabModel, dual: &CoreDualMicSpec) -> DspDualMicSpec {
     DspDualMicSpec {
         cab: core_cab_model_to_dsp(cab),
@@ -392,7 +368,6 @@ pub fn core_dual_mic_to_dsp_spec(cab: CoreCabModel, dual: &CoreDualMicSpec) -> D
     }
 }
 
-/// 将 Core `PedalSlotSpec`（归一化 0..=1 参数）映射为 DSP 物理量 `PedalConfig`。
 pub fn core_pedal_slot_to_dsp_config(slot: &CorePedalSlotSpec) -> DspPedalConfig {
     let p = &slot.params;
     match slot.kind {
@@ -479,7 +454,6 @@ pub fn core_pedal_slot_to_dsp_config(slot: &CorePedalSlotSpec) -> DspPedalConfig
     }
 }
 
-/// 将单块面板 4 旋钮索引映射为 Core 允许的参数键名。
 pub const fn ui_pedal_param_key(kind: CorePedalKind, param_index: usize) -> Option<&'static str> {
     match (kind, param_index) {
         (CorePedalKind::Overdrive, 0) => Some("drive"),
@@ -528,7 +502,6 @@ fn core_pedal_to_ui_params(slot: &CorePedalSlotSpec) -> [f32; 4] {
     out
 }
 
-/// 将 Core `AmpRigState` 同步投影到 UI `AmpPedalboardStudioState`。
 pub fn sync_ui_from_core_rig(rig: &AmpRigState, ui: &mut AmpPedalboardStudioState) {
     ui.amp_topology = core_topology_to_ui(rig.amp_head.topology);
     ui.oversampling = core_oversampling_to_ui(rig.amp_head.oversampling);
@@ -616,11 +589,6 @@ pub fn sync_ui_from_core_rig(rig: &AmpRigState, ui: &mut AmpPedalboardStudioStat
     ui.recompute_tube_indicators();
 }
 
-// ============================================================================
-// UI Action → Core Command 转换（含 Bypass / 顺序重排 / 跨区拖拽）
-// ============================================================================
-
-/// 将 UI 交互事件 `AmpStudioAction` 转换为可持久化与撤销的 Core `AmpPedalboardCommand` 列表。
 pub fn translate_ui_action_to_commands(
     track_id: TrackId,
     rig: &AmpRigState,
@@ -865,7 +833,6 @@ pub fn translate_ui_action_to_commands(
             cab_rig.ir_source = CabIrSource::Procedural;
             vec![AmpPedalboardCommand::UpdateCabRig { track_id, cab_rig }]
         }
-        // 纯 UI 视图态（选中/拖拽预览/切换调节麦）与外部 WAV 文件加载（需经 load_custom_wav_ir_* 处理）
         AmpStudioAction::SelectPedal(_)
         | AmpStudioAction::BeginPedalDrag(_)
         | AmpStudioAction::UpdatePedalDragTarget(_)
@@ -903,11 +870,6 @@ fn build_reorder_commands(
     cmds
 }
 
-// ============================================================================
-// 无锁原子参数与遥测桥接
-// ============================================================================
-
-/// 实时音频线程与 UI 线程之间的无锁原子快照桥接。
 pub struct AmpPedalboardLockFreeBridge {
     param_gen: AtomicU64,
     applied_gen: AtomicU64,
@@ -924,7 +886,6 @@ pub struct AmpPedalboardLockFreeBridge {
     tel_output_peak_r: AtomicU32,
 }
 
-/// 原子遥测读出快照。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmpPedalboardTelemetry {
     pub generation: u64,
@@ -1046,11 +1007,6 @@ impl AmpPedalboardLockFreeBridge {
     }
 }
 
-// ============================================================================
-// 主桥接器：AmpPedalboardStudioBridge
-// ============================================================================
-
-/// 音箱箱头 + 零延迟分区卷积箱体 + 八槽单块踏板链的完整 Studio 桥接器。
 pub struct AmpPedalboardStudioBridge {
     track_id: TrackId,
     sample_rate_hz: u32,
@@ -1073,7 +1029,6 @@ pub struct AmpPedalboardStudioBridge {
 }
 
 impl AmpPedalboardStudioBridge {
-    /// 基于给定轨道、采样率与初始 `AmpRigState` 构建完整桥接器。
     pub fn new(
         track_id: TrackId,
         sample_rate_hz: u32,
@@ -1127,7 +1082,6 @@ impl AmpPedalboardStudioBridge {
         })
     }
 
-    /// 从工程持久化状态加载轨道对应的 `AmpRigState` 并初始化桥接器。
     pub fn from_project(
         project: &Project,
         track_id: TrackId,
@@ -1179,7 +1133,6 @@ impl AmpPedalboardStudioBridge {
         self.history.can_redo()
     }
 
-    /// 返回当前箱体 64 点对数频响曲线（dB），供 UI 频响图绘制使用。
     pub fn cab_freq_response_db(&self) -> [f32; FREQ_RESPONSE_POINTS] {
         let mut out = [0.0_f32; FREQ_RESPONSE_POINTS];
         for (dst, pt) in out
@@ -1191,7 +1144,6 @@ impl AmpPedalboardStudioBridge {
         out
     }
 
-    /// 应用一条 Core 命令到工程、同步 UI 与 DSP，并推入 Undo 历史。
     pub fn apply_core_command(
         &mut self,
         project: &mut Project,
@@ -1202,7 +1154,6 @@ impl AmpPedalboardStudioBridge {
         self.sync_from_project_after_mutation(project, &prev_rig)
     }
 
-    /// 将 UI 交互事件转换为 Core 命令执行，并同步更新 UI 视图态与 DSP 引擎。
     pub fn apply_ui_action(
         &mut self,
         project: &mut Project,
@@ -1222,7 +1173,6 @@ impl AmpPedalboardStudioBridge {
         Ok(commands.len())
     }
 
-    /// 撤销最近一步 Core 命令，并同步回滚 UI 与 DSP。
     pub fn undo(&mut self, project: &mut Project) -> Result<bool, AmpPedalboardBridgeError> {
         let prev_rig = self.rig.clone();
         let undone = self.history.undo(project)?;
@@ -1233,7 +1183,6 @@ impl AmpPedalboardStudioBridge {
         Ok(true)
     }
 
-    /// 重做最近一步撤销的 Core 命令，并同步恢复 UI 与 DSP。
     pub fn redo(&mut self, project: &mut Project) -> Result<bool, AmpPedalboardBridgeError> {
         let prev_rig = self.rig.clone();
         let redone = self.history.redo(project)?;
@@ -1244,7 +1193,6 @@ impl AmpPedalboardStudioBridge {
         Ok(true)
     }
 
-    /// 加载内置中文工厂预设并热同步整条音箱/箱体/踏板链。
     pub fn load_factory_preset(
         &mut self,
         project: &mut Project,
@@ -1259,7 +1207,6 @@ impl AmpPedalboardStudioBridge {
         )
     }
 
-    /// 切换回程序化双麦合成箱体 IR（64 采样点等功率交叉淡化热切换）。
     pub fn switch_to_procedural_cab_ir(
         &mut self,
         project: &mut Project,
@@ -1282,7 +1229,6 @@ impl AmpPedalboardStudioBridge {
         Ok(self.cab_ir_report.clone())
     }
 
-    /// 从内存 WAV 字节流加载自定义箱体 IR，并热切换到立体声分区卷积器。
     pub fn load_custom_wav_ir_bytes(
         &mut self,
         project: &mut Project,
@@ -1315,7 +1261,6 @@ impl AmpPedalboardStudioBridge {
         Ok(report)
     }
 
-    /// 从本地 WAV 文件路径加载自定义箱体 IR，并热切换到立体声分区卷积器。
     pub fn load_custom_wav_ir_path(
         &mut self,
         project: &mut Project,
@@ -1378,7 +1323,6 @@ impl AmpPedalboardStudioBridge {
         let mut cab_rig = self.rig.cab_rig.clone();
         cab_rig.ir_source = CabIrSource::CustomWav(ir_ref);
 
-        // 先验证并持久化到 Core；Core 校验通过后再提交卷积器热切换，保证出错时不破坏当前激活 IR。
         self.history.apply(
             project,
             &AmpPedalboardCommand::UpdateCabRig {
@@ -1455,8 +1399,6 @@ impl AmpPedalboardStudioBridge {
         Ok(())
     }
 
-    /// 端到端立体声处理管线：
-    /// `PreAmp 单块链 -> 电子管箱头（可旁通） -> PostAmpLoop 单块链 -> 零延迟分区卷积箱体（可旁通） -> 干湿比与输出增益`。
     pub fn process_stereo_block(
         &mut self,
         in_l: &[f32],
@@ -1486,7 +1428,6 @@ impl AmpPedalboardStudioBridge {
 
         self.ensure_scratch_capacity(frames);
 
-        // 1. 输入转为 f64 并经过前级单块链（PreAmp）
         for i in 0..frames {
             self.scratch_l_f64[i] = sanitize_f32_to_f64(in_l[i]);
             self.scratch_r_f64[i] = sanitize_f32_to_f64(in_r[i]);
@@ -1498,7 +1439,6 @@ impl AmpPedalboardStudioBridge {
             &mut self.cab_in_r[..frames],
         )?;
 
-        // 2. 电子管箱头（若未旁通）
         if self.rig.amp_head.bypassed {
             self.scratch_l_f64[..frames].copy_from_slice(&self.cab_in_l[..frames]);
             self.scratch_r_f64[..frames].copy_from_slice(&self.cab_in_r[..frames]);
@@ -1519,7 +1459,6 @@ impl AmpPedalboardStudioBridge {
             }
         }
 
-        // 3. 后级效果回路单块链（PostAmpLoop）
         self.pedalboard.process_post_amp_block(
             &self.scratch_l_f64[..frames],
             &self.scratch_r_f64[..frames],
@@ -1527,7 +1466,6 @@ impl AmpPedalboardStudioBridge {
             &mut self.cab_in_r[..frames],
         )?;
 
-        // 4. 零延迟分区卷积箱体（按 CAB_BLOCK_SIZE=128 对齐填充处理）
         if self.rig.cab_rig.bypassed {
             self.cab_out_l[..frames].copy_from_slice(&self.cab_in_l[..frames]);
             self.cab_out_r[..frames].copy_from_slice(&self.cab_in_r[..frames]);
@@ -1545,7 +1483,6 @@ impl AmpPedalboardStudioBridge {
             )?;
         }
 
-        // 5. 干湿混合 + 输出增益
         let wet_mix = sanitize_norm_f64(self.rig.dry_wet_mix, 1.0);
         let dry_mix = 1.0 - wet_mix;
         let out_gain = db_to_linear(if self.rig.output_gain_db.is_finite() {
@@ -1574,7 +1511,6 @@ impl AmpPedalboardStudioBridge {
         Ok(())
     }
 
-    /// 重置 DSP 内部状态（滤波器/延迟线/卷积 FDL）。
     pub fn reset_dsp(&mut self) {
         self.amp_head.reset();
         self.pedalboard.reset();
@@ -1670,14 +1606,9 @@ fn apply_procedural_ir_to_convolver(
     })
 }
 
-/// 便捷工具：构造单块槽位 ID（用于测试与外部桥接）。
 pub const fn pedal_slot_id(raw: u64) -> PedalSlotId {
     PedalSlotId::new(raw)
 }
-
-// ============================================================================
-// 单元测试（>= 8 个，全部返回 Result<(), String>，严格 0 unwrap / 0 expect / 0 panic!）
-// ============================================================================
 
 #[cfg(test)]
 mod tests {
@@ -1756,8 +1687,8 @@ mod tests {
         buf.extend_from_slice(&riff_size.to_le_bytes());
         buf.extend_from_slice(b"WAVE");
         buf.extend_from_slice(b"fmt ");
-        buf.extend_from_slice(&16_u32.to_le_bytes()); // PCM fmt chunk size
-        buf.extend_from_slice(&1_u16.to_le_bytes()); // PCM format = 1
+        buf.extend_from_slice(&16_u32.to_le_bytes());
+        buf.extend_from_slice(&1_u16.to_le_bytes());
         buf.extend_from_slice(&channels.to_le_bytes());
         buf.extend_from_slice(&sample_rate.to_le_bytes());
         buf.extend_from_slice(&byte_rate.to_le_bytes());
@@ -1809,17 +1740,17 @@ mod tests {
             bypassed: false,
             bright_cap: true,
             input_gain: 0.88,
-            tight_hpf_hz: 25.0, // Core 允许 20..250，DSP 限制 60..180
+            tight_hpf_hz: 25.0,
             bass: 0.52,
             mid: 0.61,
             treble: 0.73,
             presence: 0.68,
             depth: 0.57,
             sag: 0.35,
-            master_volume_db: -46.0, // Core 允许 -48..12，DSP 限制 -36..12
+            master_volume_db: -46.0,
             noise_gate: NoiseGateSpec {
                 enabled: true,
-                threshold_db: -12.0, // Core 允许 -90..-10，DSP 限制 -90..-20
+                threshold_db: -12.0,
                 release_ms: 60.0,
             },
         };
@@ -1851,7 +1782,6 @@ mod tests {
             ));
         }
 
-        // Master dB ↔ UI norm 往返精度检查
         let norm = master_db_to_ui_norm(-18.0);
         let restored = ui_norm_to_master_db(norm);
         if (restored - (-18.0)).abs() > 1e-3 {
@@ -1913,7 +1843,6 @@ mod tests {
             )
             .map_err(|e| format!("add pedal: {e}"))?;
 
-        // 切换箱头旁通
         let n_amp = bridge
             .apply_ui_action(&mut project, AmpStudioAction::ToggleAmpBypass)
             .map_err(|e| format!("toggle amp bypass: {e}"))?;
@@ -1924,7 +1853,6 @@ mod tests {
             return Err("lock-free bridge did not record amp bypass".to_string());
         }
 
-        // 切换第 0 个单块旁通
         let n_pedal = bridge
             .apply_ui_action(&mut project, AmpStudioAction::TogglePedalBypass(0))
             .map_err(|e| format!("toggle pedal bypass: {e}"))?;
@@ -1979,7 +1907,6 @@ mod tests {
             )
             .map_err(|e| format!("add reverb: {e}"))?;
 
-        // 将 PreAmp 槽 0 (Overdrive) 拖拽到 PostAmpLoop 槽 2 (SpringReverb) 的位置
         bridge
             .apply_ui_action(&mut project, AmpStudioAction::BeginPedalDrag(0))
             .map_err(|e| format!("begin drag: {e}"))?;
@@ -2053,7 +1980,6 @@ mod tests {
             ));
         }
 
-        // 热切换后立即跑一帧音频，确保无 NaN/Inf 且有正常能量输出
         let (in_l, in_r) = make_guitar_test_signal(256, 48_000.0);
         let mut out_l = vec![0.0_f32; 256];
         let mut out_r = vec![0.0_f32; 256];
@@ -2098,7 +2024,6 @@ mod tests {
             return Err("ui state did not reflect custom IR name".to_string());
         }
 
-        // 通过 UI Action 清除自定义 IR，回退至程序化双麦合成
         bridge
             .apply_ui_action(&mut project, AmpStudioAction::ClearCustomImpulse)
             .map_err(|e| format!("clear custom ir: {e}"))?;
@@ -2288,7 +2213,6 @@ mod tests {
             return Err("disabled rig should pass dry signal bit-identically".to_string());
         }
 
-        // 重新启用 Rig，同时旁通 Amp 与 Cab，验证 100% 干通
         bridge
             .apply_core_command(
                 &mut project,
