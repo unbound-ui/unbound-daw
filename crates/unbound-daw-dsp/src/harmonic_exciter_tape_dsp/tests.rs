@@ -42,7 +42,7 @@ fn assert_chinese_error(err: TapeExciterError) {
 }
 
 #[test]
-fn odd_mode_generates_strong_odd_harmonics_and_minimal_even() {
+fn odd_mode_generates_strong_odd_harmonics_and_minimal_even() -> Result<(), TapeExciterError> {
     let sample_rate_hz = 48_000.0;
     let freq_hz = 1_000.0;
     let cfg = TapeExciterConfig {
@@ -55,9 +55,7 @@ fn odd_mode_generates_strong_odd_harmonics_and_minimal_even() {
         output_gain_db: 0.0,
         mix: 1.0,
     };
-    let Ok(mut dsp) = TapeExciterDsp::new(cfg) else {
-        panic!("预期配置有效");
-    };
+    let mut dsp = TapeExciterDsp::new(cfg)?;
 
     let mut out = [0.0_f32; 4096];
     for (i, slot) in out.iter_mut().enumerate() {
@@ -73,10 +71,11 @@ fn odd_mode_generates_strong_odd_harmonics_and_minimal_even() {
         h3 > h2 * 10.0,
         "奇次模式三次谐波应远大于二次谐波：h3={h3}, h2={h2}"
     );
+    Ok(())
 }
 
 #[test]
-fn even_mode_generates_strong_second_harmonic() {
+fn even_mode_generates_strong_second_harmonic() -> Result<(), TapeExciterError> {
     let sample_rate_hz = 48_000.0;
     let freq_hz = 1_000.0;
     let cfg = TapeExciterConfig {
@@ -89,9 +88,7 @@ fn even_mode_generates_strong_second_harmonic() {
         output_gain_db: 0.0,
         mix: 1.0,
     };
-    let Ok(mut dsp) = TapeExciterDsp::new(cfg) else {
-        panic!("预期配置有效");
-    };
+    let mut dsp = TapeExciterDsp::new(cfg)?;
 
     let mut out = [0.0_f32; 4096];
     for (i, slot) in out.iter_mut().enumerate() {
@@ -102,10 +99,11 @@ fn even_mode_generates_strong_second_harmonic() {
     let h2 = harmonic_magnitude(analysis, freq_hz * 2.0, sample_rate_hz);
 
     assert!(h2 > 0.02, "偶次模式应产生显著二次谐波，实际 h2={h2}");
+    Ok(())
 }
 
 #[test]
-fn dc_blocker_removes_constant_offset_on_even_mode() {
+fn dc_blocker_removes_constant_offset_on_even_mode() -> Result<(), TapeExciterError> {
     let cfg = TapeExciterConfig {
         sample_rate_hz: 48_000.0,
         mode: HarmonicMode::Even,
@@ -116,9 +114,7 @@ fn dc_blocker_removes_constant_offset_on_even_mode() {
         output_gain_db: 0.0,
         mix: 1.0,
     };
-    let Ok(mut dsp) = TapeExciterDsp::new(cfg) else {
-        panic!("预期配置有效");
-    };
+    let mut dsp = TapeExciterDsp::new(cfg)?;
 
     let mut last = 0.0_f32;
     for _ in 0..8000 {
@@ -128,6 +124,7 @@ fn dc_blocker_removes_constant_offset_on_even_mode() {
         last.abs() < 0.01,
         "输出端直流阻隔应在稳态消除直流偏置，实际 last={last}"
     );
+    Ok(())
 }
 
 #[test]
@@ -144,7 +141,7 @@ fn soft_clip_approx_is_bounded_and_odd_symmetric() {
 }
 
 #[test]
-fn dry_wet_mix_and_output_gain_behave_as_expected() {
+fn dry_wet_mix_and_output_gain_behave_as_expected() -> Result<(), TapeExciterError> {
     let cfg_dry = TapeExciterConfig {
         sample_rate_hz: 48_000.0,
         mode: HarmonicMode::Odd,
@@ -155,9 +152,7 @@ fn dry_wet_mix_and_output_gain_behave_as_expected() {
         output_gain_db: 6.0,
         mix: 0.0,
     };
-    let Ok(mut dry_dsp) = TapeExciterDsp::new(cfg_dry) else {
-        panic!("预期干声配置有效");
-    };
+    let mut dry_dsp = TapeExciterDsp::new(cfg_dry)?;
     assert!((dry_dsp.process_sample(0.37) - 0.37).abs() < 1.0e-6);
 
     let cfg_gain = TapeExciterConfig {
@@ -168,26 +163,23 @@ fn dry_wet_mix_and_output_gain_behave_as_expected() {
         harmonic_amount: 0.0,
         ..cfg_dry
     };
-    let Ok(mut gain_dsp) = TapeExciterDsp::new(cfg_gain) else {
-        panic!("预期增益配置有效");
-    };
+    let mut gain_dsp = TapeExciterDsp::new(cfg_gain)?;
     let out = gain_dsp.process_sample(0.2);
     assert!(
         out > 0.35 && out < 0.45,
         "约 +6dB 补偿增益应放大信号约两倍，实际 out={out}"
     );
+    Ok(())
 }
 
 #[test]
-fn nan_inf_and_denormal_inputs_are_sanitized() {
+fn nan_inf_and_denormal_inputs_are_sanitized() -> Result<(), TapeExciterError> {
     assert_eq!(sanitize_sample(f32::NAN), 0.0);
     assert_eq!(sanitize_sample(f32::INFINITY), 0.0);
     assert_eq!(sanitize_sample(f32::NEG_INFINITY), 0.0);
     assert_eq!(sanitize_sample(DENORMAL_FLUSH_THRESHOLD * 0.1), 0.0);
 
-    let Ok(mut dsp) = TapeExciterDsp::new(TapeExciterConfig::default()) else {
-        panic!("预期默认配置有效");
-    };
+    let mut dsp = TapeExciterDsp::new(TapeExciterConfig::default())?;
     for &bad in &[
         f32::NAN,
         f32::INFINITY,
@@ -204,10 +196,11 @@ fn nan_inf_and_denormal_inputs_are_sanitized() {
     }
     let recovery = dsp.process_sample(0.25);
     assert!(recovery.is_finite() && recovery.abs() > 0.0);
+    Ok(())
 }
 
 #[test]
-fn error_messages_are_100_percent_simplified_chinese() {
+fn error_messages_are_100_percent_simplified_chinese() -> Result<(), TapeExciterError> {
     let base = TapeExciterConfig::default();
     let invalid_cases = [
         TapeExciterConfig {
@@ -238,38 +231,36 @@ fn error_messages_are_100_percent_simplified_chinese() {
     ];
 
     for cfg in invalid_cases {
-        let Err(err) = TapeExciterDsp::new(cfg) else {
-            panic!("预期无效配置返回错误：{cfg:?}");
-        };
-        assert_chinese_error(err);
+        let res = TapeExciterDsp::new(cfg);
+        assert!(res.is_err(), "预期无效配置返回错误：{cfg:?}");
+        if let Err(err) = res {
+            assert_chinese_error(err);
+        }
     }
 
-    let Ok(mut mono) = TapeExciterDsp::new(base) else {
-        panic!("预期默认配置有效");
-    };
+    let mut mono = TapeExciterDsp::new(base)?;
     let mut out = [0.0_f32; 2];
-    let Err(buf_err) = mono.process_block(&[0.1_f32; 4], &mut out) else {
-        panic!("预期缓冲区长度不一致返回错误");
-    };
-    assert_chinese_error(buf_err);
+    let buf_res = mono.process_block(&[0.1_f32; 4], &mut out);
+    assert!(buf_res.is_err(), "预期缓冲区长度不一致返回错误");
+    if let Err(buf_err) = buf_res {
+        assert_chinese_error(buf_err);
+    }
 
-    let Ok(mut stereo) = StereoTapeExciterDsp::new(base) else {
-        panic!("预期立体声默认配置有效");
-    };
+    let mut stereo = StereoTapeExciterDsp::new(base)?;
     let mut left = [0.1_f32; 4];
     let mut right = [0.1_f32; 3];
-    let Err(stereo_err) = stereo.process_stereo_in_place(&mut left, &mut right) else {
-        panic!("预期立体声声道长度不一致返回错误");
-    };
-    assert_chinese_error(stereo_err);
+    let stereo_res = stereo.process_stereo_in_place(&mut left, &mut right);
+    assert!(stereo_res.is_err(), "预期立体声声道长度不一致返回错误");
+    if let Err(stereo_err) = stereo_res {
+        assert_chinese_error(stereo_err);
+    }
+    Ok(())
 }
 
 #[test]
-fn stereo_processor_and_reset_work_identically_per_channel() {
+fn stereo_processor_and_reset_work_identically_per_channel() -> Result<(), TapeExciterError> {
     let cfg = TapeExciterConfig::default();
-    let Ok(mut stereo) = StereoTapeExciterDsp::new(cfg) else {
-        panic!("预期立体声配置有效");
-    };
+    let mut stereo = StereoTapeExciterDsp::new(cfg)?;
     let (l1, r1) = stereo.process_frame(0.3, 0.3);
     assert!((l1 - r1).abs() < 1.0e-7, "对称输入应得到对称输出");
 
@@ -280,4 +271,5 @@ fn stereo_processor_and_reset_work_identically_per_channel() {
     stereo.reset();
     let (l2, r2) = stereo.process_frame(0.3, 0.3);
     assert!((l2 - l1).abs() < 1.0e-7 && (r2 - r1).abs() < 1.0e-7);
+    Ok(())
 }
