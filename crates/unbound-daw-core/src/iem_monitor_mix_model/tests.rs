@@ -163,7 +163,7 @@ fn validate_checks_gain_db_and_pan_boundaries() {
 }
 
 #[test]
-fn apply_split_mono_preset_routes_click_left_and_backing_right() {
+fn apply_split_mono_preset_routes_click_left_and_backing_right() -> Result<(), String> {
     let mut bus = make_bus("drummer");
     bus.sends
         .insert(1, make_send(1, IemSourceKind::ClickTrack, 0.0, 0.4));
@@ -184,9 +184,8 @@ fn apply_split_mono_preset_routes_click_left_and_backing_right() {
     matrix.buses.insert(String::from("drummer"), bus);
 
     assert!(matrix.apply_split_mono_preset("drummer").is_ok());
-    let updated = match matrix.bus("drummer") {
-        Some(value) => value,
-        None => panic!("bus drummer should exist"),
+    let Some(updated) = matrix.bus("drummer") else {
+        return Err(String::from("总线 drummer 应已存在"));
     };
     assert!(!updated.stereo_mode);
     assert!(updated.click_to_left_split);
@@ -198,18 +197,18 @@ fn apply_split_mono_preset_routes_click_left_and_backing_right() {
     assert_eq!(updated.sends.get(&6).map(|s| s.pan), Some(1.0));
     assert_eq!(updated.sends.get(&7).map(|s| s.pan), Some(1.0));
     assert!(matrix.validate().is_ok());
+    Ok(())
 }
 
 #[test]
-fn apply_split_mono_preset_creates_default_bus_and_enforces_limit() {
+fn apply_split_mono_preset_creates_default_bus_and_enforces_limit() -> Result<(), String> {
     let mut matrix = IemMonitorMatrix::default();
     assert!(matrix.bus("keys").is_none());
     assert!(matrix.apply_split_mono_preset("keys").is_ok());
     assert!(matrix.validate().is_ok());
 
-    let keys = match matrix.bus("keys") {
-        Some(value) => value,
-        None => panic!("bus keys should be created"),
+    let Some(keys) = matrix.bus("keys") else {
+        return Err(String::from("总线 keys 应已创建"));
     };
     assert!(!keys.stereo_mode);
     assert!(keys.click_to_left_split);
@@ -226,6 +225,7 @@ fn apply_split_mono_preset_creates_default_bus_and_enforces_limit() {
         matrix.apply_split_mono_preset("overflow"),
         Err(IemMatrixError::MaxBusLimitExceeded)
     );
+    Ok(())
 }
 
 #[test]
@@ -241,21 +241,18 @@ fn validate_rejects_mismatched_bus_key_as_duplicate_id() {
 }
 
 #[test]
-fn monitor_matrix_json_roundtrip_preserves_state() {
+fn monitor_matrix_json_roundtrip_preserves_state() -> Result<(), String> {
     let mut matrix = IemMonitorMatrix {
         preset_id: String::from("live-tour-v1"),
         buses: BTreeMap::new(),
     };
     assert!(matrix.apply_split_mono_preset("drummer").is_ok());
 
-    let encoded = match serde_json::to_string_pretty(&matrix) {
-        Ok(value) => value,
-        Err(err) => panic!("serialize failed: {err}"),
-    };
-    let decoded: IemMonitorMatrix = match serde_json::from_str(&encoded) {
-        Ok(value) => value,
-        Err(err) => panic!("deserialize failed: {err}"),
-    };
+    let encoded =
+        serde_json::to_string_pretty(&matrix).map_err(|err| format!("序列化失败: {err}"))?;
+    let decoded: IemMonitorMatrix =
+        serde_json::from_str(&encoded).map_err(|err| format!("反序列化失败: {err}"))?;
     assert_eq!(decoded, matrix);
     assert!(decoded.validate().is_ok());
+    Ok(())
 }
