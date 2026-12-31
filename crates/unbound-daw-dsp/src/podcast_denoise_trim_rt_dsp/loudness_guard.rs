@@ -16,7 +16,7 @@ pub struct KWeightingBiquad {
 impl KWeightingBiquad {
     pub fn high_shelf(sample_rate_hz: f32) -> Self {
         let sr = sanitize_sample_rate(sample_rate_hz) as f64;
-        let f0 = 1681.974_450_955_533_f64;
+        let f0 = 1_681.974_450_955_533_f64;
         let q = 0.707_175_236_955_419_6_f64;
         let gain_db = 3.999_843_853_973_347_f64;
         let a = 10.0_f64.powf(gain_db / 40.0);

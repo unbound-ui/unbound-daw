@@ -48,6 +48,7 @@ pub mod port;
 pub mod project_archive;
 pub mod project_bundle;
 pub mod project_health_heatmap_bridge;
+pub mod recording_take_bridge;
 pub mod session_studio_bridge;
 pub mod smf_autosave;
 pub mod sound_library_studio_bridge;

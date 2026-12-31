@@ -706,6 +706,7 @@ impl RecordingTakeBridge {
             .unwrap_or_else(|| comp_slot_label_zh(self.comping.playlists.len() + 1));
         self.comping
             .create_alternative(playlist_id, resolved_label, clone_active)?;
+        self.comping.switch_alternative(playlist_id)?;
         self.recompute_pool_ref_counts();
         Ok(playlist_id)
     }

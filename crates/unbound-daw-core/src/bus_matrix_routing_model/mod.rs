@@ -340,22 +340,27 @@ impl BusMatrixRoutingGraph {
             .ok_or(BusMatrixError::EdgeNotFound { edge: id })
     }
 
-    pub fn set_edge_enabled(&mut self, id: RoutingEdgeId, enabled: bool) -> Result<(), BusMatrixError> {
+    pub fn set_edge_enabled(
+        &mut self,
+        id: RoutingEdgeId,
+        enabled: bool,
+    ) -> Result<(), BusMatrixError> {
         let (source, target, already_enabled) = match self.edges.get(&id) {
             Some(edge) => (edge.source, edge.target, edge.enabled),
             None => return Err(BusMatrixError::EdgeNotFound { edge: id }),
         };
-        if enabled && !already_enabled {
-            if let Some(cycle_path) = self.find_enabled_path(target, source) {
-                let mut full_path = Vec::with_capacity(cycle_path.len() + 1);
-                full_path.push(source);
-                full_path.extend(cycle_path);
-                let summary = self.format_cycle_summary(&full_path);
-                return Err(BusMatrixError::FeedbackCycleDetected {
-                    path: full_path,
-                    summary,
-                });
-            }
+        if enabled
+            && !already_enabled
+            && let Some(cycle_path) = self.find_enabled_path(target, source)
+        {
+            let mut full_path = Vec::with_capacity(cycle_path.len() + 1);
+            full_path.push(source);
+            full_path.extend(cycle_path);
+            let summary = self.format_cycle_summary(&full_path);
+            return Err(BusMatrixError::FeedbackCycleDetected {
+                path: full_path,
+                summary,
+            });
         }
         if let Some(edge) = self.edges.get_mut(&id) {
             edge.enabled = enabled;
@@ -363,7 +368,11 @@ impl BusMatrixRoutingGraph {
         Ok(())
     }
 
-    pub fn set_edge_gain_db(&mut self, id: RoutingEdgeId, gain_db: f64) -> Result<(), BusMatrixError> {
+    pub fn set_edge_gain_db(
+        &mut self,
+        id: RoutingEdgeId,
+        gain_db: f64,
+    ) -> Result<(), BusMatrixError> {
         validate_gain_db(gain_db)?;
         let edge = self
             .edges
@@ -448,10 +457,10 @@ impl BusMatrixRoutingGraph {
 
             for node_id in &current_layer {
                 order.push(*node_id);
-                let src_latency = match cumulative_latency_samples.get(node_id).copied() {
-                    Some(value) => value,
-                    None => 0,
-                };
+                let mut src_latency = 0;
+                if let Some(value) = cumulative_latency_samples.get(node_id).copied() {
+                    src_latency = value;
+                }
                 if let Some(neighbors) = adjacency.get(node_id) {
                     for next_id in neighbors {
                         let own_latency = match self.nodes.get(next_id) {
@@ -459,10 +468,10 @@ impl BusMatrixRoutingGraph {
                             None => 0,
                         };
                         let candidate = src_latency.saturating_add(own_latency);
-                        if let Some(entry) = cumulative_latency_samples.get_mut(next_id) {
-                            if candidate > *entry {
-                                *entry = candidate;
-                            }
+                        if let Some(entry) = cumulative_latency_samples.get_mut(next_id)
+                            && candidate > *entry
+                        {
+                            *entry = candidate;
                         }
                         if let Some(deg) = indegree.get_mut(next_id) {
                             *deg = deg.saturating_sub(1);
@@ -550,10 +559,10 @@ impl BusMatrixRoutingGraph {
                 required_version: BUS_MATRIX_SCHEMA_VERSION_V1,
             });
         }
-        let max_edge_id = match snapshot.edges.keys().map(|id| id.get()).max() {
-            Some(value) => value,
-            None => 0,
-        };
+        let mut max_edge_id = 0;
+        if let Some(value) = snapshot.edges.keys().map(|id| id.get()).max() {
+            max_edge_id = value;
+        }
         let next_edge_id = if snapshot.next_edge_id <= max_edge_id {
             max_edge_id
                 .checked_add(1)
@@ -583,10 +592,8 @@ impl BusMatrixRoutingGraph {
 
     pub fn to_json_pretty(&self) -> Result<String, BusMatrixError> {
         let snapshot = self.to_snapshot();
-        serde_json::to_string_pretty(&snapshot).map_err(|err| {
-            BusMatrixError::SerializationFailed {
-                detail: err.to_string(),
-            }
+        serde_json::to_string_pretty(&snapshot).map_err(|err| BusMatrixError::SerializationFailed {
+            detail: err.to_string(),
         })
     }
 

@@ -122,9 +122,7 @@ fn delay_and_sum_coherent_gain() -> Result<(), HydroSonarDspError> {
     for (ch, ch_buf) in delayed_channels.iter_mut().enumerate() {
         let delay = ch * 4;
         cfg_array.delay_samples[ch] = (n - 1 - ch) * 4;
-        for i in delay..frames {
-            ch_buf[i] = base[i - delay];
-        }
+        ch_buf[delay..frames].copy_from_slice(&base[..(frames - delay)]);
     }
     let mut proc_array = HydroPassiveSonarProcessor::new(cfg_array)?;
 
@@ -197,15 +195,9 @@ fn transient_event_counter() -> Result<(), HydroSonarDspError> {
     let mut processor = HydroPassiveSonarProcessor::new(cfg)?;
 
     let mut ch = vec![0.0_f32; 256];
-    for i in 10..20 {
-        ch[i] = 0.8;
-    }
-    for i in 80..95 {
-        ch[i] = 0.9;
-    }
-    for i in 160..170 {
-        ch[i] = -0.85;
-    }
+    ch[10..20].fill(0.8);
+    ch[80..95].fill(0.9);
+    ch[160..170].fill(-0.85);
     let inputs = [ch.as_slice(), ch.as_slice()];
     let mut out = vec![0.0_f32; 256];
     let metrics = processor.process_multichannel_block(&inputs, &mut out)?;
