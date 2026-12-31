@@ -7,7 +7,7 @@ use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::{ThemeKind, Token};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
-use crate::views::tracks::is_dark_theme;
+use crate::views::studio_theme::ssot::{DawThemeId, StudioThemeTokens};
 
 pub const MAX_FILTER_CURVE_DRAW_COMMANDS: usize = 128;
 pub const MAX_DUCKING_SCOPE_DRAW_COMMANDS: usize = 256;
@@ -35,38 +35,14 @@ pub fn build_sidechain_filter_curve_commands(
     } else {
         118.0
     };
-    let dark = is_dark_theme(theme);
+    let tokens = StudioThemeTokens::for_theme(DawThemeId::from_theme_kind(theme));
 
-    let bg = if dark {
-        Draw2dColor::Rgba([16, 20, 29, 255])
-    } else {
-        Draw2dColor::Rgba([246, 248, 252, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([46, 56, 74, 255])
-    } else {
-        Draw2dColor::Rgba([206, 214, 226, 255])
-    };
-    let grid = if dark {
-        Draw2dColor::Rgba([38, 46, 62, 255])
-    } else {
-        Draw2dColor::Rgba([220, 226, 236, 255])
-    };
-    let text_color = if dark {
-        Draw2dColor::Rgba([176, 188, 208, 255])
-    } else {
-        Draw2dColor::Rgba([76, 88, 108, 255])
-    };
-    let curve_color = if dark {
-        Draw2dColor::Rgba([56, 189, 248, 245])
-    } else {
-        Draw2dColor::Rgba([2, 132, 199, 245])
-    };
-    let cutoff_color = if dark {
-        Draw2dColor::Rgba([251, 146, 60, 240])
-    } else {
-        Draw2dColor::Rgba([220, 68, 18, 240])
-    };
+    let bg = tokens.surface.panel.to_draw2d();
+    let border = tokens.border.subtle.to_draw2d();
+    let grid = tokens.timeline.grid_beat.to_draw2d();
+    let text_color = tokens.text.secondary.to_draw2d();
+    let curve_color = tokens.accent.primary.with_alpha(245).to_draw2d();
+    let cutoff_color = tokens.status.warning.with_alpha(240).to_draw2d();
 
     let pad_l = 34.0_f32;
     let pad_r = 10.0_f32;
@@ -187,48 +163,20 @@ pub fn build_ducking_scope_commands(
     } else {
         140.0
     };
-    let dark = is_dark_theme(theme);
+    let tokens = StudioThemeTokens::for_theme(DawThemeId::from_theme_kind(theme));
 
-    let bg = if dark {
-        Draw2dColor::Rgba([16, 20, 29, 255])
-    } else {
-        Draw2dColor::Rgba([246, 248, 252, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([46, 56, 74, 255])
-    } else {
-        Draw2dColor::Rgba([206, 214, 226, 255])
-    };
-    let grid = if dark {
-        Draw2dColor::Rgba([38, 46, 62, 255])
-    } else {
-        Draw2dColor::Rgba([220, 226, 236, 255])
-    };
-    let text_color = if dark {
-        Draw2dColor::Rgba([176, 188, 208, 255])
-    } else {
-        Draw2dColor::Rgba([76, 88, 108, 255])
-    };
-    let key_color = if dark {
-        Draw2dColor::Rgba([52, 211, 153, 220])
-    } else {
-        Draw2dColor::Rgba([5, 150, 105, 220])
-    };
-    let main_color = if dark {
-        Draw2dColor::Rgba([148, 163, 184, 205])
-    } else {
-        Draw2dColor::Rgba([100, 116, 139, 205])
-    };
-    let gr_fill = if dark {
-        Draw2dColor::Rgba([249, 115, 22, 112])
-    } else {
-        Draw2dColor::Rgba([234, 88, 12, 92])
-    };
-    let gr_stroke = if dark {
-        Draw2dColor::Rgba([251, 146, 60, 245])
-    } else {
-        Draw2dColor::Rgba([220, 68, 18, 245])
-    };
+    let bg = tokens.surface.panel.to_draw2d();
+    let border = tokens.border.subtle.to_draw2d();
+    let grid = tokens.timeline.grid_beat.to_draw2d();
+    let text_color = tokens.text.secondary.to_draw2d();
+    let key_color = tokens.status.success.with_alpha(220).to_draw2d();
+    let main_color = tokens.text.disabled.with_alpha(205).to_draw2d();
+    let gr_fill = tokens
+        .status
+        .warning
+        .with_alpha(if tokens.id.is_dark() { 112 } else { 92 })
+        .to_draw2d();
+    let gr_stroke = tokens.status.warning.with_alpha(245).to_draw2d();
 
     let pad_l = 36.0_f32;
     let pad_r = 10.0_f32;
