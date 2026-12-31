@@ -53,62 +53,38 @@ fn make_marker(
     }
 }
 
-fn unwrap_cfg(cfg: Result<DetectorConfig, TransientSchedulerError>) -> DetectorConfig {
-    match cfg {
-        Ok(value) => value,
-        Err(err) => unreachable!("初始化检测器配置失败：{err}"),
-    }
+fn unwrap_cfg(cfg: Result<DetectorConfig, TransientSchedulerError>) -> Result<DetectorConfig, String> {
+    cfg.map_err(|err| format!("初始化检测器配置失败：{err}"))
 }
 
-fn unwrap_list(list: Result<WarpMarkerList, TransientSchedulerError>) -> WarpMarkerList {
-    match list {
-        Ok(value) => value,
-        Err(err) => unreachable!("初始化标记列表失败：{err}"),
-    }
+fn unwrap_list(list: Result<WarpMarkerList, TransientSchedulerError>) -> Result<WarpMarkerList, String> {
+    list.map_err(|err| format!("初始化标记列表失败：{err}"))
 }
 
-fn unwrap_history(history: Result<WarpHistory, TransientSchedulerError>) -> WarpHistory {
-    match history {
-        Ok(value) => value,
-        Err(err) => unreachable!("初始化历史栈失败：{err}"),
-    }
+fn unwrap_history(history: Result<WarpHistory, TransientSchedulerError>) -> Result<WarpHistory, String> {
+    history.map_err(|err| format!("初始化历史栈失败：{err}"))
 }
 
-fn unwrap_map(map: Result<TrackAlignmentMap, TransientSchedulerError>) -> TrackAlignmentMap {
-    match map {
-        Ok(value) => value,
-        Err(err) => unreachable!("构建多轨对齐映射失败：{err}"),
-    }
+fn unwrap_map(map: Result<TrackAlignmentMap, TransientSchedulerError>) -> Result<TrackAlignmentMap, String> {
+    map.map_err(|err| format!("构建多轨对齐映射失败：{err}"))
 }
 
 fn unwrap_anchors(
     res: Result<Vec<TransientAnchor>, TransientSchedulerError>,
-) -> Vec<TransientAnchor> {
-    match res {
-        Ok(value) => value,
-        Err(err) => unreachable!("瞬态锚点检测失败：{err}"),
-    }
+) -> Result<Vec<TransientAnchor>, String> {
+    res.map_err(|err| format!("瞬态锚点检测失败：{err}"))
 }
 
-fn unwrap_series(res: Result<Vec<f64>, TransientSchedulerError>) -> Vec<f64> {
-    match res {
-        Ok(value) => value,
-        Err(err) => unreachable!("特征序列计算失败：{err}"),
-    }
+fn unwrap_series(res: Result<Vec<f64>, TransientSchedulerError>) -> Result<Vec<f64>, String> {
+    res.map_err(|err| format!("特征序列计算失败：{err}"))
 }
 
-fn unwrap_frame(res: Result<u64, TransientSchedulerError>) -> u64 {
-    match res {
-        Ok(value) => value,
-        Err(err) => unreachable!("帧位置映射失败：{err}"),
-    }
+fn unwrap_frame(res: Result<u64, TransientSchedulerError>) -> Result<u64, String> {
+    res.map_err(|err| format!("帧位置映射失败：{err}"))
 }
 
-fn unwrap_json(res: Result<String, TransientSchedulerError>) -> String {
-    match res {
-        Ok(value) => value,
-        Err(err) => unreachable!("序列化失败：{err}"),
-    }
+fn unwrap_json(res: Result<String, TransientSchedulerError>) -> Result<String, String> {
+    res.map_err(|err| format!("序列化失败：{err}"))
 }
 
 fn fnv1a_64(bytes: &[u8]) -> u64 {
@@ -138,16 +114,13 @@ fn impulse_signal(total_len: usize, peaks: &[usize]) -> Vec<f32> {
     signal
 }
 
-fn alignment_digest(map: &TrackAlignmentMap) -> (u64, String) {
-    let json = match serde_json::to_string(map) {
-        Ok(text) => text,
-        Err(err) => unreachable!("对齐映射序列化失败：{err}"),
-    };
-    (fnv1a_64(json.as_bytes()), json)
+fn alignment_digest(map: &TrackAlignmentMap) -> Result<(u64, String), String> {
+    let json = serde_json::to_string(map).map_err(|err| format!("对齐映射序列化失败：{err}"))?;
+    Ok((fnv1a_64(json.as_bytes()), json))
 }
 
 #[test]
-fn transient_detection_boundary_checks() {
+fn transient_detection_boundary_checks() -> Result<(), String> {
     let min_cfg = unwrap_cfg(DetectorConfig::new(
         48_000,
         MIN_WINDOW_SIZE,
@@ -158,7 +131,7 @@ fn transient_detection_boundary_checks() {
         0.0,
         0,
         DetectionMethod::EnergyEnvelope,
-    ));
+    ))?;
     assert!(min_cfg.validate().is_ok());
 
     let max_cfg = unwrap_cfg(DetectorConfig::new(
@@ -171,7 +144,7 @@ fn transient_detection_boundary_checks() {
         1.0,
         1024,
         DetectionMethod::SpectralFlux,
-    ));
+    ))?;
     assert!(max_cfg.validate().is_ok());
 
     assert_eq!(
@@ -362,14 +335,14 @@ fn transient_detection_boundary_checks() {
     );
 
     let exact_silence = vec![0.0_f32; 32];
-    assert_eq!(unwrap_series(compute_energy_envelope(&exact_silence, 32, 16)), vec![0.0]);
-    assert_eq!(unwrap_series(compute_spectral_flux(&exact_silence, 32, 16)), vec![0.0]);
+    assert_eq!(unwrap_series(compute_energy_envelope(&exact_silence, 32, 16))?, vec![0.0]);
+    assert_eq!(unwrap_series(compute_spectral_flux(&exact_silence, 32, 16))?, vec![0.0]);
 
     let exact_impulse = impulse_signal(32, &[8]);
-    let energy_one = unwrap_series(compute_energy_envelope(&exact_impulse, 32, 32));
+    let energy_one = unwrap_series(compute_energy_envelope(&exact_impulse, 32, 32))?;
     assert_eq!(energy_one.len(), 1);
     assert!((energy_one[0] - 1.0).abs() < 1e-12);
-    let flux_one = unwrap_series(compute_spectral_flux(&exact_impulse, 32, 32));
+    let flux_one = unwrap_series(compute_spectral_flux(&exact_impulse, 32, 32))?;
     assert_eq!(flux_one, vec![0.0]);
 
     let signal = impulse_signal(512, &[96, 320]);
@@ -388,8 +361,8 @@ fn transient_detection_boundary_checks() {
             0.5,
             80,
             method,
-        ));
-        let anchors = unwrap_anchors(detect_transient_anchors(&signal, &cfg, 700));
+        ))?;
+        let anchors = unwrap_anchors(detect_transient_anchors(&signal, &cfg, 700))?;
         assert!(
             anchors.len() >= 2,
             "检测方法 {method:?} 至少应检出两个脉冲瞬态"
@@ -409,6 +382,7 @@ fn transient_detection_boundary_checks() {
             assert!((0.0..=1.0).contains(&anchor.combined_confidence));
         }
     }
+    Ok(())
 }
 
 #[test]
@@ -482,7 +456,7 @@ fn deduplication_and_lock_priority_suite() {
 }
 
 #[test]
-fn locked_anchor_multitrack_alignment_suite() {
+fn locked_anchor_multitrack_alignment_suite() -> Result<(), String> {
     let leader = TrackAnchorSet {
         track_id: 1,
         clip_id: 100,
@@ -578,11 +552,10 @@ fn locked_anchor_multitrack_alignment_suite() {
         1.5,
         80,
         AlignmentMode::SnapToLeader,
-    ));
-    let snap_pairs: &[AlignedAnchorPair] = match snap_map.pairs_for_track(2) {
-        Some(pairs) => pairs,
-        None => unreachable!("应存在轨道 2 的对齐配对"),
-    };
+    ))?;
+    let snap_pairs: &[AlignedAnchorPair] = snap_map
+        .pairs_for_track(2)
+        .ok_or_else(|| "应存在轨道 2 的对齐配对".to_owned())?;
     assert_eq!(snap_pairs.len(), 2);
     assert_eq!(snap_pairs[0].target_frame, 1500);
     assert_eq!(snap_pairs[0].drift_frames, 40);
@@ -595,11 +568,10 @@ fn locked_anchor_multitrack_alignment_suite() {
         1.5,
         80,
         AlignmentMode::Proportional,
-    ));
-    let prop_pairs = match prop_map.pairs_for_track(2) {
-        Some(pairs) => pairs,
-        None => unreachable!("应存在比例对齐配对"),
-    };
+    ))?;
+    let prop_pairs = prop_map
+        .pairs_for_track(2)
+        .ok_or_else(|| "应存在比例对齐配对".to_owned())?;
     assert_eq!(prop_pairs.len(), 2);
     assert_eq!(prop_pairs[0].target_frame, 1530);
     assert_eq!(prop_pairs[1].target_frame, 2940);
@@ -610,23 +582,23 @@ fn locked_anchor_multitrack_alignment_suite() {
         1.5,
         80,
         AlignmentMode::NearestWithinTolerance,
-    ));
+    ))?;
     assert_eq!(nearest_map.pairs_for_track(2), Some(snap_pairs));
 
-    assert_eq!(unwrap_frame(snap_map.map_source_to_target_frame(2, 0)), 0);
-    assert_eq!(unwrap_frame(snap_map.map_source_to_target_frame(2, 1040)), 1500);
-    assert_eq!(unwrap_frame(snap_map.map_source_to_target_frame(2, 1500)), 2220);
-    assert_eq!(unwrap_frame(snap_map.map_source_to_target_frame(2, 1960)), 2940);
-    assert_eq!(unwrap_frame(snap_map.map_source_to_target_frame(2, 2160)), 3240);
+    assert_eq!(unwrap_frame(snap_map.map_source_to_target_frame(2, 0))?, 0);
+    assert_eq!(unwrap_frame(snap_map.map_source_to_target_frame(2, 1040))?, 1500);
+    assert_eq!(unwrap_frame(snap_map.map_source_to_target_frame(2, 1500))?, 2220);
+    assert_eq!(unwrap_frame(snap_map.map_source_to_target_frame(2, 1960))?, 2940);
+    assert_eq!(unwrap_frame(snap_map.map_source_to_target_frame(2, 2160))?, 3240);
 
-    assert_eq!(unwrap_frame(snap_map.map_target_to_source_frame(2, 0)), 0);
-    assert_eq!(unwrap_frame(snap_map.map_target_to_source_frame(2, 1500)), 1040);
-    assert_eq!(unwrap_frame(snap_map.map_target_to_source_frame(2, 2220)), 1500);
-    assert_eq!(unwrap_frame(snap_map.map_target_to_source_frame(2, 2940)), 1960);
-    assert_eq!(unwrap_frame(snap_map.map_target_to_source_frame(2, 3240)), 2160);
+    assert_eq!(unwrap_frame(snap_map.map_target_to_source_frame(2, 0))?, 0);
+    assert_eq!(unwrap_frame(snap_map.map_target_to_source_frame(2, 1500))?, 1040);
+    assert_eq!(unwrap_frame(snap_map.map_target_to_source_frame(2, 2220))?, 1500);
+    assert_eq!(unwrap_frame(snap_map.map_target_to_source_frame(2, 2940))?, 1960);
+    assert_eq!(unwrap_frame(snap_map.map_target_to_source_frame(2, 3240))?, 2160);
 
-    assert_eq!(unwrap_frame(snap_map.map_source_to_target_frame(3, 1000)), 1500);
-    assert_eq!(unwrap_frame(snap_map.map_target_to_source_frame(3, 1500)), 1000);
+    assert_eq!(unwrap_frame(snap_map.map_source_to_target_frame(3, 1000))?, 1500);
+    assert_eq!(unwrap_frame(snap_map.map_target_to_source_frame(3, 1500))?, 1000);
     assert_eq!(
         snap_map.map_source_to_target_frame(88, 100),
         Err(TransientSchedulerError::TrackMappingNotFound { track_id: 88 })
@@ -671,13 +643,14 @@ fn locked_anchor_multitrack_alignment_suite() {
         2.0,
         0,
         AlignmentMode::SnapToLeader,
-    ));
-    assert_eq!(unwrap_frame(zero_tol_snap.map_source_to_target_frame(2, 0)), 0);
-    assert_eq!(unwrap_frame(zero_tol_snap.map_target_to_source_frame(2, 0)), 0);
+    ))?;
+    assert_eq!(unwrap_frame(zero_tol_snap.map_source_to_target_frame(2, 0))?, 0);
+    assert_eq!(unwrap_frame(zero_tol_snap.map_target_to_source_frame(2, 0))?, 0);
+    Ok(())
 }
 
 #[test]
-fn warp_locking_and_atomic_history_suite() {
+fn warp_locking_and_atomic_history_suite() -> Result<(), String> {
     let anchors = vec![
         make_anchor(1, 500, 48_000, 0.9, 0.9, 0.9, DetectionMethod::Hybrid, false),
         make_anchor(2, 520, 48_000, 0.6, 0.6, 0.6, DetectionMethod::Hybrid, false),
@@ -687,7 +660,7 @@ fn warp_locking_and_atomic_history_suite() {
         make_marker(102, 520, 520, Some(1), false, true, "联动标记"),
         make_marker(103, 900, 900, None, false, false, "手动标记"),
     ];
-    let mut state = unwrap_list(WarpMarkerList::new(10, 48_000, anchors, markers));
+    let mut state = unwrap_list(WarpMarkerList::new(10, 48_000, anchors, markers))?;
 
     assert!(state.lock_anchor(TransientAnchorId::new(1)).is_ok());
     assert!(state.anchors[0].locked);
@@ -707,7 +680,7 @@ fn warp_locking_and_atomic_history_suite() {
         WarpHistory::new(0),
         Err(TransientSchedulerError::InvalidHistoryDepth { max_depth: 0 })
     );
-    let mut history = unwrap_history(WarpHistory::new(3));
+    let mut history = unwrap_history(WarpHistory::new(3))?;
     assert_eq!(DEFAULT_MAX_HISTORY_DEPTH, 256);
     assert_eq!(history.undo(&mut state), Ok(None));
     assert_eq!(history.redo(&mut state), Ok(None));
@@ -823,10 +796,11 @@ fn warp_locking_and_atomic_history_suite() {
     history.clear();
     assert_eq!(history.undo_len(), 0);
     assert_eq!(history.redo_len(), 0);
+    Ok(())
 }
 
 #[test]
-fn deterministic_digest_and_json_roundtrip_suite() {
+fn deterministic_digest_and_json_roundtrip_suite() -> Result<(), String> {
     let leader_a = TrackAnchorSet {
         track_id: 1,
         clip_id: 10,
@@ -880,16 +854,16 @@ fn deterministic_digest_and_json_roundtrip_suite() {
         1.25,
         64,
         AlignmentMode::SnapToLeader,
-    ));
+    ))?;
     let map_two = unwrap_map(build_multitrack_alignment_map(
         &[leader_b.clone(), follower_b.clone(), side_track.clone()],
         1,
         1.25,
         64,
         AlignmentMode::SnapToLeader,
-    ));
-    let (digest_one, json_one) = alignment_digest(&map_one);
-    let (digest_two, json_two) = alignment_digest(&map_two);
+    ))?;
+    let (digest_one, json_one) = alignment_digest(&map_one)?;
+    let (digest_two, json_two) = alignment_digest(&map_two)?;
     assert_eq!(digest_one, digest_two);
     assert_eq!(json_one, json_two);
 
@@ -899,8 +873,8 @@ fn deterministic_digest_and_json_roundtrip_suite() {
         1.25,
         64,
         AlignmentMode::Proportional,
-    ));
-    let (digest_prop, _) = alignment_digest(&prop_map);
+    ))?;
+    let (digest_prop, _) = alignment_digest(&prop_map)?;
     assert_ne!(digest_one, digest_prop);
 
     let list = unwrap_list(WarpMarkerList::new(
@@ -925,9 +899,9 @@ fn deterministic_digest_and_json_roundtrip_suite() {
             true,
             "锁定瞬态点",
         )],
-    ));
-    let encoded = unwrap_json(list.to_json_string());
-    let decoded = unwrap_list(WarpMarkerList::from_json_str(&encoded));
+    ))?;
+    let encoded = unwrap_json(list.to_json_string())?;
+    let decoded = unwrap_list(WarpMarkerList::from_json_str(&encoded))?;
     assert_eq!(decoded, list);
 
     let mut wrong_schema = list.clone();
@@ -960,6 +934,7 @@ fn deterministic_digest_and_json_roundtrip_suite() {
         bad_anchor.validate(),
         Err(TransientSchedulerError::InvalidConfidence { .. })
     ));
+    Ok(())
 }
 
 #[test]
