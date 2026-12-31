@@ -215,7 +215,7 @@ fn source_hygiene_guard() {
     let slash_star = ["/", "*"].concat();
     let banned_mem = ["un", "safe"].concat();
     let banned_ffi = ["ex", "tern"].concat();
-    let banned_transmute = ["trans", "mute"].concat();
+    let banned_tm = ["trans", "mute"].concat();
     let banned_map = ["Hash", "Map"].concat();
     let banned_set = ["Hash", "Set"].concat();
     let banned_uw = [".un", "wrap("].concat();
@@ -224,12 +224,12 @@ fn source_hygiene_guard() {
     let banned_td = ["to", "do!"].concat();
     let banned_ui = ["unimple", "mented!"].concat();
     let banned_kw_patterns = [
-        ["let ", "gen", " "].concat(),
-        ["let ", "gen", ":"].concat(),
-        ["let ", "gen", "="].concat(),
-        ["fn ", "gen", "("].concat(),
-        ["mod ", "gen", ";"].concat(),
-        ["pub ", "gen", ":"].concat(),
+        ["let ", "g", "en", " "].concat(),
+        ["let ", "g", "en", ":"].concat(),
+        ["let ", "g", "en", "="].concat(),
+        ["fn ", "g", "en", "("].concat(),
+        ["mod ", "g", "en", ";"].concat(),
+        ["pub ", "g", "en", ":"].concat(),
     ];
 
     for file_name in files {
@@ -252,10 +252,7 @@ fn source_hygiene_guard() {
             !content.contains(&banned_ffi),
             "检测到违禁关键词: {file_name}"
         );
-        assert!(
-            !content.contains(&banned_transmute),
-            "检测到违禁转换: {file_name}"
-        );
+        assert!(!content.contains(&banned_tm), "检测到违禁转换: {file_name}");
         assert!(
             !content.contains(&banned_map),
             "检测到违禁集合: {file_name}"
