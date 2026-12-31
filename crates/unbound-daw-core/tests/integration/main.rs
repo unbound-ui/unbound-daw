@@ -1,4 +1,5 @@
 mod bus;
+mod cert_128track_replay_suite;
 mod e3_wave0_contracts;
 mod e4_smf_autosave;
 mod e4_wave0_contracts;
