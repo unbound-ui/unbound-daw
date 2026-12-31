@@ -86,7 +86,10 @@ impl DspCurvePalette {
         label: DARK_LABEL.to_draw2d(),
         gr_label: DARK_GR_LABEL.to_draw2d(),
         composite: DARK_COMPOSITE.to_draw2d(),
-        spectrum_fill: MIDNIGHT_STUDIO_PALETTE.timeline.loop_region_fill.to_draw2d(),
+        spectrum_fill: MIDNIGHT_STUDIO_PALETTE
+            .timeline
+            .loop_region_fill
+            .to_draw2d(),
         spectrum_stroke: DARK_SPECTRUM_STROKE.to_draw2d(),
         disabled_band: DISABLED_BAND.to_draw2d(),
         band_label_on_accent: BAND_LABEL_ON_ACCENT.to_draw2d(),
@@ -97,7 +100,11 @@ impl DspCurvePalette {
         handle_stroke_soft: HANDLE_STROKE_SOFT.to_draw2d(),
         handle_stroke: HANDLE_STROKE_STRONG.to_draw2d(),
         input_trace: DARK_INPUT_TRACE.to_draw2d(),
-        output_trace: MIDNIGHT_STUDIO_PALETTE.accent.primary.with_alpha(235).to_draw2d(),
+        output_trace: MIDNIGHT_STUDIO_PALETTE
+            .accent
+            .primary
+            .with_alpha(235)
+            .to_draw2d(),
         gr_fill: DARK_GR_FILL.to_draw2d(),
         gr_stroke: DARK_ACCENT_ORANGE.with_alpha(245).to_draw2d(),
     };
