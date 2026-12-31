@@ -1,6 +1,6 @@
-mod serialize;
-mod solver;
-mod types;
+pub mod serialize;
+pub mod solver;
+pub mod types;
 
 #[cfg(test)]
 mod tests;

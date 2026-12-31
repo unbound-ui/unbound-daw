@@ -1,35 +1,43 @@
-use std::collections::{BTreeMap, BTreeSet};
-
 use crate::rf_spectrum_coord_model::serialize::compute_plan_checksum;
 use crate::rf_spectrum_coord_model::types::{
-    AssignedCarrier, CoordinationRequest, FrequencyBandKhz, ImdCollision, ImdOrder, RF_STEP_KHZ,
-    RegulatoryRegion, RfDeviceClass, RfSpectrumError, RfSpectrumPlan, SpectrumScanPoint,
-    TvExclusionRange,
+    AssignedCarrier, CoordinationRequest, FrequencyBandKhz, ImdCollision, ImdOrder,
+    RF_SPECTRUM_SCHEMA_VERSION, RF_STEP_KHZ, RegulatoryRegion, RfDeviceClass, RfSpectrumError,
+    RfSpectrumPlan, SpectrumScanPoint, TvExclusionRange,
 };
+use std::collections::{BTreeMap, BTreeSet};
 
-struct PlacedCarrier {
-    freq_khz: u32,
-    min_spacing_khz: u32,
-}
+const DEFAULT_NOISE_FLOOR_DBM: f32 = -105.0;
+const DEFAULT_CARRIER_SPACING_KHZ: u32 = 350;
+const DEFAULT_IMD_2TX_GUARD_KHZ: u32 = 100;
+const DEFAULT_IMD_3TX_GUARD_KHZ: u32 = 50;
 
 pub fn default_region_bands(region: RegulatoryRegion) -> BTreeMap<String, FrequencyBandKhz> {
     let mut bands = BTreeMap::new();
     match region {
         RegulatoryRegion::ChinaSrrc => {
             bands.insert(
-                "cn_uhf_470_566".to_string(),
+                "cn_uhf_470_698".to_string(),
                 FrequencyBandKhz {
-                    id: "cn_uhf_470_566".to_string(),
+                    id: "cn_uhf_470_698".to_string(),
                     start_khz: 470_000,
-                    end_khz: 566_000,
+                    end_khz: 698_000,
                     tv_channel_width_khz: 8_000,
                 },
             );
             bands.insert(
-                "cn_uhf_566_698".to_string(),
+                "cn_uhf_470_606".to_string(),
                 FrequencyBandKhz {
-                    id: "cn_uhf_566_698".to_string(),
-                    start_khz: 566_000,
+                    id: "cn_uhf_470_606".to_string(),
+                    start_khz: 470_000,
+                    end_khz: 606_000,
+                    tv_channel_width_khz: 8_000,
+                },
+            );
+            bands.insert(
+                "cn_uhf_606_698".to_string(),
+                FrequencyBandKhz {
+                    id: "cn_uhf_606_698".to_string(),
+                    start_khz: 606_000,
                     end_khz: 698_000,
                     tv_channel_width_khz: 8_000,
                 },
@@ -46,9 +54,18 @@ pub fn default_region_bands(region: RegulatoryRegion) -> BTreeMap<String, Freque
                 },
             );
             bands.insert(
-                "us_uhf_657_663".to_string(),
+                "us_guard_614_616".to_string(),
                 FrequencyBandKhz {
-                    id: "us_uhf_657_663".to_string(),
+                    id: "us_guard_614_616".to_string(),
+                    start_khz: 614_000,
+                    end_khz: 616_000,
+                    tv_channel_width_khz: 6_000,
+                },
+            );
+            bands.insert(
+                "us_duplex_657_663".to_string(),
+                FrequencyBandKhz {
+                    id: "us_duplex_657_663".to_string(),
                     start_khz: 657_000,
                     end_khz: 663_000,
                     tv_channel_width_khz: 6_000,
@@ -66,11 +83,20 @@ pub fn default_region_bands(region: RegulatoryRegion) -> BTreeMap<String, Freque
                 },
             );
             bands.insert(
-                "eu_uhf_823_832".to_string(),
+                "eu_duplex_823_832".to_string(),
                 FrequencyBandKhz {
-                    id: "eu_uhf_823_832".to_string(),
+                    id: "eu_duplex_823_832".to_string(),
                     start_khz: 823_000,
                     end_khz: 832_000,
+                    tv_channel_width_khz: 8_000,
+                },
+            );
+            bands.insert(
+                "eu_ism_863_865".to_string(),
+                FrequencyBandKhz {
+                    id: "eu_ism_863_865".to_string(),
+                    start_khz: 863_000,
+                    end_khz: 865_000,
                     tv_channel_width_khz: 8_000,
                 },
             );
@@ -81,100 +107,160 @@ pub fn default_region_bands(region: RegulatoryRegion) -> BTreeMap<String, Freque
 }
 
 pub fn occupied_tv_channels(exclusions: &[TvExclusionRange]) -> BTreeSet<u16> {
-    exclusions
-        .iter()
-        .map(|entry| entry.channel_number)
-        .collect()
+    let mut set = BTreeSet::new();
+    for item in exclusions {
+        set.insert(item.channel_number);
+    }
+    set
 }
 
-pub(crate) fn validate_plan_inputs(plan: &RfSpectrumPlan) -> Result<(), RfSpectrumError> {
-    if !plan.max_noise_threshold_dbm.is_finite() {
-        return Err(RfSpectrumError::NonFiniteScanSample);
-    }
-    for band in plan.bands.values() {
-        if band.start_khz >= band.end_khz {
-            return Err(RfSpectrumError::InvalidBandRange {
-                start_khz: band.start_khz,
-                end_khz: band.end_khz,
-            });
-        }
-    }
-    for point in &plan.scan_points {
+fn check_scan_points_finite(
+    scan_points: &[SpectrumScanPoint],
+) -> Result<Vec<SpectrumScanPoint>, RfSpectrumError> {
+    let mut sorted = Vec::with_capacity(scan_points.len());
+    for point in scan_points {
         if !point.noise_floor_dbm.is_finite() {
             return Err(RfSpectrumError::NonFiniteScanSample);
         }
+        sorted.push(point.clone());
     }
-    Ok(())
-}
-
-fn is_in_tv_exclusion(freq_khz: u32, exclusions: &[TvExclusionRange]) -> bool {
-    exclusions
-        .iter()
-        .any(|entry| freq_khz >= entry.start_khz && freq_khz <= entry.end_khz)
+    sorted.sort_by_key(|p| p.freq_khz);
+    Ok(sorted)
 }
 
 fn interpolate_noise_dbm(freq_khz: u32, sorted_scan: &[SpectrumScanPoint]) -> f32 {
-    if sorted_scan.is_empty() {
-        return -110.0;
+    let Some(first) = sorted_scan.first() else {
+        return DEFAULT_NOISE_FLOOR_DBM;
+    };
+    let Some(last) = sorted_scan.last() else {
+        return DEFAULT_NOISE_FLOOR_DBM;
+    };
+    if freq_khz <= first.freq_khz {
+        return first.noise_floor_dbm;
     }
-    if freq_khz <= sorted_scan[0].freq_khz {
-        return sorted_scan[0].noise_floor_dbm;
+    if freq_khz >= last.freq_khz {
+        return last.noise_floor_dbm;
     }
-    let last_idx = sorted_scan.len() - 1;
-    if freq_khz >= sorted_scan[last_idx].freq_khz {
-        return sorted_scan[last_idx].noise_floor_dbm;
+    let idx = sorted_scan.partition_point(|p| p.freq_khz < freq_khz);
+    if idx == 0 {
+        return first.noise_floor_dbm;
     }
-    let idx = sorted_scan.partition_point(|point| point.freq_khz < freq_khz);
-    if idx < sorted_scan.len() && sorted_scan[idx].freq_khz == freq_khz {
-        return sorted_scan[idx].noise_floor_dbm;
+    if idx >= sorted_scan.len() {
+        return last.noise_floor_dbm;
+    }
+    let right = &sorted_scan[idx];
+    if right.freq_khz == freq_khz {
+        return right.noise_floor_dbm;
     }
     let left = &sorted_scan[idx - 1];
-    let right = &sorted_scan[idx];
-    let span = right.freq_khz.saturating_sub(left.freq_khz);
-    if span == 0 {
+    let span = (right.freq_khz as f64) - (left.freq_khz as f64);
+    if span <= 0.0 {
         return left.noise_floor_dbm;
     }
-    let ratio = (freq_khz - left.freq_khz) as f32 / span as f32;
-    left.noise_floor_dbm + (right.noise_floor_dbm - left.noise_floor_dbm) * ratio
+    let t = ((freq_khz as f64) - (left.freq_khz as f64)) / span;
+    ((left.noise_floor_dbm as f64)
+        + t * ((right.noise_floor_dbm as f64) - (left.noise_floor_dbm as f64))) as f32
 }
 
-fn check_victims_for_product(
-    product: i64,
-    guard_khz: u32,
-    order: ImdOrder,
-    sources: &[String],
+fn is_in_exclusion(freq_khz: u32, exclusions: &[TvExclusionRange]) -> bool {
+    exclusions
+        .iter()
+        .any(|ex| freq_khz >= ex.start_khz && freq_khz <= ex.end_khz)
+}
+
+fn candidate_grid_for_band(
+    band: &FrequencyBandKhz,
+    max_noise_dbm: f32,
+    exclusions: &[TvExclusionRange],
+    sorted_scan: &[SpectrumScanPoint],
+) -> Vec<(u32, f32)> {
+    let aligned_start = band.start_khz.div_ceil(RF_STEP_KHZ) * RF_STEP_KHZ;
+    if aligned_start > band.end_khz {
+        return Vec::new();
+    }
+    let mut grid = Vec::new();
+    let mut freq = aligned_start;
+    while freq <= band.end_khz {
+        if !is_in_exclusion(freq, exclusions) {
+            let noise = interpolate_noise_dbm(freq, sorted_scan);
+            if noise <= max_noise_dbm {
+                grid.push((freq, noise));
+            }
+        }
+        match freq.checked_add(RF_STEP_KHZ) {
+            Some(next) => freq = next,
+            None => break,
+        }
+    }
+    grid
+}
+
+fn gcd_usize(mut a: usize, mut b: usize) -> usize {
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
+}
+
+fn coprime_stride(len: usize, attempt: usize) -> usize {
+    if len <= 1 || attempt == 0 {
+        return 1;
+    }
+    let mut step = match attempt {
+        1 => (len * 618 / 1000).max(1),
+        2 => (len * 382 / 1000).max(1),
+        3 => (len / 7).max(1),
+        _ => 1,
+    };
+    while gcd_usize(step, len) != 1 {
+        step += 1;
+        if step >= len {
+            return 1;
+        }
+    }
+    step
+}
+
+fn record_victims(
     sorted_carriers: &[&AssignedCarrier],
+    order: ImdOrder,
+    product_freq: i64,
+    guard_khz: u64,
     excluded_indices: &[usize],
+    source_ids: &[&str],
     collisions: &mut Vec<ImdCollision>,
 ) {
-    if product <= 0 || product > i64::from(u32::MAX) {
+    if product_freq <= 0 || product_freq > u32::MAX as i64 {
         return;
     }
-    let guard_i64 = i64::from(guard_khz);
-    let low = product.saturating_sub(guard_i64);
-    let start_idx = sorted_carriers.partition_point(|carrier| i64::from(carrier.freq_khz) < low);
-    let mut idx = start_idx;
-    while idx < sorted_carriers.len() {
-        let victim = sorted_carriers[idx];
-        let victim_freq = i64::from(victim.freq_khz);
-        let diff = victim_freq - product;
-        if diff > guard_i64 {
+    let low = (product_freq - guard_khz as i64).max(0) as u32;
+    let high = (product_freq + guard_khz as i64).min(u32::MAX as i64) as u32;
+    let start_idx = sorted_carriers.partition_point(|c| c.freq_khz < low);
+    let mut v_idx = start_idx;
+    while v_idx < sorted_carriers.len() {
+        let victim = sorted_carriers[v_idx];
+        if victim.freq_khz > high {
             break;
         }
-        if !excluded_indices.contains(&idx) {
-            let delta = product.abs_diff(victim_freq) as u32;
+        if !excluded_indices.contains(&v_idx) {
+            let delta = (product_freq - victim.freq_khz as i64).unsigned_abs();
             if delta <= guard_khz {
+                let mut src_vec: Vec<String> =
+                    source_ids.iter().map(|s| (*s).to_string()).collect();
+                src_vec.sort();
                 collisions.push(ImdCollision {
                     order,
-                    product_freq_khz: product as u32,
+                    product_freq_khz: product_freq as u32,
                     victim_channel_id: victim.channel_id.clone(),
                     victim_freq_khz: victim.freq_khz,
-                    source_channel_ids: sources.to_vec(),
-                    delta_khz: delta,
+                    source_channel_ids: src_vec,
+                    delta_khz: delta as u32,
                 });
             }
         }
-        idx += 1;
+        v_idx += 1;
     }
 }
 
@@ -189,181 +275,185 @@ pub fn compute_imd_products(
             .cmp(&b.freq_khz)
             .then_with(|| a.channel_id.cmp(&b.channel_id))
     });
-    let count = sorted.len();
+    let n = sorted.len();
+    let g2 = guard_2tx_khz as u64;
+    let g3 = guard_3tx_khz as u64;
     let mut collisions = Vec::new();
 
-    for i in 0..count {
-        let fi = i64::from(sorted[i].freq_khz);
-        for j in 0..count {
-            if i == j {
+    for a in 0..n {
+        let fa = sorted[a].freq_khz as i64;
+        for b in 0..n {
+            if a == b {
                 continue;
             }
-            let fj = i64::from(sorted[j].freq_khz);
-            let product = 2 * fi - fj;
-            let mut sources = vec![sorted[i].channel_id.clone(), sorted[j].channel_id.clone()];
-            sources.sort();
-            check_victims_for_product(
-                product,
-                guard_2tx_khz,
-                ImdOrder::TwoTxThirdOrder,
-                &sources,
+            let fb = sorted[b].freq_khz as i64;
+            let prod = 2 * fa - fb;
+            record_victims(
                 &sorted,
-                &[i, j],
+                ImdOrder::TwoTxThirdOrder,
+                prod,
+                g2,
+                &[a, b],
+                &[sorted[a].channel_id.as_str(), sorted[b].channel_id.as_str()],
                 &mut collisions,
             );
         }
     }
 
-    for i in 0..count {
-        let fi = i64::from(sorted[i].freq_khz);
-        for j in (i + 1)..count {
-            let fj = i64::from(sorted[j].freq_khz);
-            for k in (j + 1)..count {
-                let fk = i64::from(sorted[k].freq_khz);
-                let mut sources = vec![
-                    sorted[i].channel_id.clone(),
-                    sorted[j].channel_id.clone(),
-                    sorted[k].channel_id.clone(),
-                ];
-                sources.sort();
-                let products = [fi + fj - fk, fi + fk - fj, fj + fk - fi];
-                for product in products {
-                    check_victims_for_product(
-                        product,
-                        guard_3tx_khz,
-                        ImdOrder::ThreeTxThirdOrder,
-                        &sources,
-                        &sorted,
-                        &[i, j, k],
-                        &mut collisions,
-                    );
+    for i in 0..n {
+        let fi = sorted[i].freq_khz as i64;
+        for j in (i + 1)..n {
+            let fj = sorted[j].freq_khz as i64;
+            let sum_ij = fi + fj;
+            for k in 0..n {
+                if k == i || k == j {
+                    continue;
                 }
+                let fk = sorted[k].freq_khz as i64;
+                let prod = sum_ij - fk;
+                record_victims(
+                    &sorted,
+                    ImdOrder::ThreeTxThirdOrder,
+                    prod,
+                    g3,
+                    &[i, j, k],
+                    &[
+                        sorted[i].channel_id.as_str(),
+                        sorted[j].channel_id.as_str(),
+                        sorted[k].channel_id.as_str(),
+                    ],
+                    &mut collisions,
+                );
             }
         }
     }
 
+    collisions.sort_by(|a, b| {
+        a.order
+            .cmp(&b.order)
+            .then_with(|| a.product_freq_khz.cmp(&b.product_freq_khz))
+            .then_with(|| a.victim_channel_id.cmp(&b.victim_channel_id))
+            .then_with(|| a.source_channel_ids.cmp(&b.source_channel_ids))
+    });
     collisions
 }
 
 pub fn validate_plan_conflicts(plan: &RfSpectrumPlan) -> Vec<ImdCollision> {
-    let mut all_carriers = Vec::with_capacity(plan.assigned.len() + plan.backup_spares.len());
-    all_carriers.extend(plan.assigned.iter().cloned());
-    all_carriers.extend(plan.backup_spares.iter().cloned());
-
-    let guard_2tx = plan
-        .requests
-        .iter()
-        .map(|req| req.imd_2tx_guard_khz)
-        .max()
-        .map_or(100, |value| value);
-    let guard_3tx = plan
-        .requests
-        .iter()
-        .map(|req| req.imd_3tx_guard_khz)
-        .max()
-        .map_or(50, |value| value);
-
-    compute_imd_products(&all_carriers, guard_2tx, guard_3tx)
-}
-
-fn product_hits_existing(product: i64, guard_khz: u32, placed: &[PlacedCarrier]) -> bool {
-    if product <= 0 || product > i64::from(u32::MAX) {
-        return false;
-    }
-    let guard_i64 = i64::from(guard_khz);
-    for carrier in placed {
-        let freq = i64::from(carrier.freq_khz);
-        if product.abs_diff(freq) <= guard_i64 as u64 {
-            return true;
-        }
-    }
-    false
-}
-
-fn candidate_is_clean(
-    cand_khz: u32,
-    min_spacing_khz: u32,
-    guard_2tx_khz: u32,
-    guard_3tx_khz: u32,
-    max_2tx_guard_khz: u32,
-    max_3tx_guard_khz: u32,
-    placed: &[PlacedCarrier],
-    min_grid_khz: u32,
-    blocked_2tx: &[bool],
-    blocked_3tx: &[bool],
-) -> bool {
-    let cand_i64 = i64::from(cand_khz);
-    for carrier in placed {
-        let required_spacing = min_spacing_khz.max(carrier.min_spacing_khz);
-        if cand_khz.abs_diff(carrier.freq_khz) < required_spacing {
-            return false;
-        }
-    }
-
-    if cand_khz >= min_grid_khz && (cand_khz - min_grid_khz) % RF_STEP_KHZ == 0 {
-        let slot = ((cand_khz - min_grid_khz) / RF_STEP_KHZ) as usize;
-        if slot < blocked_2tx.len() && blocked_2tx[slot] {
-            return false;
-        }
-        if slot < blocked_3tx.len() && blocked_3tx[slot] {
-            return false;
-        }
+    let mut combined = Vec::with_capacity(plan.assigned.len() + plan.backup_spares.len());
+    combined.extend(plan.assigned.iter().cloned());
+    combined.extend(plan.backup_spares.iter().cloned());
+    let (guard_2tx, guard_3tx) = if plan.requests.is_empty() {
+        (DEFAULT_IMD_2TX_GUARD_KHZ, DEFAULT_IMD_3TX_GUARD_KHZ)
     } else {
-        for i in 0..placed.len() {
-            let fi = i64::from(placed[i].freq_khz);
-            for j in 0..placed.len() {
-                if i == j {
-                    continue;
-                }
-                let fj = i64::from(placed[j].freq_khz);
-                let prod = 2 * fi - fj;
-                if prod > 0 && prod.abs_diff(cand_i64) <= u64::from(max_2tx_guard_khz) {
-                    return false;
-                }
+        let mut g2 = 0u32;
+        let mut g3 = 0u32;
+        for req in &plan.requests {
+            g2 = g2.max(req.imd_2tx_guard_khz);
+            g3 = g3.max(req.imd_3tx_guard_khz);
+        }
+        (g2, g3)
+    };
+    compute_imd_products(&combined, guard_2tx, guard_3tx)
+}
+
+#[derive(Clone)]
+struct PlacedCarrier {
+    freq_khz: u32,
+    min_spacing_khz: u32,
+}
+
+fn check_candidate_against_placed(
+    cand: u32,
+    cand_spacing: u32,
+    cand_g2: u64,
+    cand_g3: u64,
+    placed: &[PlacedCarrier],
+) -> bool {
+    let fc = cand as i64;
+    let n = placed.len();
+
+    for p in placed {
+        let min_sp = cand_spacing.max(p.min_spacing_khz) as u64;
+        if (fc - p.freq_khz as i64).unsigned_abs() < min_sp {
+            return false;
+        }
+    }
+
+    for a in 0..n {
+        let fa = placed[a].freq_khz as i64;
+        for b in 0..n {
+            if a == b {
+                continue;
+            }
+            let fb = placed[b].freq_khz as i64;
+            let prod = 2 * fa - fb;
+            if prod > 0 && (prod - fc).unsigned_abs() <= cand_g2 {
+                return false;
             }
         }
-        for i in 0..placed.len() {
-            let fi = i64::from(placed[i].freq_khz);
-            for j in (i + 1)..placed.len() {
-                let fj = i64::from(placed[j].freq_khz);
-                for k in (j + 1)..placed.len() {
-                    let fk = i64::from(placed[k].freq_khz);
-                    let products = [fi + fj - fk, fi + fk - fj, fj + fk - fi];
-                    for prod in products {
-                        if prod > 0 && prod.abs_diff(cand_i64) <= u64::from(max_3tx_guard_khz) {
-                            return false;
-                        }
+    }
+
+    for a in 0..n {
+        let fa = placed[a].freq_khz as i64;
+        let p_ca = 2 * fc - fa;
+        let p_ac = 2 * fa - fc;
+        for (v_idx, victim) in placed.iter().enumerate() {
+            if v_idx == a {
+                continue;
+            }
+            let fv = victim.freq_khz as i64;
+            if p_ca > 0 && (p_ca - fv).unsigned_abs() <= cand_g2 {
+                return false;
+            }
+            if p_ac > 0 && (p_ac - fv).unsigned_abs() <= cand_g2 {
+                return false;
+            }
+        }
+    }
+
+    if cand_g3 > 0 && n >= 3 {
+        for i in 0..n {
+            let fi = placed[i].freq_khz as i64;
+            for j in (i + 1)..n {
+                let fj = placed[j].freq_khz as i64;
+                let sum_ij = fi + fj;
+                for k in 0..n {
+                    if k == i || k == j {
+                        continue;
+                    }
+                    let fk = placed[k].freq_khz as i64;
+                    let prod = sum_ij - fk;
+                    if prod > 0 && (prod - fc).unsigned_abs() <= cand_g3 {
+                        return false;
                     }
                 }
             }
         }
     }
 
-    let effective_2tx = guard_2tx_khz.max(max_2tx_guard_khz);
-    for a in placed {
-        let fa = i64::from(a.freq_khz);
-        let p1 = 2 * cand_i64 - fa;
-        let p2 = 2 * fa - cand_i64;
-        if product_hits_existing(p1, effective_2tx, placed)
-            || product_hits_existing(p2, effective_2tx, placed)
-        {
-            return false;
-        }
-    }
-
-    let effective_3tx = guard_3tx_khz.max(max_3tx_guard_khz);
-    for i in 0..placed.len() {
-        let fa = i64::from(placed[i].freq_khz);
-        for j in (i + 1)..placed.len() {
-            let fb = i64::from(placed[j].freq_khz);
-            let p1 = cand_i64 + fa - fb;
-            let p2 = cand_i64 + fb - fa;
-            let p3 = fa + fb - cand_i64;
-            if product_hits_existing(p1, effective_3tx, placed)
-                || product_hits_existing(p2, effective_3tx, placed)
-                || product_hits_existing(p3, effective_3tx, placed)
-            {
-                return false;
+    if cand_g3 > 0 && n >= 3 {
+        for i in 0..n {
+            let fi = placed[i].freq_khz as i64;
+            for j in (i + 1)..n {
+                let fj = placed[j].freq_khz as i64;
+                let p_ij_c = fi + fj - fc;
+                let p_ci_j = fc + fi - fj;
+                let p_cj_i = fc + fj - fi;
+                for (v_idx, victim) in placed.iter().enumerate() {
+                    if v_idx == i || v_idx == j {
+                        continue;
+                    }
+                    let fv = victim.freq_khz as i64;
+                    if p_ij_c > 0 && (p_ij_c - fv).unsigned_abs() <= cand_g3 {
+                        return false;
+                    }
+                    if p_ci_j > 0 && (p_ci_j - fv).unsigned_abs() <= cand_g3 {
+                        return false;
+                    }
+                    if p_cj_i > 0 && (p_cj_i - fv).unsigned_abs() <= cand_g3 {
+                        return false;
+                    }
+                }
             }
         }
     }
@@ -371,307 +461,247 @@ fn candidate_is_clean(
     true
 }
 
-fn mark_product_range(product: i64, guard_khz: u32, min_grid_khz: u32, blocked: &mut [bool]) {
-    if product <= 0 || blocked.is_empty() {
-        return;
-    }
-    let min_i64 = i64::from(min_grid_khz);
-    let max_i64 = min_i64 + ((blocked.len() - 1) as i64) * i64::from(RF_STEP_KHZ);
-    let low = product.saturating_sub(i64::from(guard_khz));
-    let high = product.saturating_add(i64::from(guard_khz));
-    if high < min_i64 || low > max_i64 {
-        return;
-    }
-    let clamped_low = low.max(min_i64);
-    let clamped_high = high.min(max_i64);
-    let step = i64::from(RF_STEP_KHZ);
-    let start_slot = ((clamped_low - min_i64 + step - 1) / step) as usize;
-    let end_slot = ((clamped_high - min_i64) / step) as usize;
-    if start_slot <= end_slot && start_slot < blocked.len() {
-        let stop = end_slot.min(blocked.len() - 1);
-        for flag in &mut blocked[start_slot..=stop] {
-            *flag = true;
-        }
-    }
-}
-
-fn record_placed_imd_masks(
-    new_freq_khz: u32,
-    max_2tx_guard_khz: u32,
-    max_3tx_guard_khz: u32,
+fn find_candidate_in_grid(
+    grid: &[(u32, f32)],
+    min_spacing: u32,
+    g2: u64,
+    g3: u64,
     placed: &[PlacedCarrier],
-    min_grid_khz: u32,
-    blocked_2tx: &mut [bool],
-    blocked_3tx: &mut [bool],
-) {
-    let fn_i64 = i64::from(new_freq_khz);
-    for a in placed {
-        let fa = i64::from(a.freq_khz);
-        mark_product_range(
-            2 * fn_i64 - fa,
-            max_2tx_guard_khz,
-            min_grid_khz,
-            blocked_2tx,
-        );
-        mark_product_range(
-            2 * fa - fn_i64,
-            max_2tx_guard_khz,
-            min_grid_khz,
-            blocked_2tx,
-        );
+    attempt: usize,
+) -> Option<(u32, f32)> {
+    let len = grid.len();
+    if len == 0 {
+        return None;
     }
-    for i in 0..placed.len() {
-        let fa = i64::from(placed[i].freq_khz);
-        for j in (i + 1)..placed.len() {
-            let fb = i64::from(placed[j].freq_khz);
-            mark_product_range(
-                fn_i64 + fa - fb,
-                max_3tx_guard_khz,
-                min_grid_khz,
-                blocked_3tx,
-            );
-            mark_product_range(
-                fn_i64 + fb - fa,
-                max_3tx_guard_khz,
-                min_grid_khz,
-                blocked_3tx,
-            );
-            mark_product_range(
-                fa + fb - fn_i64,
-                max_3tx_guard_khz,
-                min_grid_khz,
-                blocked_3tx,
-            );
+    let stride = coprime_stride(len, attempt);
+    let offset = (attempt
+        .saturating_mul(997)
+        .saturating_add(placed.len().saturating_mul(131)))
+        % len;
+    for step_idx in 0..len {
+        let idx = (offset + step_idx.saturating_mul(stride)) % len;
+        let (freq, noise) = grid[idx];
+        if check_candidate_against_placed(freq, min_spacing, g2, g3, placed) {
+            return Some((freq, noise));
         }
     }
+    None
 }
 
-fn build_ordered_requests(
+fn try_solve_with_attempt(
     plan: &RfSpectrumPlan,
-    requested_backup_count: usize,
-) -> Result<Vec<(CoordinationRequest, bool)>, RfSpectrumError> {
-    let mut primary: Vec<&CoordinationRequest> = plan.requests.iter().collect();
-    primary.sort_by(|a, b| {
-        b.locked_freq_khz
-            .is_some()
-            .cmp(&a.locked_freq_khz.is_some())
-            .then_with(|| b.priority.cmp(&a.priority))
-            .then_with(|| a.channel_id.cmp(&b.channel_id))
-    });
-
-    let mut ordered = Vec::with_capacity(primary.len() + requested_backup_count);
-    for req in primary {
-        if !plan.bands.contains_key(&req.band_id) {
-            return Err(RfSpectrumError::UnknownBand {
-                band_id: req.band_id.clone(),
-            });
-        }
-        ordered.push((req.clone(), false));
-    }
-
-    if requested_backup_count > 0 {
-        let band_ids: Vec<String> = plan.bands.keys().cloned().collect();
-        let Some(first_band_id) = band_ids.first().cloned() else {
-            return Err(RfSpectrumError::UnknownBand {
-                band_id: "默认频段".to_string(),
-            });
-        };
-        let default_spacing = plan
-            .requests
-            .iter()
-            .map(|req| req.min_carrier_spacing_khz)
-            .max()
-            .map_or(300, |value| value);
-        let default_2tx = plan
-            .requests
-            .iter()
-            .map(|req| req.imd_2tx_guard_khz)
-            .max()
-            .map_or(100, |value| value);
-        let default_3tx = plan
-            .requests
-            .iter()
-            .map(|req| req.imd_3tx_guard_khz)
-            .max()
-            .map_or(50, |value| value);
-
-        for idx in 0..requested_backup_count {
-            let band_id = match band_ids.get(idx % band_ids.len()) {
-                Some(id) => id.clone(),
-                None => first_band_id.clone(),
-            };
-            ordered.push((
-                CoordinationRequest {
-                    channel_id: format!("SPARE-{:02}", idx + 1),
-                    label: format!("热备频点 {:02}", idx + 1),
-                    device_class: RfDeviceClass::HandheldMic,
-                    band_id,
-                    min_carrier_spacing_khz: default_spacing,
-                    imd_2tx_guard_khz: default_2tx,
-                    imd_3tx_guard_khz: default_3tx,
-                    priority: 0,
-                    locked_freq_khz: None,
-                },
-                true,
-            ));
-        }
-    }
-
-    Ok(ordered)
-}
-
-fn align_up_step(freq_khz: u32) -> u32 {
-    let rem = freq_khz % RF_STEP_KHZ;
-    if rem == 0 {
-        freq_khz
-    } else {
-        freq_khz.saturating_add(RF_STEP_KHZ - rem)
-    }
-}
-
-fn build_band_candidate_freqs(start: u32, end: u32, step_mult: u32, reverse: bool) -> Vec<u32> {
-    let coarse_step = RF_STEP_KHZ.saturating_mul(step_mult.max(1));
-    let mut primary = Vec::new();
-    let mut secondary = Vec::new();
-    let mut freq = start;
-    while freq <= end {
-        if step_mult <= 1 || (freq - start) % coarse_step == 0 {
-            primary.push(freq);
-        } else {
-            secondary.push(freq);
-        }
-        freq = freq.saturating_add(RF_STEP_KHZ);
-    }
-    if reverse {
-        primary.reverse();
-        secondary.reverse();
-    }
-    primary.extend(secondary);
-    primary
-}
-
-fn solve_with_order(
-    plan: &RfSpectrumPlan,
-    ordered_requests: &[(CoordinationRequest, bool)],
+    ordered_requests: &[&CoordinationRequest],
+    band_grids: &BTreeMap<String, Vec<(u32, f32)>>,
     sorted_scan: &[SpectrumScanPoint],
-    min_grid_khz: u32,
-    total_slots: usize,
-    max_2tx_guard_khz: u32,
-    max_3tx_guard_khz: u32,
-    step_mult: u32,
-    reverse: bool,
-) -> Result<RfSpectrumPlan, RfSpectrumError> {
-    let mut blocked_2tx = vec![false; total_slots];
-    let mut blocked_3tx = vec![false; total_slots];
-    let mut placed: Vec<PlacedCarrier> = Vec::with_capacity(ordered_requests.len());
-    let mut assigned = Vec::new();
-    let mut backup_spares = Vec::new();
-    let mut band_candidates: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+    global_g2: u64,
+    global_g3: u64,
+    max_spacing: u32,
+    requested_backup_count: usize,
+    attempt: usize,
+) -> Result<(Vec<AssignedCarrier>, Vec<AssignedCarrier>), RfSpectrumError> {
+    let mut placed: Vec<PlacedCarrier> =
+        Vec::with_capacity(plan.requests.len() + requested_backup_count);
+    let mut assigned: Vec<AssignedCarrier> = Vec::with_capacity(plan.requests.len());
 
-    for (req, is_backup_spare) in ordered_requests {
+    for req in ordered_requests {
         let Some(band) = plan.bands.get(&req.band_id) else {
             return Err(RfSpectrumError::UnknownBand {
                 band_id: req.band_id.clone(),
             });
         };
-
-        let chosen = if let Some(locked) = req.locked_freq_khz {
-            if locked < band.start_khz
-                || locked > band.end_khz
-                || is_in_tv_exclusion(locked, &plan.tv_exclusions)
+        if let Some(locked_freq) = req.locked_freq_khz {
+            if locked_freq < band.start_khz
+                || locked_freq > band.end_khz
+                || is_in_exclusion(locked_freq, &plan.tv_exclusions)
             {
                 return Err(RfSpectrumError::LockedFrequencyBlocked {
                     channel_id: req.channel_id.clone(),
-                    freq_khz: locked,
+                    freq_khz: locked_freq,
                 });
             }
-            let noise = interpolate_noise_dbm(locked, sorted_scan);
-            if noise > plan.max_noise_threshold_dbm
-                || !candidate_is_clean(
-                    locked,
-                    req.min_carrier_spacing_khz,
-                    req.imd_2tx_guard_khz,
-                    req.imd_3tx_guard_khz,
-                    max_2tx_guard_khz,
-                    max_3tx_guard_khz,
-                    &placed,
-                    min_grid_khz,
-                    &blocked_2tx,
-                    &blocked_3tx,
-                )
-            {
-                return Err(RfSpectrumError::CoordinationInfeasible {
-                    channel_id: req.channel_id.clone(),
-                });
-            }
-            (locked, noise)
+            let noise = interpolate_noise_dbm(locked_freq, sorted_scan);
+            placed.push(PlacedCarrier {
+                freq_khz: locked_freq,
+                min_spacing_khz: req.min_carrier_spacing_khz,
+            });
+            assigned.push(AssignedCarrier {
+                channel_id: req.channel_id.clone(),
+                label: req.label.clone(),
+                device_class: req.device_class,
+                freq_khz: locked_freq,
+                estimated_noise_dbm: noise,
+                is_backup_spare: false,
+            });
         } else {
-            let candidates = band_candidates
-                .entry(req.band_id.clone())
-                .or_insert_with(|| {
-                    let start = align_up_step(band.start_khz);
-                    build_band_candidate_freqs(start, band.end_khz, step_mult, reverse)
+            let Some(grid) = band_grids.get(&req.band_id) else {
+                return Err(RfSpectrumError::UnknownBand {
+                    band_id: req.band_id.clone(),
                 });
-            let mut found: Option<(u32, f32)> = None;
-            for &freq in candidates.iter() {
-                if !is_in_tv_exclusion(freq, &plan.tv_exclusions) {
-                    let noise = interpolate_noise_dbm(freq, sorted_scan);
-                    if noise <= plan.max_noise_threshold_dbm
-                        && candidate_is_clean(
-                            freq,
-                            req.min_carrier_spacing_khz,
-                            req.imd_2tx_guard_khz,
-                            req.imd_3tx_guard_khz,
-                            max_2tx_guard_khz,
-                            max_3tx_guard_khz,
-                            &placed,
-                            min_grid_khz,
-                            &blocked_2tx,
-                            &blocked_3tx,
-                        )
-                    {
-                        found = Some((freq, noise));
-                        break;
-                    }
-                }
-            }
-            let Some(pair) = found else {
+            };
+            let g2 = global_g2.max(req.imd_2tx_guard_khz as u64);
+            let g3 = global_g3.max(req.imd_3tx_guard_khz as u64);
+            let Some((freq, noise)) =
+                find_candidate_in_grid(grid, req.min_carrier_spacing_khz, g2, g3, &placed, attempt)
+            else {
                 return Err(RfSpectrumError::CoordinationInfeasible {
                     channel_id: req.channel_id.clone(),
                 });
             };
-            pair
-        };
-
-        let (chosen_freq, chosen_noise) = chosen;
-        record_placed_imd_masks(
-            chosen_freq,
-            max_2tx_guard_khz,
-            max_3tx_guard_khz,
-            &placed,
-            min_grid_khz,
-            &mut blocked_2tx,
-            &mut blocked_3tx,
-        );
-        placed.push(PlacedCarrier {
-            freq_khz: chosen_freq,
-            min_spacing_khz: req.min_carrier_spacing_khz,
-        });
-
-        let carrier = AssignedCarrier {
-            channel_id: req.channel_id.clone(),
-            label: req.label.clone(),
-            device_class: req.device_class,
-            freq_khz: chosen_freq,
-            estimated_noise_dbm: chosen_noise,
-            is_backup_spare: *is_backup_spare,
-        };
-        if *is_backup_spare {
-            backup_spares.push(carrier);
-        } else {
-            assigned.push(carrier);
+            placed.push(PlacedCarrier {
+                freq_khz: freq,
+                min_spacing_khz: req.min_carrier_spacing_khz,
+            });
+            assigned.push(AssignedCarrier {
+                channel_id: req.channel_id.clone(),
+                label: req.label.clone(),
+                device_class: req.device_class,
+                freq_khz: freq,
+                estimated_noise_dbm: noise,
+                is_backup_spare: false,
+            });
         }
     }
+
+    let mut backup_spares: Vec<AssignedCarrier> = Vec::with_capacity(requested_backup_count);
+    let band_ids: Vec<&String> = plan.bands.keys().collect();
+    if requested_backup_count > 0 {
+        if band_ids.is_empty() {
+            return Err(RfSpectrumError::UnknownBand {
+                band_id: "default".to_string(),
+            });
+        }
+        for idx in 0..requested_backup_count {
+            let spare_id = format!("spare_{:02}", idx + 1);
+            let mut found = None;
+            for offset in 0..band_ids.len() {
+                let band_id = band_ids[(idx + offset) % band_ids.len()];
+                if let Some(grid) = band_grids.get(band_id)
+                    && let Some(res) = find_candidate_in_grid(
+                        grid,
+                        max_spacing,
+                        global_g2,
+                        global_g3,
+                        &placed,
+                        attempt,
+                    )
+                {
+                    found = Some(res);
+                    break;
+                }
+            }
+            let Some((freq, noise)) = found else {
+                return Err(RfSpectrumError::CoordinationInfeasible {
+                    channel_id: spare_id,
+                });
+            };
+            placed.push(PlacedCarrier {
+                freq_khz: freq,
+                min_spacing_khz: max_spacing,
+            });
+            backup_spares.push(AssignedCarrier {
+                channel_id: spare_id,
+                label: format!("热备频点 {:02}", idx + 1),
+                device_class: RfDeviceClass::HandheldMic,
+                freq_khz: freq,
+                estimated_noise_dbm: noise,
+                is_backup_spare: true,
+            });
+        }
+    }
+
+    Ok((assigned, backup_spares))
+}
+
+pub fn solve_spectrum_coordination(
+    plan: &RfSpectrumPlan,
+    requested_backup_count: usize,
+) -> Result<RfSpectrumPlan, RfSpectrumError> {
+    for band in plan.bands.values() {
+        if band.start_khz >= band.end_khz {
+            return Err(RfSpectrumError::InvalidBandRange {
+                start_khz: band.start_khz,
+                end_khz: band.end_khz,
+            });
+        }
+    }
+    if !plan.max_noise_threshold_dbm.is_finite() {
+        return Err(RfSpectrumError::NonFiniteScanSample);
+    }
+    let sorted_scan = check_scan_points_finite(&plan.scan_points)?;
+
+    let mut ordered_requests: Vec<&CoordinationRequest> = plan.requests.iter().collect();
+    ordered_requests.sort_by(|a, b| {
+        let a_locked = a.locked_freq_khz.is_some();
+        let b_locked = b.locked_freq_khz.is_some();
+        b_locked
+            .cmp(&a_locked)
+            .then_with(|| b.priority.cmp(&a.priority))
+            .then_with(|| a.channel_id.cmp(&b.channel_id))
+    });
+
+    let mut global_g2 = 0u64;
+    let mut global_g3 = 0u64;
+    let mut max_spacing = DEFAULT_CARRIER_SPACING_KHZ;
+    if plan.requests.is_empty() {
+        global_g2 = DEFAULT_IMD_2TX_GUARD_KHZ as u64;
+        global_g3 = DEFAULT_IMD_3TX_GUARD_KHZ as u64;
+    } else {
+        max_spacing = 0;
+        for req in &plan.requests {
+            global_g2 = global_g2.max(req.imd_2tx_guard_khz as u64);
+            global_g3 = global_g3.max(req.imd_3tx_guard_khz as u64);
+            max_spacing = max_spacing.max(req.min_carrier_spacing_khz);
+        }
+    }
+
+    let mut band_grids: BTreeMap<String, Vec<(u32, f32)>> = BTreeMap::new();
+    for (id, band) in &plan.bands {
+        band_grids.insert(
+            id.clone(),
+            candidate_grid_for_band(
+                band,
+                plan.max_noise_threshold_dbm,
+                &plan.tv_exclusions,
+                &sorted_scan,
+            ),
+        );
+    }
+
+    let mut last_err = None;
+    let mut solved_pair = None;
+    for attempt in 0..4usize {
+        match try_solve_with_attempt(
+            plan,
+            &ordered_requests,
+            &band_grids,
+            &sorted_scan,
+            global_g2,
+            global_g3,
+            max_spacing,
+            requested_backup_count,
+            attempt,
+        ) {
+            Ok(pair) => {
+                solved_pair = Some(pair);
+                break;
+            }
+            Err(err @ RfSpectrumError::UnknownBand { .. })
+            | Err(err @ RfSpectrumError::LockedFrequencyBlocked { .. })
+            | Err(err @ RfSpectrumError::InvalidBandRange { .. })
+            | Err(err @ RfSpectrumError::NonFiniteScanSample) => {
+                return Err(err);
+            }
+            Err(err) => {
+                last_err = Some(err);
+            }
+        }
+    }
+
+    let Some((mut assigned, mut backup_spares)) = solved_pair else {
+        return Err(last_err.unwrap_or(RfSpectrumError::CoordinationInfeasible {
+            channel_id: "unknown".to_string(),
+        }));
+    };
 
     assigned.sort_by(|a, b| {
         a.freq_khz
@@ -685,12 +715,12 @@ fn solve_with_order(
     });
 
     let mut result = RfSpectrumPlan {
-        schema_version: plan.schema_version,
+        schema_version: RF_SPECTRUM_SCHEMA_VERSION,
         region: plan.region,
         max_noise_threshold_dbm: plan.max_noise_threshold_dbm,
         bands: plan.bands.clone(),
         tv_exclusions: plan.tv_exclusions.clone(),
-        scan_points: plan.scan_points.clone(),
+        scan_points: sorted_scan,
         requests: plan.requests.clone(),
         assigned,
         backup_spares,
@@ -698,84 +728,4 @@ fn solve_with_order(
     };
     result.checksum_fnv1a_64 = compute_plan_checksum(&result);
     Ok(result)
-}
-
-pub fn solve_spectrum_coordination(
-    plan: &RfSpectrumPlan,
-    requested_backup_count: usize,
-) -> Result<RfSpectrumPlan, RfSpectrumError> {
-    validate_plan_inputs(plan)?;
-    let ordered_requests = build_ordered_requests(plan, requested_backup_count)?;
-
-    let mut sorted_scan = plan.scan_points.clone();
-    sorted_scan.sort_by_key(|point| point.freq_khz);
-
-    let min_grid_khz = plan
-        .bands
-        .values()
-        .map(|band| align_up_step(band.start_khz))
-        .min()
-        .map_or(470_000, |value| value);
-    let max_grid_khz = plan
-        .bands
-        .values()
-        .map(|band| band.end_khz)
-        .max()
-        .map_or(min_grid_khz, |value| value);
-    let total_slots = if max_grid_khz >= min_grid_khz {
-        ((max_grid_khz - min_grid_khz) / RF_STEP_KHZ) as usize + 1
-    } else {
-        0
-    };
-
-    let max_2tx_guard_khz = ordered_requests
-        .iter()
-        .map(|(req, _)| req.imd_2tx_guard_khz)
-        .max()
-        .map_or(100, |value| value);
-    let max_3tx_guard_khz = ordered_requests
-        .iter()
-        .map(|(req, _)| req.imd_3tx_guard_khz)
-        .max()
-        .map_or(50, |value| value);
-
-    let strategies: [(u32, bool); 10] = [
-        (1, false),
-        (1, true),
-        (3, false),
-        (3, true),
-        (2, false),
-        (4, false),
-        (5, false),
-        (6, false),
-        (8, false),
-        (12, false),
-    ];
-
-    let mut last_err = RfSpectrumError::CoordinationInfeasible {
-        channel_id: "未知".to_string(),
-    };
-    for (step_mult, reverse) in strategies {
-        match solve_with_order(
-            plan,
-            &ordered_requests,
-            &sorted_scan,
-            min_grid_khz,
-            total_slots,
-            max_2tx_guard_khz,
-            max_3tx_guard_khz,
-            step_mult,
-            reverse,
-        ) {
-            Ok(solved) => return Ok(solved),
-            Err(err @ RfSpectrumError::UnknownBand { .. })
-            | Err(err @ RfSpectrumError::LockedFrequencyBlocked { .. })
-            | Err(err @ RfSpectrumError::InvalidBandRange { .. })
-            | Err(err @ RfSpectrumError::NonFiniteScanSample) => return Err(err),
-            Err(err) => {
-                last_err = err;
-            }
-        }
-    }
-    Err(last_err)
 }
