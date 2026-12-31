@@ -10,9 +10,9 @@ pub const MAX_SAMPLE_RATE_HZ: f32 = 384_000.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, thiserror::Error)]
 pub enum LfoEnvelopeError {
-    #[error("invalid sample rate: {0}")]
+    #[error("无效的采样率：{0}")]
     InvalidSampleRate(f32),
-    #[error("invalid parameter {name}: {value}")]
+    #[error("无效的参数 {name}：{value}")]
     InvalidParameter { name: &'static str, value: f32 },
 }
 
