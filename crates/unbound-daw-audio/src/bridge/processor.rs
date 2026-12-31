@@ -50,6 +50,8 @@ pub struct AudioRenderProcessor {
     old_block_scratch: BlockOutput,
 }
 
+const _: () = assert!(!std::mem::needs_drop::<RenderKernel>());
+
 impl AudioRenderProcessor {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
@@ -473,7 +475,11 @@ impl AudioRenderProcessor {
             && let Some(prev_plan) = self.active_plan.replace(new_plan)
         {
             self.fading_old_plan = Some(prev_plan);
-            self.old_kernel = self.kernel.clone();
+            let playhead = self.kernel.playhead();
+            let loop_region = self.kernel.loop_region();
+            std::mem::swap(&mut self.old_kernel, &mut self.kernel);
+            self.kernel = RenderKernel::new(playhead);
+            self.kernel.set_loop_region(loop_region);
             self.crossfade_remaining = PLAN_CROSSFADE_FRAMES;
         }
     }
