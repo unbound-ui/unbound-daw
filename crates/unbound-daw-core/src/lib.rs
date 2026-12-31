@@ -16,6 +16,7 @@ pub mod autosave;
 pub mod autosave_runtime;
 pub mod bundle;
 pub mod bus;
+pub mod bus_matrix_routing_model;
 pub mod comping;
 pub mod control_room;
 pub mod crash_telemetry_bundle;

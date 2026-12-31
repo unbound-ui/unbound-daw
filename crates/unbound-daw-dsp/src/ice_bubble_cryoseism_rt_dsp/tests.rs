@@ -155,7 +155,7 @@ fn sanitizes_nan_inf_and_subnormals() {
     assert!(is_non_subnormal_finite(
         processor.current_ring_mean_energy()
     ));
-    assert!(CRYOSEISM_BAND_LOW_HZ < CRYOSEISM_BAND_HIGH_HZ);
+    const { assert!(CRYOSEISM_BAND_LOW_HZ < CRYOSEISM_BAND_HIGH_HZ) };
 }
 
 #[test]

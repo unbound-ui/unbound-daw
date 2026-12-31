@@ -94,6 +94,7 @@ impl PhysicalTimecode {
             .and_then(|((bpm, sig), sr)| {
                 Timebase::new(bpm, sig)
                     .tick_to_sample(Tick::new(tick), sr, RoundingMode::Nearest)
+                    .ok()
                     .map(|f| f.get())
             })
             .unwrap_or(0);
