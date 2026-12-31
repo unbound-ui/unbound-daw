@@ -575,15 +575,15 @@ pub fn render_ice_shelf_ledger_draw2d_with_stats(
     let inner_w = (width_px - OUTER_PAD * 2.0).max(200.0);
     let mut cursor_y = OUTER_PAD;
 
-    render_top_bar(&mut cmds, inner_x, cursor_y, inner_w, model, &tokens);
+    render_top_bar(&mut cmds, inner_x, cursor_y, inner_w, model, tokens);
     cursor_y += TOP_BAR_H + SECTION_GAP;
 
-    render_summary_cards(&mut cmds, inner_x, cursor_y, inner_w, model, &tokens);
+    render_summary_cards(&mut cmds, inner_x, cursor_y, inner_w, model, tokens);
     cursor_y += SUMMARY_H + SECTION_GAP;
 
     let table_h = (height_px - cursor_y - FOOTER_H - SECTION_GAP - OUTER_PAD).max(120.0);
     let rows_rendered = render_table(
-        &mut cmds, inner_x, cursor_y, inner_w, table_h, model, &tokens,
+        &mut cmds, inner_x, cursor_y, inner_w, table_h, model, tokens,
     );
     cursor_y += table_h + SECTION_GAP;
 
@@ -595,7 +595,7 @@ pub fn render_ice_shelf_ledger_draw2d_with_stats(
             inner_w,
             model,
             rows_rendered,
-            &tokens,
+            tokens,
         );
     }
 

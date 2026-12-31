@@ -111,15 +111,16 @@ fn intensity_color_and_opacity(value: f32, style: &LofarThemeStyle) -> (Draw2dCo
 
 fn push_metric_card(
     cmds: &mut Vec<Draw2dCommand>,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
+    rect: Rect,
     label: &str,
     value_text: String,
     accent_color: Draw2dColor,
     style: &LofarThemeStyle,
 ) {
+    let x = rect.origin.x;
+    let y = rect.origin.y;
+    let w = rect.size.x.max(0.0);
+    let h = rect.size.y.max(0.0);
     cmds.push(Draw2dCommand::RoundedRect {
         rect: clamped_rect(x, y, w, h),
         radii: [5.0; 4],
@@ -293,10 +294,7 @@ pub fn render_hydro_lofar_waterfall_view(
 
     push_metric_card(
         &mut cmds,
-        pad,
-        kpi_y,
-        kpi_w,
-        kpi_h,
+        clamped_rect(pad, kpi_y, kpi_w, kpi_h),
         copy_value("metric_spl"),
         format!("{rms:.1} {COPY_UNIT_DBFS}"),
         style.accent,
@@ -304,10 +302,7 @@ pub fn render_hydro_lofar_waterfall_view(
     );
     push_metric_card(
         &mut cmds,
-        pad + (kpi_w + kpi_gap),
-        kpi_y,
-        kpi_w,
-        kpi_h,
+        clamped_rect(pad + (kpi_w + kpi_gap), kpi_y, kpi_w, kpi_h),
         copy_value("metric_snr"),
         format!("{snr:+.1} {COPY_UNIT_DB}"),
         style.status_ok,
@@ -315,10 +310,7 @@ pub fn render_hydro_lofar_waterfall_view(
     );
     push_metric_card(
         &mut cmds,
-        pad + (kpi_w + kpi_gap) * 2.0,
-        kpi_y,
-        kpi_w,
-        kpi_h,
+        clamped_rect(pad + (kpi_w + kpi_gap) * 2.0, kpi_y, kpi_w, kpi_h),
         copy_value("metric_sound_speed"),
         format!("{ssp:.1} {COPY_UNIT_MS}"),
         style.accent,
@@ -331,10 +323,7 @@ pub fn render_hydro_lofar_waterfall_view(
     };
     push_metric_card(
         &mut cmds,
-        pad + (kpi_w + kpi_gap) * 3.0,
-        kpi_y,
-        kpi_w,
-        kpi_h,
+        clamped_rect(pad + (kpi_w + kpi_gap) * 3.0, kpi_y, kpi_w, kpi_h),
         copy_value("metric_transients"),
         format!("{} {COPY_UNIT_EVENT}", state.transient_events),
         event_color,
