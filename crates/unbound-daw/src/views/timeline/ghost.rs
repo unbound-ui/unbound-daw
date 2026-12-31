@@ -8,10 +8,10 @@ use unbound_daw_core::midi_record::{
 };
 use unbound_daw_core::model::Track;
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::{ThemeKind, Token};
+use unbound_ui::theme::Token;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
-use crate::views::design_system::CanvasSemanticPalette;
+use crate::views::studio_theme::{DawThemeId, StudioThemeTokens};
 
 use crate::views::timeline::TIMELINE_RULER_HEIGHT_PX;
 use crate::views::viewmodel::{MAX_FRAME_PRIMITIVES_BUDGET, TimelineViewState};
@@ -137,6 +137,14 @@ pub fn push_clip_ghost_overlays(
     }
 }
 
+fn tokens_for_dark_flag(is_dark: bool) -> &'static StudioThemeTokens {
+    StudioThemeTokens::for_theme(if is_dark {
+        DawThemeId::Dark
+    } else {
+        DawThemeId::Light
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn push_midi_record_overdub_ghost(
     cmds: &mut Vec<Draw2dCommand>,
@@ -151,11 +159,37 @@ pub fn push_midi_record_overdub_ghost(
     canvas_h: f32,
     is_dark: bool,
 ) {
-    let palette = CanvasSemanticPalette::from_theme_kind(
-        [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
+    push_midi_record_overdub_ghost_for_tokens(
+        cmds,
+        tracks,
+        visible_tracks,
+        view_state,
+        midi_recording,
+        playhead_tick,
+        vis_start,
+        vis_end,
+        canvas_w,
+        canvas_h,
+        tokens_for_dark_flag(is_dark),
     );
-    let rec_fill = palette.status_error.with_alpha(64).to_draw2d();
-    let rec_stroke = palette.status_error.with_alpha(235).to_draw2d();
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn push_midi_record_overdub_ghost_for_tokens(
+    cmds: &mut Vec<Draw2dCommand>,
+    tracks: &[&Track],
+    visible_tracks: std::ops::Range<usize>,
+    view_state: &TimelineViewState,
+    midi_recording: &MidiRecordingSnapshot,
+    playhead_tick: u64,
+    vis_start: u64,
+    vis_end: u64,
+    canvas_w: f32,
+    canvas_h: f32,
+    tokens: &StudioThemeTokens,
+) {
+    let rec_fill = tokens.status.error.with_alpha(64).to_draw2d();
+    let rec_stroke = tokens.status.error.with_alpha(235).to_draw2d();
     let mode_tag = match midi_recording.mode {
         MidiRecordMode::Overdub => "过录",
         MidiRecordMode::Replace => "覆盖",
@@ -231,6 +265,29 @@ pub fn push_automix_track_ghost_overlays(
     canvas_h: f32,
     is_dark: bool,
 ) {
+    push_automix_track_ghost_overlays_for_tokens(
+        cmds,
+        tracks,
+        visible_tracks,
+        view_state,
+        automix,
+        canvas_w,
+        canvas_h,
+        tokens_for_dark_flag(is_dark),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn push_automix_track_ghost_overlays_for_tokens(
+    cmds: &mut Vec<Draw2dCommand>,
+    tracks: &[&Track],
+    visible_tracks: std::ops::Range<usize>,
+    view_state: &TimelineViewState,
+    automix: &AutoMixSessionSnapshot,
+    canvas_w: f32,
+    canvas_h: f32,
+    tokens: &StudioThemeTokens,
+) {
     if !matches!(
         automix.stage,
         AutoMixStage::ReadyForReview | AutoMixStage::PreviewingCandidate
@@ -251,12 +308,9 @@ pub fn push_automix_track_ghost_overlays(
         return;
     }
 
-    let palette = CanvasSemanticPalette::from_theme_kind(
-        [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
-    );
-    let badge_fill = palette.surface_overlay.with_alpha(228).to_draw2d();
-    let badge_stroke = palette.status_collab_diff.with_alpha(230).to_draw2d();
-    let text_color = palette.text_primary.to_draw2d();
+    let badge_fill = tokens.surface.overlay.with_alpha(228).to_draw2d();
+    let badge_stroke = tokens.status.collab_diff.with_alpha(230).to_draw2d();
+    let text_color = tokens.text.primary.to_draw2d();
 
     for track_idx in visible_tracks {
         if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 8 {
@@ -301,6 +355,27 @@ pub fn push_frozen_track_waveform_overlays(
     canvas_h: f32,
     is_dark: bool,
 ) {
+    push_frozen_track_waveform_overlays_for_tokens(
+        cmds,
+        tracks,
+        visible_tracks,
+        view_state,
+        canvas_w,
+        canvas_h,
+        tokens_for_dark_flag(is_dark),
+    );
+}
+
+pub fn push_frozen_track_waveform_overlays_for_tokens(
+    cmds: &mut Vec<Draw2dCommand>,
+    tracks: &[&Track],
+    visible_tracks: std::ops::Range<usize>,
+    view_state: &TimelineViewState,
+    canvas_w: f32,
+    canvas_h: f32,
+    tokens: &StudioThemeTokens,
+) {
+    let is_dark = tokens.id.is_dark();
     for track_idx in visible_tracks {
         if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 24 {
             break;
