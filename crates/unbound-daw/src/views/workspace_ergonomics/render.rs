@@ -50,13 +50,18 @@ pub fn build_ergonomics_grid_canvas_commands(
     let track_area_h = (h - track_area_y - footer_h - 6.0).max(160.0);
     let snap = state.zoom_history.current();
     let resolved = state.resolved_grid();
-    let lines = generate_visible_grid_lines(
-        snap.scroll_x_ticks,
-        w as f64,
-        snap.pixels_per_tick,
-        state.time_signature,
-        &resolved,
-    );
+    let lines = state
+        .time_signature
+        .map(|time_signature| {
+            generate_visible_grid_lines(
+                snap.scroll_x_ticks,
+                w as f64,
+                snap.pixels_per_tick,
+                time_signature,
+                &resolved,
+            )
+        })
+        .unwrap_or_default();
 
     let mut cmds = Vec::with_capacity(lines.len() * 2 + 40);
 

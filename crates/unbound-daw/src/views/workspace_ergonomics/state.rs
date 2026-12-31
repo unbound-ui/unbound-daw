@@ -1,6 +1,6 @@
 use unbound_daw_core::timebase::{BeatUnit, PPQ, Tick, TimeSignature};
 use unbound_daw_core::workspace_ergonomics::{
-    AdaptiveDensityPreset, AdaptiveGridConfig, CanvasSurface, GestureBus, GridMode,
+    AdaptiveDensityPreset, AdaptiveGridConfig, CanvasSurface, GestureBus, GridDivision, GridMode,
     ModifierHintItem, ModifierState, ResolvedGrid, SnapEvalResult, SnapMode, ViewportSnapshot,
     WorkflowDockRegistry, ZoomHistoryStack, compute_adaptive_grid, evaluate_snap,
 };
@@ -13,7 +13,7 @@ use crate::views::workspace_ergonomics::types::{
 #[derive(Debug, Clone)]
 pub struct WorkspaceErgonomicsState {
     pub grid_config: AdaptiveGridConfig,
-    pub time_signature: TimeSignature,
+    pub time_signature: Option<TimeSignature>,
     pub zoom_history: ZoomHistoryStack,
     pub gesture_bus: GestureBus,
     pub dock_registry: WorkflowDockRegistry,
@@ -36,8 +36,7 @@ impl Default for WorkspaceErgonomicsState {
 
 impl WorkspaceErgonomicsState {
     pub fn new(visual_theme: WorkspaceErgonomicsTheme) -> Self {
-        let time_signature = TimeSignature::new(4, BeatUnit::Quarter)
-            .unwrap_or_else(|_| TimeSignature::new(4, BeatUnit::Quarter).expect("4/4"));
+        let time_signature = TimeSignature::new(4, BeatUnit::Quarter).ok();
         let mut zoom_history =
             ZoomHistoryStack::new(ViewportSnapshot::new(0.0, 0.0, 0.06, 72.0, "全览视口"), 64);
         zoom_history.push(ViewportSnapshot::new(
@@ -72,9 +71,18 @@ impl WorkspaceErgonomicsState {
     }
 
     pub fn resolved_grid(&self) -> ResolvedGrid {
+        let Some(time_signature) = self.time_signature else {
+            return ResolvedGrid {
+                division: GridDivision::Quarter,
+                step_ticks: PPQ,
+                spacing_px: (PPQ as f64) * self.zoom_history.current().pixels_per_tick,
+                triplet: self.grid_config.triplet,
+                is_adaptive: matches!(self.grid_config.mode, GridMode::Adaptive(_)),
+            };
+        };
         compute_adaptive_grid(
             self.zoom_history.current().pixels_per_tick,
-            self.time_signature,
+            time_signature,
             &self.grid_config,
         )
     }

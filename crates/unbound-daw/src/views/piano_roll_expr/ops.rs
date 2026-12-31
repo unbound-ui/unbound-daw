@@ -33,8 +33,10 @@ pub(crate) fn dispatch_commands(
     }
     let snapshot = bus.snapshot();
     let tx_id = TransactionId::new(next_id_raw(&snapshot, 1));
-    let label = NonEmptyString::new(label)
-        .unwrap_or_else(|_| NonEmptyString::new("表达编辑").expect("fallback label"));
+    let Ok(label) = NonEmptyString::new(label).or_else(|_| NonEmptyString::new("表达编辑"))
+    else {
+        return Ok(None);
+    };
     bus.dispatch(
         Transaction {
             id: tx_id,

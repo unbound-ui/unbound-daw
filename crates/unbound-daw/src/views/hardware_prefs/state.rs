@@ -1,5 +1,8 @@
 use unbound_app::prelude::{AppRuntime, Application};
-use unbound_daw_audio::hardware_prefs::{HardwarePrefsManager, HardwarePrefsSnapshot};
+use unbound_daw_audio::hardware_prefs::{
+    AudioDeviceInventory, HardwarePrefsConfig, HardwarePrefsManager, HardwarePrefsSnapshot,
+    TransportStateSnapshot, compute_latency_breakdown,
+};
 use unbound_ui::theme::ThemeKind;
 
 use crate::views::hardware_prefs::a11y::HardwarePrefsFocusRing;
@@ -24,9 +27,30 @@ pub struct HardwarePrefsViewState {
 
 impl Default for HardwarePrefsViewState {
     fn default() -> Self {
-        let manager =
-            HardwarePrefsManager::new_virtual(None).expect("virtual hardware prefs default");
-        Self::from_snapshot(ThemeKind::Dark, manager.snapshot(0))
+        let snapshot = HardwarePrefsManager::new_virtual(None)
+            .map(|manager| manager.snapshot(0))
+            .unwrap_or_else(|_| {
+                let config = HardwarePrefsConfig::default();
+                let latency = compute_latency_breakdown(
+                    config.audio.sample_rate,
+                    config.audio.buffer_frames,
+                    0,
+                    0,
+                );
+                HardwarePrefsSnapshot {
+                    config,
+                    inventory: AudioDeviceInventory::default(),
+                    latency,
+                    midi_ports: Vec::new(),
+                    test_tone_active: false,
+                    test_tone_last_peak_linear: 0.0,
+                    last_measurement: None,
+                    last_rollback: None,
+                    startup_recovery: None,
+                    transport: TransportStateSnapshot::default(),
+                }
+            });
+        Self::from_snapshot(ThemeKind::Dark, snapshot)
     }
 }
 

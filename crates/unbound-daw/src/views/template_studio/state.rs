@@ -52,8 +52,21 @@ pub struct TemplateStudioViewState {
 impl Default for TemplateStudioViewState {
     fn default() -> Self {
         let wizard_config = QuickStartWizardConfig::default();
-        let wizard_preview = preview_quick_start(&wizard_config)
-            .expect("default quick start wizard config must produce a valid preview");
+        let wizard_preview =
+            preview_quick_start(&wizard_config).unwrap_or_else(|_| WizardPreviewSummary {
+                project_name: wizard_config.project_name.clone(),
+                genre_name: String::new(),
+                bpm_milli: wizard_config.bpm_milli,
+                time_sig_numerator: wizard_config.time_sig_numerator,
+                time_sig_denominator: wizard_config.time_sig_denominator,
+                musical_key: wizard_config.musical_key,
+                musical_scale: wizard_config.musical_scale,
+                loudness_scenario: wizard_config.loudness_scenario,
+                tracks: Vec::new(),
+                group_buses: Vec::new(),
+                return_buses: Vec::new(),
+                has_master_protection_chain: wizard_config.enable_master_protection_chain,
+            });
         let templates = build_builtin_metadata_snapshot();
         let selected_template_id = templates.first().map(|item| item.id.clone());
         Self {

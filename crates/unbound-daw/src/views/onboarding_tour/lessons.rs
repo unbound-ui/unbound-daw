@@ -234,15 +234,20 @@ pub fn build_builtin_lessons() -> Vec<OnboardingLesson> {
 }
 
 pub fn lesson_by_id(id: OnboardingLessonId) -> OnboardingLesson {
-    build_builtin_lessons()
-        .into_iter()
-        .find(|lesson| lesson.id == id)
-        .unwrap_or_else(|| {
-            build_builtin_lessons()
-                .into_iter()
-                .next()
-                .expect("at least one builtin onboarding lesson")
-        })
+    let mut lessons = build_builtin_lessons();
+    if let Some(found) = lessons.iter().position(|lesson| lesson.id == id) {
+        return lessons.swap_remove(found);
+    }
+    if let Some(first) = lessons.into_iter().next() {
+        return first;
+    }
+    OnboardingLesson {
+        id,
+        title: "",
+        subtitle: "",
+        recommended_demo: "",
+        steps: Vec::new(),
+    }
 }
 
 pub fn total_builtin_step_count() -> usize {
