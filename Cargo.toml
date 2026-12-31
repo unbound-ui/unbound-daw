@@ -68,3 +68,7 @@ codegen-units = 16
 incremental = false
 debug = "line-tables-only"
 strip = false
+
+# 发版档外部依赖关闭调试信息（仅保留工作区行号表），避免 Linux ELF 体积超过 unbound-updater 512 MiB 上限。
+[profile.dist.package."*"]
+debug = 0
