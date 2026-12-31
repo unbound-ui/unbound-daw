@@ -524,11 +524,11 @@ pub enum SpatialPannerError {
 impl fmt::Display for SpatialPannerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidSampleRate(sr) => write!(f, "invalid sample rate: {sr}"),
-            Self::InvalidSpeakerCount(count) => write!(f, "invalid speaker count: {count}"),
-            Self::BufferLengthMismatch => f.write_str("buffer length mismatch"),
-            Self::InvalidSafetyCeiling => f.write_str("invalid safety ceiling"),
-            Self::InvalidHeadRadius => f.write_str("invalid head radius"),
+            Self::InvalidSampleRate(sr) => write!(f, "无效的采样率：{sr}"),
+            Self::InvalidSpeakerCount(count) => write!(f, "无效的扬声器数量：{count}"),
+            Self::BufferLengthMismatch => f.write_str("缓冲区长度不匹配"),
+            Self::InvalidSafetyCeiling => f.write_str("无效的安全上限"),
+            Self::InvalidHeadRadius => f.write_str("无效的头部半径"),
         }
     }
 }
