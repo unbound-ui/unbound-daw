@@ -45,18 +45,15 @@ use crate::views::copilot_studio::types::{
     MixDoctorCategory, MusicalKeyRoot, MusicalScaleMode, PromptPreset, RiskLevel, SafetyGateStatus,
     TimeSignaturePreset, copilot_studio_key, indexed_copilot_key,
 };
+use crate::views::studio_theme::{DawThemeId, StudioThemeTokens, tokens_for};
 use crate::views::tracks::is_dark_theme;
 
-fn risk_rgba(level: RiskLevel, dark: bool) -> Draw2dColor {
-    match (level, dark) {
-        (RiskLevel::Low, true) => Draw2dColor::Rgba([62, 198, 134, 255]),
-        (RiskLevel::Low, false) => Draw2dColor::Rgba([28, 148, 92, 255]),
-        (RiskLevel::Moderate, true) => Draw2dColor::Rgba([238, 180, 56, 255]),
-        (RiskLevel::Moderate, false) => Draw2dColor::Rgba([196, 128, 18, 255]),
-        (RiskLevel::High, true) => Draw2dColor::Rgba([242, 126, 62, 255]),
-        (RiskLevel::High, false) => Draw2dColor::Rgba([206, 88, 24, 255]),
-        (RiskLevel::Blocked, true) => Draw2dColor::Rgba([236, 76, 76, 255]),
-        (RiskLevel::Blocked, false) => Draw2dColor::Rgba([196, 38, 38, 255]),
+fn risk_rgba(level: RiskLevel, tokens: &StudioThemeTokens) -> Draw2dColor {
+    match level {
+        RiskLevel::Low => tokens.acoustic_meter.green.to_draw2d(),
+        RiskLevel::Moderate => tokens.acoustic_meter.yellow.to_draw2d(),
+        RiskLevel::High => tokens.acoustic_meter.red.to_draw2d(),
+        RiskLevel::Blocked => tokens.acoustic_meter.clip.to_draw2d(),
     }
 }
 
@@ -65,17 +62,9 @@ pub fn build_risk_meter_commands(
     theme: ThemeKind,
     size: Vec2,
 ) -> Vec<Draw2dCommand> {
-    let dark = is_dark_theme(theme);
-    let bg = if dark {
-        Draw2dColor::Rgba([24, 28, 38, 255])
-    } else {
-        Draw2dColor::Rgba([236, 240, 246, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([58, 66, 84, 255])
-    } else {
-        Draw2dColor::Rgba([194, 202, 216, 255])
-    };
+    let tokens = tokens_for(DawThemeId::from_theme_kind(theme));
+    let bg = tokens.acoustic_meter.track_bg.to_draw2d();
+    let border = tokens.border.control_border.to_draw2d();
     let w = size.x.max(48.0);
     let h = size.y.max(10.0);
     let mut cmds = Vec::with_capacity(6);
@@ -91,12 +80,8 @@ pub fn build_risk_meter_commands(
     let inner_w = (w - 4.0 - seg_gap * 3.0).max(8.0);
     let seg_w = inner_w * 0.25;
     let seg_h = (h - 4.0).max(4.0);
-    let active_color = risk_rgba(level, dark);
-    let inactive_color = if dark {
-        Draw2dColor::Rgba([44, 50, 64, 255])
-    } else {
-        Draw2dColor::Rgba([212, 218, 228, 255])
-    };
+    let active_color = risk_rgba(level, tokens);
+    let inactive_color = tokens.acoustic_meter.segment_off.to_draw2d();
     for idx in 0..4 {
         let x = 2.0 + (idx as f32) * (seg_w + seg_gap);
         let fill = if idx < active_segments {
@@ -120,27 +105,11 @@ pub fn build_acoustic_delta_bar_commands(
     theme: ThemeKind,
     size: Vec2,
 ) -> Vec<Draw2dCommand> {
-    let dark = is_dark_theme(theme);
-    let bg = if dark {
-        Draw2dColor::Rgba([22, 26, 36, 255])
-    } else {
-        Draw2dColor::Rgba([238, 241, 247, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([58, 66, 84, 255])
-    } else {
-        Draw2dColor::Rgba([196, 204, 218, 255])
-    };
-    let before_color = if dark {
-        Draw2dColor::Rgba([128, 138, 160, 220])
-    } else {
-        Draw2dColor::Rgba([134, 144, 166, 220])
-    };
-    let after_color = if dark {
-        Draw2dColor::Rgba([74, 174, 248, 255])
-    } else {
-        Draw2dColor::Rgba([26, 118, 210, 255])
-    };
+    let tokens = tokens_for(DawThemeId::from_theme_kind(theme));
+    let bg = tokens.surface.canvas.to_draw2d();
+    let border = tokens.border.control_border.to_draw2d();
+    let before_color = tokens.text.secondary.with_alpha(220).to_draw2d();
+    let after_color = tokens.accent.primary.to_draw2d();
     let w = size.x.max(48.0);
     let h = size.y.max(10.0);
     let inner_w = (w - 4.0).max(0.0);
