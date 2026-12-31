@@ -6,6 +6,7 @@ use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 use crate::views::design_system::CanvasSemanticPalette;
 use crate::views::piano_roll::is_black_key;
 use crate::views::piano_roll_compose::copy::format_midi_note_name;
+use crate::views::studio_theme::ssot::{DawThemeId, StudioThemeTokens};
 
 pub const MIDI_PITCH_COUNT: usize = 128;
 pub const MIDI_MAX_PITCH: u8 = 127;
@@ -383,11 +384,59 @@ pub struct ScaleOverlayGeometry {
     pub is_dark: bool,
 }
 
+pub fn push_scale_highlight_and_fold_commands_for_theme(
+    cmds: &mut Vec<Draw2dCommand>,
+    map: &ScaleFoldMap,
+    config: ScaleFoldConfig,
+    geom: ScaleOverlayGeometry,
+    theme_id: DawThemeId,
+    max_primitives: usize,
+) -> usize {
+    let tokens = StudioThemeTokens::for_theme(theme_id);
+    push_scale_highlight_and_fold_commands_with_tokens(
+        cmds,
+        map,
+        config,
+        geom,
+        tokens,
+        max_primitives,
+    )
+}
+
+pub fn push_scale_highlight_and_fold_commands_with_tokens(
+    cmds: &mut Vec<Draw2dCommand>,
+    map: &ScaleFoldMap,
+    config: ScaleFoldConfig,
+    geom: ScaleOverlayGeometry,
+    tokens: &StudioThemeTokens,
+    max_primitives: usize,
+) -> usize {
+    push_scale_highlight_and_fold_commands_inner(
+        cmds,
+        map,
+        config,
+        geom,
+        Some(tokens),
+        max_primitives,
+    )
+}
+
 pub fn push_scale_highlight_and_fold_commands(
     cmds: &mut Vec<Draw2dCommand>,
     map: &ScaleFoldMap,
     config: ScaleFoldConfig,
     geom: ScaleOverlayGeometry,
+    max_primitives: usize,
+) -> usize {
+    push_scale_highlight_and_fold_commands_inner(cmds, map, config, geom, None, max_primitives)
+}
+
+fn push_scale_highlight_and_fold_commands_inner(
+    cmds: &mut Vec<Draw2dCommand>,
+    map: &ScaleFoldMap,
+    config: ScaleFoldConfig,
+    geom: ScaleOverlayGeometry,
+    tokens: Option<&StudioThemeTokens>,
     max_primitives: usize,
 ) -> usize {
     if map.row_count() == 0 || cmds.len() >= max_primitives {
@@ -399,12 +448,47 @@ pub fn push_scale_highlight_and_fold_commands(
     let grid_w = (geom.canvas_width - grid_x).max(20.0);
     let (first_row, last_row) = map.visible_row_range(geom.scroll_top_row, geom.grid_height, row_h);
 
-    let palette = CanvasSemanticPalette::from_theme_kind(
-        [ThemeKind::Light, ThemeKind::Dark][usize::from(geom.is_dark)],
-    );
-    let in_scale_fill = palette.selection_border.with_alpha(28).to_draw2d();
-    let tonic_row_fill = palette.selection_border.with_alpha(52).to_draw2d();
-    let preserved_out_fill = palette.status_warning.with_alpha(38).to_draw2d();
+    let (
+        in_scale_fill,
+        tonic_row_fill,
+        preserved_out_fill,
+        accent_soft_fill,
+        sunken_fill,
+        raised_fill,
+        divider_color,
+        primary_color,
+        text_primary,
+        text_secondary,
+    ) = if let Some(t) = tokens {
+        (
+            t.accent.selection_border.with_alpha(28).to_draw2d(),
+            t.accent.selection_border.with_alpha(52).to_draw2d(),
+            t.status.warning.with_alpha(38).to_draw2d(),
+            t.accent.soft.to_draw2d(),
+            t.surface.canvas.to_draw2d(),
+            t.surface.card.to_draw2d(),
+            t.border.divider.to_draw2d(),
+            t.accent.primary.to_draw2d(),
+            t.text.primary.to_draw2d(),
+            t.text.secondary.to_draw2d(),
+        )
+    } else {
+        let palette = CanvasSemanticPalette::from_theme_kind(
+            [ThemeKind::Light, ThemeKind::Dark][usize::from(geom.is_dark)],
+        );
+        (
+            palette.selection_border.with_alpha(28).to_draw2d(),
+            palette.selection_border.with_alpha(52).to_draw2d(),
+            palette.status_warning.with_alpha(38).to_draw2d(),
+            Draw2dColor::Token(Token::ACCENT_SOFT),
+            Draw2dColor::Token(Token::SURFACE_SUNKEN),
+            Draw2dColor::Token(Token::SURFACE_RAISED),
+            Draw2dColor::Token(Token::DIVIDER),
+            Draw2dColor::Token(Token::PRIMARY),
+            Draw2dColor::Token(Token::TEXT_PRIMARY),
+            Draw2dColor::Token(Token::TEXT_SECONDARY),
+        )
+    };
 
     let mut rendered_rows = 0usize;
     for row in first_row..=last_row {
@@ -429,17 +513,17 @@ pub fn push_scale_highlight_and_fold_commands(
         let is_tonic = config.spec.is_root_pitch(pitch);
 
         let key_fill = if is_tonic && config.highlight_enabled {
-            Draw2dColor::Token(Token::ACCENT_SOFT)
+            accent_soft_fill
         } else if black {
-            Draw2dColor::Token(Token::SURFACE_SUNKEN)
+            sunken_fill
         } else {
-            Draw2dColor::Token(Token::SURFACE_RAISED)
+            raised_fill
         };
 
         cmds.push(Draw2dCommand::Rect {
             rect: Rect::new(1.0, clipped_y, (geom.key_width - 2.0).max(8.0), clipped_h),
             fill: key_fill,
-            stroke: Draw2dColor::Token(Token::DIVIDER),
+            stroke: divider_color,
             stroke_width: 0.5,
             opacity: 1.0,
         });
@@ -447,7 +531,7 @@ pub fn push_scale_highlight_and_fold_commands(
         if is_tonic {
             cmds.push(Draw2dCommand::Rect {
                 rect: Rect::new(1.0, clipped_y, 3.5, clipped_h),
-                fill: Draw2dColor::Token(Token::PRIMARY),
+                fill: primary_color,
                 stroke: Draw2dColor::Token(Token::NONE),
                 stroke_width: 0.0,
                 opacity: 1.0,
@@ -462,7 +546,7 @@ pub fn push_scale_highlight_and_fold_commands(
                     ),
                     format_midi_note_name(pitch),
                     9.5,
-                    Draw2dColor::Token(Token::TEXT_PRIMARY),
+                    text_primary,
                 ));
             }
         } else if pitch % 12 == 0 && clipped_h >= 10.0 && cmds.len() < max_primitives {
@@ -475,7 +559,7 @@ pub fn push_scale_highlight_and_fold_commands(
                 ),
                 format_midi_note_name(pitch),
                 9.0,
-                Draw2dColor::Token(Token::TEXT_SECONDARY),
+                text_secondary,
             ));
         }
 
@@ -507,7 +591,7 @@ pub fn push_scale_highlight_and_fold_commands(
             } else if black {
                 cmds.push(Draw2dCommand::Rect {
                     rect: Rect::new(grid_x, clipped_y, (grid_w - 1.0).max(1.0), clipped_h),
-                    fill: Draw2dColor::Token(Token::SURFACE_SUNKEN),
+                    fill: sunken_fill,
                     stroke: Draw2dColor::Token(Token::NONE),
                     stroke_width: 0.0,
                     opacity: 0.55,
@@ -519,7 +603,7 @@ pub fn push_scale_highlight_and_fold_commands(
             cmds.push(Draw2dCommand::Line {
                 start: Vec2::new(grid_x, clipped_y + clipped_h),
                 end: Vec2::new(geom.canvas_width - 1.0, clipped_y + clipped_h),
-                color: Draw2dColor::Token(Token::PRIMARY),
+                color: primary_color,
                 width: 1.0,
                 opacity: 0.45,
             });

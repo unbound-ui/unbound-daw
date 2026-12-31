@@ -24,8 +24,9 @@ use crate::views::viewmodel::{
 
 pub use canvas::{
     KEY_PIANO_ROLL_LAYER_CACHE_ID, build_piano_roll_draw_commands,
-    build_piano_roll_draw_commands_layered, build_piano_roll_draw_commands_scaled,
-    build_piano_roll_draw_commands_with_diff,
+    build_piano_roll_draw_commands_for_theme, build_piano_roll_draw_commands_layered,
+    build_piano_roll_draw_commands_layered_for_theme, build_piano_roll_draw_commands_scaled,
+    build_piano_roll_draw_commands_with_diff, build_piano_roll_draw_commands_with_tokens,
 };
 pub use hit_test::{hit_test_piano_key, hit_test_piano_note};
 

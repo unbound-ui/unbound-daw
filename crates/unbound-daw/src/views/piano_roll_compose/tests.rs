@@ -430,3 +430,138 @@ fn compose_canvas_respects_frame_primitive_budget_and_copy_is_clean() {
         assert!(!entry.contains("Vulkan"));
     }
 }
+
+#[test]
+fn piano_roll_and_compose_support_four_distinct_themes_within_budget() {
+    use crate::views::piano_roll::build_piano_roll_draw_commands_for_theme;
+    use crate::views::piano_roll_compose::build_piano_roll_compose_canvas_commands_for_theme;
+    use crate::views::studio_theme::ssot::DawThemeId;
+
+    let (project, t1, c1, _, _) = make_two_track_project(
+        vec![make_note(1, 0, PPQ, 60, 100)],
+        vec![make_note(2, 0, PPQ, 64, 90)],
+        PPQ * 4,
+    );
+    let state = PianoRollComposeState::default();
+    let view_state = PianoRollViewState::default();
+    let active_clip = project.tracks.get(&t1).and_then(|t| t.clips.get(&c1));
+
+    let mut pr_sets: Vec<Vec<unbound_ui::widgets::Draw2dCommand>> = Vec::new();
+    let mut compose_sets: Vec<Vec<unbound_ui::widgets::Draw2dCommand>> = Vec::new();
+
+    for theme_id in DawThemeId::ALL {
+        let pr_cmds = build_piano_roll_draw_commands_for_theme(
+            active_clip,
+            &view_state,
+            PPQ / 2,
+            4,
+            960.0,
+            320.0,
+            None,
+            theme_id,
+        );
+        assert!(!pr_cmds.is_empty());
+        assert!(pr_cmds.len() <= MAX_FRAME_PRIMITIVES_BUDGET);
+        pr_sets.push(pr_cmds);
+
+        let compose_cmds = build_piano_roll_compose_canvas_commands_for_theme(
+            &state,
+            &ComposeCanvasProps {
+                project: &project,
+                active_track_id: Some(t1),
+                active_clip,
+                view_state: &view_state,
+                playhead_tick: PPQ / 2,
+                time_sig_numerator: 4,
+                canvas_size: Vec2::new(960.0, 320.0),
+                theme: theme_id.theme_kind(),
+            },
+            theme_id,
+        );
+        assert!(!compose_cmds.is_empty());
+        assert!(compose_cmds.len() <= MAX_FRAME_PRIMITIVES_BUDGET);
+        compose_sets.push(compose_cmds);
+    }
+
+    for i in 0..DawThemeId::ALL.len() {
+        for j in (i + 1)..DawThemeId::ALL.len() {
+            assert_ne!(pr_sets[i], pr_sets[j]);
+            assert_ne!(compose_sets[i], compose_sets[j]);
+        }
+    }
+}
+
+#[test]
+fn piano_roll_compose_layers_respect_budget_across_four_themes() {
+    use crate::views::piano_roll_compose::{
+        push_cross_track_ghost_draw_commands_for_theme,
+        push_scale_highlight_and_fold_commands_for_theme,
+    };
+    use crate::views::studio_theme::ssot::DawThemeId;
+
+    let (project, t1, c1, _, _) = make_two_track_project(
+        vec![make_note(1, 0, PPQ, 60, 100)],
+        vec![make_note(2, 0, PPQ, 64, 90)],
+        PPQ * 4,
+    );
+    let Some(clip1) = project.tracks.get(&t1).and_then(|t| t.clips.get(&c1)) else {
+        return;
+    };
+    let map = ScaleFoldMap::unfolded(ScaleSpec::default());
+    let view_state = PianoRollViewState::default();
+    let mut ghost_cfg = GhostNotesConfig::default();
+    ghost_cfg.set_all_tracks(true);
+    let ghosts = collect_cross_track_ghost_notes(&project, t1, clip1, &ghost_cfg, 0, PPQ * 4);
+    let mut prev_scale = Vec::new();
+    let mut prev_ghost = Vec::new();
+
+    for theme_id in DawThemeId::ALL {
+        let mut scale_cmds = Vec::new();
+        let scale_budget = 64;
+        let _ = push_scale_highlight_and_fold_commands_for_theme(
+            &mut scale_cmds,
+            &map,
+            ScaleFoldConfig::default(),
+            crate::views::piano_roll_compose::ScaleOverlayGeometry {
+                canvas_width: 900.0,
+                key_width: 52.0,
+                grid_height: 300.0,
+                row_height_px: 14.0,
+                scroll_top_row: 50,
+                is_dark: theme_id.is_dark(),
+            },
+            theme_id,
+            scale_budget,
+        );
+        assert!(scale_cmds.len() <= scale_budget);
+        if !prev_scale.is_empty() {
+            assert_ne!(scale_cmds, prev_scale);
+        }
+        prev_scale = scale_cmds;
+
+        let mut ghost_cmds = Vec::new();
+        let ghost_budget = 32;
+        let _ = push_cross_track_ghost_draw_commands_for_theme(
+            &mut ghost_cmds,
+            &ghosts,
+            &map,
+            &view_state,
+            GhostOverlayGeometry {
+                grid_x: 52.0,
+                canvas_width: 900.0,
+                grid_height: 300.0,
+                row_height_px: 14.0,
+                scroll_top_row: 50,
+                is_dark: theme_id.is_dark(),
+            },
+            &ghost_cfg,
+            theme_id,
+            ghost_budget,
+        );
+        assert!(ghost_cmds.len() <= ghost_budget);
+        if !prev_ghost.is_empty() {
+            assert_ne!(ghost_cmds, prev_ghost);
+        }
+        prev_ghost = ghost_cmds;
+    }
+}

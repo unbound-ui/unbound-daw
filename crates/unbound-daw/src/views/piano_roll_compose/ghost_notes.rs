@@ -7,6 +7,7 @@ use unbound_ui::theme::Token;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
 use crate::views::piano_roll_compose::scale_fold::ScaleFoldMap;
+use crate::views::studio_theme::ssot::{DawThemeId, StudioThemeTokens};
 use crate::views::viewmodel::{
     MAX_FRAME_PRIMITIVES_BUDGET, PianoRollViewState, track_accent_bar_draw, track_color_draw,
 };
@@ -252,6 +253,53 @@ fn push_dashed_border(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn push_cross_track_ghost_draw_commands_for_theme(
+    cmds: &mut Vec<Draw2dCommand>,
+    ghosts: &[GhostNoteItem],
+    map: &ScaleFoldMap,
+    view_state: &PianoRollViewState,
+    geom: GhostOverlayGeometry,
+    config: &GhostNotesConfig,
+    theme_id: DawThemeId,
+    max_primitives: usize,
+) -> usize {
+    let tokens = StudioThemeTokens::for_theme(theme_id);
+    push_cross_track_ghost_draw_commands_with_tokens(
+        cmds,
+        ghosts,
+        map,
+        view_state,
+        geom,
+        config,
+        tokens,
+        max_primitives,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn push_cross_track_ghost_draw_commands_with_tokens(
+    cmds: &mut Vec<Draw2dCommand>,
+    ghosts: &[GhostNoteItem],
+    map: &ScaleFoldMap,
+    view_state: &PianoRollViewState,
+    geom: GhostOverlayGeometry,
+    config: &GhostNotesConfig,
+    tokens: &StudioThemeTokens,
+    max_primitives: usize,
+) -> usize {
+    push_cross_track_ghost_draw_commands_inner(
+        cmds,
+        ghosts,
+        map,
+        view_state,
+        geom,
+        config,
+        Some(tokens),
+        max_primitives,
+    )
+}
+
 pub fn push_cross_track_ghost_draw_commands(
     cmds: &mut Vec<Draw2dCommand>,
     ghosts: &[GhostNoteItem],
@@ -259,6 +307,29 @@ pub fn push_cross_track_ghost_draw_commands(
     view_state: &PianoRollViewState,
     geom: GhostOverlayGeometry,
     config: &GhostNotesConfig,
+    max_primitives: usize,
+) -> usize {
+    push_cross_track_ghost_draw_commands_inner(
+        cmds,
+        ghosts,
+        map,
+        view_state,
+        geom,
+        config,
+        None,
+        max_primitives,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_cross_track_ghost_draw_commands_inner(
+    cmds: &mut Vec<Draw2dCommand>,
+    ghosts: &[GhostNoteItem],
+    map: &ScaleFoldMap,
+    view_state: &PianoRollViewState,
+    geom: GhostOverlayGeometry,
+    config: &GhostNotesConfig,
+    tokens: Option<&StudioThemeTokens>,
     max_primitives: usize,
 ) -> usize {
     if !config.enabled || ghosts.is_empty() {
@@ -276,8 +347,15 @@ pub fn push_cross_track_ghost_draw_commands(
         let Some(rect) = ghost_note_rect(ghost, map, view_state, geom) else {
             continue;
         };
-        let fill = track_color_draw(ghost.track_color_index, geom.is_dark);
-        let stroke = track_accent_bar_draw(ghost.track_color_index, geom.is_dark);
+        let (fill, stroke) = if let Some(t) = tokens {
+            let swatch = t.track_swatch(ghost.track_color_index);
+            (swatch.fill_draw2d(), swatch.accent_bar_draw2d())
+        } else {
+            (
+                track_color_draw(ghost.track_color_index, geom.is_dark),
+                track_accent_bar_draw(ghost.track_color_index, geom.is_dark),
+            )
+        };
 
         cmds.push(Draw2dCommand::RoundedRect {
             rect,
