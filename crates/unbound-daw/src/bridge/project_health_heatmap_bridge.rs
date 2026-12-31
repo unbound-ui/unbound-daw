@@ -146,8 +146,8 @@ pub const fn shed_tier_label_zh(tier: ShedTier) -> &'static str {
 pub const fn watermark_label_zh(level: WatermarkLevel) -> &'static str {
     match level {
         WatermarkLevel::Normal => "流式缓存正常",
-        WatermarkLevel::Soft => "流式缓存偏高",
-        WatermarkLevel::Hard => "流式缓存紧张",
+        WatermarkLevel::SoftExceeded => "流式缓存偏高",
+        WatermarkLevel::HardLimitReached => "流式缓存紧张",
     }
 }
 
@@ -205,6 +205,14 @@ impl HeatmapMatrixCell {
     }
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "DoctorHealthBadge")]
+enum DoctorHealthBadgeDef {
+    Healthy,
+    Advisory,
+    NeedsRepair,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HeatmapMatrixSnapshot {
     pub sequence: u64,
@@ -225,6 +233,7 @@ pub struct HeatmapMatrixSnapshot {
     pub watermark_label_zh: String,
     pub total_pdc_samples: u32,
     pub total_pdc_ms: f32,
+    #[serde(with = "DoctorHealthBadgeDef")]
     pub doctor_badge: DoctorHealthBadge,
     pub cells: Vec<HeatmapMatrixCell>,
 }
@@ -462,9 +471,9 @@ impl ProjectHealthHeatmapBridge {
     #[must_use]
     pub fn current_watermark_level(&self) -> WatermarkLevel {
         if self.stream_cache_used_mb >= self.stream_cache_hard_mb {
-            WatermarkLevel::Hard
+            WatermarkLevel::HardLimitReached
         } else if self.stream_cache_used_mb >= self.stream_cache_soft_mb {
-            WatermarkLevel::Soft
+            WatermarkLevel::SoftExceeded
         } else {
             WatermarkLevel::Normal
         }
@@ -814,7 +823,7 @@ impl ProjectHealthHeatmapBridge {
             rank = rank.saturating_add(1);
         }
 
-        if watermark == WatermarkLevel::Hard {
+        if watermark == WatermarkLevel::HardLimitReached {
             actions.push(HealthRecoveryAction {
                 priority_rank: rank,
                 kind: HealthRecoveryActionKind::EvictColdStreamBlocks,
@@ -936,7 +945,7 @@ impl ProjectHealthHeatmapBridge {
                 }
             }
             ShedTier::Nominal => {
-                if watermark == WatermarkLevel::Soft {
+                if watermark == WatermarkLevel::SoftExceeded {
                     actions.push(HealthRecoveryAction {
                         priority_rank: rank,
                         kind: HealthRecoveryActionKind::EvictColdStreamBlocks,
@@ -1493,7 +1502,10 @@ mod tests {
     fn evict_cold_stream_blocks_reduces_watermark_pressure() {
         let mut bridge = ProjectHealthHeatmapBridge::default();
         bridge.set_stream_cache_watermark(258.0, 192.0, 256.0);
-        assert_eq!(bridge.current_watermark_level(), WatermarkLevel::Hard);
+        assert_eq!(
+            bridge.current_watermark_level(),
+            WatermarkLevel::HardLimitReached
+        );
 
         let result = bridge.apply_recovery_action(
             HealthRecoveryActionKind::EvictColdStreamBlocks,
@@ -1530,7 +1542,7 @@ mod tests {
             assert!(item.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)));
         }
         assert!(shed_tier_label_zh(ShedTier::EmergencyAutoFreezeCandidate).contains("紧急"));
-        assert!(watermark_label_zh(WatermarkLevel::Hard).contains("紧张"));
+        assert!(watermark_label_zh(WatermarkLevel::HardLimitReached).contains("紧张"));
         assert!(HotspotSeverity::High.label_zh().contains("预警"));
     }
 }
