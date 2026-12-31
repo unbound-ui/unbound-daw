@@ -629,7 +629,10 @@ impl BusMatrixRoutingBridge {
         })
     }
 
-    pub fn add_node(&mut self, node: BusNode) -> Result<BusMatrixCommandResult, BusMatrixBridgeError> {
+    pub fn add_node(
+        &mut self,
+        node: BusNode,
+    ) -> Result<BusMatrixCommandResult, BusMatrixBridgeError> {
         self.apply_command(BusMatrixBridgeCommand::AddNode(node))
     }
 
