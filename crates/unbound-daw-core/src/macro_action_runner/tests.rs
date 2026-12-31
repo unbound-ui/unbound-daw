@@ -54,30 +54,18 @@ fn build_happy_path_steps() -> Vec<MacroStep> {
 }
 
 #[test]
-fn execute_happy_path_is_deterministic() {
+fn execute_happy_path_is_deterministic() -> Result<(), Box<dyn std::error::Error>> {
     let steps = build_happy_path_steps();
     let mut state_a = MacroState::new();
     let mut state_b = MacroState::new();
     state_a.set("project.rev", "4");
     state_b.set("project.rev", "4");
 
-    let mut runner_a = match MacroActionRunner::new(RunnerConfig::default()) {
-        Ok(value) => value,
-        Err(err) => unreachable!("初始化执行器失败：{err}"),
-    };
-    let mut runner_b = match MacroActionRunner::new(RunnerConfig::default()) {
-        Ok(value) => value,
-        Err(err) => unreachable!("初始化执行器失败：{err}"),
-    };
+    let mut runner_a = MacroActionRunner::new(RunnerConfig::default())?;
+    let mut runner_b = MacroActionRunner::new(RunnerConfig::default())?;
 
-    let summary_a = match runner_a.run(&mut state_a, &steps) {
-        Ok(value) => value,
-        Err(err) => unreachable!("执行失败：{err}"),
-    };
-    let summary_b = match runner_b.run(&mut state_b, &steps) {
-        Ok(value) => value,
-        Err(err) => unreachable!("执行失败：{err}"),
-    };
+    let summary_a = runner_a.run(&mut state_a, &steps)?;
+    let summary_b = runner_b.run(&mut state_b, &steps)?;
 
     assert_eq!(summary_a.final_phase, RunnerPhase::Completed);
     assert_eq!(summary_a.executed_steps, 5);
@@ -93,10 +81,11 @@ fn execute_happy_path_is_deterministic() {
     assert_eq!(summary_a.final_state_hash, summary_b.final_state_hash);
     assert_eq!(summary_a.log_hex_checksum.len(), 16);
     assert!(summary_a.format_compact_zh().contains("状态：已完成"));
+    Ok(())
 }
 
 #[test]
-fn failure_triggers_reverse_rollback_to_initial_state() {
+fn failure_triggers_reverse_rollback_to_initial_state() -> Result<(), Box<dyn std::error::Error>> {
     let mut state = MacroState::new();
     state.set("track.gain", "0.0");
     let initial_hash = state.state_hash();
@@ -139,14 +128,8 @@ fn failure_triggers_reverse_rollback_to_initial_state() {
         ),
     ];
 
-    let mut runner = match MacroActionRunner::new(RunnerConfig::default()) {
-        Ok(value) => value,
-        Err(err) => unreachable!("初始化执行器失败：{err}"),
-    };
-    let summary = match runner.run(&mut state, &steps) {
-        Ok(value) => value,
-        Err(err) => unreachable!("执行失败：{err}"),
-    };
+    let mut runner = MacroActionRunner::new(RunnerConfig::default())?;
+    let summary = runner.run(&mut state, &steps)?;
 
     assert_eq!(summary.final_phase, RunnerPhase::RolledBack);
     assert_eq!(summary.executed_steps, 2);
@@ -161,10 +144,11 @@ fn failure_triggers_reverse_rollback_to_initial_state() {
     assert!(summary.entries.iter().any(
         |entry| entry.phase == StepPhase::Rollback && entry.outcome == StepOutcome::RolledBack
     ));
+    Ok(())
 }
 
 #[test]
-fn non_reversible_step_reports_rollback_failure() {
+fn non_reversible_step_reports_rollback_failure() -> Result<(), Box<dyn std::error::Error>> {
     let mut state = MacroState::new();
     let steps = vec![
         MacroStep::new(
@@ -187,14 +171,8 @@ fn non_reversible_step_reports_rollback_failure() {
         ),
     ];
 
-    let mut runner = match MacroActionRunner::new(RunnerConfig::default()) {
-        Ok(value) => value,
-        Err(err) => unreachable!("初始化执行器失败：{err}"),
-    };
-    let summary = match runner.run(&mut state, &steps) {
-        Ok(value) => value,
-        Err(err) => unreachable!("执行失败：{err}"),
-    };
+    let mut runner = MacroActionRunner::new(RunnerConfig::default())?;
+    let summary = runner.run(&mut state, &steps)?;
 
     assert_eq!(summary.final_phase, RunnerPhase::Failed);
     assert_eq!(summary.rollback_failures, 1);
@@ -206,10 +184,11 @@ fn non_reversible_step_reports_rollback_failure() {
             .iter()
             .any(|entry| entry.outcome == StepOutcome::RollbackFailed)
     );
+    Ok(())
 }
 
 #[test]
-fn step_limit_protection_aborts_and_rolls_back() {
+fn step_limit_protection_aborts_and_rolls_back() -> Result<(), Box<dyn std::error::Error>> {
     let mut state = MacroState::new();
     state.set("counter", "10");
     let initial_hash = state.state_hash();
@@ -251,14 +230,8 @@ fn step_limit_protection_aborts_and_rolls_back() {
         rollback_on_step_limit: true,
         max_log_entries: 64,
     };
-    let mut runner = match MacroActionRunner::new(config) {
-        Ok(value) => value,
-        Err(err) => unreachable!("初始化执行器失败：{err}"),
-    };
-    let summary = match runner.run(&mut state, &steps) {
-        Ok(value) => value,
-        Err(err) => unreachable!("执行失败：{err}"),
-    };
+    let mut runner = MacroActionRunner::new(config)?;
+    let summary = runner.run(&mut state, &steps)?;
 
     assert_eq!(summary.final_phase, RunnerPhase::RolledBack);
     assert_eq!(summary.executed_steps, 2);
@@ -272,10 +245,11 @@ fn step_limit_protection_aborts_and_rolls_back() {
             .as_deref()
             .is_some_and(|text| text.contains("触发步进上限保护"))
     );
+    Ok(())
 }
 
 #[test]
-fn dry_run_mode_never_mutates_live_state() {
+fn dry_run_mode_never_mutates_live_state() -> Result<(), Box<dyn std::error::Error>> {
     let mut state = MacroState::new();
     state.set("project.bpm", "120");
     let initial_hash = state.state_hash();
@@ -285,14 +259,8 @@ fn dry_run_mode_never_mutates_live_state() {
         mode: RunMode::DryRun,
         ..RunnerConfig::default()
     };
-    let mut runner = match MacroActionRunner::new(config) {
-        Ok(value) => value,
-        Err(err) => unreachable!("初始化执行器失败：{err}"),
-    };
-    let summary = match runner.run(&mut state, &steps) {
-        Ok(value) => value,
-        Err(err) => unreachable!("干跑失败：{err}"),
-    };
+    let mut runner = MacroActionRunner::new(config)?;
+    let summary = runner.run(&mut state, &steps)?;
 
     assert_eq!(summary.final_phase, RunnerPhase::DryRunCompleted);
     assert_eq!(summary.mode, RunMode::DryRun);
@@ -306,10 +274,11 @@ fn dry_run_mode_never_mutates_live_state() {
             |entry| entry.phase == StepPhase::DryRun && entry.outcome == StepOutcome::Simulated
         )
     );
+    Ok(())
 }
 
 #[test]
-fn invalid_config_and_validation_errors_are_chinese() {
+fn invalid_config_and_validation_errors_are_chinese() -> Result<(), Box<dyn std::error::Error>> {
     let bad_steps_cfg = RunnerConfig {
         max_steps: 0,
         ..RunnerConfig::default()
@@ -333,10 +302,7 @@ fn invalid_config_and_validation_errors_are_chinese() {
     );
 
     let mut state = MacroState::new();
-    let mut runner = match MacroActionRunner::new(RunnerConfig::default()) {
-        Ok(value) => value,
-        Err(err) => unreachable!("初始化执行器失败：{err}"),
-    };
+    let mut runner = MacroActionRunner::new(RunnerConfig::default())?;
     let invalid_steps = vec![MacroStep::new(
         " ",
         "空编号",
@@ -351,15 +317,13 @@ fn invalid_config_and_validation_errors_are_chinese() {
         err.as_ref()
             .is_some_and(|item| item.to_string().contains("动作编号不能为空"))
     );
+    Ok(())
 }
 
 #[test]
-fn runner_requires_reset_before_reuse() {
+fn runner_requires_reset_before_reuse() -> Result<(), Box<dyn std::error::Error>> {
     let mut state = MacroState::new();
-    let mut runner = match MacroActionRunner::new(RunnerConfig::default()) {
-        Ok(value) => value,
-        Err(err) => unreachable!("初始化执行器失败：{err}"),
-    };
+    let mut runner = MacroActionRunner::new(RunnerConfig::default())?;
     let steps = vec![MacroStep::new(
         "m1",
         "设置值",
@@ -381,4 +345,5 @@ fn runner_requires_reset_before_reuse() {
     runner.reset();
     assert_eq!(runner.phase(), RunnerPhase::Idle);
     assert!(runner.run(&mut state, &steps).is_ok());
+    Ok(())
 }
