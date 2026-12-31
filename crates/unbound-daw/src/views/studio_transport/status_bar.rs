@@ -4,7 +4,9 @@ use unbound_app::prelude::{
 use unbound_app::{Edges, ViewBuilder};
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::Token;
-use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
+use unbound_ui::widgets::Draw2dCommand;
+
+use crate::views::studio_transport::{transparent_draw2d, transport_theme_tokens};
 
 use crate::bridge::EngineStatus;
 use crate::views::studio_transport::copy::{
@@ -95,44 +97,24 @@ pub fn build_load_capsule_commands(
     let h = height.max(20.0);
     let mut cmds = Vec::with_capacity(5);
 
-    let (bg, border, accent, text_fg) = match (tier, dark) {
-        (LoadAlertTier::Normal, true) => (
-            Draw2dColor::Rgba([20, 42, 32, 255]),
-            Draw2dColor::Rgba([48, 146, 98, 255]),
-            Draw2dColor::Rgba([62, 206, 134, 255]),
-            Draw2dColor::Rgba([208, 244, 224, 255]),
+    let tokens = transport_theme_tokens(dark);
+    let transparent = transparent_draw2d(tokens);
+    let (bg, accent) = match tier {
+        LoadAlertTier::Normal => (
+            tokens.status.success_soft.to_draw2d(),
+            tokens.status.success.to_draw2d(),
         ),
-        (LoadAlertTier::Normal, false) => (
-            Draw2dColor::Rgba([226, 246, 234, 255]),
-            Draw2dColor::Rgba([48, 152, 98, 255]),
-            Draw2dColor::Rgba([28, 148, 88, 255]),
-            Draw2dColor::Rgba([18, 76, 46, 255]),
+        LoadAlertTier::Warning => (
+            tokens.status.warning_soft.to_draw2d(),
+            tokens.status.warning.to_draw2d(),
         ),
-        (LoadAlertTier::Warning, true) => (
-            Draw2dColor::Rgba([48, 38, 16, 255]),
-            Draw2dColor::Rgba([196, 148, 42, 255]),
-            Draw2dColor::Rgba([240, 182, 54, 255]),
-            Draw2dColor::Rgba([252, 236, 194, 255]),
-        ),
-        (LoadAlertTier::Warning, false) => (
-            Draw2dColor::Rgba([252, 242, 214, 255]),
-            Draw2dColor::Rgba([196, 134, 20, 255]),
-            Draw2dColor::Rgba([204, 132, 18, 255]),
-            Draw2dColor::Rgba([102, 66, 8, 255]),
-        ),
-        (LoadAlertTier::Critical, true) => (
-            Draw2dColor::Rgba([54, 20, 24, 255]),
-            Draw2dColor::Rgba([206, 66, 66, 255]),
-            Draw2dColor::Rgba([240, 82, 82, 255]),
-            Draw2dColor::Rgba([255, 220, 220, 255]),
-        ),
-        (LoadAlertTier::Critical, false) => (
-            Draw2dColor::Rgba([254, 228, 228, 255]),
-            Draw2dColor::Rgba([202, 48, 48, 255]),
-            Draw2dColor::Rgba([202, 42, 42, 255]),
-            Draw2dColor::Rgba([120, 20, 20, 255]),
+        LoadAlertTier::Critical => (
+            tokens.status.error_soft.to_draw2d(),
+            tokens.status.error.to_draw2d(),
         ),
     };
+    let border = accent;
+    let text_fg = tokens.text.primary.to_draw2d();
 
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(0.0, 0.0, w, h),
@@ -154,7 +136,7 @@ pub fn build_load_capsule_commands(
             rect: Rect::new(8.0, h - 4.0, bar_w, 2.2),
             radii: [1.0; 4],
             fill: accent,
-            stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+            stroke: transparent,
             stroke_width: 0.0,
             opacity: 0.9,
         });
@@ -164,7 +146,7 @@ pub fn build_load_capsule_commands(
         rect: Rect::new(7.0, h * 0.5 - 3.5, 6.0, 6.0),
         radii: [3.0; 4],
         fill: accent,
-        stroke: Draw2dColor::Rgba([0, 0, 0, 0]),
+        stroke: transparent,
         stroke_width: 0.0,
         opacity: 1.0,
     });
