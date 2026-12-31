@@ -2,13 +2,13 @@ use unbound_daw_core::automation::{AutomationCurve, AutomationLane};
 use unbound_daw_core::id::AutomationPointId;
 use unbound_daw_core::model::{Project, Track};
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::{ThemeKind, Token};
+use unbound_ui::theme::Token;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
-use crate::views::design_system::CanvasSemanticPalette;
 use crate::views::render_culling_lod::{
     AutomationDecimationConfig, AutomationDecimator, AutomationPointInput, ViewportBounds,
 };
+use crate::views::studio_theme::{DawThemeId, StudioThemeTokens};
 use crate::views::timeline::TIMELINE_RULER_HEIGHT_PX;
 use crate::views::viewmodel::{
     MAX_FRAME_PRIMITIVES_BUDGET, TimelineViewState, automation_target_track_id,
@@ -35,18 +35,34 @@ pub(crate) struct ResolvedAutoPoint {
     pub is_dragged: bool,
 }
 
-fn palette_for_dark_flag(is_dark: bool) -> CanvasSemanticPalette {
-    let kind = [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)];
-    CanvasSemanticPalette::from_theme_kind(kind)
+fn tokens_for_dark_flag(is_dark: bool) -> &'static StudioThemeTokens {
+    StudioThemeTokens::for_theme(if is_dark {
+        DawThemeId::Dark
+    } else {
+        DawThemeId::Light
+    })
+}
+
+pub fn automation_curve_draw_color_for_tokens(
+    is_selected: bool,
+    tokens: &StudioThemeTokens,
+) -> Draw2dColor {
+    if is_selected {
+        tokens.waveform.envelope_line.to_draw2d()
+    } else {
+        tokens.accent.soft.with_alpha(176).to_draw2d()
+    }
+}
+
+pub fn automation_curve_draw_color_for_theme(
+    is_selected: bool,
+    theme_id: DawThemeId,
+) -> Draw2dColor {
+    automation_curve_draw_color_for_tokens(is_selected, StudioThemeTokens::for_theme(theme_id))
 }
 
 pub fn automation_curve_draw_color(is_selected: bool, is_dark: bool) -> Draw2dColor {
-    let palette = palette_for_dark_flag(is_dark);
-    if is_selected {
-        palette.automation_curve.to_draw2d()
-    } else {
-        palette.eq_channel(1).with_alpha(152).to_draw2d()
-    }
+    automation_curve_draw_color_for_tokens(is_selected, tokens_for_dark_flag(is_dark))
 }
 
 pub fn compute_capsule_width_px(label: &str) -> f32 {
@@ -296,8 +312,69 @@ pub fn push_automation_overlays_with_theme(
     canvas_h: f32,
     is_dark: bool,
 ) {
+    push_automation_overlays_for_tokens(
+        cmds,
+        project,
+        tracks,
+        visible_tracks,
+        view_state,
+        vis_start,
+        vis_end,
+        canvas_w,
+        canvas_h,
+        tokens_for_dark_flag(is_dark),
+        MAX_FRAME_PRIMITIVES_BUDGET,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn push_automation_overlays_for_theme(
+    cmds: &mut Vec<Draw2dCommand>,
+    project: &Project,
+    tracks: &[&Track],
+    visible_tracks: std::ops::Range<usize>,
+    view_state: &TimelineViewState,
+    vis_start: u64,
+    vis_end: u64,
+    canvas_w: f32,
+    canvas_h: f32,
+    theme_id: DawThemeId,
+    max_cmds: usize,
+) {
+    push_automation_overlays_for_tokens(
+        cmds,
+        project,
+        tracks,
+        visible_tracks,
+        view_state,
+        vis_start,
+        vis_end,
+        canvas_w,
+        canvas_h,
+        StudioThemeTokens::for_theme(theme_id),
+        max_cmds,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn push_automation_overlays_for_tokens(
+    cmds: &mut Vec<Draw2dCommand>,
+    project: &Project,
+    tracks: &[&Track],
+    visible_tracks: std::ops::Range<usize>,
+    view_state: &TimelineViewState,
+    vis_start: u64,
+    vis_end: u64,
+    canvas_w: f32,
+    canvas_h: f32,
+    tokens: &StudioThemeTokens,
+    max_cmds: usize,
+) {
+    let budget_cap = max_cmds.min(MAX_FRAME_PRIMITIVES_BUDGET);
+    let lane_limit = budget_cap.saturating_sub(24);
+    let node_limit = budget_cap.saturating_sub(12);
     for lane in project.automation_lanes.values() {
-        if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 24 {
+        if cmds.len() >= lane_limit {
             break;
         }
         if !lane.enabled {
@@ -321,7 +398,7 @@ pub fn push_automation_overlays_with_theme(
         }
 
         let is_selected_lane = view_state.automation.selected_lane_id == Some(lane.id);
-        let curve_color = automation_curve_draw_color(is_selected_lane, is_dark);
+        let curve_color = automation_curve_draw_color_for_tokens(is_selected_lane, tokens);
 
         let sorted = sorted_lane_points(lane, view_state);
         let use_decimator = sorted.len() > 64;
@@ -398,14 +475,15 @@ pub fn push_automation_overlays_with_theme(
                 canvas_w,
                 canvas_h,
                 curve_color,
-                is_dark,
+                tokens,
+                budget_cap,
             );
         }
 
         let max_node_markers = if use_decimator { 48usize } else { usize::MAX };
         let mut emitted_nodes = 0usize;
         for pt in sorted {
-            if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 12 || emitted_nodes >= max_node_markers {
+            if cmds.len() >= node_limit || emitted_nodes >= max_node_markers {
                 break;
             }
             if pt.tick < vis_start || pt.tick > vis_end {
@@ -424,23 +502,22 @@ pub fn push_automation_overlays_with_theme(
             } else {
                 AUTOMATION_NODE_RADIUS_PX
             };
-            let palette = palette_for_dark_flag(is_dark);
             cmds.push(Draw2dCommand::Circle {
                 center: Vec2::new(px, py),
                 radius,
                 fill: if pt.is_dragged {
                     curve_color
                 } else {
-                    palette.surface_overlay.to_draw2d()
+                    tokens.surface.overlay.to_draw2d()
                 },
                 stroke: curve_color,
                 stroke_width: if is_selected_lane { 1.5 } else { 1.0 },
                 opacity: if is_selected_lane { 1.0 } else { 0.65 },
             });
 
-            if pt.is_dragged || is_selected_pt || is_hovered_pt {
+            if (pt.is_dragged || is_selected_pt || is_hovered_pt) && cmds.len() + 2 <= budget_cap {
                 let label = format_automation_value(&lane.target, pt.value);
-                push_value_capsule(cmds, Vec2::new(px, py), &label, canvas_w, canvas_h, is_dark);
+                push_value_capsule(cmds, Vec2::new(px, py), &label, canvas_w, canvas_h, tokens);
             }
         }
     }
@@ -459,10 +536,12 @@ fn push_tension_handles(
     canvas_w: f32,
     canvas_h: f32,
     curve_color: Draw2dColor,
-    is_dark: bool,
+    tokens: &StudioThemeTokens,
+    budget_cap: usize,
 ) {
+    let limit = budget_cap.saturating_sub(16);
     for pair in sorted.windows(2) {
-        if cmds.len() >= MAX_FRAME_PRIMITIVES_BUDGET - 16 {
+        if cmds.len() >= limit {
             break;
         }
         let a = pair[0];
@@ -508,27 +587,26 @@ fn push_tension_handles(
             closed: true,
             opacity: 0.96,
         });
-        let palette = palette_for_dark_flag(is_dark);
         cmds.push(Draw2dCommand::Circle {
             center: Vec2::new(mx, my),
             radius: (r * 0.45).max(1.5),
             fill: if is_dragged {
                 curve_color
             } else {
-                palette.surface_overlay.to_draw2d()
+                tokens.surface.overlay.to_draw2d()
             },
             stroke: Draw2dColor::Token(Token::NONE),
             stroke_width: 0.0,
             opacity: 0.95,
         });
 
-        if is_dragged || is_hovered {
+        if (is_dragged || is_hovered) && cmds.len() + 2 <= budget_cap {
             let tension = match a.curve {
                 AutomationCurve::Exponential { tension } => tension.get(),
                 AutomationCurve::Linear | AutomationCurve::Step => 0.0,
             };
             let label = format_tension_label(tension);
-            push_value_capsule(cmds, Vec2::new(mx, my), &label, canvas_w, canvas_h, is_dark);
+            push_value_capsule(cmds, Vec2::new(mx, my), &label, canvas_w, canvas_h, tokens);
         }
     }
 }
@@ -539,7 +617,7 @@ fn push_value_capsule(
     label: &str,
     canvas_w: f32,
     canvas_h: f32,
-    is_dark: bool,
+    tokens: &StudioThemeTokens,
 ) {
     let cap_w = compute_capsule_width_px(label);
     let cap_h = 16.0;
@@ -550,11 +628,10 @@ fn push_value_capsule(
         canvas_h,
         TIMELINE_RULER_HEIGHT_PX,
     );
-    let palette = palette_for_dark_flag(is_dark);
     let (fill, stroke, text_col) = (
-        palette.surface_overlay.with_alpha(244).to_draw2d(),
-        palette.border_strong.to_draw2d(),
-        palette.text_primary.to_draw2d(),
+        tokens.surface.overlay.with_alpha(244).to_draw2d(),
+        tokens.border.strong.to_draw2d(),
+        tokens.text.primary.to_draw2d(),
     );
     cmds.push(Draw2dCommand::RoundedRect {
         rect,

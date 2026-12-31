@@ -27,26 +27,36 @@ use crate::views::design_system::{
     NARROW_BREAKPOINT_COMPACT_PX, NARROW_BREAKPOINT_STACK_PX, TOOLBAR_HEIGHT_PX, TypographyRole,
     text_style, truncate_with_ellipsis,
 };
+use crate::views::studio_theme::{DawThemeId, StudioThemeTokens};
 use crate::views::tracks::build_track_header_list_with_audio_record;
 use crate::views::viewmodel::{
-    QuantizeGrid, TimelineViewState, WorkspaceAction, automation_target_label,
+    MAX_FRAME_PRIMITIVES_BUDGET, QuantizeGrid, TimelineViewState, WorkspaceAction,
+    automation_target_label,
 };
 
 pub use automation::{
     AUTOMATION_INACTIVE_NODE_RADIUS_PX, AUTOMATION_NODE_RADIUS_PX,
     AUTOMATION_NODE_SELECTED_RADIUS_PX, AUTOMATION_TENSION_HANDLE_HOVER_RADIUS_PX,
     AUTOMATION_TENSION_HANDLE_RADIUS_PX, AUTOMATION_TENSION_MIN_SEG_WIDTH_PX,
-    automation_curve_draw_color, build_lane_curve_points, clamp_capsule_rect,
-    compute_capsule_width_px, push_automation_overlays, push_automation_overlays_with_theme,
-    push_dashed_polyline,
+    automation_curve_draw_color, automation_curve_draw_color_for_theme,
+    automation_curve_draw_color_for_tokens, build_lane_curve_points, clamp_capsule_rect,
+    compute_capsule_width_px, push_automation_overlays, push_automation_overlays_for_theme,
+    push_automation_overlays_for_tokens, push_automation_overlays_with_theme, push_dashed_polyline,
 };
 pub use canvas::{
-    KEY_TIMELINE_LAYER_CACHE_ID, build_timeline_draw_commands, build_timeline_draw_commands_full,
-    build_timeline_draw_commands_layered, build_timeline_draw_commands_scaled,
-    build_timeline_draw_commands_with_diff, build_timeline_draw_commands_with_theme,
+    CrossfadeSeamOverlay, KEY_TIMELINE_LAYER_CACHE_ID, TakeLaneSummaryOverlay,
+    build_timeline_draw_commands, build_timeline_draw_commands_for_theme,
+    build_timeline_draw_commands_for_tokens, build_timeline_draw_commands_full,
+    build_timeline_draw_commands_layered, build_timeline_draw_commands_layered_for_theme,
+    build_timeline_draw_commands_scaled, build_timeline_draw_commands_with_diff,
+    build_timeline_draw_commands_with_theme, push_collapsed_take_badge_overlays,
+    push_crossfade_seam_overlays,
 };
 pub use ghost::{
-    push_automix_track_ghost_overlays, push_clip_ghost_overlays, push_midi_record_overdub_ghost,
+    push_automix_track_ghost_overlays, push_automix_track_ghost_overlays_for_tokens,
+    push_clip_ghost_overlays, push_frozen_track_waveform_overlays,
+    push_frozen_track_waveform_overlays_for_tokens, push_midi_record_overdub_ghost,
+    push_midi_record_overdub_ghost_for_tokens,
 };
 pub use hit_test::{
     AUTOMATION_HIT_RADIUS_PX, AUTOMATION_TENSION_HIT_RADIUS_PX, AutomationHit,
@@ -56,7 +66,8 @@ pub use hit_test::{
 pub use waveform::{
     PeakViewportRenderStats, WAVEFORM_MIN_BAR_STEP_PX, compute_fade_curve_points,
     evaluate_fade_envelope, push_peak_pyramid_waveform_bars, push_track_audio_clips,
-    push_track_audio_clips_with_pyramids, select_waveform_peak_level,
+    push_track_audio_clips_for_tokens, push_track_audio_clips_with_pyramids,
+    push_track_audio_clips_with_pyramids_for_tokens, select_waveform_peak_level,
 };
 
 pub const TIMELINE_RULER_HEIGHT_PX: f32 = 32.0;
@@ -235,6 +246,77 @@ pub fn build_arrangement_timeline_view_with_audio_record(
     audio_record_state: Option<&AudioRecordState>,
     automix: Option<&AutoMixSessionSnapshot>,
     is_dark: bool,
+    view: &mut ViewBuilder<'_>,
+) {
+    let theme_id = if is_dark {
+        DawThemeId::Dark
+    } else {
+        DawThemeId::Light
+    };
+    build_arrangement_timeline_view_for_theme(
+        project,
+        view_state,
+        playhead_tick,
+        header_width_px,
+        canvas_width,
+        canvas_height,
+        diff_overlay,
+        waveform_cache,
+        midi_recording,
+        audio_record_state,
+        automix,
+        theme_id,
+        view,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_arrangement_timeline_view_for_theme(
+    project: &Project,
+    view_state: &TimelineViewState,
+    playhead_tick: u64,
+    header_width_px: f32,
+    canvas_width: f32,
+    canvas_height: f32,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
+    waveform_cache: Option<&BTreeMap<AudioAssetId, WaveformPeaks>>,
+    midi_recording: Option<&MidiRecordingSnapshot>,
+    audio_record_state: Option<&AudioRecordState>,
+    automix: Option<&AutoMixSessionSnapshot>,
+    theme_id: DawThemeId,
+    view: &mut ViewBuilder<'_>,
+) {
+    build_arrangement_timeline_view_for_tokens(
+        project,
+        view_state,
+        playhead_tick,
+        header_width_px,
+        canvas_width,
+        canvas_height,
+        diff_overlay,
+        waveform_cache,
+        midi_recording,
+        audio_record_state,
+        automix,
+        StudioThemeTokens::for_theme(theme_id),
+        view,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_arrangement_timeline_view_for_tokens(
+    project: &Project,
+    view_state: &TimelineViewState,
+    playhead_tick: u64,
+    header_width_px: f32,
+    canvas_width: f32,
+    canvas_height: f32,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
+    waveform_cache: Option<&BTreeMap<AudioAssetId, WaveformPeaks>>,
+    midi_recording: Option<&MidiRecordingSnapshot>,
+    audio_record_state: Option<&AudioRecordState>,
+    automix: Option<&AutoMixSessionSnapshot>,
+    tokens: &StudioThemeTokens,
     view: &mut ViewBuilder<'_>,
 ) {
     let available_width = header_width_px + canvas_width;
@@ -451,7 +533,7 @@ pub fn build_arrangement_timeline_view_with_audio_record(
                 row,
             );
 
-            let commands = build_timeline_draw_commands_full(
+            let commands = build_timeline_draw_commands_for_tokens(
                 project,
                 view_state,
                 playhead_tick,
@@ -461,7 +543,9 @@ pub fn build_arrangement_timeline_view_with_audio_record(
                 waveform_cache,
                 midi_recording,
                 automix,
-                is_dark,
+                tokens,
+                1.0,
+                MAX_FRAME_PRIMITIVES_BUDGET,
             );
             row.canvas_draw_list(
                 KEY_TIMELINE_CANVAS,

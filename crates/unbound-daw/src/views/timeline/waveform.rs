@@ -5,15 +5,13 @@ use unbound_daw_core::id::AudioAssetId;
 use unbound_daw_core::model::{Project, Track};
 use unbound_daw_core::peak_pyramid::{PeakLodBucket, PeakPyramid, query_peak_columns_into};
 use unbound_ui::math::{Rect, Vec2};
-use unbound_ui::theme::{ThemeKind, Token};
+use unbound_ui::theme::Token;
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
-use crate::views::design_system::CanvasSemanticPalette;
 use crate::views::render_culling_lod::merge_waveform_peaks_lod;
+use crate::views::studio_theme::{DawThemeId, StudioThemeTokens};
 use crate::views::timeline::CLIP_RESIZE_HANDLE_PX;
-use crate::views::viewmodel::{
-    MAX_FRAME_PRIMITIVES_BUDGET, TimelineViewState, track_accent_bar_draw, track_color_draw,
-};
+use crate::views::viewmodel::{MAX_FRAME_PRIMITIVES_BUDGET, TimelineViewState};
 
 pub const WAVEFORM_MIN_BAR_STEP_PX: f32 = 2.0;
 const FADE_CURVE_SEGMENTS: usize = 6;
@@ -24,6 +22,14 @@ pub struct PeakViewportRenderStats {
     pub columns_drawn: usize,
     pub buckets_visited: usize,
     pub primitives_emitted: usize,
+}
+
+fn tokens_for_dark_flag(is_dark: bool) -> &'static StudioThemeTokens {
+    StudioThemeTokens::for_theme(if is_dark {
+        DawThemeId::Dark
+    } else {
+        DawThemeId::Light
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -44,35 +50,70 @@ pub fn push_track_audio_clips_with_pyramids(
     draw_rms_core: bool,
     scratch: &mut Vec<PeakLodBucket>,
 ) -> PeakViewportRenderStats {
+    push_track_audio_clips_with_pyramids_for_tokens(
+        cmds,
+        project,
+        track,
+        lane_y,
+        lane_h,
+        view_state,
+        vis_start,
+        vis_end,
+        canvas_w,
+        pyramid_cache,
+        waveform_cache,
+        tokens_for_dark_flag(is_dark),
+        clip_budget,
+        draw_rms_core,
+        scratch,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn push_track_audio_clips_with_pyramids_for_tokens(
+    cmds: &mut Vec<Draw2dCommand>,
+    project: &Project,
+    track: &Track,
+    lane_y: f32,
+    lane_h: f32,
+    view_state: &TimelineViewState,
+    vis_start: u64,
+    vis_end: u64,
+    canvas_w: f32,
+    pyramid_cache: Option<&BTreeMap<AudioAssetId, PeakPyramid>>,
+    waveform_cache: Option<&BTreeMap<AudioAssetId, WaveformPeaks>>,
+    tokens: &StudioThemeTokens,
+    clip_budget: usize,
+    draw_rms_core: bool,
+    scratch: &mut Vec<PeakLodBucket>,
+) -> PeakViewportRenderStats {
     let mut agg = PeakViewportRenderStats::default();
     if track.audio_clips.is_empty() {
         return agg;
     }
     let start_cmds = cmds.len();
+    let swatch = tokens.track_swatch(track.color_index);
     let color_draw = if track.mute {
         Draw2dColor::Token(Token::DISABLED)
     } else {
-        track_color_draw(track.color_index, is_dark)
+        swatch.fill_draw2d()
     };
     let top_bar_draw = if track.mute {
         Draw2dColor::Token(Token::DISABLED)
     } else {
-        track_accent_bar_draw(track.color_index, is_dark)
+        swatch.accent_bar_draw2d()
     };
-    let palette = CanvasSemanticPalette::from_theme_kind(
-        [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
-    );
     let wave_draw = if track.mute {
         Draw2dColor::Token(Token::OUTLINE)
     } else {
-        palette.text_primary.with_alpha(220).to_draw2d()
+        tokens.waveform.peak_stroke.with_alpha(220).to_draw2d()
     };
     let rms_draw = if track.mute {
         Draw2dColor::Token(Token::OUTLINE)
     } else {
-        palette.text_secondary.with_alpha(190).to_draw2d()
+        tokens.waveform.rms_fill.with_alpha(190).to_draw2d()
     };
-    let fade_shade = palette.canvas_bg.with_alpha(142).to_draw2d();
+    let fade_shade = tokens.surface.canvas.with_alpha(142).to_draw2d();
 
     let visible_count = track
         .audio_clips
@@ -108,7 +149,7 @@ pub fn push_track_audio_clips_with_pyramids(
                 wave_draw,
                 rms_draw,
                 fade_shade,
-                is_dark,
+                tokens,
                 per_clip_bars,
                 draw_rms_core,
                 scratch,
@@ -135,7 +176,7 @@ pub fn push_track_audio_clips_with_pyramids(
                 top_bar_draw,
                 wave_draw,
                 fade_shade,
-                is_dark,
+                tokens,
                 per_clip_bars,
             );
         }
@@ -163,7 +204,7 @@ fn push_single_audio_clip_with_pyramid(
     wave_draw: Draw2dColor,
     rms_draw: Draw2dColor,
     fade_shade: Draw2dColor,
-    is_dark: bool,
+    tokens: &StudioThemeTokens,
     max_bars: usize,
     draw_rms_core: bool,
     scratch: &mut Vec<PeakLodBucket>,
@@ -242,14 +283,11 @@ fn push_single_audio_clip_with_pyramid(
         view_state,
         fade_shade,
         top_bar_draw,
-        is_dark,
+        tokens,
     );
 
     if cw >= CLIP_RESIZE_HANDLE_PX * 3.0 && cmds.len() < MAX_FRAME_PRIMITIVES_BUDGET - 6 {
-        let palette = CanvasSemanticPalette::from_theme_kind(
-            [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
-        );
-        let edge_draw = palette.border_strong.to_draw2d();
+        let edge_draw = tokens.border.strong.to_draw2d();
         cmds.push(Draw2dCommand::Rect {
             rect: Rect::new(x0 + 1.0, cy + 4.0, 2.0, (ch - 8.0).max(4.0)),
             fill: edge_draw,
@@ -459,28 +497,57 @@ pub fn push_track_audio_clips(
     is_dark: bool,
     clip_budget: usize,
 ) {
+    push_track_audio_clips_for_tokens(
+        cmds,
+        project,
+        track,
+        lane_y,
+        lane_h,
+        view_state,
+        vis_start,
+        vis_end,
+        canvas_w,
+        waveform_cache,
+        tokens_for_dark_flag(is_dark),
+        clip_budget,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn push_track_audio_clips_for_tokens(
+    cmds: &mut Vec<Draw2dCommand>,
+    project: &Project,
+    track: &Track,
+    lane_y: f32,
+    lane_h: f32,
+    view_state: &TimelineViewState,
+    vis_start: u64,
+    vis_end: u64,
+    canvas_w: f32,
+    waveform_cache: Option<&BTreeMap<AudioAssetId, WaveformPeaks>>,
+    tokens: &StudioThemeTokens,
+    clip_budget: usize,
+) {
     if track.audio_clips.is_empty() {
         return;
     }
+    let swatch = tokens.track_swatch(track.color_index);
     let color_draw = if track.mute {
         Draw2dColor::Token(Token::DISABLED)
     } else {
-        track_color_draw(track.color_index, is_dark)
+        swatch.fill_draw2d()
     };
     let top_bar_draw = if track.mute {
         Draw2dColor::Token(Token::DISABLED)
     } else {
-        track_accent_bar_draw(track.color_index, is_dark)
+        swatch.accent_bar_draw2d()
     };
-    let palette = CanvasSemanticPalette::from_theme_kind(
-        [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
-    );
     let wave_draw = if track.mute {
         Draw2dColor::Token(Token::OUTLINE)
     } else {
-        palette.text_primary.with_alpha(220).to_draw2d()
+        tokens.waveform.peak_stroke.with_alpha(220).to_draw2d()
     };
-    let fade_shade = palette.canvas_bg.with_alpha(142).to_draw2d();
+    let fade_shade = tokens.surface.canvas.with_alpha(142).to_draw2d();
 
     let visible_count = track
         .audio_clips
@@ -514,7 +581,7 @@ pub fn push_track_audio_clips(
             top_bar_draw,
             wave_draw,
             fade_shade,
-            is_dark,
+            tokens,
             per_clip_bars,
         );
     }
@@ -537,7 +604,7 @@ fn push_single_audio_clip(
     top_bar_draw: Draw2dColor,
     wave_draw: Draw2dColor,
     fade_shade: Draw2dColor,
-    is_dark: bool,
+    tokens: &StudioThemeTokens,
     max_bars: usize,
 ) {
     let clip_start = clip.start.get();
@@ -613,14 +680,11 @@ fn push_single_audio_clip(
         view_state,
         fade_shade,
         top_bar_draw,
-        is_dark,
+        tokens,
     );
 
     if cw >= CLIP_RESIZE_HANDLE_PX * 3.0 && cmds.len() < MAX_FRAME_PRIMITIVES_BUDGET - 6 {
-        let palette = CanvasSemanticPalette::from_theme_kind(
-            [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
-        );
-        let edge_draw = palette.border_strong.to_draw2d();
+        let edge_draw = tokens.border.strong.to_draw2d();
         cmds.push(Draw2dCommand::Rect {
             rect: Rect::new(x0 + 1.0, cy + 4.0, 2.0, (ch - 8.0).max(4.0)),
             fill: edge_draw,
@@ -742,15 +806,12 @@ fn push_fade_overlays(
     view_state: &TimelineViewState,
     fade_shade: Draw2dColor,
     accent: Draw2dColor,
-    is_dark: bool,
+    tokens: &StudioThemeTokens,
 ) {
     let cw = x1 - x0;
     let clip_start = clip.start.get();
     let clip_end = clip_start.saturating_add(clip.duration.get());
-    let palette = CanvasSemanticPalette::from_theme_kind(
-        [ThemeKind::Light, ThemeKind::Dark][usize::from(is_dark)],
-    );
-    let line_draw = palette.text_primary.to_draw2d();
+    let line_draw = tokens.text.primary.to_draw2d();
 
     if clip.fade_in_ticks > 0 && cmds.len() < MAX_FRAME_PRIMITIVES_BUDGET - 8 {
         let fade_end_x = view_state
