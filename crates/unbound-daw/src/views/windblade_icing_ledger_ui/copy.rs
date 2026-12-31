@@ -1,0 +1,61 @@
+pub const UI_COPY_CATALOG: &[(&str, &str)] = &[
+    ("title_spectrum", "风电叶片气动声学频谱监测"),
+    ("title_ledger", "结冰声纹预警与运维台账"),
+    ("section_iec61400", "风电声功率级标准测点评估"),
+    ("section_tip_vortex", "叶尖涡噪与叶片通过频率调制深度"),
+    ("section_scada", "风机监控功率曲线与亏缺耦合"),
+    ("section_ice_throw", "冰抛安全门控状态"),
+    ("verdict_clear", "正常无结冰"),
+    ("verdict_light_rime", "轻度雾凇"),
+    ("verdict_moderate_glaze", "中度雨凇"),
+    ("verdict_severe_shutdown", "重度结冰停机"),
+    ("erosion_nominal", "前缘完好"),
+    ("erosion_early", "早期点蚀"),
+    ("erosion_moderate", "中度分层"),
+    ("erosion_critical", "危急待修"),
+    ("gate_locked", "已锁定：禁止启机"),
+    ("gate_open", "已解除：允许运行"),
+    ("action_verify_sum", "校验档案完整性"),
+    ("action_export_ledger", "导出运维台账"),
+    ("filter_all", "全部台账"),
+    ("filter_gate_locked", "门控锁定"),
+    ("filter_icing_alert", "结冰预警"),
+    ("filter_erosion_alert", "前缘侵蚀"),
+    ("kpi_gate_title", "冰抛安全门控"),
+    ("kpi_deficit_title", "平均功率亏缺"),
+    ("kpi_icing_peak_title", "结冰声纹峰值"),
+    ("kpi_alert_count_title", "台账预警条数"),
+    ("chart_ref_power", "基准功率"),
+    ("chart_actual_power", "实测有功"),
+    ("chart_deficit_band", "结冰亏缺"),
+    ("panel_severity_dist", "结冰分级与前缘侵蚀分布"),
+    ("col_entry_id", "编号"),
+    ("col_timestamp", "时标"),
+    ("col_wind_speed", "轮毂风速"),
+    ("col_ambient_temp", "环境温度"),
+    ("col_power_deficit", "功率亏缺"),
+    ("col_icing_index", "结冰指数"),
+    ("col_icing_severity", "结冰分级"),
+    ("col_erosion_stage", "前缘侵蚀"),
+    ("col_ice_gate", "冰抛门控"),
+    ("empty_entries", "当前筛选条件下无结冰预警台账记录"),
+    ("footer_selected", "已选记录"),
+    ("footer_none_selected", "未选择"),
+    ("footer_checksum_ok", "校验和完整"),
+    ("footer_checksum_bad", "校验和异常"),
+    ("footer_budget_label", "图元占用"),
+    ("status_within_budget", "预算受控"),
+    ("status_over_budget", "超出预算"),
+    ("unit_items", "条"),
+    ("unit_wind_ms", "米每秒"),
+    ("unit_temp_c", "摄氏度"),
+];
+
+pub fn lookup_copy(key: &str) -> &'static str {
+    for &(k, v) in UI_COPY_CATALOG {
+        if k == key {
+            return v;
+        }
+    }
+    ""
+}
