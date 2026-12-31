@@ -1,6 +1,6 @@
 use unbound_ui::widgets::Draw2dColor;
 
-use crate::views::studio_theme::palette::{Rgba8, StudioThemePalette};
+use crate::views::studio_theme::palette::Rgba8;
 use crate::views::studio_theme::ssot::{DawThemeId, StudioThemeTokens};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,7 +44,6 @@ pub struct RecordingStudioColors {
 impl RecordingStudioColors {
     #[must_use]
     pub const fn from_tokens(tokens: &StudioThemeTokens) -> Self {
-        let legacy = StudioThemePalette::for_theme(tokens.id.to_legacy_studio_theme_id());
         Self {
             theme_id: tokens.id,
             canvas_bg: tokens.surface.canvas,
@@ -78,7 +77,7 @@ impl RecordingStudioColors {
             status_warning: tokens.status.warning,
             status_warning_soft: tokens.status.warning_soft,
             status_error: tokens.status.error,
-            status_error_soft: legacy.status.error_soft,
+            status_error_soft: tokens.status.error_soft,
             lane_accents: [
                 tokens.tracks[0].accent_bar,
                 tokens.tracks[2].accent_bar,

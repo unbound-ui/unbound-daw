@@ -7,11 +7,15 @@ use unbound_daw_dsp::stretch::{
 use unbound_ui::math::Rect;
 use unbound_ui::widgets::Draw2dCommand;
 
-use crate::views::studio_theme::ssot::DawThemeId;
+use crate::views::studio_theme::ssot::{DawThemeId, StudioThemeTokens};
 
+use super::comping_pro_view::{
+    COMPING_PRO_MAX_PRIMITIVES, COMPING_PRO_MAX_WAVEFORM_BARS_PER_LANE, push_comping_pro_commands,
+};
 use super::{
-    CompAlternativeSlot, CompSeamCurveUi, MonitorModeUi, RECORDING_STUDIO_MAX_PRIMITIVES,
-    RecordingStudioAction, RecordingStudioState, UI_COPY_CATALOG,
+    CompAlternativeSlot, CompLanePreview, CompSeamCurveUi, MonitorModeUi,
+    RECORDING_STUDIO_MAX_PRIMITIVES, RecordingStudioAction, RecordingStudioColors,
+    RecordingStudioLayout, RecordingStudioState, UI_COPY_CATALOG,
     build_recording_studio_canvas_commands_with_stats,
 };
 
@@ -207,4 +211,51 @@ fn recording_studio_state_actions_and_e2e_rt_offline_parity() {
         .zip(off_l.iter())
         .fold(0.0_f32, |m, (&a, &b)| m.max((a - b).abs()));
     assert!(max_diff <= 1e-6, "max_diff={max_diff}");
+}
+
+#[test]
+fn theme_bridge_uses_ssot_error_soft_and_comping_pro_respects_budget() {
+    for theme in DawThemeId::ALL {
+        let tokens = StudioThemeTokens::for_theme(theme);
+        let colors = RecordingStudioColors::from_tokens(tokens);
+        assert_eq!(colors.status_error_soft, tokens.status.error_soft);
+    }
+
+    let mut state = RecordingStudioState::showcase(DawThemeId::WarmAnalog);
+    state.comp_lanes = (0..10)
+        .map(|idx| CompLanePreview {
+            take_number: idx as u32 + 1,
+            label: format!("轨 {idx}"),
+            peak_dbfs: -6.0,
+            waveform_peaks: vec![0.6; 400],
+        })
+        .collect();
+    let layout = RecordingStudioLayout::compute(Rect::new(0.0, 0.0, 1_440.0, 900.0));
+    let colors = RecordingStudioColors::for_theme(DawThemeId::WarmAnalog);
+    let mut cmds = Vec::new();
+    let count = push_comping_pro_commands(&state, &layout, &colors, &mut cmds);
+    assert_eq!(count, cmds.len());
+    assert!(count <= COMPING_PRO_MAX_PRIMITIVES);
+
+    let mut single_lane_state = RecordingStudioState::showcase(DawThemeId::Dark);
+    single_lane_state.comp_lanes = vec![CompLanePreview {
+        take_number: 1,
+        label: "主唱轨".to_owned(),
+        peak_dbfs: -4.5,
+        waveform_peaks: vec![0.5; 500],
+    }];
+    single_lane_state.comp_alternatives.clear();
+    let mut single_cmds = Vec::new();
+    let single_count =
+        push_comping_pro_commands(&single_lane_state, &layout, &colors, &mut single_cmds);
+    let wave_lines = single_cmds
+        .iter()
+        .filter(|cmd| matches!(cmd, Draw2dCommand::Line { .. }))
+        .count();
+    assert!(single_count <= COMPING_PRO_MAX_PRIMITIVES);
+    assert!(wave_lines <= COMPING_PRO_MAX_WAVEFORM_BARS_PER_LANE);
+
+    assert!(!include_str!("theme_bridge.rs").contains("StudioThemePalette"));
+    assert!(!include_str!("comping_pro_view.rs").contains("\"开\""));
+    assert!(!include_str!("comping_pro_view.rs").contains("\"关\""));
 }
