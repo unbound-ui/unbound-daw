@@ -8,6 +8,8 @@ use unbound_daw_core::model::Project;
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::theme::ThemeKind;
 
+use crate::views::studio_theme::ssot::DawThemeId;
+
 use super::copy::{
     COPY_STATUS_AUDITION_OFF, COPY_STATUS_AUDITION_ON, COPY_STATUS_CLEANED, COPY_STATUS_FLATTENED,
     COPY_STATUS_READY, COPY_STATUS_REDONE, COPY_STATUS_SWIPED, COPY_STATUS_UNDONE,
@@ -91,6 +93,7 @@ pub enum CompingViewAction {
     Undo,
     Redo,
     SetTheme(ThemeKind),
+    SetDawTheme(DawThemeId),
 }
 
 #[derive(Debug, Clone)]
@@ -98,6 +101,7 @@ pub struct CompingViewState {
     pub active_group_id: Option<TakeLaneGroupId>,
     pub active_swipe: Option<SwipeDragState>,
     pub theme: ThemeKind,
+    pub theme_id: DawThemeId,
     pub viewport_width: f32,
     pub status_message: String,
     pub history: CompingHistory,
@@ -110,6 +114,7 @@ impl Default for CompingViewState {
             active_group_id: None,
             active_swipe: None,
             theme: ThemeKind::Dark,
+            theme_id: DawThemeId::Dark,
             viewport_width: 1280.0,
             status_message: COPY_STATUS_READY.to_string(),
             history: CompingHistory::default(),
@@ -200,8 +205,20 @@ impl CompingViewState {
     ) -> Result<bool, CompingViewError> {
         match action {
             CompingViewAction::SetTheme(theme) => {
-                let changed = self.theme != theme;
+                let next_theme_id = DawThemeId::from_theme_kind(theme);
+                let changed = self.theme != theme || self.theme_id != next_theme_id;
                 self.theme = theme;
+                self.theme_id = next_theme_id;
+                if changed {
+                    self.revision = self.revision.saturating_add(1);
+                }
+                return Ok(changed);
+            }
+            CompingViewAction::SetDawTheme(theme_id) => {
+                let next_kind = theme_id.theme_kind();
+                let changed = self.theme_id != theme_id || self.theme != next_kind;
+                self.theme_id = theme_id;
+                self.theme = next_kind;
                 if changed {
                     self.revision = self.revision.saturating_add(1);
                 }
@@ -376,6 +393,7 @@ impl CompingViewState {
                 COPY_STATUS_CLEANED,
             ),
             CompingViewAction::SetTheme(_)
+            | CompingViewAction::SetDawTheme(_)
             | CompingViewAction::BeginSwipe { .. }
             | CompingViewAction::UpdateSwipe { .. }
             | CompingViewAction::CancelSwipe
