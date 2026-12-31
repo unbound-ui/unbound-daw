@@ -19,10 +19,10 @@ pub enum MorphError {
 impl fmt::Display for MorphError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidSampleRate => write!(f, "invalid sample rate"),
-            Self::InvalidParamIndex => write!(f, "parameter index out of range"),
-            Self::InvalidDuration => write!(f, "invalid duration"),
-            Self::InvalidMix => write!(f, "invalid crossfade mix value"),
+            Self::InvalidSampleRate => write!(f, "无效的采样率"),
+            Self::InvalidParamIndex => write!(f, "参数索引超出范围"),
+            Self::InvalidDuration => write!(f, "无效的持续时间"),
+            Self::InvalidMix => write!(f, "无效的交叉淡化混合值"),
         }
     }
 }
