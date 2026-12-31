@@ -32,15 +32,16 @@ fn sanitize_f32(v: f32, fallback: f32) -> f32 {
 
 fn push_badge(
     cmds: &mut Vec<Draw2dCommand>,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
+    rect: Rect,
     label: &str,
     bg: Draw2dColor,
     border: Draw2dColor,
     fg: Draw2dColor,
 ) {
+    let x = rect.origin.x;
+    let y = rect.origin.y;
+    let w = rect.size.x.max(0.0);
+    let h = rect.size.y.max(0.0);
     cmds.push(Draw2dCommand::RoundedRect {
         rect: clamped_rect(x, y, w, h),
         radii: [5.0; 4],
@@ -162,10 +163,7 @@ pub fn render_hydro_bearing_target_view(
         let sector_badge = format!("{} {}", COPY_SECTOR_COUNT, visible_sectors);
         push_badge(
             &mut cmds,
-            b1_x,
-            badge_y,
-            badge_w,
-            badge_h,
+            clamped_rect(b1_x, badge_y, badge_w, badge_h),
             &sector_badge,
             color_accent_soft,
             color_sel_border,
@@ -174,10 +172,7 @@ pub fn render_hydro_bearing_target_view(
         let det_badge = format!("{} {}", COPY_DETECTED_COUNT, detected_count);
         push_badge(
             &mut cmds,
-            b2_x,
-            badge_y,
-            badge_w,
-            badge_h,
+            clamped_rect(b2_x, badge_y, badge_w, badge_h),
             &det_badge,
             color_success_soft,
             color_success,
@@ -186,10 +181,7 @@ pub fn render_hydro_bearing_target_view(
         let weak_badge = format!("{} {}", COPY_WEAK_COUNT, weak_count);
         push_badge(
             &mut cmds,
-            b3_x,
-            badge_y,
-            badge_w,
-            badge_h,
+            clamped_rect(b3_x, badge_y, badge_w, badge_h),
             &weak_badge,
             color_warning_soft,
             color_warning,
@@ -483,10 +475,7 @@ pub fn render_hydro_bearing_target_view(
             if row.detected {
                 push_badge(
                     &mut cmds,
-                    col_sta_x,
-                    st_y,
-                    st_w,
-                    st_h,
+                    clamped_rect(col_sta_x, st_y, st_w, st_h),
                     badge_detected_text,
                     color_success_soft,
                     color_success,
@@ -495,10 +484,7 @@ pub fn render_hydro_bearing_target_view(
             } else {
                 push_badge(
                     &mut cmds,
-                    col_sta_x,
-                    st_y,
-                    st_w,
-                    st_h,
+                    clamped_rect(col_sta_x, st_y, st_w, st_h),
                     badge_weak_text,
                     color_warning_soft,
                     color_warning,

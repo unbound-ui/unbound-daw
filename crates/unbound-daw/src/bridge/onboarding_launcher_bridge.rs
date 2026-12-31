@@ -184,8 +184,10 @@ impl OnboardingBridge {
             .factory_templates()
             .first()
             .map(|spec| spec.template_id.clone());
-        let mut cheatsheet_modal = CheatSheetModalState::default();
-        cheatsheet_modal.total_entries = total_entries;
+        let cheatsheet_modal = CheatSheetModalState {
+            total_entries,
+            ..CheatSheetModalState::default()
+        };
         Self {
             journey: OnboardingJourneyEngine::new_default(),
             template_meta: TemplateFoundryMetadata::default(),
@@ -388,7 +390,7 @@ impl OnboardingBridge {
         &mut self,
         demo_id: DemoProjectId,
     ) -> Result<DemoBootstrapSpec, OnboardingBridgeError> {
-        let spec = default_spec_for_demo(demo_id, DEFAULT_DEMO_SAMPLE_RATE_HZ);
+        let spec = default_spec_for_demo(demo_id);
         let meta = demo_preset_metadata(demo_id);
         self.selected_demo_id = demo_id;
         self.template_meta.created_from_demo = true;
