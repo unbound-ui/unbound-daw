@@ -389,10 +389,10 @@ fn push_diagnostics_tab(
     let val_x = x + 16.0 + label_w + 8.0;
     let val_w = (w - label_w - 40.0).max(60.0);
 
-    let bundle_id_text = vm
-        .last_bundle_id
-        .as_deref()
-        .unwrap_or(COPY_VALUE_BUNDLE_NONE);
+    let bundle_id_text = match vm.last_bundle_id.as_deref() {
+        Some(id) => id,
+        None => COPY_VALUE_BUNDLE_NONE,
+    };
     cmds.push(Draw2dCommand::text(
         Rect::new(x + 16.0, y + 46.0, label_w, 16.0),
         COPY_LABEL_BUNDLE_ID,
@@ -508,10 +508,10 @@ fn push_metrics_strip(
     let enabled_str = vm.verified_enabled_count().to_string();
     let alert_count = vm.quarantined_or_invalid_count();
     let alert_str = alert_count.to_string();
-    let avg_str = vm
-        .average_cert_score()
-        .map(|s| format!("{s} 分"))
-        .unwrap_or_else(|| COPY_METRIC_SCORE_NONE.to_string());
+    let avg_str = match vm.average_cert_score() {
+        Some(s) => format!("{s} 分"),
+        None => COPY_METRIC_SCORE_NONE.to_string(),
+    };
 
     let items: [(&str, &str, Rgba8); 4] = [
         (COPY_METRIC_TOTAL, &total_str, colors.text_primary),
@@ -647,13 +647,13 @@ fn push_extension_card(
 
     cmds.push(Draw2dCommand::text(
         Rect::new(bar_x, bar_y, bar_w, 14.0),
-        &format!("{COPY_LABEL_CERT_SCORE}：{score_text}"),
+        format!("{COPY_LABEL_CERT_SCORE}：{score_text}"),
         9.5,
         PanelColors::draw2d(colors.text_secondary),
     ));
     cmds.push(Draw2dCommand::text(
         Rect::new(bar_x + bar_w + 6.0, bar_y, 82.0, 14.0),
-        &format!("{COPY_LABEL_PARAM_COUNT}：{param_text}"),
+        format!("{COPY_LABEL_PARAM_COUNT}：{param_text}"),
         9.5,
         PanelColors::draw2d(colors.text_secondary),
     ));
