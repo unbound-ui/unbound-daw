@@ -1074,52 +1074,35 @@ mod tests {
     use unbound_daw_core::model::{MidiPitch, MidiVelocity};
     use unbound_daw_core::timebase::{Tick, TickDuration};
 
-    fn make_bridge() -> OrchestrationStudioBridge {
-        match OrchestrationStudioBridge::new_default() {
-            Ok(bridge) => bridge,
-            Err(err) => {
-                assert!(false, "初始化默认管弦桥接失败: {err}");
-                unreachable!()
-            }
-        }
+    fn make_bridge() -> Result<OrchestrationStudioBridge, String> {
+        OrchestrationStudioBridge::new_default()
+            .map_err(|err| format!("初始化默认管弦桥接失败: {err}"))
     }
 
-    fn make_note(id: u64, start: u64, duration: u64, pitch: u8, velocity: u8) -> MidiNote {
+    fn make_note(
+        id: u64,
+        start: u64,
+        duration: u64,
+        pitch: u8,
+        velocity: u8,
+    ) -> Result<MidiNote, String> {
         let note_id = NoteId::new(id);
-        let dur = match TickDuration::new(duration) {
-            Ok(value) => value,
-            Err(_) => {
-                assert!(false, "音符时值无效");
-                unreachable!()
-            }
-        };
-        let midi_pitch = match MidiPitch::new(pitch) {
-            Ok(value) => value,
-            Err(_) => {
-                assert!(false, "音高值无效");
-                unreachable!()
-            }
-        };
-        let midi_vel = match MidiVelocity::new(velocity) {
-            Ok(value) => value,
-            Err(_) => {
-                assert!(false, "力度值无效");
-                unreachable!()
-            }
-        };
-        MidiNote {
+        let dur = TickDuration::new(duration).map_err(|_| String::from("音符时值无效"))?;
+        let midi_pitch = MidiPitch::new(pitch).map_err(|_| String::from("音高值无效"))?;
+        let midi_vel = MidiVelocity::new(velocity).map_err(|_| String::from("力度值无效"))?;
+        Ok(MidiNote {
             id: note_id,
             start_offset: Tick::new(start),
             duration: dur,
             pitch: midi_pitch,
             velocity: midi_vel,
             extra_fields: BTreeMap::new(),
-        }
+        })
     }
 
     #[test]
-    fn family_grouping_covers_all_four_families() {
-        let bridge = make_bridge();
+    fn family_grouping_covers_all_four_families() -> Result<(), String> {
+        let bridge = make_bridge()?;
         let summaries = bridge.family_summaries();
         assert_eq!(summaries.len(), 4);
         assert_eq!(summaries[0].label_zh, "弦乐组");
@@ -1129,22 +1112,24 @@ mod tests {
         let total_players: u32 = summaries.iter().map(|item| item.total_players).sum();
         assert_eq!(total_players, bridge.ensemble().total_players());
         assert!(summaries[0].section_count >= 5);
+        Ok(())
     }
 
     #[test]
-    fn switching_seating_layout_updates_label_and_delays() {
-        let mut bridge = make_bridge();
+    fn switching_seating_layout_updates_label_and_delays() -> Result<(), String> {
+        let mut bridge = make_bridge()?;
         assert_eq!(bridge.snapshot().layout_label_zh, "美式摆位");
         let before_delay = bridge.expression_snapshot().decca_center_delay_ms;
         bridge.apply_layout(SeatingLayoutStyle::German);
         assert_eq!(bridge.snapshot().layout_label_zh, "德式摆位");
         assert!(before_delay >= 0.0);
         assert!(bridge.expression_snapshot().early_reflection_ms >= 0.0);
+        Ok(())
     }
 
     #[test]
-    fn articulation_switch_updates_expression_history() {
-        let mut bridge = make_bridge();
+    fn articulation_switch_updates_expression_history() -> Result<(), String> {
+        let mut bridge = make_bridge()?;
         let first_id = bridge.ensemble().sections[0].section_id.clone();
         let switched =
             bridge.switch_section_articulation(&first_id, OrchestrationArticulationKind::Spiccato);
@@ -1161,11 +1146,12 @@ mod tests {
             let found = bridge.lookup_articulation_by_keyswitch(&first_id, mapping.keyswitch_pitch);
             assert!(found.is_some());
         }
+        Ok(())
     }
 
     #[test]
-    fn articulation_switch_rejects_unavailable_technique_for_family() {
-        let mut bridge = make_bridge();
+    fn articulation_switch_rejects_unavailable_technique_for_family() -> Result<(), String> {
+        let mut bridge = make_bridge()?;
         let strings = bridge.sections_in_family(InstrumentFamily::Strings);
         assert!(!strings.is_empty());
         let violin_id = strings[0].section_id.clone();
@@ -1175,11 +1161,12 @@ mod tests {
             result,
             Err(OrchestrationBridgeError::ArticulationUnavailable { .. })
         ));
+        Ok(())
     }
 
     #[test]
-    fn range_alert_counts_classify_safe_warning_and_error() {
-        let mut bridge = make_bridge();
+    fn range_alert_counts_classify_safe_warning_and_error() -> Result<(), String> {
+        let mut bridge = make_bridge()?;
         let strings = bridge.sections_in_family(InstrumentFamily::Strings);
         assert!(!strings.is_empty());
         let section_id = strings[0].section_id.clone();
@@ -1193,11 +1180,12 @@ mod tests {
         }
         let total = bridge.total_range_alerts();
         assert_eq!(total.total_checked(), 4);
+        Ok(())
     }
 
     #[test]
-    fn written_pitch_transposition_audit_detects_out_of_bounds() {
-        let mut bridge = make_bridge();
+    fn written_pitch_transposition_audit_detects_out_of_bounds() -> Result<(), String> {
+        let mut bridge = make_bridge()?;
         let woodwinds = bridge.sections_in_family(InstrumentFamily::Woodwinds);
         assert!(!woodwinds.is_empty());
         let target_id = woodwinds[0].section_id.clone();
@@ -1207,16 +1195,17 @@ mod tests {
             assert_eq!(result.total_checked(), 3);
             assert!(result.has_alerts());
         }
+        Ok(())
     }
 
     #[test]
-    fn divisi_split_and_conflict_audit_runs_deterministically() {
-        let mut bridge = make_bridge();
+    fn divisi_split_and_conflict_audit_runs_deterministically() -> Result<(), String> {
+        let mut bridge = make_bridge()?;
         let notes = vec![
-            make_note(1, 0, 960, 76, 92),
-            make_note(2, 0, 960, 67, 88),
-            make_note(3, 0, 960, 60, 84),
-            make_note(4, 0, 960, 48, 90),
+            make_note(1, 0, 960, 76, 92)?,
+            make_note(2, 0, 960, 67, 88)?,
+            make_note(3, 0, 960, 60, 84)?,
+            make_note(4, 0, 960, 48, 90)?,
         ];
         let result = bridge.split_and_audit_notes(&notes, DivisiStrategy::SectionAutoVoicing, 240);
         assert!(result.is_ok());
@@ -1225,11 +1214,12 @@ mod tests {
             assert_eq!(bridge.last_voicing_conflicts().len(), conflicts.len());
             assert!(bridge.voicing_conflict_error_count() <= conflicts.len());
         }
+        Ok(())
     }
 
     #[test]
-    fn expression_snapshot_clamps_non_finite_and_out_of_range_values() {
-        let mut bridge = make_bridge();
+    fn expression_snapshot_clamps_non_finite_and_out_of_range_values() -> Result<(), String> {
+        let mut bridge = make_bridge()?;
         bridge.update_macro_expression(ExpressionControlFrame {
             cc1_dynamics: f32::NAN,
             cc11_expression: 1.8,
@@ -1243,11 +1233,12 @@ mod tests {
         assert_eq!(snap.cc7_volume, 0.0);
         assert!((0.0..=1.0).contains(&snap.vibrato_depth));
         assert_eq!(snap.vibrato_rate_hz, 7.5);
+        Ok(())
     }
 
     #[test]
-    fn atomic_sync_roundtrips_expression_mix_delays_and_counts() {
-        let mut bridge = make_bridge();
+    fn atomic_sync_roundtrips_expression_mix_delays_and_counts() -> Result<(), String> {
+        let mut bridge = make_bridge()?;
         let first_id = bridge.ensemble().sections[0].section_id.clone();
         let _ = bridge.audit_section_sounding_pitches(&first_id, &[10, 64, 125]);
         bridge.update_macro_expression(ExpressionControlFrame {
@@ -1285,11 +1276,12 @@ mod tests {
         assert!((er_ms - 21.0).abs() < 1e-6);
         assert!(errors >= 2);
         assert!(sync.sync_sequence() >= 4);
+        Ok(())
     }
 
     #[test]
-    fn move_section_and_mute_gain_propagate_to_stage_placements() {
-        let mut bridge = make_bridge();
+    fn move_section_and_mute_gain_propagate_to_stage_placements() -> Result<(), String> {
+        let mut bridge = make_bridge()?;
         let first_id = bridge.ensemble().sections[0].section_id.clone();
         let moved = bridge.move_section(&first_id, 99.0, -5.0);
         assert!(moved.is_ok());
@@ -1304,5 +1296,6 @@ mod tests {
         ));
         let placements = bridge.build_stage_placements();
         assert!((placements[0].solo_or_mute_gain - 0.5).abs() < 1e-6);
+        Ok(())
     }
 }
