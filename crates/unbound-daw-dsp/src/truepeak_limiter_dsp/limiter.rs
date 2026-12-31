@@ -1,3 +1,4 @@
+use crate::numeric_stability::denormal_guard::sanitize_slice_f64_fast;
 use crate::smoother::flush_denormal;
 
 use super::audition::LoudnessNormAudition;
@@ -5,29 +6,35 @@ use super::oversampler::PolyphaseTruePeakDetector4x;
 use super::params::{
     CEILING_SAFETY_FACTOR, LimiterTelemetry, MAX_ATTACK_SMOOTH_SAMPLES, MAX_LOOKAHEAD_SAMPLES,
     MIN_INTERNAL_LOOKAHEAD_SAMPLES, POLYPHASE_TAPS_PER_PHASE, SILENCE_DBTP, SILENCE_LINEAR_FLOOR,
-    TruePeakLimiterParams, db_to_linear, linear_to_dbtp, sanitize_sample, sanitize_sample_rate,
+    TruePeakLimiterParams, db_to_linear, linear_to_dbtp, sanitize_sample_rate,
+};
+
+const LOOKAHEAD_MASK: usize = MAX_LOOKAHEAD_SAMPLES - 1;
+const GAIN_RING_MASK: usize = MAX_ATTACK_SMOOTH_SAMPLES - 1;
+const SMOOTH_RESYNC_INTERVAL: u32 = 4096;
+
+const _: () = {
+    assert!(MAX_LOOKAHEAD_SAMPLES.is_power_of_two());
+    assert!(MAX_ATTACK_SMOOTH_SAMPLES.is_power_of_two());
 };
 
 #[derive(Debug, Clone)]
 struct SlidingMaxDeque {
-    indices: Vec<u64>,
-    values: Vec<f64>,
+    indices: Box<[u64; MAX_LOOKAHEAD_SAMPLES]>,
+    values: Box<[f64; MAX_LOOKAHEAD_SAMPLES]>,
     head: usize,
     tail: usize,
     len: usize,
-    capacity: usize,
 }
 
 impl SlidingMaxDeque {
-    fn new(capacity: usize) -> Self {
-        let cap = capacity.max(1);
+    fn new() -> Self {
         Self {
-            indices: vec![0; cap],
-            values: vec![0.0; cap],
+            indices: Box::new([0; MAX_LOOKAHEAD_SAMPLES]),
+            values: Box::new([0.0; MAX_LOOKAHEAD_SAMPLES]),
             head: 0,
             tail: 0,
             len: 0,
-            capacity: cap,
         }
     }
 
@@ -41,23 +48,16 @@ impl SlidingMaxDeque {
 
     #[inline]
     fn push_and_max(&mut self, sample_index: u64, value: f64, window_len: usize) -> f64 {
-        let win = window_len.clamp(1, self.capacity) as u64;
+        let win = window_len.clamp(1, MAX_LOOKAHEAD_SAMPLES) as u64;
         let min_valid_index = sample_index.saturating_sub(win.saturating_sub(1));
 
         while self.len > 0 && self.indices[self.head] < min_valid_index {
-            self.head += 1;
-            if self.head >= self.capacity {
-                self.head = 0;
-            }
+            self.head = (self.head + 1) & LOOKAHEAD_MASK;
             self.len -= 1;
         }
 
         while self.len > 0 {
-            let back = if self.tail == 0 {
-                self.capacity - 1
-            } else {
-                self.tail - 1
-            };
+            let back = self.tail.wrapping_sub(1) & LOOKAHEAD_MASK;
             if self.values[back] <= value {
                 self.tail = back;
                 self.len -= 1;
@@ -66,13 +66,10 @@ impl SlidingMaxDeque {
             }
         }
 
-        if self.len < self.capacity {
+        if self.len < MAX_LOOKAHEAD_SAMPLES {
             self.indices[self.tail] = sample_index;
             self.values[self.tail] = value;
-            self.tail += 1;
-            if self.tail >= self.capacity {
-                self.tail = 0;
-            }
+            self.tail = (self.tail + 1) & LOOKAHEAD_MASK;
             self.len += 1;
         }
 
@@ -92,17 +89,23 @@ struct ChannelEnvelope {
     hold_remaining: usize,
     gain_ring: [f64; MAX_ATTACK_SMOOTH_SAMPLES],
     gain_write: usize,
+    gain_sum: f64,
+    active_smooth_len: usize,
+    resync_counter: u32,
 }
 
 impl ChannelEnvelope {
     fn new() -> Self {
         Self {
-            sliding_max: SlidingMaxDeque::new(MAX_LOOKAHEAD_SAMPLES),
+            sliding_max: SlidingMaxDeque::new(),
             fast_env: 0.0,
             slow_env: 0.0,
             hold_remaining: 0,
             gain_ring: [1.0; MAX_ATTACK_SMOOTH_SAMPLES],
             gain_write: 0,
+            gain_sum: 0.0,
+            active_smooth_len: 0,
+            resync_counter: 0,
         }
     }
 
@@ -113,6 +116,9 @@ impl ChannelEnvelope {
         self.hold_remaining = 0;
         self.gain_ring.fill(1.0);
         self.gain_write = 0;
+        self.gain_sum = 0.0;
+        self.active_smooth_len = 0;
+        self.resync_counter = 0;
     }
 
     #[inline]
@@ -158,28 +164,35 @@ impl ChannelEnvelope {
             1.0
         };
 
-        self.gain_ring[self.gain_write] = g_target;
         let smooth_len = attack_smooth_len.clamp(1, MAX_ATTACK_SMOOTH_SAMPLES);
+        let write_idx = self.gain_write;
+        let evicted_idx = write_idx.wrapping_sub(smooth_len) & GAIN_RING_MASK;
+        let evicted_val = self.gain_ring[evicted_idx];
+        self.gain_ring[write_idx] = g_target;
+
         let smoothed_gain = if smooth_len <= 1 {
+            self.active_smooth_len = 1;
+            self.gain_sum = g_target;
+            self.resync_counter = 0;
             g_target
         } else {
-            let mut sum = 0.0_f64;
-            let mut idx = self.gain_write;
-            for _ in 0..smooth_len {
-                sum += self.gain_ring[idx];
-                if idx == 0 {
-                    idx = MAX_ATTACK_SMOOTH_SAMPLES - 1;
-                } else {
-                    idx -= 1;
+            if smooth_len != self.active_smooth_len || self.resync_counter >= SMOOTH_RESYNC_INTERVAL
+            {
+                let mut sum = 0.0_f64;
+                for offset in 0..smooth_len {
+                    sum += self.gain_ring[write_idx.wrapping_sub(offset) & GAIN_RING_MASK];
                 }
+                self.gain_sum = sum;
+                self.active_smooth_len = smooth_len;
+                self.resync_counter = 0;
+            } else {
+                self.gain_sum += g_target - evicted_val;
+                self.resync_counter += 1;
             }
-            sum / (smooth_len as f64)
+            self.gain_sum / (smooth_len as f64)
         };
 
-        self.gain_write += 1;
-        if self.gain_write >= MAX_ATTACK_SMOOTH_SAMPLES {
-            self.gain_write = 0;
-        }
+        self.gain_write = (write_idx + 1) & GAIN_RING_MASK;
 
         smoothed_gain.clamp(0.0, 1.0)
     }
@@ -198,8 +211,8 @@ pub struct TruePeakLimiterDsp {
     release_fast_coeff: f64,
     release_slow_coeff: f64,
     slow_attack_coeff: f64,
-    delay_l: Vec<f64>,
-    delay_r: Vec<f64>,
+    delay_l: Box<[f64; MAX_LOOKAHEAD_SAMPLES]>,
+    delay_r: Box<[f64; MAX_LOOKAHEAD_SAMPLES]>,
     delay_write: usize,
     detector_in_l: PolyphaseTruePeakDetector4x,
     detector_in_r: PolyphaseTruePeakDetector4x,
@@ -228,8 +241,8 @@ impl TruePeakLimiterDsp {
             release_fast_coeff: 0.0,
             release_slow_coeff: 0.0,
             slow_attack_coeff: 0.0,
-            delay_l: vec![0.0; MAX_LOOKAHEAD_SAMPLES],
-            delay_r: vec![0.0; MAX_LOOKAHEAD_SAMPLES],
+            delay_l: Box::new([0.0; MAX_LOOKAHEAD_SAMPLES]),
+            delay_r: Box::new([0.0; MAX_LOOKAHEAD_SAMPLES]),
             delay_write: 0,
             detector_in_l: PolyphaseTruePeakDetector4x::new(),
             detector_in_r: PolyphaseTruePeakDetector4x::new(),
@@ -301,15 +314,16 @@ impl TruePeakLimiterDsp {
             return self.telemetry;
         }
 
+        sanitize_slice_f64_fast(&mut left[..frames]);
+        sanitize_slice_f64_fast(&mut right[..frames]);
+
         let mut block_in_tp = 0.0_f64;
         let mut block_out_tp = 0.0_f64;
         let mut min_gain = 1.0_f64;
 
         for i in 0..frames {
-            let l_in = sanitize_sample(left[i]);
-            let r_in = sanitize_sample(right[i]);
-            let l_drv = flush_denormal(l_in * self.drive_linear);
-            let r_drv = flush_denormal(r_in * self.drive_linear);
+            let l_drv = flush_denormal(left[i] * self.drive_linear);
+            let r_drv = flush_denormal(right[i] * self.drive_linear);
 
             let tp_l = self.detector_in_l.process_sample(l_drv);
             let tp_r = self.detector_in_r.process_sample(r_drv);
@@ -320,18 +334,11 @@ impl TruePeakLimiterDsp {
 
             self.delay_l[self.delay_write] = l_drv;
             self.delay_r[self.delay_write] = r_drv;
-            let read_idx = if self.delay_write >= self.total_delay_samples {
-                self.delay_write - self.total_delay_samples
-            } else {
-                self.delay_write + MAX_LOOKAHEAD_SAMPLES - self.total_delay_samples
-            };
+            let read_idx = self.delay_write.wrapping_sub(self.total_delay_samples) & LOOKAHEAD_MASK;
             let l_del = self.delay_l[read_idx];
             let r_del = self.delay_r[read_idx];
 
-            self.delay_write += 1;
-            if self.delay_write >= MAX_LOOKAHEAD_SAMPLES {
-                self.delay_write = 0;
-            }
+            self.delay_write = (self.delay_write + 1) & LOOKAHEAD_MASK;
 
             let sample_idx = self.sample_counter;
             self.sample_counter = self.sample_counter.wrapping_add(1);
@@ -392,6 +399,9 @@ impl TruePeakLimiterDsp {
                 block_out_tp = out_tp;
             }
         }
+
+        sanitize_slice_f64_fast(&mut left[..frames]);
+        sanitize_slice_f64_fast(&mut right[..frames]);
 
         let gr_db = if min_gain < 1.0 - 1e-12 {
             (-20.0 * min_gain.max(SILENCE_LINEAR_FLOOR).log10()).max(0.0)
