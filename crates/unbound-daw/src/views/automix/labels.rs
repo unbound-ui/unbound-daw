@@ -104,7 +104,7 @@ pub fn build_automix_progress_commands(
     snapshot: Option<&AutoMixSessionSnapshot>,
     width: f32,
     height: f32,
-    is_dark: bool,
+    _is_dark: bool,
 ) -> Vec<Draw2dCommand> {
     let w = width.clamp(120.0, 220.0);
     let h = height.max(12.0);
@@ -112,16 +112,8 @@ pub fn build_automix_progress_commands(
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(0.0, 0.0, w, h),
         radii: [4.0; 4],
-        fill: if is_dark {
-            Draw2dColor::Token(Token::SURFACE_SUNKEN)
-        } else {
-            Draw2dColor::Rgba([234, 240, 247, 255])
-        },
-        stroke: if is_dark {
-            Draw2dColor::Token(Token::OUTLINE)
-        } else {
-            Draw2dColor::Rgba([148, 163, 184, 255])
-        },
+        fill: Draw2dColor::Token(Token::SURFACE_SUNKEN),
+        stroke: Draw2dColor::Token(Token::OUTLINE),
         stroke_width: 1.0,
         opacity: 1.0,
     });
@@ -145,19 +137,9 @@ pub fn build_automix_progress_commands(
                 AutoMixStage::Failed => Draw2dColor::Token(Token::ERROR),
                 AutoMixStage::ReadyForReview
                 | AutoMixStage::PreviewingCandidate
-                | AutoMixStage::Applied => {
-                    if is_dark {
-                        Draw2dColor::Rgba([56, 189, 248, 255])
-                    } else {
-                        Draw2dColor::Rgba([2, 132, 199, 255])
-                    }
-                }
+                | AutoMixStage::Applied => Draw2dColor::Token(Token::ACCENT),
                 AutoMixStage::AnalyzingStems | AutoMixStage::Optimizing => {
-                    if is_dark {
-                        Draw2dColor::Rgba([251, 191, 36, 255])
-                    } else {
-                        Draw2dColor::Rgba([217, 119, 6, 255])
-                    }
+                    Draw2dColor::Token(Token::WARNING)
                 }
                 AutoMixStage::Idle | AutoMixStage::RolledBack => {
                     Draw2dColor::Token(Token::OUTLINE_STRONG)
