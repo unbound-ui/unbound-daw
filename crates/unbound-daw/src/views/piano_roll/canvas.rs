@@ -15,6 +15,7 @@ use crate::views::render_hidpi_snap::{HiDpiScaleContext, PixelSnapper};
 use crate::views::render_layer_cache::{
     CacheFingerprint, CacheFingerprintInput, CachedCanvasLayers, LayeredDrawCache,
 };
+use crate::views::studio_theme::ssot::{DawThemeId, StudioThemeTokens};
 use crate::views::viewmodel::{
     DEFAULT_PIANO_KEY_WIDTH_PX, MAX_FRAME_PRIMITIVES_BUDGET, NoteDragMode, PianoRollViewState,
 };
@@ -63,6 +64,59 @@ pub fn build_piano_roll_draw_commands_with_diff(
 }
 
 #[allow(clippy::too_many_arguments)]
+pub fn build_piano_roll_draw_commands_for_theme(
+    clip: Option<&MidiClip>,
+    view_state: &PianoRollViewState,
+    playhead_tick: u64,
+    time_sig_numerator: u8,
+    canvas_width: f32,
+    canvas_height: f32,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
+    theme_id: DawThemeId,
+) -> Vec<Draw2dCommand> {
+    let tokens = StudioThemeTokens::for_theme(theme_id);
+    build_piano_roll_draw_commands_with_tokens(
+        clip,
+        view_state,
+        playhead_tick,
+        time_sig_numerator,
+        canvas_width,
+        canvas_height,
+        diff_overlay,
+        1.0,
+        MAX_FRAME_PRIMITIVES_BUDGET,
+        tokens,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_piano_roll_draw_commands_with_tokens(
+    clip: Option<&MidiClip>,
+    view_state: &PianoRollViewState,
+    playhead_tick: u64,
+    time_sig_numerator: u8,
+    canvas_width: f32,
+    canvas_height: f32,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
+    scale_factor: f32,
+    primitive_budget: usize,
+    tokens: &StudioThemeTokens,
+) -> Vec<Draw2dCommand> {
+    build_piano_roll_draw_commands_inner(
+        clip,
+        view_state,
+        playhead_tick,
+        time_sig_numerator,
+        canvas_width,
+        canvas_height,
+        diff_overlay,
+        scale_factor,
+        primitive_budget,
+        Some(tokens),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn build_piano_roll_draw_commands_scaled(
     clip: Option<&MidiClip>,
     view_state: &PianoRollViewState,
@@ -74,7 +128,36 @@ pub fn build_piano_roll_draw_commands_scaled(
     scale_factor: f32,
     primitive_budget: usize,
 ) -> Vec<Draw2dCommand> {
+    build_piano_roll_draw_commands_inner(
+        clip,
+        view_state,
+        playhead_tick,
+        time_sig_numerator,
+        canvas_width,
+        canvas_height,
+        diff_overlay,
+        scale_factor,
+        primitive_budget,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_piano_roll_draw_commands_inner(
+    clip: Option<&MidiClip>,
+    view_state: &PianoRollViewState,
+    playhead_tick: u64,
+    time_sig_numerator: u8,
+    canvas_width: f32,
+    canvas_height: f32,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
+    scale_factor: f32,
+    primitive_budget: usize,
+    tokens: Option<&StudioThemeTokens>,
+) -> Vec<Draw2dCommand> {
     let budget = primitive_budget.clamp(64, MAX_FRAME_PRIMITIVES_BUDGET);
+    let overlay_reserve = 16usize;
+    let static_budget = budget.saturating_sub(overlay_reserve).max(48);
     let scale_ctx = HiDpiScaleContext::from_raw_sanitized(scale_factor);
     let snapper = PixelSnapper::new(scale_ctx);
 
@@ -85,17 +168,21 @@ pub fn build_piano_roll_draw_commands_scaled(
         time_sig_numerator,
         canvas_width,
         canvas_height,
-        budget,
+        static_budget,
+        tokens,
     );
-    let note_budget = budget.saturating_sub(raw.len()).max(32);
-    push_piano_roll_static_notes(
-        &mut raw,
-        clip,
-        view_state,
-        canvas_width,
-        canvas_height,
-        note_budget,
-    );
+    let note_budget = static_budget.saturating_sub(raw.len());
+    if note_budget > 0 {
+        push_piano_roll_static_notes(
+            &mut raw,
+            clip,
+            view_state,
+            canvas_width,
+            canvas_height,
+            note_budget,
+            tokens,
+        );
+    }
     push_piano_roll_dynamic_overlay(
         &mut raw,
         clip,
@@ -104,8 +191,46 @@ pub fn build_piano_roll_draw_commands_scaled(
         canvas_width,
         canvas_height,
         diff_overlay,
+        budget,
+        tokens,
     );
+    raw.truncate(budget);
     snapper.snap_draw_commands(&raw)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_piano_roll_draw_commands_layered_for_theme(
+    clip: Option<&MidiClip>,
+    view_state: &PianoRollViewState,
+    playhead_tick: u64,
+    time_sig_numerator: u8,
+    canvas_width: f32,
+    canvas_height: f32,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
+    scale_factor: f32,
+    primitive_budget: usize,
+    project_revision: u64,
+    theme: DawThemeId,
+    lod_tier: u8,
+    cache: &mut LayeredDrawCache,
+) -> Vec<Draw2dCommand> {
+    let tokens = StudioThemeTokens::for_theme(theme);
+    build_piano_roll_draw_commands_layered_inner(
+        clip,
+        view_state,
+        playhead_tick,
+        time_sig_numerator,
+        canvas_width,
+        canvas_height,
+        diff_overlay,
+        scale_factor,
+        primitive_budget,
+        project_revision,
+        theme.index() as u16,
+        lod_tier,
+        Some(tokens),
+        cache,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -122,6 +247,41 @@ pub fn build_piano_roll_draw_commands_layered(
     project_revision: u64,
     theme_id: u16,
     lod_tier: u8,
+    cache: &mut LayeredDrawCache,
+) -> Vec<Draw2dCommand> {
+    build_piano_roll_draw_commands_layered_inner(
+        clip,
+        view_state,
+        playhead_tick,
+        time_sig_numerator,
+        canvas_width,
+        canvas_height,
+        diff_overlay,
+        scale_factor,
+        primitive_budget,
+        project_revision,
+        theme_id,
+        lod_tier,
+        None,
+        cache,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_piano_roll_draw_commands_layered_inner(
+    clip: Option<&MidiClip>,
+    view_state: &PianoRollViewState,
+    playhead_tick: u64,
+    time_sig_numerator: u8,
+    canvas_width: f32,
+    canvas_height: f32,
+    diff_overlay: Option<&DiffOverlaySnapshot>,
+    scale_factor: f32,
+    primitive_budget: usize,
+    project_revision: u64,
+    theme_id: u16,
+    lod_tier: u8,
+    tokens: Option<&StudioThemeTokens>,
     cache: &mut LayeredDrawCache,
 ) -> Vec<Draw2dCommand> {
     let w = canvas_width.max(120.0);
@@ -156,6 +316,7 @@ pub fn build_piano_roll_draw_commands_layered(
                 w,
                 h,
                 budget,
+                tokens,
             );
             bg_out.extend(snapper.snap_draw_commands(&raw));
         },
@@ -168,6 +329,7 @@ pub fn build_piano_roll_draw_commands_layered(
                 w,
                 h,
                 budget.saturating_sub(160).max(32),
+                tokens,
             );
             geo_out.extend(snapper.snap_draw_commands(&raw));
         },
@@ -181,15 +343,19 @@ pub fn build_piano_roll_draw_commands_layered(
                 w,
                 h,
                 diff_overlay,
+                budget,
+                tokens,
             );
             dyn_out.extend(snapper.snap_draw_commands(&raw));
         },
     );
 
-    cache
+    let mut composed = cache
         .get(KEY_PIANO_ROLL_LAYER_CACHE_ID)
         .map(CachedCanvasLayers::compose)
-        .unwrap_or_default()
+        .unwrap_or_default();
+    composed.truncate(budget);
+    composed
 }
 
 fn push_piano_roll_static_background(
@@ -199,6 +365,7 @@ fn push_piano_roll_static_background(
     canvas_width: f32,
     canvas_height: f32,
     primitive_budget: usize,
+    tokens: Option<&StudioThemeTokens>,
 ) {
     let w = canvas_width.max(120.0);
     let h = canvas_height.max(120.0);
@@ -209,11 +376,30 @@ fn push_piano_roll_static_background(
     let grid_h = (h - vel_h - 2.0).max(48.0);
     let vel_y = grid_h + 2.0;
 
+    let bg_fill = tokens.map_or(Draw2dColor::Token(Token::SURFACE), |t| {
+        t.surface.panel.to_draw2d()
+    });
+    let bg_stroke = tokens.map_or(Draw2dColor::Token(Token::OUTLINE), |t| {
+        t.border.subtle.to_draw2d()
+    });
+    let sunken_fill = tokens.map_or(Draw2dColor::Token(Token::SURFACE_SUNKEN), |t| {
+        t.surface.canvas.to_draw2d()
+    });
+    let raised_fill = tokens.map_or(Draw2dColor::Token(Token::SURFACE_RAISED), |t| {
+        t.surface.card.to_draw2d()
+    });
+    let divider_color = tokens.map_or(Draw2dColor::Token(Token::DIVIDER), |t| {
+        t.border.divider.to_draw2d()
+    });
+    let outline_strong_color = tokens.map_or(Draw2dColor::Token(Token::OUTLINE_STRONG), |t| {
+        t.border.strong.to_draw2d()
+    });
+
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(0.0, 0.0, w, h),
         radii: [4.0; 4],
-        fill: Draw2dColor::Token(Token::SURFACE),
-        stroke: Draw2dColor::Token(Token::OUTLINE),
+        fill: bg_fill,
+        stroke: bg_stroke,
         stroke_width: 1.0,
         opacity: 1.0,
     });
@@ -239,31 +425,27 @@ fn push_piano_roll_static_background(
         let black = is_black_key(pitch);
         cmds.push(Draw2dCommand::Rect {
             rect: Rect::new(1.0, clipped_y, key_w - 2.0, clipped_h),
-            fill: Draw2dColor::Token(if black {
-                Token::SURFACE_SUNKEN
-            } else {
-                Token::SURFACE_RAISED
-            }),
-            stroke: Draw2dColor::Token(Token::DIVIDER),
+            fill: if black { sunken_fill } else { raised_fill },
+            stroke: divider_color,
             stroke_width: 1.0,
             opacity: 1.0,
         });
 
-        if black {
+        if black && cmds.len() < bg_limit {
             cmds.push(Draw2dCommand::Rect {
                 rect: Rect::new(grid_x, clipped_y, grid_w - 1.0, clipped_h),
-                fill: Draw2dColor::Token(Token::SURFACE_SUNKEN),
+                fill: sunken_fill,
                 stroke: Draw2dColor::Token(Token::NONE),
                 stroke_width: 0.0,
                 opacity: 0.65,
             });
         }
 
-        if pitch % 12 == 0 {
+        if pitch % 12 == 0 && cmds.len() < bg_limit {
             cmds.push(Draw2dCommand::Line {
                 start: Vec2::new(1.0, y + row_h),
                 end: Vec2::new(w - 1.0, y + row_h),
-                color: Draw2dColor::Token(Token::OUTLINE),
+                color: bg_stroke,
                 width: 1.0,
                 opacity: 0.6,
             });
@@ -294,10 +476,19 @@ fn push_piano_roll_static_background(
         if x >= grid_x && x <= w {
             let is_bar = tick.is_multiple_of(bar_ticks);
             let is_beat = tick.is_multiple_of(PPQ);
+            let line_color = tokens.map_or(Draw2dColor::Token(Token::GRID), |t| {
+                if is_bar {
+                    t.timeline.grid_bar.to_draw2d()
+                } else if is_beat {
+                    t.timeline.grid_beat.to_draw2d()
+                } else {
+                    t.timeline.grid_subdivision.to_draw2d()
+                }
+            });
             cmds.push(Draw2dCommand::Line {
                 start: Vec2::new(x, 1.0),
                 end: Vec2::new(x, h - 1.0),
-                color: Draw2dColor::Token(Token::GRID),
+                color: line_color,
                 width: 1.0,
                 opacity: if is_bar {
                     0.85
@@ -311,21 +502,25 @@ fn push_piano_roll_static_background(
         tick = tick.saturating_add(effective_step);
     }
 
-    cmds.push(Draw2dCommand::Line {
-        start: Vec2::new(grid_x, 1.0),
-        end: Vec2::new(grid_x, h - 1.0),
-        color: Draw2dColor::Token(Token::OUTLINE_STRONG),
-        width: 1.0,
-        opacity: 0.9,
-    });
+    if cmds.len() < primitive_budget {
+        cmds.push(Draw2dCommand::Line {
+            start: Vec2::new(grid_x, 1.0),
+            end: Vec2::new(grid_x, h - 1.0),
+            color: outline_strong_color,
+            width: 1.0,
+            opacity: 0.9,
+        });
+    }
 
-    cmds.push(Draw2dCommand::Rect {
-        rect: Rect::new(1.0, vel_y, w - 2.0, vel_h - 1.0),
-        fill: Draw2dColor::Token(Token::SURFACE_SUNKEN),
-        stroke: Draw2dColor::Token(Token::DIVIDER),
-        stroke_width: 1.0,
-        opacity: 1.0,
-    });
+    if cmds.len() < primitive_budget {
+        cmds.push(Draw2dCommand::Rect {
+            rect: Rect::new(1.0, vel_y, w - 2.0, vel_h - 1.0),
+            fill: sunken_fill,
+            stroke: divider_color,
+            stroke_width: 1.0,
+            opacity: 1.0,
+        });
+    }
 }
 
 fn push_piano_roll_static_notes(
@@ -335,6 +530,7 @@ fn push_piano_roll_static_notes(
     canvas_width: f32,
     canvas_height: f32,
     note_budget: usize,
+    tokens: Option<&StudioThemeTokens>,
 ) {
     let Some(active_clip) = clip else {
         return;
@@ -383,7 +579,11 @@ fn push_piano_roll_static_notes(
             drag_ghost_rects: Vec::new(),
         };
         let out = cluster.build_draw_commands(&viewport, &note_index, &overlays);
+        let lod_limit = cmds.len().saturating_add(note_budget);
         for cmd in out.commands {
+            if cmds.len() >= lod_limit {
+                break;
+            }
             let shifted = shift_command_x(cmd, grid_x);
             cmds.push(shifted);
         }
@@ -391,6 +591,18 @@ fn push_piano_roll_static_notes(
     }
 
     let note_limit = cmds.len().saturating_add(note_budget.saturating_sub(16));
+    let selected_fill = tokens.map_or(Draw2dColor::Token(Token::PRIMARY), |t| {
+        t.waveform.midi_note_selected.to_draw2d()
+    });
+    let normal_fill = tokens.map_or(Draw2dColor::Token(Token::ACCENT), |t| {
+        t.waveform.midi_note_fill.to_draw2d()
+    });
+    let selected_stroke = tokens.map_or(Draw2dColor::Token(Token::ON_PRIMARY), |t| {
+        t.text.on_accent.to_draw2d()
+    });
+    let normal_stroke = tokens.map_or(Draw2dColor::Token(Token::OUTLINE), |t| {
+        t.waveform.midi_note_border.to_draw2d()
+    });
     for (&note_id, note) in &active_clip.notes {
         if cmds.len() >= note_limit {
             break;
@@ -447,39 +659,42 @@ fn push_piano_roll_static_notes(
                 cmds.push(Draw2dCommand::RoundedRect {
                     rect: Rect::new(nx0, ny, nw, (row_h - 2.0).max(4.0)),
                     radii: [2.0; 4],
-                    fill: Draw2dColor::Token(if is_selected {
-                        Token::PRIMARY
+                    fill: if is_selected {
+                        selected_fill
                     } else {
-                        Token::ACCENT
-                    }),
-                    stroke: Draw2dColor::Token(if is_selected {
-                        Token::ON_PRIMARY
+                        normal_fill
+                    },
+                    stroke: if is_selected {
+                        selected_stroke
                     } else {
-                        Token::OUTLINE
-                    }),
+                        normal_stroke
+                    },
                     stroke_width: if is_selected { 1.5 } else { 1.0 },
                     opacity: 0.94,
                 });
             }
         }
 
-        let vel_ratio = f32::from(note.velocity.get()) / 127.0;
-        let stem_h = ((vel_h - 10.0) * vel_ratio).max(3.0);
-        let stem_y = vel_y + (vel_h - 4.0) - stem_h;
-        cmds.push(Draw2dCommand::Rect {
-            rect: Rect::new(nx0, stem_y, 5.0_f32.min(nw).max(3.0), stem_h),
-            fill: Draw2dColor::Token(if is_selected {
-                Token::PRIMARY
-            } else {
-                Token::ACCENT
-            }),
-            stroke: Draw2dColor::Token(Token::NONE),
-            stroke_width: 0.0,
-            opacity: 0.9,
-        });
+        if cmds.len() < note_limit {
+            let vel_ratio = f32::from(note.velocity.get()) / 127.0;
+            let stem_h = ((vel_h - 10.0) * vel_ratio).max(3.0);
+            let stem_y = vel_y + (vel_h - 4.0) - stem_h;
+            cmds.push(Draw2dCommand::Rect {
+                rect: Rect::new(nx0, stem_y, 5.0_f32.min(nw).max(3.0), stem_h),
+                fill: if is_selected {
+                    selected_fill
+                } else {
+                    normal_fill
+                },
+                stroke: Draw2dColor::Token(Token::NONE),
+                stroke_width: 0.0,
+                opacity: 0.9,
+            });
+        }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_piano_roll_dynamic_overlay(
     cmds: &mut Vec<Draw2dCommand>,
     clip: Option<&MidiClip>,
@@ -488,6 +703,8 @@ fn push_piano_roll_dynamic_overlay(
     canvas_width: f32,
     canvas_height: f32,
     diff_overlay: Option<&DiffOverlaySnapshot>,
+    budget: usize,
+    tokens: Option<&StudioThemeTokens>,
 ) {
     let w = canvas_width.max(120.0);
     let h = canvas_height.max(120.0);
@@ -517,17 +734,25 @@ fn push_piano_roll_dynamic_overlay(
         );
     }
 
-    if let Some(marquee) = view_state.marquee {
+    if let Some(marquee) = view_state.marquee
+        && cmds.len() < budget
+    {
         let mx0 = (grid_x + view_state.tick_to_x(marquee.start_tick.min(marquee.end_tick)))
             .clamp(grid_x, w);
         let mx1 = (grid_x + view_state.tick_to_x(marquee.start_tick.max(marquee.end_tick)))
             .clamp(grid_x, w);
         let my0 = view_state.pitch_to_y(marquee.max_pitch).clamp(0.0, grid_h);
         let my1 = (view_state.pitch_to_y(marquee.min_pitch) + row_h).clamp(0.0, grid_h);
+        let marquee_fill = tokens.map_or(Draw2dColor::Token(Token::SELECTION), |t| {
+            t.accent.selection_fill.to_draw2d()
+        });
+        let marquee_stroke = tokens.map_or(Draw2dColor::Token(Token::PRIMARY), |t| {
+            t.accent.selection_border.to_draw2d()
+        });
         cmds.push(Draw2dCommand::Rect {
             rect: Rect::new(mx0, my0, (mx1 - mx0).max(2.0), (my1 - my0).max(2.0)),
-            fill: Draw2dColor::Token(Token::SELECTION),
-            stroke: Draw2dColor::Token(Token::PRIMARY),
+            fill: marquee_fill,
+            stroke: marquee_stroke,
             stroke_width: 1.0,
             opacity: 0.3,
         });
@@ -536,12 +761,15 @@ fn push_piano_roll_dynamic_overlay(
     let local_playhead = clip
         .map(|c| playhead_tick.saturating_sub(c.start.get()))
         .unwrap_or(playhead_tick);
-    if local_playhead >= vis_start && local_playhead <= vis_end {
+    if local_playhead >= vis_start && local_playhead <= vis_end && cmds.len() < budget {
         let px = (grid_x + view_state.tick_to_x(local_playhead)).clamp(grid_x, w - 1.0);
+        let playhead_color = tokens.map_or(Draw2dColor::Token(Token::WARNING), |t| {
+            t.timeline.playhead.to_draw2d()
+        });
         cmds.push(Draw2dCommand::Line {
             start: Vec2::new(px, 1.0),
             end: Vec2::new(px, h - 1.0),
-            color: Draw2dColor::Token(Token::WARNING),
+            color: playhead_color,
             width: 2.0,
             opacity: 1.0,
         });

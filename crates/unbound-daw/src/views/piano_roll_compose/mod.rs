@@ -25,6 +25,8 @@ pub use ghost_notes::{
     DEFAULT_GHOST_OPACITY, GhostNoteItem, GhostNotesConfig, GhostOverlayGeometry,
     GhostTrackSwitchTarget, MAX_GHOST_OPACITY, MIN_GHOST_OPACITY, collect_cross_track_ghost_notes,
     hit_test_ghost_note_for_double_click, push_cross_track_ghost_draw_commands,
+    push_cross_track_ghost_draw_commands_for_theme,
+    push_cross_track_ghost_draw_commands_with_tokens,
 };
 pub use musical_tools::{
     DEFAULT_CHORD_WINDOW_TICKS, DEFAULT_STRUM_STEP_TICKS, InvertConfig, InvertPivotMode,
@@ -36,6 +38,8 @@ pub use musical_tools::{
 pub use scale_fold::{
     ComposeScaleKind, MIDI_MAX_PITCH, MIDI_PITCH_COUNT, ScaleFoldConfig, ScaleFoldMap,
     ScaleOverlayGeometry, ScaleSpec, push_scale_highlight_and_fold_commands,
+    push_scale_highlight_and_fold_commands_for_theme,
+    push_scale_highlight_and_fold_commands_with_tokens,
 };
 pub use toolbar::{
     COMPOSE_NARROW_VIEWPORT_PX, ComposeToolbarProps, KEY_COMPOSE_CANVAS, KEY_COMPOSE_FOLD_BTN,
@@ -49,7 +53,9 @@ pub use toolbar::{
     KEY_COMPOSE_TRANSPOSE_DEGREE_DOWN_BTN, KEY_COMPOSE_TRANSPOSE_DEGREE_UP_BTN,
     KEY_COMPOSE_TRANSPOSE_OCT_DOWN_BTN, KEY_COMPOSE_TRANSPOSE_OCT_UP_BTN,
     KEY_COMPOSE_TRANSPOSE_SEMI_DOWN_BTN, KEY_COMPOSE_TRANSPOSE_SEMI_UP_BTN, KEY_COMPOSE_UNDO_BTN,
-    PianoRollComposeAction, build_piano_roll_compose_toolbar, ghost_track_chip_key,
+    PianoRollComposeAction, build_piano_roll_compose_toolbar,
+    build_piano_roll_compose_toolbar_for_theme, ghost_track_chip_key,
+    resolve_compose_toolbar_theme_id,
 };
 
 use crate::views::piano_roll_compose::copy::{
@@ -58,6 +64,7 @@ use crate::views::piano_roll_compose::copy::{
     COPY_STATUS_NO_CHANGE, COPY_STATUS_REDONE, COPY_STATUS_STRUM_APPLIED,
     COPY_STATUS_TRACK_SWITCHED, COPY_STATUS_TRANSPOSE_APPLIED, COPY_STATUS_UNDONE,
 };
+use crate::views::studio_theme::ssot::{DawThemeId, StudioThemeTokens};
 use crate::views::tracks::is_dark_theme;
 use crate::views::viewmodel::{
     DEFAULT_PIANO_KEY_WIDTH_PX, MAX_FRAME_PRIMITIVES_BUDGET, PianoRollViewState,
@@ -382,9 +389,34 @@ pub struct ComposeCanvasProps<'a> {
     pub theme: ThemeKind,
 }
 
+pub fn build_piano_roll_compose_canvas_commands_for_theme(
+    state: &PianoRollComposeState,
+    props: &ComposeCanvasProps<'_>,
+    theme_id: DawThemeId,
+) -> Vec<Draw2dCommand> {
+    let tokens = StudioThemeTokens::for_theme(theme_id);
+    build_piano_roll_compose_canvas_commands_with_tokens(state, props, tokens)
+}
+
+pub fn build_piano_roll_compose_canvas_commands_with_tokens(
+    state: &PianoRollComposeState,
+    props: &ComposeCanvasProps<'_>,
+    tokens: &StudioThemeTokens,
+) -> Vec<Draw2dCommand> {
+    build_piano_roll_compose_canvas_commands_inner(state, props, Some(tokens))
+}
+
 pub fn build_piano_roll_compose_canvas_commands(
     state: &PianoRollComposeState,
     props: &ComposeCanvasProps<'_>,
+) -> Vec<Draw2dCommand> {
+    build_piano_roll_compose_canvas_commands_inner(state, props, None)
+}
+
+fn build_piano_roll_compose_canvas_commands_inner(
+    state: &PianoRollComposeState,
+    props: &ComposeCanvasProps<'_>,
+    tokens: Option<&StudioThemeTokens>,
 ) -> Vec<Draw2dCommand> {
     let w = props.canvas_size.x.max(160.0);
     let h = props.canvas_size.y.max(120.0);
@@ -393,35 +425,57 @@ pub fn build_piano_roll_compose_canvas_commands(
     let grid_w = (w - key_w).max(40.0);
     let grid_h = (h - 2.0).max(48.0);
     let row_h = props.view_state.row_height_px.max(6.0);
-    let is_dark = is_dark_theme(props.theme);
+    let is_dark = tokens.map_or_else(|| is_dark_theme(props.theme), |t| t.id.is_dark());
 
     let fold_map = state.build_fold_map(props.active_clip);
     let mut cmds = Vec::with_capacity(384);
 
+    let bg_fill = tokens.map_or(Draw2dColor::Token(Token::SURFACE), |t| {
+        t.surface.panel.to_draw2d()
+    });
+    let bg_stroke = tokens.map_or(Draw2dColor::Token(Token::OUTLINE), |t| {
+        t.border.subtle.to_draw2d()
+    });
+    let outline_strong = tokens.map_or(Draw2dColor::Token(Token::OUTLINE_STRONG), |t| {
+        t.border.strong.to_draw2d()
+    });
+
     cmds.push(Draw2dCommand::RoundedRect {
         rect: Rect::new(0.0, 0.0, w, h),
         radii: [4.0; 4],
-        fill: Draw2dColor::Token(Token::SURFACE),
-        stroke: Draw2dColor::Token(Token::OUTLINE),
+        fill: bg_fill,
+        stroke: bg_stroke,
         stroke_width: 1.0,
         opacity: 1.0,
     });
 
     let scale_budget = MAX_FRAME_PRIMITIVES_BUDGET.saturating_sub(512);
-    push_scale_highlight_and_fold_commands(
-        &mut cmds,
-        &fold_map,
-        state.scale_fold,
-        ScaleOverlayGeometry {
-            canvas_width: w,
-            key_width: key_w,
-            grid_height: grid_h,
-            row_height_px: row_h,
-            scroll_top_row: state.scroll_top_row,
-            is_dark,
-        },
-        scale_budget,
-    );
+    let scale_geom = ScaleOverlayGeometry {
+        canvas_width: w,
+        key_width: key_w,
+        grid_height: grid_h,
+        row_height_px: row_h,
+        scroll_top_row: state.scroll_top_row,
+        is_dark,
+    };
+    if let Some(t) = tokens {
+        push_scale_highlight_and_fold_commands_with_tokens(
+            &mut cmds,
+            &fold_map,
+            state.scale_fold,
+            scale_geom,
+            t,
+            scale_budget,
+        );
+    } else {
+        push_scale_highlight_and_fold_commands(
+            &mut cmds,
+            &fold_map,
+            state.scale_fold,
+            scale_geom,
+            scale_budget,
+        );
+    }
 
     let (vis_start, vis_end) = props.view_state.visible_tick_range(grid_w);
     let q_step = props.view_state.quantize_grid.ticks().max(1);
@@ -435,10 +489,19 @@ pub fn build_piano_roll_compose_canvas_commands(
         if x >= grid_x && x <= w {
             let is_bar = tick.is_multiple_of(bar_ticks);
             let is_beat = tick.is_multiple_of(PPQ);
+            let line_color = tokens.map_or(Draw2dColor::Token(Token::GRID), |t| {
+                if is_bar {
+                    t.timeline.grid_bar.to_draw2d()
+                } else if is_beat {
+                    t.timeline.grid_beat.to_draw2d()
+                } else {
+                    t.timeline.grid_subdivision.to_draw2d()
+                }
+            });
             cmds.push(Draw2dCommand::Line {
                 start: Vec2::new(x, 1.0),
                 end: Vec2::new(x, h - 1.0),
-                color: Draw2dColor::Token(Token::GRID),
+                color: line_color,
                 width: if is_bar {
                     1.1
                 } else if is_beat {
@@ -462,7 +525,7 @@ pub fn build_piano_roll_compose_canvas_commands(
         cmds.push(Draw2dCommand::Line {
             start: Vec2::new(grid_x, 1.0),
             end: Vec2::new(grid_x, h - 1.0),
-            color: Draw2dColor::Token(Token::OUTLINE_STRONG),
+            color: outline_strong,
             width: 1.0,
             opacity: 0.9,
         });
@@ -478,22 +541,49 @@ pub fn build_piano_roll_compose_canvas_commands(
             vis_end,
         );
         let ghost_budget = MAX_FRAME_PRIMITIVES_BUDGET.saturating_sub(192);
-        push_cross_track_ghost_draw_commands(
-            &mut cmds,
-            &ghosts,
-            &fold_map,
-            props.view_state,
-            GhostOverlayGeometry {
-                grid_x,
-                canvas_width: w,
-                grid_height: grid_h,
-                row_height_px: row_h,
-                scroll_top_row: state.scroll_top_row,
-                is_dark,
-            },
-            &state.ghost_notes,
-            ghost_budget,
-        );
+        let ghost_geom = GhostOverlayGeometry {
+            grid_x,
+            canvas_width: w,
+            grid_height: grid_h,
+            row_height_px: row_h,
+            scroll_top_row: state.scroll_top_row,
+            is_dark,
+        };
+        if let Some(t) = tokens {
+            push_cross_track_ghost_draw_commands_with_tokens(
+                &mut cmds,
+                &ghosts,
+                &fold_map,
+                props.view_state,
+                ghost_geom,
+                &state.ghost_notes,
+                t,
+                ghost_budget,
+            );
+        } else {
+            push_cross_track_ghost_draw_commands(
+                &mut cmds,
+                &ghosts,
+                &fold_map,
+                props.view_state,
+                ghost_geom,
+                &state.ghost_notes,
+                ghost_budget,
+            );
+        }
+
+        let selected_fill = tokens.map_or(Draw2dColor::Token(Token::PRIMARY), |t| {
+            t.waveform.midi_note_selected.to_draw2d()
+        });
+        let normal_fill = tokens.map_or(Draw2dColor::Token(Token::ACCENT), |t| {
+            t.waveform.midi_note_fill.to_draw2d()
+        });
+        let selected_stroke = tokens.map_or(Draw2dColor::Token(Token::ON_PRIMARY), |t| {
+            t.text.on_accent.to_draw2d()
+        });
+        let normal_stroke = tokens.map_or(Draw2dColor::Token(Token::OUTLINE), |t| {
+            t.waveform.midi_note_border.to_draw2d()
+        });
 
         let note_budget = MAX_FRAME_PRIMITIVES_BUDGET.saturating_sub(4);
         for (&note_id, note) in &active_clip.notes {
@@ -520,16 +610,16 @@ pub fn build_piano_roll_compose_canvas_commands(
             cmds.push(Draw2dCommand::RoundedRect {
                 rect: Rect::new(nx0, ny, nw, (row_h - 2.0).max(4.0)),
                 radii: [2.0; 4],
-                fill: Draw2dColor::Token(if is_selected {
-                    Token::PRIMARY
+                fill: if is_selected {
+                    selected_fill
                 } else {
-                    Token::ACCENT
-                }),
-                stroke: Draw2dColor::Token(if is_selected {
-                    Token::ON_PRIMARY
+                    normal_fill
+                },
+                stroke: if is_selected {
+                    selected_stroke
                 } else {
-                    Token::OUTLINE
-                }),
+                    normal_stroke
+                },
                 stroke_width: if is_selected { 1.5 } else { 0.6 },
                 opacity: 0.96,
             });
@@ -544,10 +634,13 @@ pub fn build_piano_roll_compose_canvas_commands(
         && cmds.len() < MAX_FRAME_PRIMITIVES_BUDGET
     {
         let px = (grid_x + props.view_state.tick_to_x(local_playhead)).clamp(grid_x, w - 1.0);
+        let playhead_color = tokens.map_or(Draw2dColor::Token(Token::WARNING), |t| {
+            t.timeline.playhead.to_draw2d()
+        });
         cmds.push(Draw2dCommand::Line {
             start: Vec2::new(px, 1.0),
             end: Vec2::new(px, h - 1.0),
-            color: Draw2dColor::Token(Token::WARNING),
+            color: playhead_color,
             width: 2.0,
             opacity: 1.0,
         });
@@ -556,12 +649,53 @@ pub fn build_piano_roll_compose_canvas_commands(
     cmds
 }
 
+pub fn build_piano_roll_compose_panel_for_theme(
+    state: &PianoRollComposeState,
+    canvas_props: &ComposeCanvasProps<'_>,
+    can_undo: bool,
+    can_redo: bool,
+    viewport_width: f32,
+    theme_id: DawThemeId,
+    view: &mut ViewBuilder<'_>,
+) {
+    let tokens = StudioThemeTokens::for_theme(theme_id);
+    build_piano_roll_compose_panel_inner(
+        state,
+        canvas_props,
+        can_undo,
+        can_redo,
+        viewport_width,
+        Some((theme_id, tokens)),
+        view,
+    );
+}
+
 pub fn build_piano_roll_compose_panel(
     state: &PianoRollComposeState,
     canvas_props: &ComposeCanvasProps<'_>,
     can_undo: bool,
     can_redo: bool,
     viewport_width: f32,
+    view: &mut ViewBuilder<'_>,
+) {
+    build_piano_roll_compose_panel_inner(
+        state,
+        canvas_props,
+        can_undo,
+        can_redo,
+        viewport_width,
+        None,
+        view,
+    );
+}
+
+fn build_piano_roll_compose_panel_inner(
+    state: &PianoRollComposeState,
+    canvas_props: &ComposeCanvasProps<'_>,
+    can_undo: bool,
+    can_redo: bool,
+    viewport_width: f32,
+    theme_override: Option<(DawThemeId, &StudioThemeTokens)>,
     view: &mut ViewBuilder<'_>,
 ) {
     let visible_ghost_count = match (canvas_props.active_track_id, canvas_props.active_clip) {
@@ -592,7 +726,7 @@ pub fn build_piano_roll_compose_panel(
         can_undo,
         can_redo,
         viewport_width,
-        theme: canvas_props.theme,
+        theme: theme_override.map_or(canvas_props.theme, |(id, _)| id.theme_kind()),
     };
 
     let panel_desc = RawNodeDesc::container()
@@ -600,7 +734,11 @@ pub fn build_piano_roll_compose_panel(
         .width(Dim::percent(100.0))
         .gap(4.0);
     view.container(ui_key!("daw_compose_panel_root"), panel_desc, |panel| {
-        build_piano_roll_compose_toolbar(state, &toolbar_props, panel);
+        if let Some((theme_id, _)) = theme_override {
+            build_piano_roll_compose_toolbar_for_theme(state, &toolbar_props, theme_id, panel);
+        } else {
+            build_piano_roll_compose_toolbar(state, &toolbar_props, panel);
+        }
 
         if canvas_props.active_clip.is_none() {
             panel.text(
@@ -611,7 +749,12 @@ pub fn build_piano_roll_compose_panel(
             return;
         }
 
-        let cmds = build_piano_roll_compose_canvas_commands(state, canvas_props);
+        let cmds = match theme_override {
+            Some((_, tokens)) => {
+                build_piano_roll_compose_canvas_commands_with_tokens(state, canvas_props, tokens)
+            }
+            None => build_piano_roll_compose_canvas_commands(state, canvas_props),
+        };
         let size = Vec2::new(
             canvas_props.canvas_size.x.max(160.0),
             canvas_props.canvas_size.y.max(120.0),

@@ -26,6 +26,7 @@ use crate::views::piano_roll_compose::copy::{
 };
 use crate::views::piano_roll_compose::ghost_notes::GhostTrackSwitchTarget;
 use crate::views::piano_roll_compose::scale_fold::{ComposeScaleKind, ScaleFoldMap};
+use crate::views::studio_theme::ssot::DawThemeId;
 
 pub const COMPOSE_NARROW_VIEWPORT_PX: f32 = 1120.0;
 pub const COMPOSE_STRUM_STEP_DELTA: i64 = 10;
@@ -106,6 +107,31 @@ pub struct ComposeToolbarProps<'a> {
     pub can_redo: bool,
     pub viewport_width: f32,
     pub theme: ThemeKind,
+}
+
+#[must_use]
+pub const fn resolve_compose_toolbar_theme_id(props: &ComposeToolbarProps<'_>) -> DawThemeId {
+    DawThemeId::from_theme_kind(props.theme)
+}
+
+pub fn build_piano_roll_compose_toolbar_for_theme(
+    state: &PianoRollComposeState,
+    props: &ComposeToolbarProps<'_>,
+    theme_id: DawThemeId,
+    view: &mut ViewBuilder<'_>,
+) {
+    let themed_props = ComposeToolbarProps {
+        project: props.project,
+        active_track_id: props.active_track_id,
+        active_clip: props.active_clip,
+        selected_note_count: props.selected_note_count,
+        visible_ghost_count: props.visible_ghost_count,
+        can_undo: props.can_undo,
+        can_redo: props.can_redo,
+        viewport_width: props.viewport_width,
+        theme: theme_id.theme_kind(),
+    };
+    build_piano_roll_compose_toolbar(state, &themed_props, view);
 }
 
 pub fn build_piano_roll_compose_toolbar(
