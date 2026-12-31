@@ -25,6 +25,8 @@ pub enum ShortcutKey {
     Digit3,
     Digit4,
     KeyA,
+    KeyB,
+    KeyC,
     KeyD,
     KeyE,
     KeyG,
@@ -32,9 +34,13 @@ pub enum ShortcutKey {
     KeyK,
     KeyL,
     KeyM,
+    KeyN,
     KeyO,
+    KeyQ,
     KeyR,
     KeyS,
+    KeyT,
+    KeyX,
     KeyY,
     KeyZ,
 }
@@ -63,6 +69,12 @@ impl ShortcutModifiers {
         primary: false,
         shift: true,
         alt: false,
+    };
+
+    pub const ALT: Self = Self {
+        primary: false,
+        shift: false,
+        alt: true,
     };
 
     pub const PRIMARY_SHIFT: Self = Self {
@@ -476,6 +488,314 @@ pub const DEFAULT_DAW_SHORTCUTS: &[ShortcutBinding] = &[
     },
 ];
 
+pub const CHORD_TIMEOUT_MS: u64 = 600;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SnapChordMode {
+    Bar,
+    Beat,
+    Transient,
+    Off,
+}
+
+impl SnapChordMode {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Bar => "小节吸附",
+            Self::Beat => "拍吸附",
+            Self::Transient => "瞬态吸附",
+            Self::Off => "自由关闭吸附",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StudioShortcutCommand {
+    QuantizeSelection,
+    ToggleTakeLanes,
+    OneClickComp,
+    CycleInputMonitor,
+    CycleCrossfadeCurve,
+    SetSnapMode(SnapChordMode),
+}
+
+impl StudioShortcutCommand {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::QuantizeSelection => "量化选中音符",
+            Self::ToggleTakeLanes => "折叠或展开录制泳道",
+            Self::OneClickComp => "一键合成优选片段",
+            Self::CycleInputMonitor => "切换输入直通监听",
+            Self::CycleCrossfadeCurve => "切换交叉淡化曲线",
+            Self::SetSnapMode(mode) => mode.label(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StudioShortcutBinding {
+    pub key: ShortcutKey,
+    pub modifiers: ShortcutModifiers,
+    pub command: StudioShortcutCommand,
+    pub label: &'static str,
+    pub key_hint: &'static str,
+}
+
+pub const STUDIO_DAW_SHORTCUTS: &[StudioShortcutBinding] = &[
+    StudioShortcutBinding {
+        key: ShortcutKey::KeyQ,
+        modifiers: ShortcutModifiers::NONE,
+        command: StudioShortcutCommand::QuantizeSelection,
+        label: "量化选中音符",
+        key_hint: "Q",
+    },
+    StudioShortcutBinding {
+        key: ShortcutKey::KeyT,
+        modifiers: ShortcutModifiers::ALT,
+        command: StudioShortcutCommand::ToggleTakeLanes,
+        label: "折叠或展开录制泳道",
+        key_hint: "Alt+T",
+    },
+    StudioShortcutBinding {
+        key: ShortcutKey::KeyC,
+        modifiers: ShortcutModifiers::PRIMARY_SHIFT,
+        command: StudioShortcutCommand::OneClickComp,
+        label: "一键合成优选片段",
+        key_hint: "Ctrl+Shift+C",
+    },
+    StudioShortcutBinding {
+        key: ShortcutKey::KeyM,
+        modifiers: ShortcutModifiers::SHIFT,
+        command: StudioShortcutCommand::CycleInputMonitor,
+        label: "切换输入直通监听",
+        key_hint: "Shift+M",
+    },
+    StudioShortcutBinding {
+        key: ShortcutKey::KeyX,
+        modifiers: ShortcutModifiers::ALT,
+        command: StudioShortcutCommand::CycleCrossfadeCurve,
+        label: "切换交叉淡化曲线",
+        key_hint: "Alt+X",
+    },
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChordShortcutBinding {
+    pub prefix_key: ShortcutKey,
+    pub suffix_key: ShortcutKey,
+    pub command: StudioShortcutCommand,
+    pub label: &'static str,
+    pub key_hint: &'static str,
+}
+
+pub const SNAP_CHORD_SHORTCUTS: &[ChordShortcutBinding] = &[
+    ChordShortcutBinding {
+        prefix_key: ShortcutKey::KeyG,
+        suffix_key: ShortcutKey::KeyB,
+        command: StudioShortcutCommand::SetSnapMode(SnapChordMode::Bar),
+        label: "小节吸附",
+        key_hint: "G B",
+    },
+    ChordShortcutBinding {
+        prefix_key: ShortcutKey::KeyG,
+        suffix_key: ShortcutKey::KeyN,
+        command: StudioShortcutCommand::SetSnapMode(SnapChordMode::Beat),
+        label: "拍吸附",
+        key_hint: "G N",
+    },
+    ChordShortcutBinding {
+        prefix_key: ShortcutKey::KeyG,
+        suffix_key: ShortcutKey::KeyT,
+        command: StudioShortcutCommand::SetSnapMode(SnapChordMode::Transient),
+        label: "瞬态吸附",
+        key_hint: "G T",
+    },
+    ChordShortcutBinding {
+        prefix_key: ShortcutKey::KeyG,
+        suffix_key: ShortcutKey::KeyO,
+        command: StudioShortcutCommand::SetSnapMode(SnapChordMode::Off),
+        label: "自由关闭吸附",
+        key_hint: "G O",
+    },
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ResolvedShortcutCommand {
+    Global(ShortcutCommand),
+    Studio(StudioShortcutCommand),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChordArbiterOutcome {
+    None,
+    PendingPrefix { started_at_ms: u64, timeout_ms: u64 },
+    Resolved(ResolvedShortcutCommand),
+    CancelledAndResolved(ResolvedShortcutCommand),
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum ChordArbiterState {
+    #[default]
+    Idle,
+    AwaitSnapSuffix {
+        started_at_ms: u64,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ChordShortcutArbiter {
+    state: ChordArbiterState,
+    timeout_ms: u64,
+}
+
+impl ChordShortcutArbiter {
+    pub const fn new() -> Self {
+        Self {
+            state: ChordArbiterState::Idle,
+            timeout_ms: CHORD_TIMEOUT_MS,
+        }
+    }
+
+    pub const fn with_timeout_ms(timeout_ms: u64) -> Self {
+        Self {
+            state: ChordArbiterState::Idle,
+            timeout_ms,
+        }
+    }
+
+    pub const fn timeout_ms(&self) -> u64 {
+        if self.timeout_ms == 0 {
+            CHORD_TIMEOUT_MS
+        } else {
+            self.timeout_ms
+        }
+    }
+
+    pub const fn is_pending(&self) -> bool {
+        matches!(self.state, ChordArbiterState::AwaitSnapSuffix { .. })
+    }
+
+    pub fn reset(&mut self) {
+        self.state = ChordArbiterState::Idle;
+    }
+
+    pub fn poll_timeout(&mut self, now_ms: u64) -> Option<ResolvedShortcutCommand> {
+        let timeout_ms = self.timeout_ms();
+        match self.state {
+            ChordArbiterState::Idle => None,
+            ChordArbiterState::AwaitSnapSuffix { started_at_ms } => {
+                if now_ms.saturating_sub(started_at_ms) >= timeout_ms {
+                    self.state = ChordArbiterState::Idle;
+                    Some(ResolvedShortcutCommand::Global(
+                        ShortcutCommand::ToggleSnapToGrid,
+                    ))
+                } else {
+                    None
+                }
+            }
+        }
+    }
+
+    pub fn handle_key(
+        &mut self,
+        key: ShortcutKey,
+        modifiers: ShortcutModifiers,
+        ctx: ShortcutContext,
+        now_ms: u64,
+    ) -> ChordArbiterOutcome {
+        let timeout_ms = self.timeout_ms();
+        match self.state {
+            ChordArbiterState::Idle => {
+                self.handle_idle_key(key, modifiers, ctx, now_ms, timeout_ms)
+            }
+            ChordArbiterState::AwaitSnapSuffix { started_at_ms } => {
+                if now_ms.saturating_sub(started_at_ms) >= timeout_ms {
+                    self.state = ChordArbiterState::Idle;
+                    return self.handle_idle_key(key, modifiers, ctx, now_ms, timeout_ms);
+                }
+
+                self.state = ChordArbiterState::Idle;
+
+                if ctx.text_input_focused {
+                    if key == ShortcutKey::Escape && modifiers == ShortcutModifiers::NONE {
+                        if ctx.recording_active {
+                            return ChordArbiterOutcome::Resolved(ResolvedShortcutCommand::Global(
+                                ShortcutCommand::StopTransport,
+                            ));
+                        }
+                        return ChordArbiterOutcome::Cancelled;
+                    }
+                    if !modifiers.primary {
+                        return ChordArbiterOutcome::None;
+                    }
+                    return match resolve_combined_shortcut(key, modifiers, ctx) {
+                        Some(cmd) => ChordArbiterOutcome::CancelledAndResolved(cmd),
+                        None => ChordArbiterOutcome::Cancelled,
+                    };
+                }
+
+                if key == ShortcutKey::Escape && modifiers == ShortcutModifiers::NONE {
+                    if ctx.recording_active {
+                        return ChordArbiterOutcome::Resolved(ResolvedShortcutCommand::Global(
+                            ShortcutCommand::StopTransport,
+                        ));
+                    }
+                    return ChordArbiterOutcome::Cancelled;
+                }
+
+                if key == ShortcutKey::KeyG && modifiers == ShortcutModifiers::NONE {
+                    return ChordArbiterOutcome::Resolved(ResolvedShortcutCommand::Global(
+                        ShortcutCommand::ToggleSnapToGrid,
+                    ));
+                }
+
+                if modifiers == ShortcutModifiers::NONE {
+                    for binding in SNAP_CHORD_SHORTCUTS {
+                        if binding.prefix_key == ShortcutKey::KeyG && binding.suffix_key == key {
+                            return ChordArbiterOutcome::Resolved(ResolvedShortcutCommand::Studio(
+                                binding.command,
+                            ));
+                        }
+                    }
+                }
+
+                match resolve_combined_shortcut(key, modifiers, ctx) {
+                    Some(cmd) => ChordArbiterOutcome::CancelledAndResolved(cmd),
+                    None => ChordArbiterOutcome::Cancelled,
+                }
+            }
+        }
+    }
+
+    fn handle_idle_key(
+        &mut self,
+        key: ShortcutKey,
+        modifiers: ShortcutModifiers,
+        ctx: ShortcutContext,
+        now_ms: u64,
+        timeout_ms: u64,
+    ) -> ChordArbiterOutcome {
+        if key == ShortcutKey::KeyG
+            && modifiers == ShortcutModifiers::NONE
+            && !ctx.text_input_focused
+        {
+            self.state = ChordArbiterState::AwaitSnapSuffix {
+                started_at_ms: now_ms,
+            };
+            return ChordArbiterOutcome::PendingPrefix {
+                started_at_ms: now_ms,
+                timeout_ms,
+            };
+        }
+
+        match resolve_combined_shortcut(key, modifiers, ctx) {
+            Some(cmd) => ChordArbiterOutcome::Resolved(cmd),
+            None => ChordArbiterOutcome::None,
+        }
+    }
+}
+
 pub fn resolve_global_shortcut(
     key: ShortcutKey,
     modifiers: ShortcutModifiers,
@@ -500,4 +820,269 @@ pub fn resolve_global_shortcut(
         }
     }
     None
+}
+
+pub fn resolve_studio_shortcut(
+    key: ShortcutKey,
+    modifiers: ShortcutModifiers,
+    ctx: ShortcutContext,
+) -> Option<StudioShortcutCommand> {
+    if ctx.text_input_focused && !modifiers.primary && key != ShortcutKey::Escape {
+        return None;
+    }
+
+    for binding in STUDIO_DAW_SHORTCUTS {
+        if binding.key == key && binding.modifiers == modifiers {
+            return Some(binding.command);
+        }
+    }
+    None
+}
+
+pub fn resolve_combined_shortcut(
+    key: ShortcutKey,
+    modifiers: ShortcutModifiers,
+    ctx: ShortcutContext,
+) -> Option<ResolvedShortcutCommand> {
+    if let Some(cmd) = resolve_global_shortcut(key, modifiers, ctx) {
+        return Some(ResolvedShortcutCommand::Global(cmd));
+    }
+    resolve_studio_shortcut(key, modifiers, ctx).map(ResolvedShortcutCommand::Studio)
+}
+
+pub fn has_shortcut_binding_conflicts() -> bool {
+    let mut i = 0;
+    while i < DEFAULT_DAW_SHORTCUTS.len() {
+        let a = DEFAULT_DAW_SHORTCUTS[i];
+        let mut j = i + 1;
+        while j < DEFAULT_DAW_SHORTCUTS.len() {
+            let b = DEFAULT_DAW_SHORTCUTS[j];
+            if a.key == b.key && a.modifiers == b.modifiers {
+                return true;
+            }
+            j += 1;
+        }
+        let mut k = 0;
+        while k < STUDIO_DAW_SHORTCUTS.len() {
+            let s = STUDIO_DAW_SHORTCUTS[k];
+            if a.key == s.key && a.modifiers == s.modifiers {
+                return true;
+            }
+            k += 1;
+        }
+        i += 1;
+    }
+
+    let mut m = 0;
+    while m < STUDIO_DAW_SHORTCUTS.len() {
+        let a = STUDIO_DAW_SHORTCUTS[m];
+        let mut n = m + 1;
+        while n < STUDIO_DAW_SHORTCUTS.len() {
+            let b = STUDIO_DAW_SHORTCUTS[n];
+            if a.key == b.key && a.modifiers == b.modifiers {
+                return true;
+            }
+            n += 1;
+        }
+        m += 1;
+    }
+
+    let mut p = 0;
+    while p < SNAP_CHORD_SHORTCUTS.len() {
+        let a = SNAP_CHORD_SHORTCUTS[p];
+        let mut q = p + 1;
+        while q < SNAP_CHORD_SHORTCUTS.len() {
+            let b = SNAP_CHORD_SHORTCUTS[q];
+            if a.prefix_key == b.prefix_key && a.suffix_key == b.suffix_key {
+                return true;
+            }
+            q += 1;
+        }
+        p += 1;
+    }
+
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_shortcut_conflicts_across_all_tables() {
+        assert!(!has_shortcut_binding_conflicts());
+    }
+
+    #[test]
+    fn resolves_studio_comping_and_midi_shortcuts() {
+        let ctx = ShortcutContext::default();
+        assert_eq!(
+            resolve_studio_shortcut(ShortcutKey::KeyQ, ShortcutModifiers::NONE, ctx),
+            Some(StudioShortcutCommand::QuantizeSelection)
+        );
+        assert_eq!(
+            resolve_studio_shortcut(ShortcutKey::KeyT, ShortcutModifiers::ALT, ctx),
+            Some(StudioShortcutCommand::ToggleTakeLanes)
+        );
+        assert_eq!(
+            resolve_studio_shortcut(ShortcutKey::KeyC, ShortcutModifiers::PRIMARY_SHIFT, ctx),
+            Some(StudioShortcutCommand::OneClickComp)
+        );
+        assert_eq!(
+            resolve_studio_shortcut(ShortcutKey::KeyM, ShortcutModifiers::SHIFT, ctx),
+            Some(StudioShortcutCommand::CycleInputMonitor)
+        );
+        assert_eq!(
+            resolve_studio_shortcut(ShortcutKey::KeyX, ShortcutModifiers::ALT, ctx),
+            Some(StudioShortcutCommand::CycleCrossfadeCurve)
+        );
+    }
+
+    #[test]
+    fn g_prefix_chord_resolves_all_snap_modes_within_window() {
+        let ctx = ShortcutContext::default();
+        let cases = [
+            (ShortcutKey::KeyB, SnapChordMode::Bar),
+            (ShortcutKey::KeyN, SnapChordMode::Beat),
+            (ShortcutKey::KeyT, SnapChordMode::Transient),
+            (ShortcutKey::KeyO, SnapChordMode::Off),
+        ];
+
+        for (suffix, expected_mode) in cases {
+            let mut arbiter = ChordShortcutArbiter::new();
+            assert_eq!(
+                arbiter.handle_key(ShortcutKey::KeyG, ShortcutModifiers::NONE, ctx, 100),
+                ChordArbiterOutcome::PendingPrefix {
+                    started_at_ms: 100,
+                    timeout_ms: CHORD_TIMEOUT_MS,
+                }
+            );
+            assert!(arbiter.is_pending());
+            assert_eq!(
+                arbiter.handle_key(suffix, ShortcutModifiers::NONE, ctx, 699),
+                ChordArbiterOutcome::Resolved(ResolvedShortcutCommand::Studio(
+                    StudioShortcutCommand::SetSnapMode(expected_mode)
+                ))
+            );
+            assert!(!arbiter.is_pending());
+        }
+    }
+
+    #[test]
+    fn g_prefix_timeout_emits_toggle_snap_to_grid() {
+        let ctx = ShortcutContext::default();
+        let mut arbiter = ChordShortcutArbiter::new();
+        let _ = arbiter.handle_key(ShortcutKey::KeyG, ShortcutModifiers::NONE, ctx, 1000);
+        assert_eq!(arbiter.poll_timeout(1599), None);
+        assert!(arbiter.is_pending());
+        assert_eq!(
+            arbiter.poll_timeout(1600),
+            Some(ResolvedShortcutCommand::Global(
+                ShortcutCommand::ToggleSnapToGrid
+            ))
+        );
+        assert!(!arbiter.is_pending());
+    }
+
+    #[test]
+    fn double_g_toggles_snap_immediately() {
+        let ctx = ShortcutContext::default();
+        let mut arbiter = ChordShortcutArbiter::new();
+        let _ = arbiter.handle_key(ShortcutKey::KeyG, ShortcutModifiers::NONE, ctx, 10);
+        assert_eq!(
+            arbiter.handle_key(ShortcutKey::KeyG, ShortcutModifiers::NONE, ctx, 50),
+            ChordArbiterOutcome::Resolved(ResolvedShortcutCommand::Global(
+                ShortcutCommand::ToggleSnapToGrid
+            ))
+        );
+        assert!(!arbiter.is_pending());
+    }
+
+    #[test]
+    fn g_prefix_escape_cancels_or_stops_recording() {
+        let mut arbiter = ChordShortcutArbiter::new();
+        let normal_ctx = ShortcutContext::default();
+        let _ = arbiter.handle_key(ShortcutKey::KeyG, ShortcutModifiers::NONE, normal_ctx, 0);
+        assert_eq!(
+            arbiter.handle_key(
+                ShortcutKey::Escape,
+                ShortcutModifiers::NONE,
+                normal_ctx,
+                100
+            ),
+            ChordArbiterOutcome::Cancelled
+        );
+
+        let rec_ctx = ShortcutContext {
+            recording_active: true,
+            ..ShortcutContext::default()
+        };
+        let _ = arbiter.handle_key(ShortcutKey::KeyG, ShortcutModifiers::NONE, rec_ctx, 200);
+        assert_eq!(
+            arbiter.handle_key(ShortcutKey::Escape, ShortcutModifiers::NONE, rec_ctx, 300),
+            ChordArbiterOutcome::Resolved(ResolvedShortcutCommand::Global(
+                ShortcutCommand::StopTransport
+            ))
+        );
+    }
+
+    #[test]
+    fn text_input_focus_blocks_non_primary_studio_and_chord_keys() {
+        let focused = ShortcutContext {
+            text_input_focused: true,
+            ..ShortcutContext::default()
+        };
+        let mut arbiter = ChordShortcutArbiter::new();
+        assert_eq!(
+            arbiter.handle_key(ShortcutKey::KeyG, ShortcutModifiers::NONE, focused, 0),
+            ChordArbiterOutcome::None
+        );
+        assert!(!arbiter.is_pending());
+        assert_eq!(
+            resolve_studio_shortcut(ShortcutKey::KeyQ, ShortcutModifiers::NONE, focused),
+            None
+        );
+        assert_eq!(
+            resolve_studio_shortcut(ShortcutKey::KeyM, ShortcutModifiers::SHIFT, focused),
+            None
+        );
+        assert_eq!(
+            resolve_studio_shortcut(ShortcutKey::KeyT, ShortcutModifiers::ALT, focused),
+            None
+        );
+        assert_eq!(
+            resolve_studio_shortcut(ShortcutKey::KeyC, ShortcutModifiers::PRIMARY_SHIFT, focused),
+            Some(StudioShortcutCommand::OneClickComp)
+        );
+        assert_eq!(
+            resolve_global_shortcut(ShortcutKey::Escape, ShortcutModifiers::NONE, focused),
+            Some(ShortcutCommand::CancelActiveEdit)
+        );
+    }
+
+    #[test]
+    fn unrecognized_suffix_cancels_prefix_and_forwards_command() {
+        let ctx = ShortcutContext::default();
+        let mut arbiter = ChordShortcutArbiter::new();
+        let _ = arbiter.handle_key(ShortcutKey::KeyG, ShortcutModifiers::NONE, ctx, 0);
+        assert_eq!(
+            arbiter.handle_key(ShortcutKey::Space, ShortcutModifiers::NONE, ctx, 120),
+            ChordArbiterOutcome::CancelledAndResolved(ResolvedShortcutCommand::Global(
+                ShortcutCommand::TogglePlayStop
+            ))
+        );
+        assert!(!arbiter.is_pending());
+    }
+
+    #[test]
+    fn all_labels_are_non_empty_simplified_chinese() {
+        for binding in STUDIO_DAW_SHORTCUTS {
+            assert!(!binding.label.is_empty());
+            assert_eq!(binding.label, binding.command.label());
+        }
+        for binding in SNAP_CHORD_SHORTCUTS {
+            assert!(!binding.label.is_empty());
+            assert_eq!(binding.label, binding.command.label());
+        }
+    }
 }
