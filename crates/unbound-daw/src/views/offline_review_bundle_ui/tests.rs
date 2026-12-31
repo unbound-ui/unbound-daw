@@ -90,6 +90,10 @@ fn row_selection_and_status_actions_update_counts() {
     let mut vm = OfflineReviewBundleViewModel::build_sample_bundle(DawThemeId::WarmAnalog, 8);
     let initial_open = vm.open_count;
     let initial_resolved = vm.resolved_count;
+    assert_eq!(vm.selected_row_index(), Some(0));
+    assert!(!vm.apply_action(OfflineReviewAction::SelectRow(0)));
+    assert!(vm.apply_action(OfflineReviewAction::SelectRow(1)));
+    assert_eq!(vm.selected_row_index(), Some(1));
     assert!(vm.apply_action(OfflineReviewAction::SelectRow(0)));
     assert_eq!(vm.selected_row_index(), Some(0));
     assert!(vm.apply_action(OfflineReviewAction::ResolveSelected));
