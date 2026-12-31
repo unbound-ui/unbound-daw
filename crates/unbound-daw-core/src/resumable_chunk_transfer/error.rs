@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::queue::TransferTaskState;
+use super::queue::TransferTaskState;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TransferError {

@@ -1,4 +1,4 @@
-use crate::error::TransferError;
+use super::error::TransferError;
 
 pub const SHA256_HEX_LEN: usize = 64;
 

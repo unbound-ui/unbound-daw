@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
-use crate::bandwidth::BandwidthBudget;
-use crate::error::TransferError;
-use crate::retry::{RetryBackoffPolicy, schedule_retry_backoff};
+use super::bandwidth::BandwidthBudget;
+use super::error::TransferError;
+use super::retry::{RetryBackoffPolicy, schedule_retry_backoff};
 
 pub const MAX_QUEUE_TASKS: usize = 512;
 pub const MAX_CHUNKS_PER_TASK: usize = 4096;

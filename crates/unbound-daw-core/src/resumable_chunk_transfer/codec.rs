@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
-use crate::bandwidth::BandwidthBudget;
-use crate::checksum::{constant_time_eq_bytes, sha256_hex};
-use crate::error::TransferError;
-use crate::queue::{
+use super::bandwidth::BandwidthBudget;
+use super::checksum::{constant_time_eq_bytes, sha256_hex};
+use super::error::TransferError;
+use super::queue::{
     MAX_CHUNKS_PER_TASK, MAX_QUEUE_TASKS, ResumableTransferQueue, TransferChunkProgress,
     TransferDirection, TransferPriority, TransferQueueTask, TransferTaskState,
 };
-use crate::retry::RetryBackoffPolicy;
+use super::retry::RetryBackoffPolicy;
 
 pub const RESUMABLE_QUEUE_EXT_KEY: &str = "resumable_transfer_queue_v1";
 pub const SNAPSHOT_MAGIC: &str = "URTQ1";

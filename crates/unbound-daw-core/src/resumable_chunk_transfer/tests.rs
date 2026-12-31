@@ -1,22 +1,22 @@
 use std::collections::BTreeMap;
 
-use crate::bandwidth::{BandwidthBudget, refill_and_consume_tokens};
-use crate::checksum::{
+use super::bandwidth::{BandwidthBudget, refill_and_consume_tokens};
+use super::checksum::{
     ChunkCrc32c, ChunkSha256, constant_time_eq_bytes, crc32c, sha256_hex, verify_chunk_integrity,
 };
-use crate::codec::{
+use super::codec::{
     RESUMABLE_QUEUE_EXT_KEY, TRANSFER_QUEUE_SCHEMA_VERSION, decode_queue_snapshot,
     encode_queue_snapshot,
 };
-use crate::error::TransferError;
-use crate::queue::{
+use super::error::TransferError;
+use super::queue::{
     MAX_QUEUE_TASKS, ResumableTransferQueue, TransferChunkProgress, TransferDirection,
     TransferPriority, TransferQueueTask, TransferTaskState, advance_chunk_progress,
     build_transfer_plan, cancel_task, enqueue_task, mark_chunk_verified, pause_task,
     record_task_failure, resume_task, select_next_runnable_task, summarize_queue,
     transition_task_state,
 };
-use crate::retry::{RetryBackoffPolicy, schedule_retry_backoff};
+use super::retry::{RetryBackoffPolicy, schedule_retry_backoff};
 
 fn make_queue() -> ResumableTransferQueue {
     ResumableTransferQueue {
