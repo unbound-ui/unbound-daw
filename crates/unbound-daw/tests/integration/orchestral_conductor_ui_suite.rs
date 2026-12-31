@@ -165,8 +165,11 @@ fn sixteen_divisi_rows_and_safe_pitch_range_rulers_render_correctly() {
             "missing divisi row label: {}",
             row.label_zh
         );
-        let expected_alloc =
-            format_divisi_alloc(&row.strategy_label_zh, row.players_total, row.active_sub_parts);
+        let expected_alloc = format_divisi_alloc(
+            &row.strategy_label_zh,
+            row.players_total,
+            row.active_sub_parts,
+        );
         assert!(
             texts.iter().any(|t| t == &expected_alloc),
             "missing divisi allocation text: {expected_alloc}"
@@ -248,7 +251,11 @@ fn four_themes_full_load_primitive_budget_and_contrast_audit() {
         assert!(contrast_ratio(colors.text_primary, colors.card_bg) >= min_ratio);
         assert!(contrast_ratio(colors.lcd_digits, colors.lcd_bg) >= 4.5);
 
-        for (w, h) in [(1280.0f32, 800.0f32), (1024.0f32, 720.0f32), (640.0f32, 480.0f32)] {
+        for (w, h) in [
+            (1280.0f32, 800.0f32),
+            (1024.0f32, 720.0f32),
+            (640.0f32, 480.0f32),
+        ] {
             let mut cmds = Vec::new();
             let stats = OrchestralConductorView::render_with_stats(
                 &mut cmds,
