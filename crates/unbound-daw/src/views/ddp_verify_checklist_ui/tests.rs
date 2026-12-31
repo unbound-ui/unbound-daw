@@ -131,10 +131,10 @@ fn layout_hit_testing_covers_controls() {
         hit_test_ddp_verify_panel(
             &layout,
             center(
-                layout.btn_verify_all.x,
-                layout.btn_verify_all.y,
-                layout.btn_verify_all.width,
-                layout.btn_verify_all.height,
+                layout.btn_verify_all.origin.x,
+                layout.btn_verify_all.origin.y,
+                layout.btn_verify_all.size.x,
+                layout.btn_verify_all.size.y,
             ),
         ),
         Some(DdpVerifyHitTarget::VerifyAllButton)
@@ -143,10 +143,10 @@ fn layout_hit_testing_covers_controls() {
         hit_test_ddp_verify_panel(
             &layout,
             center(
-                layout.btn_seal.x,
-                layout.btn_seal.y,
-                layout.btn_seal.width,
-                layout.btn_seal.height,
+                layout.btn_seal.origin.x,
+                layout.btn_seal.origin.y,
+                layout.btn_seal.size.x,
+                layout.btn_seal.size.y,
             ),
         ),
         Some(DdpVerifyHitTarget::SealPackageButton)
@@ -155,10 +155,10 @@ fn layout_hit_testing_covers_controls() {
         hit_test_ddp_verify_panel(
             &layout,
             center(
-                layout.file_rows[2].x,
-                layout.file_rows[2].y,
-                layout.file_rows[2].width,
-                layout.file_rows[2].height,
+                layout.file_rows[2].origin.x,
+                layout.file_rows[2].origin.y,
+                layout.file_rows[2].size.x,
+                layout.file_rows[2].size.y,
             ),
         ),
         Some(DdpVerifyHitTarget::FileRow(2))
@@ -167,10 +167,10 @@ fn layout_hit_testing_covers_controls() {
         hit_test_ddp_verify_panel(
             &layout,
             center(
-                layout.platform_cards[7].x,
-                layout.platform_cards[7].y,
-                layout.platform_cards[7].width,
-                layout.platform_cards[7].height,
+                layout.platform_cards[7].origin.x,
+                layout.platform_cards[7].origin.y,
+                layout.platform_cards[7].size.x,
+                layout.platform_cards[7].size.y,
             ),
         ),
         Some(DdpVerifyHitTarget::PlatformCard(7))

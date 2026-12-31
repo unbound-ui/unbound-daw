@@ -55,10 +55,10 @@ fn safe_rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
 }
 
 fn contains(rect: Rect, point: Vec2) -> bool {
-    point.x >= rect.x
-        && point.x <= rect.x + rect.width
-        && point.y >= rect.y
-        && point.y <= rect.y + rect.height
+    point.x >= rect.origin.x
+        && point.x <= rect.origin.x + rect.size.x
+        && point.y >= rect.origin.y
+        && point.y <= rect.origin.y + rect.size.y
 }
 
 #[must_use]
@@ -179,10 +179,15 @@ pub fn compute_ddp_verify_layout(width: f32, height: f32) -> DdpVerifyPanelLayou
         b_w,
         28.0,
     );
-    let btn_approve = safe_rect(btn_seal.x - b_gap - b_w, footer_y + 10.0, b_w, 28.0);
-    let btn_toggle_md5 = safe_rect(btn_approve.x - b_gap - b_w, footer_y + 10.0, b_w, 28.0);
+    let btn_approve = safe_rect(btn_seal.origin.x - b_gap - b_w, footer_y + 10.0, b_w, 28.0);
+    let btn_toggle_md5 = safe_rect(
+        btn_approve.origin.x - b_gap - b_w,
+        footer_y + 10.0,
+        b_w,
+        28.0,
+    );
     let btn_verify_all = safe_rect(
-        btn_toggle_md5.x - b_gap - 128.0,
+        btn_toggle_md5.origin.x - b_gap - 128.0,
         footer_y + 10.0,
         128.0,
         28.0,

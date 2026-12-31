@@ -175,9 +175,9 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
     push_text(
         &mut cmds,
         Rect::new(
-            layout.header.x + 12.0,
-            layout.header.y + 8.0,
-            layout.header.width - 24.0,
+            layout.header.origin.x + 12.0,
+            layout.header.origin.y + 8.0,
+            layout.header.size.x - 24.0,
             22.0,
         ),
         format!("{COPY_PANEL_TITLE} · {}", state.album_title),
@@ -188,9 +188,9 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
     push_text(
         &mut cmds,
         Rect::new(
-            layout.header.x + 12.0,
-            layout.header.y + 30.0,
-            layout.header.width - 24.0,
+            layout.header.origin.x + 12.0,
+            layout.header.origin.y + 30.0,
+            layout.header.size.x - 24.0,
             18.0,
         ),
         COPY_PANEL_SUBTITLE,
@@ -255,7 +255,12 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
         );
         push_text(
             &mut cmds,
-            Rect::new(card.x + 10.0, card.y + 8.0, card.width - 20.0, 16.0),
+            Rect::new(
+                card.origin.x + 10.0,
+                card.origin.y + 8.0,
+                card.size.x - 20.0,
+                16.0,
+            ),
             label,
             11.0,
             tokens.text.secondary.to_draw2d(),
@@ -263,7 +268,12 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
         );
         push_text(
             &mut cmds,
-            Rect::new(card.x + 10.0, card.y + 28.0, card.width - 20.0, 22.0),
+            Rect::new(
+                card.origin.x + 10.0,
+                card.origin.y + 28.0,
+                card.size.x - 20.0,
+                22.0,
+            ),
             value,
             16.0,
             accent,
@@ -283,9 +293,9 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
     push_text(
         &mut cmds,
         Rect::new(
-            layout.files_section.x + 10.0,
-            layout.files_section.y + 5.0,
-            layout.files_section.width - 20.0,
+            layout.files_section.origin.x + 10.0,
+            layout.files_section.origin.y + 5.0,
+            layout.files_section.size.x - 20.0,
             18.0,
         ),
         COPY_SECTION_DDP_FILES,
@@ -339,9 +349,9 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
         push_text(
             &mut cmds,
             Rect::new(
-                row_rect.x + 8.0,
-                row_rect.y + 5.0,
-                (row_rect.width - 96.0).max(0.0),
+                row_rect.origin.x + 8.0,
+                row_rect.origin.y + 5.0,
+                (row_rect.size.x - 96.0).max(0.0),
                 18.0,
             ),
             summary_text,
@@ -350,15 +360,20 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
             &mut truncated,
         );
         let badge = Rect::new(
-            row_rect.x + row_rect.width - 78.0,
-            row_rect.y + 3.0,
+            row_rect.origin.x + row_rect.size.x - 78.0,
+            row_rect.origin.y + 3.0,
             72.0,
-            row_rect.height - 6.0,
+            row_rect.size.y - 6.0,
         );
         push_card(&mut cmds, badge, 4.0, soft, strong, 1.0, &mut truncated);
         push_text(
             &mut cmds,
-            Rect::new(badge.x + 6.0, badge.y + 2.0, badge.width - 12.0, 16.0),
+            Rect::new(
+                badge.origin.x + 6.0,
+                badge.origin.y + 2.0,
+                badge.size.x - 12.0,
+                16.0,
+            ),
             file.status.label_zh(),
             10.0,
             strong,
@@ -379,9 +394,9 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
     push_text(
         &mut cmds,
         Rect::new(
-            layout.platforms_section.x + 10.0,
-            layout.platforms_section.y + 5.0,
-            layout.platforms_section.width - 20.0,
+            layout.platforms_section.origin.x + 10.0,
+            layout.platforms_section.origin.y + 5.0,
+            layout.platforms_section.size.x - 20.0,
             18.0,
         ),
         COPY_SECTION_PLATFORMS,
@@ -410,7 +425,12 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
         );
         push_text(
             &mut cmds,
-            Rect::new(card.x + 8.0, card.y + 5.0, card.width - 54.0, 16.0),
+            Rect::new(
+                card.origin.x + 8.0,
+                card.origin.y + 5.0,
+                card.size.x - 54.0,
+                16.0,
+            ),
             platform.target.label_zh(),
             11.0,
             tokens.text.primary.to_draw2d(),
@@ -418,7 +438,12 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
         );
         push_text(
             &mut cmds,
-            Rect::new(card.x + card.width - 46.0, card.y + 5.0, 40.0, 16.0),
+            Rect::new(
+                card.origin.x + card.size.x - 46.0,
+                card.origin.y + 5.0,
+                40.0,
+                16.0,
+            ),
             platform.verdict.label_zh(),
             10.0,
             strong,
@@ -426,7 +451,12 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
         );
         push_text(
             &mut cmds,
-            Rect::new(card.x + 8.0, card.y + 24.0, card.width - 16.0, 16.0),
+            Rect::new(
+                card.origin.x + 8.0,
+                card.origin.y + 24.0,
+                card.size.x - 16.0,
+                16.0,
+            ),
             format_lufs_tp_zh(platform.measured_lufs, platform.measured_true_peak_dbtp),
             10.0,
             tokens.text.secondary.to_draw2d(),
@@ -447,8 +477,8 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
     push_text(
         &mut cmds,
         Rect::new(
-            layout.findings_section.x + 10.0,
-            layout.findings_section.y + 7.0,
+            layout.findings_section.origin.x + 10.0,
+            layout.findings_section.origin.y + 7.0,
             240.0,
             18.0,
         ),
@@ -478,7 +508,12 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
         );
         push_text(
             &mut cmds,
-            Rect::new(rect.x + 8.0, rect.y + 4.0, rect.width - 16.0, 16.0),
+            Rect::new(
+                rect.origin.x + 8.0,
+                rect.origin.y + 4.0,
+                rect.size.x - 16.0,
+                16.0,
+            ),
             mode.label_zh(),
             10.0,
             if active {
@@ -495,9 +530,9 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
         push_text(
             &mut cmds,
             Rect::new(
-                layout.findings_section.x + 12.0,
-                layout.findings_section.y + 42.0,
-                layout.findings_section.width - 24.0,
+                layout.findings_section.origin.x + 12.0,
+                layout.findings_section.origin.y + 42.0,
+                layout.findings_section.size.x - 24.0,
                 20.0,
             ),
             COPY_EMPTY_FINDINGS,
@@ -531,9 +566,9 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
             push_text(
                 &mut cmds,
                 Rect::new(
-                    row_rect.x + 8.0,
-                    row_rect.y + 6.0,
-                    (row_rect.width - 74.0).max(0.0),
+                    row_rect.origin.x + 8.0,
+                    row_rect.origin.y + 6.0,
+                    (row_rect.size.x - 74.0).max(0.0),
                     16.0,
                 ),
                 format!(
@@ -550,8 +585,8 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
             push_text(
                 &mut cmds,
                 Rect::new(
-                    row_rect.x + row_rect.width - 58.0,
-                    row_rect.y + 6.0,
+                    row_rect.origin.x + row_rect.size.x - 58.0,
+                    row_rect.origin.y + 6.0,
                     50.0,
                     16.0,
                 ),
@@ -597,9 +632,9 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
     push_text(
         &mut cmds,
         Rect::new(
-            layout.footer.x + 10.0,
-            layout.footer.y + 6.0,
-            (layout.btn_verify_all.x - layout.footer.x - 16.0).max(0.0),
+            layout.footer.origin.x + 10.0,
+            layout.footer.origin.y + 6.0,
+            (layout.btn_verify_all.origin.x - layout.footer.origin.x - 16.0).max(0.0),
             16.0,
         ),
         format!("{gate_text}（{approve_text} / {seal_text}）"),
@@ -614,9 +649,9 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
     push_text(
         &mut cmds,
         Rect::new(
-            layout.footer.x + 10.0,
-            layout.footer.y + 24.0,
-            (layout.btn_verify_all.x - layout.footer.x - 16.0).max(0.0),
+            layout.footer.origin.x + 10.0,
+            layout.footer.origin.y + 24.0,
+            (layout.btn_verify_all.origin.x - layout.footer.origin.x - 16.0).max(0.0),
             16.0,
         ),
         md5_text,
@@ -669,7 +704,12 @@ pub fn build_ddp_verify_checklist_commands_with_stats(
         push_card(&mut cmds, rect, 4.0, fill, stroke, 1.0, &mut truncated);
         push_text(
             &mut cmds,
-            Rect::new(rect.x + 6.0, rect.y + 6.0, rect.width - 12.0, 16.0),
+            Rect::new(
+                rect.origin.x + 6.0,
+                rect.origin.y + 6.0,
+                rect.size.x - 12.0,
+                16.0,
+            ),
             label,
             10.0,
             text_color,
