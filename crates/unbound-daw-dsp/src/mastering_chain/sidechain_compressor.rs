@@ -890,7 +890,7 @@ mod tests {
     }
 
     #[test]
-    fn compressor_matches_scalar_reference_within_1e_5() {
+    fn compressor_matches_scalar_reference_within_1e_5() -> Result<(), MasteringChainError> {
         let sr = 48_000.0;
         for &(source, knee_db, amp) in &[
             (SidechainSource::Internal, 6.0, 0.8),
@@ -899,7 +899,7 @@ mod tests {
         ] {
             let cfg = sample_config(source, knee_db);
             let mut scalar = ScalarRefCompressor::new(cfg, sr);
-            let mut comp = SidechainCompressor::new(cfg, sr).expect("valid config");
+            let mut comp = SidechainCompressor::new(cfg, sr)?;
 
             let mut in_l = [0.0_f64; 96];
             let mut in_r = [0.0_f64; 96];
@@ -946,14 +946,16 @@ mod tests {
             assert!((scalar.peak_gain_reduction_db - comp.peak_gain_reduction_db()).abs() < 1e-5);
             assert!((scalar.last_gain_reduction_db - comp.last_gain_reduction_db()).abs() < 1e-5);
         }
+        Ok(())
     }
 
     #[test]
-    fn compressor_process_block_matches_process_frame_across_chunk_boundaries() {
+    fn compressor_process_block_matches_process_frame_across_chunk_boundaries()
+    -> Result<(), MasteringChainError> {
         let sr = 48_000.0;
         let cfg = sample_config(SidechainSource::Internal, 4.0);
-        let mut by_frame = SidechainCompressor::new(cfg, sr).expect("valid config");
-        let mut by_block = SidechainCompressor::new(cfg, sr).expect("valid config");
+        let mut by_frame = SidechainCompressor::new(cfg, sr)?;
+        let mut by_block = SidechainCompressor::new(cfg, sr)?;
 
         let lengths = [0usize, 1, 7, 8, 37, 64, 130];
         let mut max_diff = 0.0_f64;
@@ -991,13 +993,14 @@ mod tests {
         }
 
         assert!(max_diff < 1e-12, "max_diff={max_diff}");
+        Ok(())
     }
 
     #[test]
-    fn compressor_boundary_non_finite_bypass_and_validation_errors() {
+    fn compressor_boundary_non_finite_bypass_and_validation_errors()
+    -> Result<(), MasteringChainError> {
         let sr = 48_000.0;
-        let mut comp = SidechainCompressor::new(sample_config(SidechainSource::External, 6.0), sr)
-            .expect("valid config");
+        let mut comp = SidechainCompressor::new(sample_config(SidechainSource::External, 6.0), sr)?;
 
         let missing_err =
             comp.process_block(&[0.5; 4], &[0.5; 4], None, &mut [0.0; 4], &mut [0.0; 4]);
@@ -1050,27 +1053,28 @@ mod tests {
         assert_eq!(out_l, [0.25, 0.0, -0.5, 0.1]);
         assert_eq!(out_r, [-0.15, 0.4, 0.0, -0.3]);
         assert_eq!(comp.last_gain_reduction_db(), 0.0);
+        Ok(())
     }
 
     #[test]
-    fn compressor_dynamic_smoothing_matches_frame_by_frame() {
+    fn compressor_dynamic_smoothing_matches_frame_by_frame() -> Result<(), MasteringChainError> {
         let sr = 48_000.0;
         let cfg = sample_config(SidechainSource::Internal, 6.0);
-        let mut by_frame = SidechainCompressor::new(cfg, sr).expect("valid config");
-        let mut by_block = SidechainCompressor::new(cfg, sr).expect("valid config");
+        let mut by_frame = SidechainCompressor::new(cfg, sr)?;
+        let mut by_block = SidechainCompressor::new(cfg, sr)?;
 
-        by_frame.set_threshold_db(-26.0).expect("valid threshold");
-        by_block.set_threshold_db(-26.0).expect("valid threshold");
-        by_frame.set_ratio(8.0).expect("valid ratio");
-        by_block.set_ratio(8.0).expect("valid ratio");
-        by_frame.set_attack_ms(2.0).expect("valid attack");
-        by_block.set_attack_ms(2.0).expect("valid attack");
-        by_frame.set_release_ms(140.0).expect("valid release");
-        by_block.set_release_ms(140.0).expect("valid release");
-        by_frame.set_makeup_gain_db(5.0).expect("valid makeup");
-        by_block.set_makeup_gain_db(5.0).expect("valid makeup");
-        by_frame.set_dry_wet(0.6).expect("valid dry_wet");
-        by_block.set_dry_wet(0.6).expect("valid dry_wet");
+        by_frame.set_threshold_db(-26.0)?;
+        by_block.set_threshold_db(-26.0)?;
+        by_frame.set_ratio(8.0)?;
+        by_block.set_ratio(8.0)?;
+        by_frame.set_attack_ms(2.0)?;
+        by_block.set_attack_ms(2.0)?;
+        by_frame.set_release_ms(140.0)?;
+        by_block.set_release_ms(140.0)?;
+        by_frame.set_makeup_gain_db(5.0)?;
+        by_block.set_makeup_gain_db(5.0)?;
+        by_frame.set_dry_wet(0.6)?;
+        by_block.set_dry_wet(0.6)?;
 
         let mut in_l = [0.0_f64; 128];
         let mut in_r = [0.0_f64; 128];
@@ -1090,9 +1094,7 @@ mod tests {
 
         let mut bl = [0.0_f64; 128];
         let mut br = [0.0_f64; 128];
-        by_block
-            .process_block(&in_l, &in_r, None, &mut bl, &mut br)
-            .expect("valid block");
+        by_block.process_block(&in_l, &in_r, None, &mut bl, &mut br)?;
 
         let max_diff = fl
             .iter()
@@ -1101,5 +1103,6 @@ mod tests {
             .map(|(a, b)| (a - b).abs())
             .fold(0.0_f64, f64::max);
         assert!(max_diff < 1e-12, "max_diff={max_diff}");
+        Ok(())
     }
 }

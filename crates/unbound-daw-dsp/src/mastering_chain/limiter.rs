@@ -777,12 +777,12 @@ mod tests {
     }
 
     #[test]
-    fn limiter_matches_scalar_reference_within_1e_5() {
+    fn limiter_matches_scalar_reference_within_1e_5() -> Result<(), MasteringChainError> {
         let sr = 48_000.0;
         let cfg = sample_config();
         let mut scalar = ScalarRefLimiter::new(cfg, sr);
-        let mut simd_frame = MasteringLimiter::new(cfg, sr).expect("valid config");
-        let mut simd_block = MasteringLimiter::new(cfg, sr).expect("valid config");
+        let mut simd_frame = MasteringLimiter::new(cfg, sr)?;
+        let mut simd_block = MasteringLimiter::new(cfg, sr)?;
 
         let mut in_l = [0.0_f64; 96];
         let mut in_r = [0.0_f64; 96];
@@ -823,18 +823,20 @@ mod tests {
             .abs()
                 < 1e-5
         );
+        Ok(())
     }
 
     #[test]
-    fn limiter_process_block_matches_process_frame_across_odd_sizes() {
+    fn limiter_process_block_matches_process_frame_across_odd_sizes()
+    -> Result<(), MasteringChainError> {
         let sr = 48_000.0;
         let cfg = MasteringLimiterConfig {
             dc_block_enabled: false,
             tape_warmth: 0.0,
             ..sample_config()
         };
-        let mut by_frame = MasteringLimiter::new(cfg, sr).expect("valid config");
-        let mut by_block = MasteringLimiter::new(cfg, sr).expect("valid config");
+        let mut by_frame = MasteringLimiter::new(cfg, sr)?;
+        let mut by_block = MasteringLimiter::new(cfg, sr)?;
 
         let lengths = [0usize, 1, 7, 37, 64, 130];
         let mut max_diff = 0.0_f64;
@@ -872,12 +874,13 @@ mod tests {
         }
 
         assert!(max_diff < 1e-12, "max_diff={max_diff}");
+        Ok(())
     }
 
     #[test]
-    fn limiter_boundary_non_finite_bypass_and_validation() {
+    fn limiter_boundary_non_finite_bypass_and_validation() -> Result<(), MasteringChainError> {
         let sr = 48_000.0;
-        let mut lim = MasteringLimiter::new(sample_config(), sr).expect("valid config");
+        let mut lim = MasteringLimiter::new(sample_config(), sr)?;
 
         let empty: [f64; 0] = [];
         let mut empty_out_l: [f64; 0] = [];
@@ -919,23 +922,24 @@ mod tests {
         assert_eq!(lim.peak_gain_reduction_db(), 0.0);
         assert!(dry_l.iter().all(|s| s.is_finite()));
         assert!(dry_r.iter().all(|s| s.is_finite()));
+        Ok(())
     }
 
     #[test]
-    fn limiter_dynamic_param_smoothing_matches_frame_path() {
+    fn limiter_dynamic_param_smoothing_matches_frame_path() -> Result<(), MasteringChainError> {
         let sr = 48_000.0;
         let cfg = sample_config();
-        let mut by_frame = MasteringLimiter::new(cfg, sr).expect("valid config");
-        let mut by_block = MasteringLimiter::new(cfg, sr).expect("valid config");
+        let mut by_frame = MasteringLimiter::new(cfg, sr)?;
+        let mut by_block = MasteringLimiter::new(cfg, sr)?;
 
-        by_frame.set_drive_db(14.0).expect("valid drive");
-        by_block.set_drive_db(14.0).expect("valid drive");
-        by_frame.set_ceiling_dbtp(-3.0).expect("valid ceiling");
-        by_block.set_ceiling_dbtp(-3.0).expect("valid ceiling");
-        by_frame.set_release_ms(200.0).expect("valid release");
-        by_block.set_release_ms(200.0).expect("valid release");
-        by_frame.set_tape_warmth(0.8).expect("valid warmth");
-        by_block.set_tape_warmth(0.8).expect("valid warmth");
+        by_frame.set_drive_db(14.0)?;
+        by_block.set_drive_db(14.0)?;
+        by_frame.set_ceiling_dbtp(-3.0)?;
+        by_block.set_ceiling_dbtp(-3.0)?;
+        by_frame.set_release_ms(200.0)?;
+        by_block.set_release_ms(200.0)?;
+        by_frame.set_tape_warmth(0.8)?;
+        by_block.set_tape_warmth(0.8)?;
 
         let mut in_l = [0.0_f64; 128];
         let mut in_r = [0.0_f64; 128];
@@ -955,9 +959,7 @@ mod tests {
 
         let mut bl = [0.0_f64; 128];
         let mut br = [0.0_f64; 128];
-        by_block
-            .process_block(&in_l, &in_r, &mut bl, &mut br)
-            .expect("valid block");
+        by_block.process_block(&in_l, &in_r, &mut bl, &mut br)?;
 
         let max_diff = fl
             .iter()
@@ -967,5 +969,6 @@ mod tests {
             .fold(0.0_f64, f64::max);
         assert!(max_diff < 1e-12, "max_diff={max_diff}");
         assert!(by_block.peak_gain_reduction_db() > 0.0);
+        Ok(())
     }
 }
