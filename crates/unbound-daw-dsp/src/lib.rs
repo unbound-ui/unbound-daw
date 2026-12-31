@@ -321,6 +321,7 @@ pub mod demo_project_bootstrap;
 pub mod deterministic_replay_cert;
 pub mod drum_slicer_dsp;
 pub mod forensic_enf_enhance_rt_dsp;
+pub mod hydro_passive_sonar_rt_dsp;
 pub mod mastering_compliance_dsp;
 pub mod mastering_match_dsp;
 pub mod orchestral_stage_dsp;

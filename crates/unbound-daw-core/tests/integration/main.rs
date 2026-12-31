@@ -56,6 +56,7 @@ mod w2_fm_additive_bridge;
 mod w2_forensic_enf_integration;
 mod w2_granular_morph_bridge;
 mod w2_guitar_tab_studio_bridge;
+mod w2_hydrosonar_integration;
 mod w2_instrument_builder_bridge;
 mod w2_modfx_studio_bridge;
 mod w2_modular_integration;

@@ -363,6 +363,8 @@ pub mod drum_beat_studio;
 pub mod forensic_custody_case_model;
 pub mod forensic_enf_auth_model;
 pub mod hot_backup_vault;
+pub mod hydro_sonar_array_model;
+pub mod ocean_acoustic_propagation_model;
 pub mod orchestral_divisi;
 pub mod podcast_denoise_profile_model;
 pub mod release_package_updater;
