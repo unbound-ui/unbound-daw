@@ -6,28 +6,21 @@ use unbound_daw_core::model::Project;
 use unbound_ui::math::{Rect, Vec2};
 use unbound_ui::widgets::{Draw2dColor, Draw2dCommand};
 
-use crate::views::tracks::is_dark_theme;
+use crate::views::studio_theme::ssot::{DawThemeId, StudioThemeTokens};
 
 use super::state::{ArrangementErgonomicsViewState, DEMO_BAR_TICKS};
 
 pub const MAX_ARRANGEMENT_CANVAS_PRIMITIVES: usize = 1024;
 
-fn section_color(kind: ArrangerSectionKind, dark: bool) -> Draw2dColor {
-    match (kind, dark) {
-        (ArrangerSectionKind::Intro, true) => Draw2dColor::Rgba([62, 146, 224, 255]),
-        (ArrangerSectionKind::Intro, false) => Draw2dColor::Rgba([42, 122, 206, 255]),
-        (ArrangerSectionKind::Verse, true) => Draw2dColor::Rgba([54, 184, 138, 255]),
-        (ArrangerSectionKind::Verse, false) => Draw2dColor::Rgba([34, 148, 108, 255]),
-        (ArrangerSectionKind::PreChorus, true) => Draw2dColor::Rgba([164, 128, 232, 255]),
-        (ArrangerSectionKind::PreChorus, false) => Draw2dColor::Rgba([126, 86, 202, 255]),
-        (ArrangerSectionKind::Chorus, true) => Draw2dColor::Rgba([238, 152, 54, 255]),
-        (ArrangerSectionKind::Chorus, false) => Draw2dColor::Rgba([210, 120, 24, 255]),
-        (ArrangerSectionKind::Bridge, true) => Draw2dColor::Rgba([218, 92, 142, 255]),
-        (ArrangerSectionKind::Bridge, false) => Draw2dColor::Rgba([186, 62, 112, 255]),
-        (ArrangerSectionKind::Outro, true) => Draw2dColor::Rgba([118, 140, 168, 255]),
-        (ArrangerSectionKind::Outro, false) => Draw2dColor::Rgba([92, 114, 144, 255]),
-        (ArrangerSectionKind::Custom, true) => Draw2dColor::Rgba([92, 184, 206, 255]),
-        (ArrangerSectionKind::Custom, false) => Draw2dColor::Rgba([56, 148, 170, 255]),
+fn section_color(kind: ArrangerSectionKind, tokens: &StudioThemeTokens) -> Draw2dColor {
+    match kind {
+        ArrangerSectionKind::Intro => tokens.track_swatch(0).fill_draw2d(),
+        ArrangerSectionKind::Verse => tokens.track_swatch(1).fill_draw2d(),
+        ArrangerSectionKind::PreChorus => tokens.track_swatch(5).fill_draw2d(),
+        ArrangerSectionKind::Chorus => tokens.track_swatch(8).fill_draw2d(),
+        ArrangerSectionKind::Bridge => tokens.track_swatch(10).fill_draw2d(),
+        ArrangerSectionKind::Outro => tokens.border.strong.to_draw2d(),
+        ArrangerSectionKind::Custom => tokens.track_swatch(9).fill_draw2d(),
     }
 }
 
@@ -37,37 +30,15 @@ pub fn build_ripple_timeline_commands(
     canvas_w: f32,
     canvas_h: f32,
 ) -> Vec<Draw2dCommand> {
-    let dark = is_dark_theme(state.theme);
-    let bg = if dark {
-        Draw2dColor::Rgba([20, 24, 33, 255])
-    } else {
-        Draw2dColor::Rgba([238, 242, 249, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([58, 69, 90, 255])
-    } else {
-        Draw2dColor::Rgba([186, 196, 214, 255])
-    };
-    let grid = if dark {
-        Draw2dColor::Rgba([42, 50, 66, 255])
-    } else {
-        Draw2dColor::Rgba([210, 218, 232, 255])
-    };
-    let impact_fill = if dark {
-        Draw2dColor::Rgba([244, 176, 56, 64])
-    } else {
-        Draw2dColor::Rgba([230, 142, 22, 58])
-    };
-    let impact_stroke = if dark {
-        Draw2dColor::Rgba([250, 192, 74, 235])
-    } else {
-        Draw2dColor::Rgba([198, 114, 12, 235])
-    };
-    let locked_fill = if dark {
-        Draw2dColor::Rgba([146, 68, 76, 92])
-    } else {
-        Draw2dColor::Rgba([202, 102, 112, 72])
-    };
+    let tokens = StudioThemeTokens::for_theme(DawThemeId::from_theme_kind(state.theme));
+    let bg = tokens.surface.canvas.to_draw2d();
+    let border = tokens.border.subtle.to_draw2d();
+    let grid_bar = tokens.timeline.grid_bar.to_draw2d();
+    let grid_beat = tokens.timeline.grid_beat.to_draw2d();
+    let impact_fill = tokens.status.warning.with_alpha(64).to_draw2d();
+    let impact_stroke = tokens.status.warning.with_alpha(235).to_draw2d();
+    let locked_fill = tokens.status.error.with_alpha(84).to_draw2d();
+    let lane_fill = tokens.surface.panel.to_draw2d();
 
     let mut cmds = Vec::with_capacity(96);
     cmds.push(Draw2dCommand::Rect {
@@ -89,7 +60,7 @@ pub fn build_ripple_timeline_commands(
         cmds.push(Draw2dCommand::Line {
             start: Vec2::new(x, top_pad),
             end: Vec2::new(x, top_pad + inner_h),
-            color: grid,
+            color: if bar % 4 == 0 { grid_bar } else { grid_beat },
             width: if bar % 4 == 0 { 1.4 } else { 0.8 },
             opacity: if bar % 4 == 0 { 0.9 } else { 0.5 },
         });
@@ -109,13 +80,7 @@ pub fn build_ripple_timeline_commands(
     for (row_idx, (&tid, track)) in project.tracks.iter().enumerate() {
         let y = top_pad + (row_idx as f32) * (row_h + row_gap);
         let is_locked = state.ripple_config.locked_tracks.contains(&tid);
-        let lane_bg = if is_locked {
-            locked_fill
-        } else if dark {
-            Draw2dColor::Rgba([28, 34, 46, 255])
-        } else {
-            Draw2dColor::Rgba([226, 232, 244, 255])
-        };
+        let lane_bg = if is_locked { locked_fill } else { lane_fill };
         cmds.push(Draw2dCommand::Rect {
             rect: Rect::new(left_pad, y, inner_w, row_h),
             fill: lane_bg,
@@ -124,36 +89,17 @@ pub fn build_ripple_timeline_commands(
             opacity: 0.92,
         });
 
-        let clip_color = match row_idx % 4 {
-            0 => {
-                if dark {
-                    Draw2dColor::Rgba([72, 166, 244, 230])
-                } else {
-                    Draw2dColor::Rgba([38, 128, 212, 224])
-                }
-            }
-            1 => {
-                if dark {
-                    Draw2dColor::Rgba([64, 196, 148, 230])
-                } else {
-                    Draw2dColor::Rgba([34, 154, 110, 224])
-                }
-            }
-            2 => {
-                if dark {
-                    Draw2dColor::Rgba([162, 122, 238, 230])
-                } else {
-                    Draw2dColor::Rgba([120, 82, 202, 224])
-                }
-            }
-            _ => {
-                if dark {
-                    Draw2dColor::Rgba([224, 134, 78, 230])
-                } else {
-                    Draw2dColor::Rgba([196, 102, 46, 224])
-                }
-            }
+        let clip_swatch_idx = match row_idx % 4 {
+            0 => 0,
+            1 => 1,
+            2 => 5,
+            _ => 8,
         };
+        let clip_color = tokens
+            .track_swatch(clip_swatch_idx)
+            .fill
+            .with_alpha(230)
+            .to_draw2d();
 
         for clip in track.clips.values() {
             let x0 = left_pad + ((clip.start.get() as f32) / total_ticks).clamp(0.0, 1.0) * inner_w;
@@ -202,37 +148,13 @@ pub fn build_crossfade_curve_commands(
     canvas_w: f32,
     canvas_h: f32,
 ) -> Vec<Draw2dCommand> {
-    let dark = is_dark_theme(state.theme);
-    let bg = if dark {
-        Draw2dColor::Rgba([20, 24, 33, 255])
-    } else {
-        Draw2dColor::Rgba([238, 242, 249, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([58, 69, 90, 255])
-    } else {
-        Draw2dColor::Rgba([186, 196, 214, 255])
-    };
-    let out_color = if dark {
-        Draw2dColor::Rgba([76, 178, 250, 255])
-    } else {
-        Draw2dColor::Rgba([26, 118, 206, 255])
-    };
-    let in_color = if dark {
-        Draw2dColor::Rgba([72, 214, 152, 255])
-    } else {
-        Draw2dColor::Rgba([24, 152, 98, 255])
-    };
-    let power_color = if dark {
-        Draw2dColor::Rgba([250, 198, 72, 210])
-    } else {
-        Draw2dColor::Rgba([204, 126, 18, 210])
-    };
-    let zone_fill = if dark {
-        Draw2dColor::Rgba([76, 118, 178, 48])
-    } else {
-        Draw2dColor::Rgba([52, 118, 202, 36])
-    };
+    let tokens = StudioThemeTokens::for_theme(DawThemeId::from_theme_kind(state.theme));
+    let bg = tokens.surface.canvas.to_draw2d();
+    let border = tokens.border.subtle.to_draw2d();
+    let out_color = tokens.accent.primary.to_draw2d();
+    let in_color = tokens.status.success.to_draw2d();
+    let power_color = tokens.status.warning.with_alpha(210).to_draw2d();
+    let zone_fill = tokens.timeline.loop_region_fill.to_draw2d();
 
     let mut cmds = Vec::with_capacity(128);
     cmds.push(Draw2dCommand::Rect {
@@ -337,17 +259,9 @@ pub fn build_arranger_chain_commands(
     canvas_w: f32,
     canvas_h: f32,
 ) -> Vec<Draw2dCommand> {
-    let dark = is_dark_theme(state.theme);
-    let bg = if dark {
-        Draw2dColor::Rgba([20, 24, 33, 255])
-    } else {
-        Draw2dColor::Rgba([238, 242, 249, 255])
-    };
-    let border = if dark {
-        Draw2dColor::Rgba([58, 69, 90, 255])
-    } else {
-        Draw2dColor::Rgba([186, 196, 214, 255])
-    };
+    let tokens = StudioThemeTokens::for_theme(DawThemeId::from_theme_kind(state.theme));
+    let bg = tokens.surface.canvas.to_draw2d();
+    let border = tokens.border.subtle.to_draw2d();
 
     let mut cmds = Vec::with_capacity(64);
     cmds.push(Draw2dCommand::Rect {
@@ -381,7 +295,7 @@ pub fn build_arranger_chain_commands(
         let w = ((step.flattened_duration_ticks.get() as f32 / total_ticks as f32) * inner_w)
             .max(8.0)
             - 2.0;
-        let color = section_color(step.section_kind, dark);
+        let color = section_color(step.section_kind, tokens);
         cmds.push(Draw2dCommand::Rect {
             rect: Rect::new(x0, bar_y, w.max(6.0), bar_h),
             fill: color,
@@ -393,11 +307,7 @@ pub fn build_arranger_chain_commands(
 
     let ruler_y = bar_y + bar_h + 10.0;
     let ruler_h = (canvas_h - ruler_y - 8.0).max(8.0);
-    let ruler_fill = if dark {
-        Draw2dColor::Rgba([38, 48, 66, 255])
-    } else {
-        Draw2dColor::Rgba([214, 224, 240, 255])
-    };
+    let ruler_fill = tokens.timeline.ruler_bg.to_draw2d();
     cmds.push(Draw2dCommand::Rect {
         rect: Rect::new(pad_x, ruler_y, inner_w, ruler_h),
         fill: ruler_fill,
