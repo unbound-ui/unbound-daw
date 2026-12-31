@@ -93,18 +93,14 @@ fn all_ten_grids_divide_ppq960_cleanly() {
 }
 
 #[test]
-fn triplet_and_swing_snap_with_velocity_retain() {
+fn triplet_and_swing_snap_with_velocity_retain() -> Result<(), MidiGrooveSpecError> {
     let template = GrooveTemplateSpec::from_legacy_480_offsets(
         GROOVE_STEP_COUNT,
         [0, 18, 0, 18, 0, 18, 0, 18, 0, 18, 0, 18, 0, 18, 0, 18],
         [
             16, -20, 4, -10, 12, -12, 4, -10, 14, -12, 4, -10, 12, -12, 6, -8,
         ],
-    );
-    let Ok(template) = template else {
-        assert!(false);
-        return;
-    };
+    )?;
     assert_eq!(
         template.timing_offsets_ticks,
         GrooveTemplateSpec::classic_swing_16th_ppq960().timing_offsets_ticks
@@ -124,16 +120,13 @@ fn triplet_and_swing_snap_with_velocity_retain() {
         duration_ticks: 240,
         velocity: 100,
     };
-    let res = quantize_note_ppq960(note, &params_swing);
-    assert!(res.is_ok());
-    if let Ok(r) = res {
-        assert_eq!(r.grid_step_index, 1);
-        assert_eq!(r.note.start_tick, 240 + 60 + 36);
-        assert_eq!(r.timing_delta_ticks, 106);
-        assert_eq!(r.note.velocity, 90);
-        assert_eq!(r.velocity_delta, -10);
-        assert_eq!(r.original, note);
-    }
+    let r = quantize_note_ppq960(note, &params_swing)?;
+    assert_eq!(r.grid_step_index, 1);
+    assert_eq!(r.note.start_tick, 240 + 60 + 36);
+    assert_eq!(r.timing_delta_ticks, 106);
+    assert_eq!(r.note.velocity, 90);
+    assert_eq!(r.velocity_delta, -10);
+    assert_eq!(r.original, note);
 
     let params_triplet = QuantizeParams {
         grid: QuantizeGrid::EighthTriplet,
@@ -149,14 +142,12 @@ fn triplet_and_swing_snap_with_velocity_retain() {
         duration_ticks: 160,
         velocity: 92,
     };
-    let triplet_res = quantize_note_ppq960(triplet_note, &params_triplet);
-    assert!(triplet_res.is_ok());
-    if let Ok(r) = triplet_res {
-        assert_eq!(r.note.start_tick, 320);
-        assert_eq!(r.timing_delta_ticks, 10);
-        assert_eq!(r.note.velocity, 92);
-        assert_eq!(r.velocity_delta, 0);
-    }
+    let r = quantize_note_ppq960(triplet_note, &params_triplet)?;
+    assert_eq!(r.note.start_tick, 320);
+    assert_eq!(r.timing_delta_ticks, 10);
+    assert_eq!(r.note.velocity, 92);
+    assert_eq!(r.velocity_delta, 0);
+    Ok(())
 }
 
 #[test]
