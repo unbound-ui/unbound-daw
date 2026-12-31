@@ -68,7 +68,7 @@ fn hydrosonar_w1_w2_pipeline_persistence_and_tamper_guard() {
     assert!(evals[0].detected);
     assert!(evals[0].transmission_loss_db > 0.0);
 
-    let csv_res = export_tracks_csv(&prop, &evals);
+    let csv_res = export_tracks_csv(&prop);
     assert!(csv_res.is_ok());
     let csv = csv_res.unwrap_or_default();
     assert!(csv.starts_with(TRACK_CSV_HEADER));

@@ -28,7 +28,8 @@ fn hash_u16(hash: &mut u64, value: u16) {
 
 fn hash_f64(hash: &mut u64, value: f64) {
     let normalized = if value == 0.0 { 0.0 } else { value };
-    hash_bytes(hash, &normalized.to_le_bytes());
+    let repr = format!("{normalized:.12e}");
+    hash_bytes(hash, repr.as_bytes());
 }
 
 fn hash_str(hash: &mut u64, value: &str) {
@@ -120,8 +121,8 @@ pub fn compute_model_checksum(model: &GlacierCryoseismRiftModel) -> u64 {
 }
 
 pub fn verify_model_checksum(model: &GlacierCryoseismRiftModel) -> Result<(), RiftModelError> {
-    let expected = compute_model_checksum(model);
-    if model.checksum_fnv1a64 != expected {
+    let computed = compute_model_checksum(model);
+    if model.checksum_fnv1a64 != computed {
         return Err(RiftModelError::ChecksumMismatch);
     }
     Ok(())

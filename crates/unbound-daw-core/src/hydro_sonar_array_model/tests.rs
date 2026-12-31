@@ -9,12 +9,10 @@ use super::{
 #[test]
 fn linear_array_steering_delays() {
     let model = HydroSonarArrayModel::default_linear_8ch();
-    let table = match compute_beam_steering_delays(&model, 0.0, 0.0) {
-        Ok(val) => val,
-        Err(err) => {
-            assert!(false, "端射波束计算失败：{err}");
-            return;
-        }
+    let table_res = compute_beam_steering_delays(&model, 0.0, 0.0);
+    assert!(table_res.is_ok(), "端射波束计算失败：{table_res:?}");
+    let Ok(table) = table_res else {
+        return;
     };
     assert_eq!(table.element_delays.len(), 8);
     let expected_step = 0.5_f64 / 1500.0_f64;
@@ -31,12 +29,10 @@ fn linear_array_steering_delays() {
 #[test]
 fn broadside_zero_relative_delay() {
     let model = HydroSonarArrayModel::default_linear_8ch();
-    let table = match compute_beam_steering_delays(&model, 90.0, 0.0) {
-        Ok(val) => val,
-        Err(err) => {
-            assert!(false, "正横波束计算失败：{err}");
-            return;
-        }
+    let table_res = compute_beam_steering_delays(&model, 90.0, 0.0);
+    assert!(table_res.is_ok(), "正横波束计算失败：{table_res:?}");
+    let Ok(table) = table_res else {
+        return;
     };
     assert_eq!(table.element_delays.len(), 8);
     for item in &table.element_delays {
@@ -99,29 +95,23 @@ fn fnv1a_64_roundtrip_and_tamper() {
     assert_eq!(fnv1a_64(b""), 0xcbf2_9ce4_8422_2325);
 
     let mut model = HydroSonarArrayModel::default_linear_8ch();
-    let digest = match model.recompute_checksum() {
-        Ok(val) => val,
-        Err(err) => {
-            assert!(false, "计算校验和失败：{err}");
-            return;
-        }
+    let digest_res = model.recompute_checksum();
+    assert!(digest_res.is_ok(), "计算校验和失败：{digest_res:?}");
+    let Ok(digest) = digest_res else {
+        return;
     };
     assert_ne!(digest, 0);
     assert!(model.verify_checksum().is_ok());
 
-    let encoded = match model.to_extra_field_json() {
-        Ok(val) => val,
-        Err(err) => {
-            assert!(false, "序列化失败：{err}");
-            return;
-        }
+    let encoded_res = model.to_extra_field_json();
+    assert!(encoded_res.is_ok(), "序列化失败：{encoded_res:?}");
+    let Ok(encoded) = encoded_res else {
+        return;
     };
-    let decoded = match HydroSonarArrayModel::from_extra_field_json(&encoded) {
-        Ok(val) => val,
-        Err(err) => {
-            assert!(false, "反序列化失败：{err}");
-            return;
-        }
+    let decoded_res = HydroSonarArrayModel::from_extra_field_json(&encoded);
+    assert!(decoded_res.is_ok(), "反序列化失败：{decoded_res:?}");
+    let Ok(decoded) = decoded_res else {
+        return;
     };
     assert_eq!(decoded, model);
 
@@ -145,12 +135,10 @@ fn source_hygiene_guard() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("src")
         .join("hydro_sonar_array_model");
-    let entries = match fs::read_dir(&dir) {
-        Ok(val) => val,
-        Err(err) => {
-            assert!(false, "读取目录失败：{err}");
-            return;
-        }
+    let entries_res = fs::read_dir(&dir);
+    assert!(entries_res.is_ok(), "读取目录失败：{entries_res:?}");
+    let Ok(entries) = entries_res else {
+        return;
     };
     let slash2 = ["/", "/"].concat();
     let slash_star = ["/", "*"].concat();
@@ -174,23 +162,19 @@ fn source_hygiene_guard() {
     let mut checked_files = 0usize;
 
     for entry_res in entries {
-        let entry = match entry_res {
-            Ok(val) => val,
-            Err(err) => {
-                assert!(false, "遍历目录项失败：{err}");
-                return;
-            }
+        let entry_ok = entry_res.is_ok();
+        assert!(entry_ok, "遍历目录项失败：{entry_res:?}");
+        let Ok(entry) = entry_res else {
+            return;
         };
         let path = entry.path();
         if path.extension().and_then(|ext| ext.to_str()) != Some("rs") {
             continue;
         }
-        let content = match fs::read_to_string(&path) {
-            Ok(val) => val,
-            Err(err) => {
-                assert!(false, "读取源文件失败：{err}");
-                return;
-            }
+        let content_res = fs::read_to_string(&path);
+        assert!(content_res.is_ok(), "读取源文件失败：{content_res:?}");
+        let Ok(content) = content_res else {
+            return;
         };
         checked_files += 1;
         for token in &forbidden_tokens {
