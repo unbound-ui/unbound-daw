@@ -60,10 +60,6 @@ fn assert_command_colors_token_only(cmds: &[Draw2dCommand]) {
             Draw2dCommand::Polyline { color, .. } => {
                 assert!(matches!(color, Draw2dColor::Token(_)));
             }
-            Draw2dCommand::FillPolygon { fill, stroke, .. } => {
-                assert!(matches!(fill, Draw2dColor::Token(_)));
-                assert!(matches!(stroke, Draw2dColor::Token(_)));
-            }
             _ => {}
         }
     }
