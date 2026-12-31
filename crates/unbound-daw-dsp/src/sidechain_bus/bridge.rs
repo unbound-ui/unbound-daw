@@ -4,6 +4,7 @@ use unbound_daw_core::sidechain_routing::SidechainFilterSpec;
 use crate::mastering_chain::{
     MasteringChainError, SidechainCompressor, SidechainCompressorConfig, SidechainSource,
 };
+use crate::simd_kernels::SIMD_LANE_WIDTH;
 use crate::smoother::flush_denormal;
 
 use super::filter::SidechainKeyFilter;
@@ -11,6 +12,7 @@ use super::ring_buffer::{DuckingTelemetryFrame, DuckingTelemetryRing};
 
 pub const DEFAULT_MAX_BLOCK_SIZE: usize = 2_048;
 pub const DEFAULT_TELEMETRY_HOP_SAMPLES: usize = 64;
+const SIDECHAIN_BLOCK_FRAMES: usize = 64;
 
 #[inline]
 fn sanitize_sample(value: f64) -> f64 {
@@ -19,6 +21,48 @@ fn sanitize_sample(value: f64) -> f64 {
     } else {
         0.0
     }
+}
+
+#[inline]
+fn sanitize_copy_chunk(src: &[f64], dst: &mut [f64]) {
+    let (sc, sr) = src.as_chunks::<SIMD_LANE_WIDTH>();
+    let (dc, dr) = dst.as_chunks_mut::<SIMD_LANE_WIDTH>();
+    for (s_arr, d_arr) in sc.iter().zip(dc.iter_mut()) {
+        for lane in 0..SIMD_LANE_WIDTH {
+            d_arr[lane] = sanitize_sample(s_arr[lane]);
+        }
+    }
+    for (s, d) in sr.iter().zip(dr.iter_mut()) {
+        *d = sanitize_sample(*s);
+    }
+}
+
+#[inline]
+fn stereo_abs_peak(left: &[f64], right: &[f64]) -> f64 {
+    let (lc, lr) = left.as_chunks::<SIMD_LANE_WIDTH>();
+    let (rc, rr) = right.as_chunks::<SIMD_LANE_WIDTH>();
+    let mut peaks = [0.0_f64; SIMD_LANE_WIDTH];
+    for (l_arr, r_arr) in lc.iter().zip(rc.iter()) {
+        for lane in 0..SIMD_LANE_WIDTH {
+            let p = l_arr[lane].abs().max(r_arr[lane].abs());
+            if p > peaks[lane] {
+                peaks[lane] = p;
+            }
+        }
+    }
+    let mut peak = 0.0_f64;
+    for &p in &peaks {
+        if p > peak {
+            peak = p;
+        }
+    }
+    for (&l, &r) in lr.iter().zip(rr.iter()) {
+        let p = l.abs().max(r.abs());
+        if p > peak {
+            peak = p;
+        }
+    }
+    peak
 }
 
 #[inline]
@@ -207,22 +251,58 @@ impl SidechainBusProcessor {
                 });
             }
         }
-        for i in 0..len {
-            out_l[i] = 0.0;
-            out_r[i] = 0.0;
+        let (ol_chunks, ol_rem) = out_l[..len].as_chunks_mut::<SIMD_LANE_WIDTH>();
+        let (or_chunks, or_rem) = out_r[..len].as_chunks_mut::<SIMD_LANE_WIDTH>();
+        for arr in ol_chunks {
+            *arr = [0.0_f64; SIMD_LANE_WIDTH];
         }
+        for v in ol_rem {
+            *v = 0.0_f64;
+        }
+        for arr in or_chunks {
+            *arr = [0.0_f64; SIMD_LANE_WIDTH];
+        }
+        for v in or_rem {
+            *v = 0.0_f64;
+        }
+
         for src in sources {
             let gain = sanitize_sample(src.gain_linear);
             if gain == 0.0 {
                 continue;
             }
-            for i in 0..len {
-                let sl = sanitize_sample(src.left[i]);
-                let sr = sanitize_sample(src.right[i]);
-                let term_l = sanitize_sample(sl * gain);
-                let term_r = sanitize_sample(sr * gain);
-                out_l[i] = sanitize_sample(out_l[i] + term_l);
-                out_r[i] = sanitize_sample(out_r[i] + term_r);
+            let (sl_chunks, sl_rem) = src.left[..len].as_chunks::<SIMD_LANE_WIDTH>();
+            let (sr_chunks, sr_rem) = src.right[..len].as_chunks::<SIMD_LANE_WIDTH>();
+            let (ol_chunks, ol_rem) = out_l[..len].as_chunks_mut::<SIMD_LANE_WIDTH>();
+            let (or_chunks, or_rem) = out_r[..len].as_chunks_mut::<SIMD_LANE_WIDTH>();
+
+            for (((sl, sr), ol), or) in sl_chunks
+                .iter()
+                .zip(sr_chunks.iter())
+                .zip(ol_chunks.iter_mut())
+                .zip(or_chunks.iter_mut())
+            {
+                for lane in 0..SIMD_LANE_WIDTH {
+                    let s_l = sanitize_sample(sl[lane]);
+                    let s_r = sanitize_sample(sr[lane]);
+                    let term_l = sanitize_sample(s_l * gain);
+                    let term_r = sanitize_sample(s_r * gain);
+                    ol[lane] = sanitize_sample(ol[lane] + term_l);
+                    or[lane] = sanitize_sample(or[lane] + term_r);
+                }
+            }
+            for (((&sl, &sr), ol), or) in sl_rem
+                .iter()
+                .zip(sr_rem.iter())
+                .zip(ol_rem.iter_mut())
+                .zip(or_rem.iter_mut())
+            {
+                let s_l = sanitize_sample(sl);
+                let s_r = sanitize_sample(sr);
+                let term_l = sanitize_sample(s_l * gain);
+                let term_r = sanitize_sample(s_r * gain);
+                *ol = sanitize_sample(*ol + term_l);
+                *or = sanitize_sample(*or + term_r);
             }
         }
         Ok(())
@@ -272,23 +352,51 @@ impl SidechainBusProcessor {
             &mut self.key_scratch_r[..len],
         )?;
 
-        for i in 0..len {
-            let ml = sanitize_sample(main_in_l[i]);
-            let mr = sanitize_sample(main_in_r[i]);
-            let (raw_fk_l, raw_fk_r) = self
-                .key_filter
-                .process_frame(self.key_scratch_l[i], self.key_scratch_r[i]);
-            let (fk_l, fk_r) = if raw_fk_l.is_finite() && raw_fk_r.is_finite() {
-                (flush_denormal(raw_fk_l), flush_denormal(raw_fk_r))
-            } else {
-                self.key_filter.reset();
-                (0.0, 0.0)
-            };
+        let mut main_buf_l = [0.0_f64; SIDECHAIN_BLOCK_FRAMES];
+        let mut main_buf_r = [0.0_f64; SIDECHAIN_BLOCK_FRAMES];
+        let mut fk_buf_l = [0.0_f64; SIDECHAIN_BLOCK_FRAMES];
+        let mut fk_buf_r = [0.0_f64; SIDECHAIN_BLOCK_FRAMES];
+        let mut comp_buf_l = [0.0_f64; SIDECHAIN_BLOCK_FRAMES];
+        let mut comp_buf_r = [0.0_f64; SIDECHAIN_BLOCK_FRAMES];
 
-            let (ol, or, gr_db) = if !self.sidechain_enabled {
-                (ml, mr, 0.0)
+        let mut offset = 0usize;
+        while offset < len {
+            let remaining_hop = self.telemetry_hop_samples - self.hop_counter;
+            let chunk_len = (len - offset)
+                .min(remaining_hop)
+                .min(SIDECHAIN_BLOCK_FRAMES);
+            let end = offset + chunk_len;
+
+            sanitize_copy_chunk(&main_in_l[offset..end], &mut main_buf_l[..chunk_len]);
+            sanitize_copy_chunk(&main_in_r[offset..end], &mut main_buf_r[..chunk_len]);
+
+            for i in 0..chunk_len {
+                let (raw_fk_l, raw_fk_r) = self.key_filter.process_frame(
+                    self.key_scratch_l[offset + i],
+                    self.key_scratch_r[offset + i],
+                );
+                if raw_fk_l.is_finite() && raw_fk_r.is_finite() {
+                    fk_buf_l[i] = flush_denormal(raw_fk_l);
+                    fk_buf_r[i] = flush_denormal(raw_fk_r);
+                } else {
+                    self.key_filter.reset();
+                    fk_buf_l[i] = 0.0;
+                    fk_buf_r[i] = 0.0;
+                }
+            }
+
+            let gr_db = if !self.sidechain_enabled {
+                out_l[offset..end].copy_from_slice(&main_buf_l[..chunk_len]);
+                out_r[offset..end].copy_from_slice(&main_buf_r[..chunk_len]);
+                0.0
             } else {
-                let (comp_l, comp_r) = self.compressor.process_frame(ml, mr, fk_l, fk_r);
+                self.compressor.process_block(
+                    &main_buf_l[..chunk_len],
+                    &main_buf_r[..chunk_len],
+                    Some((&fk_buf_l[..chunk_len], &fk_buf_r[..chunk_len])),
+                    &mut comp_buf_l[..chunk_len],
+                    &mut comp_buf_r[..chunk_len],
+                )?;
                 let raw_gr = self.compressor.last_gain_reduction_db();
                 let gr = if raw_gr.is_finite() {
                     raw_gr.max(0.0)
@@ -296,17 +404,17 @@ impl SidechainBusProcessor {
                     0.0
                 };
                 if self.key_listen {
-                    (fk_l, fk_r, gr)
+                    out_l[offset..end].copy_from_slice(&fk_buf_l[..chunk_len]);
+                    out_r[offset..end].copy_from_slice(&fk_buf_r[..chunk_len]);
                 } else {
-                    (sanitize_sample(comp_l), sanitize_sample(comp_r), gr)
+                    sanitize_copy_chunk(&comp_buf_l[..chunk_len], &mut out_l[offset..end]);
+                    sanitize_copy_chunk(&comp_buf_r[..chunk_len], &mut out_r[offset..end]);
                 }
+                gr
             };
 
-            out_l[i] = ol;
-            out_r[i] = or;
-
-            let key_peak = fk_l.abs().max(fk_r.abs());
-            let main_peak = ml.abs().max(mr.abs());
+            let key_peak = stereo_abs_peak(&fk_buf_l[..chunk_len], &fk_buf_r[..chunk_len]);
+            let main_peak = stereo_abs_peak(&main_buf_l[..chunk_len], &main_buf_r[..chunk_len]);
             if key_peak > self.hop_peak_key {
                 self.hop_peak_key = key_peak;
             }
@@ -317,7 +425,7 @@ impl SidechainBusProcessor {
                 self.hop_peak_gr = gr_db;
             }
 
-            self.hop_counter += 1;
+            self.hop_counter += chunk_len;
             if self.hop_counter >= self.telemetry_hop_samples {
                 self.telemetry.push(DuckingTelemetryFrame::sanitized(
                     linear_to_db(self.hop_peak_key),
@@ -329,6 +437,8 @@ impl SidechainBusProcessor {
                 self.hop_peak_main = 0.0;
                 self.hop_peak_gr = 0.0;
             }
+
+            offset = end;
         }
 
         Ok(())

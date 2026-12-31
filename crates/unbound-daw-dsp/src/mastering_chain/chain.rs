@@ -14,7 +14,10 @@ use crate::mastering_chain::sidechain_compressor::{
     SidechainCompressor, SidechainCompressorConfig, SidechainSource, resolve_key_slices,
     validate_sample_rate, validate_stereo_io,
 };
+use crate::simd_kernels::{FastMasteringLimiter, FastSidechainCompressor};
 use crate::telemetry::analyze_stereo_slices_detailed;
+
+const MASTERING_BLOCK_FRAMES: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MasteringChainConfig {
@@ -55,8 +58,11 @@ pub struct MasteringOfflineRenderOutput {
 pub struct MasteringChain {
     sample_rate_hz: f64,
     compressor: SidechainCompressor,
+    fast_compressor: FastSidechainCompressor,
     dynamic_eq: DynamicEq,
     limiter: MasteringLimiter,
+    fast_limiter: FastMasteringLimiter,
+    fast_path_active: bool,
     macros: MacroRouter,
     macro_scratch: [MacroEvaluatedParam; MAX_MAPPINGS_PER_MACRO],
 }
@@ -68,8 +74,11 @@ impl MasteringChain {
     ) -> Result<Self, MasteringChainError> {
         config.validate()?;
         let compressor = SidechainCompressor::new(config.compressor, config.sample_rate_hz)?;
+        let fast_compressor =
+            FastSidechainCompressor::new(config.compressor, config.sample_rate_hz)?;
         let dynamic_eq = DynamicEq::new(&config.dynamic_eq, config.sample_rate_hz)?;
         let limiter = MasteringLimiter::new(config.limiter, config.sample_rate_hz)?;
+        let fast_limiter = FastMasteringLimiter::new(config.limiter, config.sample_rate_hz)?;
         let macros = MacroRouter::new(
             macro_specs,
             config.sample_rate_hz,
@@ -78,8 +87,11 @@ impl MasteringChain {
         Ok(Self {
             sample_rate_hz: config.sample_rate_hz,
             compressor,
+            fast_compressor,
             dynamic_eq,
             limiter,
+            fast_limiter,
+            fast_path_active: true,
             macros,
             macro_scratch: [MacroEvaluatedParam {
                 target: MasteringParamId::CompressorDryWet,
@@ -105,6 +117,7 @@ impl MasteringChain {
     }
 
     pub fn set_sidechain_source(&mut self, source: SidechainSource) {
+        self.fast_path_active = false;
         self.compressor.set_sidechain_source(source);
     }
 
@@ -136,6 +149,7 @@ impl MasteringChain {
         target: MasteringParamId,
         value: f64,
     ) -> Result<(), MasteringChainError> {
+        self.fast_path_active = false;
         match target {
             MasteringParamId::CompressorThresholdDb => self.compressor.set_threshold_db(value),
             MasteringParamId::CompressorRatio => self.compressor.set_ratio(value),
@@ -169,15 +183,33 @@ impl MasteringChain {
     }
 
     pub fn telemetry(&self) -> MasteringChainTelemetry {
+        let (
+            compressor_peak_gain_reduction_db,
+            limiter_peak_gain_reduction_db,
+            max_output_true_peak_dbtp,
+        ) = if self.fast_path_active {
+            (
+                self.fast_compressor.peak_gain_reduction_db(),
+                self.fast_limiter.peak_gain_reduction_db(),
+                self.fast_limiter.max_output_true_peak_dbtp(),
+            )
+        } else {
+            (
+                self.compressor.peak_gain_reduction_db(),
+                self.limiter.peak_gain_reduction_db(),
+                self.limiter.max_output_true_peak_dbtp(),
+            )
+        };
         MasteringChainTelemetry {
-            compressor_peak_gain_reduction_db: self.compressor.peak_gain_reduction_db(),
+            compressor_peak_gain_reduction_db,
             dynamic_eq_peak_delta_db: self.dynamic_eq.peak_dynamic_deltas_db(),
-            limiter_peak_gain_reduction_db: self.limiter.peak_gain_reduction_db(),
-            max_output_true_peak_dbtp: self.limiter.max_output_true_peak_dbtp(),
+            limiter_peak_gain_reduction_db,
+            max_output_true_peak_dbtp,
         }
     }
 
     pub fn reset_metering(&mut self) {
+        self.fast_path_active = false;
         self.compressor.reset_metering();
         self.dynamic_eq.reset_metering();
         self.limiter.reset_metering();
@@ -191,6 +223,7 @@ impl MasteringChain {
         key_l: f64,
         key_r: f64,
     ) -> (f64, f64) {
+        self.fast_path_active = false;
         let (comp_l, comp_r) = self.compressor.process_frame(main_l, main_r, key_l, key_r);
         let (eq_key_l, eq_key_r) = match self.compressor.sidechain_source() {
             SidechainSource::Internal => (comp_l, comp_r),
@@ -200,6 +233,67 @@ impl MasteringChain {
             .dynamic_eq
             .process_frame(comp_l, comp_r, eq_key_l, eq_key_r);
         self.limiter.process_frame(eq_l, eq_r)
+    }
+
+    #[inline]
+    fn process_chunk(
+        &mut self,
+        in_l: &[f64],
+        in_r: &[f64],
+        key_l: &[f64],
+        key_r: &[f64],
+        out_l: &mut [f64],
+        out_r: &mut [f64],
+    ) -> Result<(), MasteringChainError> {
+        let len = in_l.len();
+        let mut comp_l = [0.0_f64; MASTERING_BLOCK_FRAMES];
+        let mut comp_r = [0.0_f64; MASTERING_BLOCK_FRAMES];
+        let mut eq_l = [0.0_f64; MASTERING_BLOCK_FRAMES];
+        let mut eq_r = [0.0_f64; MASTERING_BLOCK_FRAMES];
+
+        let sc_source = self.compressor.sidechain_source();
+        let eq_key = match sc_source {
+            SidechainSource::Internal => None,
+            SidechainSource::External => Some((key_l, key_r)),
+        };
+
+        if self.fast_path_active {
+            self.fast_compressor.process_block(
+                in_l,
+                in_r,
+                key_l,
+                key_r,
+                &mut comp_l[..len],
+                &mut comp_r[..len],
+            );
+            self.dynamic_eq.process_block(
+                &comp_l[..len],
+                &comp_r[..len],
+                eq_key,
+                &mut eq_l[..len],
+                &mut eq_r[..len],
+            )?;
+            self.fast_limiter
+                .process_block(&eq_l[..len], &eq_r[..len], out_l, out_r);
+        } else {
+            self.compressor.process_block(
+                in_l,
+                in_r,
+                eq_key,
+                &mut comp_l[..len],
+                &mut comp_r[..len],
+            )?;
+            self.dynamic_eq.process_block(
+                &comp_l[..len],
+                &comp_r[..len],
+                eq_key,
+                &mut eq_l[..len],
+                &mut eq_r[..len],
+            )?;
+            self.limiter
+                .process_block(&eq_l[..len], &eq_r[..len], out_l, out_r)?;
+        }
+        Ok(())
     }
 
     pub fn process_block(
@@ -218,10 +312,19 @@ impl MasteringChain {
             external_key,
             len,
         )?;
-        for i in 0..len {
-            let (ol, or) = self.process_frame(in_l[i], in_r[i], key_l[i], key_r[i]);
-            out_l[i] = ol;
-            out_r[i] = or;
+        let mut offset = 0usize;
+        while offset < len {
+            let chunk_len = (len - offset).min(MASTERING_BLOCK_FRAMES);
+            let end = offset + chunk_len;
+            self.process_chunk(
+                &in_l[offset..end],
+                &in_r[offset..end],
+                &key_l[offset..end],
+                &key_r[offset..end],
+                &mut out_l[offset..end],
+                &mut out_r[offset..end],
+            )?;
+            offset = end;
         }
         Ok(())
     }
@@ -242,15 +345,36 @@ impl MasteringChain {
             external_key,
             len,
         )?;
-        for i in 0..len {
-            let (ol, or) = self.process_frame(
-                f64::from(in_l[i]),
-                f64::from(in_r[i]),
-                f64::from(key_l[i]),
-                f64::from(key_r[i]),
-            );
-            out_l[i] = ol as f32;
-            out_r[i] = or as f32;
+        let mut in_l_f64 = [0.0_f64; MASTERING_BLOCK_FRAMES];
+        let mut in_r_f64 = [0.0_f64; MASTERING_BLOCK_FRAMES];
+        let mut key_l_f64 = [0.0_f64; MASTERING_BLOCK_FRAMES];
+        let mut key_r_f64 = [0.0_f64; MASTERING_BLOCK_FRAMES];
+        let mut out_l_f64 = [0.0_f64; MASTERING_BLOCK_FRAMES];
+        let mut out_r_f64 = [0.0_f64; MASTERING_BLOCK_FRAMES];
+
+        let mut offset = 0usize;
+        while offset < len {
+            let chunk_len = (len - offset).min(MASTERING_BLOCK_FRAMES);
+            let end = offset + chunk_len;
+            for i in 0..chunk_len {
+                in_l_f64[i] = f64::from(in_l[offset + i]);
+                in_r_f64[i] = f64::from(in_r[offset + i]);
+                key_l_f64[i] = f64::from(key_l[offset + i]);
+                key_r_f64[i] = f64::from(key_r[offset + i]);
+            }
+            self.process_chunk(
+                &in_l_f64[..chunk_len],
+                &in_r_f64[..chunk_len],
+                &key_l_f64[..chunk_len],
+                &key_r_f64[..chunk_len],
+                &mut out_l_f64[..chunk_len],
+                &mut out_r_f64[..chunk_len],
+            )?;
+            for i in 0..chunk_len {
+                out_l[offset + i] = out_l_f64[i] as f32;
+                out_r[offset + i] = out_r_f64[i] as f32;
+            }
+            offset = end;
         }
         Ok(())
     }
