@@ -143,14 +143,11 @@ fn semitones_to_pitch_ratio_clamps_to_octave_range() {
 }
 
 #[test]
-fn ola_and_wsola_realtime_process_block_are_finite_and_bounded() {
+fn ola_and_wsola_realtime_process_block_are_finite_and_bounded() -> Result<(), StretchError> {
     let input = generate_sine(48_000, 440.0, 4096, 0.6);
     for mode in [StretchSynthesisMode::Ola, StretchSynthesisMode::Wsola] {
         let cfg = StretchConfig::new(48_000, mode);
-        let mut dsp = match RealtimeStretchDsp::new(cfg) {
-            Ok(d) => d,
-            Err(err) => panic!("unexpected error: {err}"),
-        };
+        let mut dsp = RealtimeStretchDsp::new(cfg)?;
         dsp.set_params(StretchParams {
             time_stretch_ratio: 1.5,
             pitch_semitones: 5.0,
@@ -170,15 +167,13 @@ fn ola_and_wsola_realtime_process_block_are_finite_and_bounded() {
         assert!(tel.grains_synthesized > 0);
         assert!(tel.peak_abs_output <= cfg.safety_ceiling);
     }
+    Ok(())
 }
 
 #[test]
-fn nan_and_inf_injection_produces_clean_output_and_counts_events() {
+fn nan_and_inf_injection_produces_clean_output_and_counts_events() -> Result<(), StretchError> {
     let cfg = StretchConfig::new(48_000, StretchSynthesisMode::Wsola);
-    let mut dsp = match RealtimeStretchDsp::new(cfg) {
-        Ok(d) => d,
-        Err(err) => panic!("unexpected error: {err}"),
-    };
+    let mut dsp = RealtimeStretchDsp::new(cfg)?;
     let mut buf = generate_sine(48_000, 220.0, 1024, 0.5);
     buf[10] = f32::NAN;
     buf[20] = f32::INFINITY;
@@ -192,16 +187,15 @@ fn nan_and_inf_injection_produces_clean_output_and_counts_events() {
             .all(|s| s.is_finite() && s.abs() <= cfg.safety_ceiling)
     );
     assert!(dsp.telemetry().sanitized_non_finite_count >= 3);
+    Ok(())
 }
 
 #[test]
-fn synthesize_stretched_matches_target_length_for_double_and_half_ratios() {
+fn synthesize_stretched_matches_target_length_for_double_and_half_ratios()
+-> Result<(), StretchError> {
     let input = generate_sine(48_000, 440.0, 4096, 0.5);
     let cfg = StretchConfig::new(48_000, StretchSynthesisMode::Wsola);
-    let mut dsp = match RealtimeStretchDsp::new(cfg) {
-        Ok(d) => d,
-        Err(err) => panic!("unexpected error: {err}"),
-    };
+    let mut dsp = RealtimeStretchDsp::new(cfg)?;
 
     let mut out_2x = vec![0.0_f32; 10_000];
     let n_2x = dsp.synthesize_stretched(
@@ -238,6 +232,7 @@ fn synthesize_stretched_matches_target_length_for_double_and_half_ratios() {
             .iter()
             .all(|s| s.is_finite() && s.abs() <= cfg.safety_ceiling)
     );
+    Ok(())
 }
 
 #[test]
@@ -252,13 +247,10 @@ fn formant_preservation_keeps_grain_energy_bounded() {
 }
 
 #[test]
-fn reset_restores_bit_exact_determinism() {
+fn reset_restores_bit_exact_determinism() -> Result<(), StretchError> {
     let input = generate_sine(48_000, 330.0, 2048, 0.5);
     let cfg = StretchConfig::new(48_000, StretchSynthesisMode::Wsola);
-    let mut dsp = match RealtimeStretchDsp::new(cfg) {
-        Ok(d) => d,
-        Err(err) => panic!("unexpected error: {err}"),
-    };
+    let mut dsp = RealtimeStretchDsp::new(cfg)?;
     let params = StretchParams {
         time_stretch_ratio: 1.25,
         pitch_semitones: -4.0,
@@ -279,6 +271,7 @@ fn reset_restores_bit_exact_determinism() {
     for (a, b) in first.iter().zip(second.iter()) {
         assert_eq!(a.to_bits(), b.to_bits());
     }
+    Ok(())
 }
 
 #[test]
@@ -291,28 +284,24 @@ fn hann_window_is_symmetric_and_normalized() {
 }
 
 #[test]
-fn realtime_path_preserves_nonzero_energy_for_sine_input() {
+fn realtime_path_preserves_nonzero_energy_for_sine_input() -> Result<(), StretchError> {
     let input = generate_sine(48_000, 440.0, 4096, 0.6);
     let cfg = StretchConfig::new(48_000, StretchSynthesisMode::Ola);
-    let mut dsp = match RealtimeStretchDsp::new(cfg) {
-        Ok(d) => d,
-        Err(err) => panic!("unexpected error: {err}"),
-    };
+    let mut dsp = RealtimeStretchDsp::new(cfg)?;
     dsp.set_params_immediate(StretchParams::identity());
     let mut output = vec![0.0_f32; input.len()];
     dsp.process_block(&input, &mut output);
 
     let energy_out: f32 = output[1024..].iter().map(|s| s * s).sum();
     assert!(energy_out > 10.0);
+    Ok(())
 }
 
 #[test]
-fn dsp_exposes_config_and_latency_frames() {
+fn dsp_exposes_config_and_latency_frames() -> Result<(), StretchError> {
     let cfg = StretchConfig::new(48_000, StretchSynthesisMode::Wsola);
-    let dsp = match RealtimeStretchDsp::new(cfg) {
-        Ok(d) => d,
-        Err(err) => panic!("unexpected error: {err}"),
-    };
+    let dsp = RealtimeStretchDsp::new(cfg)?;
     assert_eq!(dsp.config(), cfg);
     assert_eq!(dsp.latency_frames(), cfg.window_size);
+    Ok(())
 }

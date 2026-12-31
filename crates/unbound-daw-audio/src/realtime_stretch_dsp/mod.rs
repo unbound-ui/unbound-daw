@@ -35,12 +35,12 @@ pub enum StretchError {
 impl fmt::Display for StretchError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidSampleRate(rate) => write!(f, "invalid sample rate: {rate}"),
-            Self::InvalidWindowSize(size) => write!(f, "invalid window size: {size}"),
-            Self::InvalidOverlapDivisor(div) => write!(f, "invalid overlap divisor: {div}"),
-            Self::InvalidSearchRadius(rad) => write!(f, "invalid search radius: {rad}"),
-            Self::InvalidSafetyCeiling => f.write_str("invalid safety ceiling"),
-            Self::InvalidSmoothingMs => f.write_str("invalid smoothing duration"),
+            Self::InvalidSampleRate(rate) => write!(f, "无效的采样率：{rate}"),
+            Self::InvalidWindowSize(size) => write!(f, "无效的窗口大小：{size}"),
+            Self::InvalidOverlapDivisor(div) => write!(f, "无效的重叠除数：{div}"),
+            Self::InvalidSearchRadius(rad) => write!(f, "无效的搜索半径：{rad}"),
+            Self::InvalidSafetyCeiling => f.write_str("无效的安全限幅上限"),
+            Self::InvalidSmoothingMs => f.write_str("无效的平滑时长"),
         }
     }
 }
