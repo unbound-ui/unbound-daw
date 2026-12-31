@@ -1,29 +1,29 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use unbound_daw_core::foley_layer_model::{
-    builtin_foley_presets, FoleyLayerRole, FoleyStudioDocument, ParamJitterRange,
-    RandomDistributionKind, ResolvedFoleyVariation, FOLEY_LAYER_COUNT, MAX_FOLEY_VARIATIONS,
+    FOLEY_LAYER_COUNT, FoleyLayerRole, FoleyStudioDocument, MAX_FOLEY_VARIATIONS, ParamJitterRange,
+    RandomDistributionKind, ResolvedFoleyVariation, builtin_foley_presets,
 };
 use unbound_daw_core::foley_ucs_batch::{
+    BatchNormalizeMode, ConsistencyVerdict, FoleyBatchConsistencyReport, FoleyBatchError,
+    FoleyBatchRenderJob, FoleyBatchScheduleConfig, UcsNamingRequest, VariationAcousticMeasurement,
     build_foley_batch_schedule, evaluate_batch_loudness_consistency, format_ucs_filename,
-    lookup_ucs_category, BatchNormalizeMode, ConsistencyVerdict, FoleyBatchConsistencyReport,
-    FoleyBatchError, FoleyBatchRenderJob, FoleyBatchScheduleConfig, UcsNamingRequest,
-    VariationAcousticMeasurement,
+    lookup_ucs_category,
 };
 use unbound_daw_dsp::foley_impact_dsp::{
-    db_to_linear, BrickwallLimiterConfig, FoleyDspError, FoleyImpactDspConfig, FoleyImpactEngine,
-    FoleyImpactTelemetry, LayerPhaseConfig, LayerToneConfig, MultibandTransientConfig,
-    PhaseAlignEstimate, SubImpactSynthConfig, FOLEY_DSP_LAYER_COUNT, MAX_PHASE_SHIFT_SAMPLES,
-    MAX_SAMPLE_RATE_HZ, MIN_SAMPLE_RATE_HZ,
+    BrickwallLimiterConfig, FOLEY_DSP_LAYER_COUNT, FoleyDspError, FoleyImpactDspConfig,
+    FoleyImpactEngine, FoleyImpactTelemetry, LayerPhaseConfig, LayerToneConfig,
+    MAX_PHASE_SHIFT_SAMPLES, MAX_SAMPLE_RATE_HZ, MIN_SAMPLE_RATE_HZ, MultibandTransientConfig,
+    PhaseAlignEstimate, SubImpactSynthConfig, db_to_linear,
 };
 
 use crate::views::foley_timeline_canvas_ui::{
-    FoleyTimelineCanvasAction, FoleyTimelineCanvasState, FOLEY_OFFSET_MAX_MS, FOLEY_OFFSET_MIN_MS,
-    FOLEY_SNAP_THRESHOLD_MS,
+    FOLEY_OFFSET_MAX_MS, FOLEY_OFFSET_MIN_MS, FOLEY_SNAP_THRESHOLD_MS, FoleyTimelineCanvasAction,
+    FoleyTimelineCanvasState,
 };
 use crate::views::foley_variation_panel_ui::{
-    FoleyVariationPanelAction, FoleyVariationPanelState, RangeSliderVm, VariationMatrixCellVm,
-    MAX_DISPLAYED_MATRIX_VARIATIONS,
+    FoleyVariationPanelAction, FoleyVariationPanelState, MAX_DISPLAYED_MATRIX_VARIATIONS,
+    RangeSliderVm, VariationMatrixCellVm,
 };
 
 const DEFAULT_FOLEY_SAMPLE_RATE_HZ: f64 = 48_000.0;
@@ -482,7 +482,7 @@ impl FoleyStudioBridge {
         match self.last_consistency_report.as_ref() {
             Some(saved) => Ok(saved),
             None => Err(FoleyBatchError::Serialization {
-                reason: "failed to cache consistency report".to_string(),
+                reason: "缓存一致性报告失败".to_string(),
             }),
         }
     }
@@ -948,19 +948,11 @@ fn sanitize_sample_rate(sample_rate_hz: f64) -> f64 {
 }
 
 fn sanitize_f64_or(value: f64, fallback: f64) -> f64 {
-    if value.is_finite() {
-        value
-    } else {
-        fallback
-    }
+    if value.is_finite() { value } else { fallback }
 }
 
 fn sanitize_f32_or(value: f32, fallback: f32) -> f32 {
-    if value.is_finite() {
-        value
-    } else {
-        fallback
-    }
+    if value.is_finite() { value } else { fallback }
 }
 
 fn default_batch_schedule_config(sample_rate_hz: f64) -> FoleyBatchScheduleConfig {
@@ -978,7 +970,7 @@ fn default_batch_schedule_config(sample_rate_hz: f64) -> FoleyBatchScheduleConfi
 
 fn fallback_foley_document() -> FoleyStudioDocument {
     use std::collections::BTreeSet;
-    use unbound_daw_core::foley_layer_model::{FoleyLayerSpec, FOLEY_STUDIO_SCHEMA_VERSION};
+    use unbound_daw_core::foley_layer_model::{FOLEY_STUDIO_SCHEMA_VERSION, FoleyLayerSpec};
     FoleyStudioDocument {
         schema_version: FOLEY_STUDIO_SCHEMA_VERSION,
         patch_name_zh: "默认拟音分层工程".to_string(),
@@ -1159,10 +1151,12 @@ mod tests {
         let out_next =
             bridge.apply_variation_action(&FoleyVariationPanelAction::AuditionNextVariation);
         assert_eq!(bridge.active_variation_index(), 1);
-        assert!(out_next
-            .events
-            .iter()
-            .any(|e| matches!(e, FoleyBridgeEvent::SyncDspConfig(_))));
+        assert!(
+            out_next
+                .events
+                .iter()
+                .any(|e| matches!(e, FoleyBridgeEvent::SyncDspConfig(_)))
+        );
         let trigger_from_event = out_next.events.iter().find_map(|e| match e {
             FoleyBridgeEvent::TriggerAudition {
                 variation_index,
@@ -1263,8 +1257,8 @@ mod tests {
     }
 
     #[test]
-    fn batch_consistency_report_syncs_verdicts_and_metrics_to_variation_matrix(
-    ) -> Result<(), String> {
+    fn batch_consistency_report_syncs_verdicts_and_metrics_to_variation_matrix()
+    -> Result<(), String> {
         let mut bridge = FoleyStudioBridge::new_default();
         let _ = bridge.apply_variation_action(&FoleyVariationPanelAction::SelectBatchCount(8));
         let jobs = bridge
