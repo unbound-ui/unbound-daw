@@ -18,7 +18,7 @@ fn default_jog_config(sample_rate_hz: f32) -> JogShuttleConfig {
 }
 
 #[test]
-fn invalid_parameters_return_expected_errors() {
+fn invalid_parameters_return_expected_errors() -> Result<(), MotorizedFaderJogError> {
     assert_eq!(
         MotorizedFaderBankDsp::new(0.0).err(),
         Some(MotorizedFaderJogError::InvalidSampleRate(0))
@@ -36,9 +36,7 @@ fn invalid_parameters_return_expected_errors() {
         Some(MotorizedFaderJogError::InvalidSampleRate(0))
     );
 
-    let Ok(mut bank) = MotorizedFaderBankDsp::new(48_000.0) else {
-        panic!("expected valid bank");
-    };
+    let mut bank = MotorizedFaderBankDsp::new(48_000.0)?;
     assert_eq!(
         bank.set_touch(MAX_FADER_CHANNELS, true),
         Err(MotorizedFaderJogError::InvalidChannelIndex(
@@ -88,13 +86,12 @@ fn invalid_parameters_return_expected_errors() {
         JogShuttleIntegratorDsp::new(bad_jog).err(),
         Some(MotorizedFaderJogError::InvalidTicksPerRevolution)
     );
+    Ok(())
 }
 
 #[test]
-fn touch_lock_and_release_hold_prevent_feedback_loops() {
-    let Ok(mut bank) = MotorizedFaderBankDsp::new(48_000.0) else {
-        panic!("expected valid bank");
-    };
+fn touch_lock_and_release_hold_prevent_feedback_loops() -> Result<(), MotorizedFaderJogError> {
+    let mut bank = MotorizedFaderBankDsp::new(48_000.0)?;
     let cfg = MotorizedFaderChannelConfig {
         sample_rate_hz: 48_000.0,
         smoothing_time_ms: 10.0,
@@ -108,9 +105,7 @@ fn touch_lock_and_release_hold_prevent_feedback_loops() {
         let decision = bank.process_feedback(0, 1.0, 4096, 128);
         assert_eq!(decision, Ok(FaderFeedbackDecision::HoldTouchLocked));
     }
-    let Ok(norm) = bank.current_smoothed_norm(0) else {
-        panic!("expected smoothed norm");
-    };
+    let norm = bank.current_smoothed_norm(0)?;
     assert!((norm - 4096.0 / FADER_14BIT_MAX as f32).abs() < 1.0e-5);
 
     assert_eq!(bank.set_touch(0, false), Ok(()));
@@ -127,13 +122,12 @@ fn touch_lock_and_release_hold_prevent_feedback_loops() {
         post_hold,
         Ok(FaderFeedbackDecision::EmitMotorTarget { .. })
     ));
+    Ok(())
 }
 
 #[test]
-fn deadzone_suppresses_jitter_within_threshold() {
-    let Ok(mut bank) = MotorizedFaderBankDsp::new(48_000.0) else {
-        panic!("expected valid bank");
-    };
+fn deadzone_suppresses_jitter_within_threshold() -> Result<(), MotorizedFaderJogError> {
+    let mut bank = MotorizedFaderBankDsp::new(48_000.0)?;
     let cfg = MotorizedFaderChannelConfig {
         sample_rate_hz: 48_000.0,
         smoothing_time_ms: 0.0,
@@ -159,14 +153,13 @@ fn deadzone_suppresses_jitter_within_threshold() {
         bank.process_feedback(1, moved_norm, 8000, 128),
         Ok(FaderFeedbackDecision::EmitMotorTarget { target_14bit: 8100 })
     );
+    Ok(())
 }
 
 #[test]
-fn smoothing_converges_at_48k_and_96k() {
+fn smoothing_converges_at_48k_and_96k() -> Result<(), MotorizedFaderJogError> {
     for sr in [48_000.0_f32, 96_000.0_f32] {
-        let Ok(mut bank) = MotorizedFaderBankDsp::new(sr) else {
-            panic!("expected valid bank");
-        };
+        let mut bank = MotorizedFaderBankDsp::new(sr)?;
         let cfg = MotorizedFaderChannelConfig {
             sample_rate_hz: sr,
             smoothing_time_ms: 10.0,
@@ -177,22 +170,19 @@ fn smoothing_converges_at_48k_and_96k() {
         let mut prev = 0.0_f32;
         for _ in 0..400 {
             let _ = bank.process_feedback(0, 0.75, 0, 128);
-            let Ok(curr) = bank.current_smoothed_norm(0) else {
-                panic!("expected smoothed norm");
-            };
+            let curr = bank.current_smoothed_norm(0)?;
             assert!(curr >= prev);
             assert!(curr <= 0.75 + 1.0e-5);
             prev = curr;
         }
         assert!((prev - 0.75).abs() < 1.0e-4);
     }
+    Ok(())
 }
 
 #[test]
-fn sanitizes_nan_inf_and_subnormals() {
-    let Ok(mut bank) = MotorizedFaderBankDsp::new(48_000.0) else {
-        panic!("expected valid bank");
-    };
+fn sanitizes_nan_inf_and_subnormals() -> Result<(), MotorizedFaderJogError> {
+    let mut bank = MotorizedFaderBankDsp::new(48_000.0)?;
     let _ = bank.process_feedback(0, f32::NAN, 60_000, 128);
     assert_eq!(bank.current_smoothed_norm(0), Ok(0.0));
     let _ = bank.process_feedback(0, f32::INFINITY, 0, 128);
@@ -200,9 +190,7 @@ fn sanitizes_nan_inf_and_subnormals() {
     let _ = bank.process_feedback(0, 1.0e-38, 0, 128);
     assert_eq!(bank.current_smoothed_norm(0), Ok(0.0));
 
-    let Ok(mut jog) = JogShuttleIntegratorDsp::new(default_jog_config(48_000.0)) else {
-        panic!("expected valid jog");
-    };
+    let mut jog = JogShuttleIntegratorDsp::new(default_jog_config(48_000.0))?;
     let out_nan = jog.set_shuttle_ring(f32::NAN);
     assert_eq!(out_nan.instantaneous_speed_ratio, 0.0);
     assert!(!out_nan.shuttle_active);
@@ -210,13 +198,12 @@ fn sanitizes_nan_inf_and_subnormals() {
     let out_inf = jog.push_jog_delta(2, f32::INFINITY);
     assert!(out_inf.delta_frames.is_finite());
     assert!(out_inf.instantaneous_speed_ratio.is_finite());
+    Ok(())
 }
 
 #[test]
-fn jog_acceleration_shuttle_and_decay_behave_accurately() {
-    let Ok(mut jog) = JogShuttleIntegratorDsp::new(default_jog_config(48_000.0)) else {
-        panic!("expected valid jog");
-    };
+fn jog_acceleration_shuttle_and_decay_behave_accurately() -> Result<(), MotorizedFaderJogError> {
+    let mut jog = JogShuttleIntegratorDsp::new(default_jog_config(48_000.0))?;
     let slow = jog.push_jog_delta(1, 100.0);
     jog.reset();
     let fast = jog.push_jog_delta(1, 5.0);
@@ -238,16 +225,13 @@ fn jog_acceleration_shuttle_and_decay_behave_accurately() {
     }
     assert!(last.instantaneous_speed_ratio.abs() < 1.0e-4);
     assert!(!last.shuttle_active);
+    Ok(())
 }
 
 #[test]
-fn rt_hot_paths_perform_zero_heap_allocations() {
-    let Ok(mut bank) = MotorizedFaderBankDsp::new(48_000.0) else {
-        panic!("expected valid bank");
-    };
-    let Ok(mut jog) = JogShuttleIntegratorDsp::new(default_jog_config(48_000.0)) else {
-        panic!("expected valid jog");
-    };
+fn rt_hot_paths_perform_zero_heap_allocations() -> Result<(), MotorizedFaderJogError> {
+    let mut bank = MotorizedFaderBankDsp::new(48_000.0)?;
+    let mut jog = JogShuttleIntegratorDsp::new(default_jog_config(48_000.0))?;
 
     assert_no_alloc(|| {
         for ch in 0..MAX_FADER_CHANNELS {
@@ -265,4 +249,5 @@ fn rt_hot_paths_perform_zero_heap_allocations() {
             let _ = jog.tick_decay(128);
         }
     });
+    Ok(())
 }
