@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use crate::rdp::thin_recorded_points;
-use crate::types::{
+use super::rdp::thin_recorded_points;
+use super::types::{
     AutomationCurveShape, AutomationEvalInput, AutomationEvalOutput, AutomationEvalSource,
     AutomationFsmConfig, AutomationFsmError, AutomationLaneSnapshot, AutomationMode,
     AutomationPassCommit, AutomationPassState, AutomationRecordedPoint, AutomationTargetRef,

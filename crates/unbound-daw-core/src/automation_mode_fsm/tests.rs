@@ -1,6 +1,6 @@
-use crate::fsm::{AutomationLaneFsm, AutomationModeBank};
-use crate::rdp::{max_vertical_error_against, thin_recorded_points};
-use crate::types::{
+use super::fsm::{AutomationLaneFsm, AutomationModeBank};
+use super::rdp::{max_vertical_error_against, thin_recorded_points};
+use super::types::{
     AutomationCurveShape, AutomationEvalInput, AutomationEvalSource, AutomationFsmConfig,
     AutomationFsmError, AutomationMode, AutomationPassState, AutomationRecordedPoint,
     AutomationTargetRef, AutomationWritePhase, TrimCombineMode,
@@ -10,16 +10,6 @@ fn make_target(lane_id: u64) -> AutomationTargetRef {
     AutomationTargetRef {
         lane_id,
         target_key: format!("track:{lane_id}:gain_db"),
-    }
-}
-
-fn must_ok<T, E: std::fmt::Display>(res: Result<T, E>) -> T {
-    match res {
-        Ok(v) => v,
-        Err(e) => {
-            assert!(false, "意外错误: {e}");
-            loop {}
-        }
     }
 }
 
@@ -80,17 +70,13 @@ fn config_validation_reports_chinese_errors() {
 }
 
 #[test]
-fn read_mode_follows_lane_and_never_records() {
-    let mut fsm = must_ok(AutomationLaneFsm::new(
-        make_target(1),
-        AutomationFsmConfig::default(),
-        0.2,
-    ));
+fn read_mode_follows_lane_and_never_records() -> Result<(), AutomationFsmError> {
+    let mut fsm = AutomationLaneFsm::new(make_target(1), AutomationFsmConfig::default(), 0.2)?;
     fsm.on_transport_start(0);
     assert_eq!(fsm.phase(), AutomationWritePhase::Following);
 
-    must_ok(fsm.on_touch_down(100, 0.8));
-    let out = must_ok(fsm.step_eval(
+    fsm.on_touch_down(100, 0.8)?;
+    let out = fsm.step_eval(
         AutomationEvalInput {
             tick: 120,
             base_lane_value: Some(0.35),
@@ -100,13 +86,13 @@ fn read_mode_follows_lane_and_never_records() {
             manual_override_value: Some(0.8),
         },
         10.0,
-    ));
+    )?;
     assert!(!out.wrote_point);
     assert_eq!(out.source, AutomationEvalSource::ManualOverride);
     assert!((out.value - 0.8).abs() < 1e-6);
 
-    must_ok(fsm.on_touch_up(150));
-    let out2 = must_ok(fsm.step_eval(
+    fsm.on_touch_up(150)?;
+    let out2 = fsm.step_eval(
         AutomationEvalInput {
             tick: 200,
             base_lane_value: Some(0.35),
@@ -116,29 +102,26 @@ fn read_mode_follows_lane_and_never_records() {
             manual_override_value: None,
         },
         10.0,
-    ));
+    )?;
     assert!(!out2.wrote_point);
     assert_eq!(out2.source, AutomationEvalSource::AutomationLane);
     assert!((out2.value - 0.35).abs() < 1e-6);
 
-    let commit = must_ok(fsm.on_transport_stop());
+    let commit = fsm.on_transport_stop()?;
     assert!(commit.is_none());
+    Ok(())
 }
 
 #[test]
-fn write_mode_overwrites_commits_and_falls_back_to_touch() {
-    let mut fsm = must_ok(AutomationLaneFsm::new(
-        make_target(2),
-        AutomationFsmConfig::default(),
-        0.4,
-    ));
+fn write_mode_overwrites_commits_and_falls_back_to_touch() -> Result<(), AutomationFsmError> {
+    let mut fsm = AutomationLaneFsm::new(make_target(2), AutomationFsmConfig::default(), 0.4)?;
     fsm.set_mode(AutomationMode::Write);
     fsm.on_transport_start(0);
     assert_eq!(fsm.phase(), AutomationWritePhase::Overwriting);
     assert_eq!(fsm.pass_state(), AutomationPassState::Recording);
 
     for i in 1..=10 {
-        let out = must_ok(fsm.step_eval(
+        let out = fsm.step_eval(
             AutomationEvalInput {
                 tick: i * 100,
                 base_lane_value: Some(0.1),
@@ -148,12 +131,12 @@ fn write_mode_overwrites_commits_and_falls_back_to_touch() {
                 manual_override_value: Some(0.6),
             },
             5.0,
-        ));
+        )?;
         assert!(out.wrote_point);
         assert!((out.value - 0.6).abs() < 1e-6);
     }
 
-    let commit = must_ok(fsm.on_transport_stop());
+    let commit = fsm.on_transport_stop()?;
     assert!(commit.is_some());
     if let Some(c) = commit {
         assert_eq!(c.mode, AutomationMode::Write);
@@ -163,19 +146,20 @@ fn write_mode_overwrites_commits_and_falls_back_to_touch() {
     }
     assert_eq!(fsm.mode(), AutomationMode::Touch);
     assert_eq!(fsm.phase(), AutomationWritePhase::Idle);
+    Ok(())
 }
 
 #[test]
-fn touch_mode_records_and_smoothly_returns_to_lane() {
+fn touch_mode_records_and_smoothly_returns_to_lane() -> Result<(), AutomationFsmError> {
     let mut cfg = AutomationFsmConfig::default();
     cfg.touch_return_ms = 100.0;
-    let mut fsm = must_ok(AutomationLaneFsm::new(make_target(3), cfg, 0.2));
+    let mut fsm = AutomationLaneFsm::new(make_target(3), cfg, 0.2)?;
     fsm.set_mode(AutomationMode::Touch);
     fsm.on_transport_start(0);
 
-    must_ok(fsm.on_touch_down(100, 0.9));
+    fsm.on_touch_down(100, 0.9)?;
     assert_eq!(fsm.phase(), AutomationWritePhase::Touching);
-    let during = must_ok(fsm.step_eval(
+    let during = fsm.step_eval(
         AutomationEvalInput {
             tick: 200,
             base_lane_value: Some(0.1),
@@ -185,14 +169,14 @@ fn touch_mode_records_and_smoothly_returns_to_lane() {
             manual_override_value: Some(0.9),
         },
         10.0,
-    ));
+    )?;
     assert!(during.wrote_point);
     assert!((during.value - 0.9).abs() < 1e-6);
 
-    must_ok(fsm.on_touch_up(300));
+    fsm.on_touch_up(300)?;
     assert_eq!(fsm.phase(), AutomationWritePhase::Returning);
 
-    let mid = must_ok(fsm.step_eval(
+    let mid = fsm.step_eval(
         AutomationEvalInput {
             tick: 400,
             base_lane_value: Some(0.1),
@@ -202,11 +186,11 @@ fn touch_mode_records_and_smoothly_returns_to_lane() {
             manual_override_value: None,
         },
         50.0,
-    ));
+    )?;
     assert!(mid.wrote_point);
     assert!(mid.value > 0.45 && mid.value < 0.55);
 
-    let done = must_ok(fsm.step_eval(
+    let done = fsm.step_eval(
         AutomationEvalInput {
             tick: 500,
             base_lane_value: Some(0.1),
@@ -216,30 +200,27 @@ fn touch_mode_records_and_smoothly_returns_to_lane() {
             manual_override_value: None,
         },
         60.0,
-    ));
+    )?;
     assert_eq!(done.phase, AutomationWritePhase::Following);
     assert!((done.value - 0.1).abs() < 1e-6);
 
-    let commit = must_ok(fsm.on_transport_stop());
+    let commit = fsm.on_transport_stop()?;
     assert!(commit.is_some());
+    Ok(())
 }
 
 #[test]
-fn latch_mode_holds_until_stop_or_disengage() {
-    let mut fsm = must_ok(AutomationLaneFsm::new(
-        make_target(4),
-        AutomationFsmConfig::default(),
-        0.2,
-    ));
+fn latch_mode_holds_until_stop_or_disengage() -> Result<(), AutomationFsmError> {
+    let mut fsm = AutomationLaneFsm::new(make_target(4), AutomationFsmConfig::default(), 0.2)?;
     fsm.set_mode(AutomationMode::Latch);
     fsm.on_transport_start(0);
 
-    must_ok(fsm.on_touch_down(100, 0.75));
+    fsm.on_touch_down(100, 0.75)?;
     assert_eq!(fsm.phase(), AutomationWritePhase::Latched);
-    must_ok(fsm.on_touch_up(120));
+    fsm.on_touch_up(120)?;
     assert_eq!(fsm.phase(), AutomationWritePhase::Latched);
 
-    let held = must_ok(fsm.step_eval(
+    let held = fsm.step_eval(
         AutomationEvalInput {
             tick: 200,
             base_lane_value: Some(0.1),
@@ -249,27 +230,28 @@ fn latch_mode_holds_until_stop_or_disengage() {
             manual_override_value: None,
         },
         10.0,
-    ));
+    )?;
     assert!(held.wrote_point);
     assert!((held.value - 0.75).abs() < 1e-6);
 
     fsm.disengage_latch();
     assert_eq!(fsm.phase(), AutomationWritePhase::Following);
 
-    let commit = must_ok(fsm.on_transport_stop());
+    let commit = fsm.on_transport_stop()?;
     assert!(commit.is_some());
+    Ok(())
 }
 
 #[test]
-fn trim_mode_additive_and_multiplicative_and_commits_trim_flag() {
+fn trim_mode_additive_and_multiplicative_and_commits_trim_flag() -> Result<(), AutomationFsmError> {
     let mut cfg = AutomationFsmConfig::default();
     cfg.trim_combine_mode = TrimCombineMode::Additive;
-    let mut fsm = must_ok(AutomationLaneFsm::new(make_target(5), cfg, 0.5));
+    let mut fsm = AutomationLaneFsm::new(make_target(5), cfg, 0.5)?;
     fsm.set_mode(AutomationMode::Trim);
     fsm.set_trim_offset(0.15);
     fsm.on_transport_start(0);
 
-    let out = must_ok(fsm.step_eval(
+    let out = fsm.step_eval(
         AutomationEvalInput {
             tick: 100,
             base_lane_value: Some(0.5),
@@ -279,13 +261,13 @@ fn trim_mode_additive_and_multiplicative_and_commits_trim_flag() {
             manual_override_value: None,
         },
         10.0,
-    ));
+    )?;
     assert_eq!(out.source, AutomationEvalSource::TrimmedLane);
     assert!((out.value - 0.65).abs() < 1e-6);
 
-    must_ok(fsm.on_touch_down(150, 0.7));
-    must_ok(fsm.on_touch_up(200));
-    let commit = must_ok(fsm.on_transport_stop());
+    fsm.on_touch_down(150, 0.7)?;
+    fsm.on_touch_up(200)?;
+    let commit = fsm.on_transport_stop()?;
     assert!(commit.is_some());
     if let Some(c) = commit {
         assert!(c.is_trim);
@@ -294,11 +276,11 @@ fn trim_mode_additive_and_multiplicative_and_commits_trim_flag() {
 
     let mut mul_cfg = AutomationFsmConfig::default();
     mul_cfg.trim_combine_mode = TrimCombineMode::Multiplicative;
-    let mut mul_fsm = must_ok(AutomationLaneFsm::new(make_target(6), mul_cfg, 0.5));
+    let mut mul_fsm = AutomationLaneFsm::new(make_target(6), mul_cfg, 0.5)?;
     mul_fsm.set_mode(AutomationMode::Trim);
     mul_fsm.set_trim_offset(-0.2);
     mul_fsm.on_transport_start(0);
-    let mul_out = must_ok(mul_fsm.step_eval(
+    let mul_out = mul_fsm.step_eval(
         AutomationEvalInput {
             tick: 50,
             base_lane_value: Some(0.5),
@@ -308,19 +290,16 @@ fn trim_mode_additive_and_multiplicative_and_commits_trim_flag() {
             manual_override_value: None,
         },
         10.0,
-    ));
+    )?;
     assert!((mul_out.value - 0.4).abs() < 1e-6);
+    Ok(())
 }
 
 #[test]
-fn priority_arbitration_and_non_finite_defense() {
-    let mut fsm = must_ok(AutomationLaneFsm::new(
-        make_target(7),
-        AutomationFsmConfig::default(),
-        0.5,
-    ));
+fn priority_arbitration_and_non_finite_defense() -> Result<(), AutomationFsmError> {
+    let mut fsm = AutomationLaneFsm::new(make_target(7), AutomationFsmConfig::default(), 0.5)?;
     fsm.set_mode(AutomationMode::Off);
-    let from_macro = must_ok(fsm.step_eval(
+    let from_macro = fsm.step_eval(
         AutomationEvalInput {
             tick: 0,
             base_lane_value: Some(0.9),
@@ -330,11 +309,11 @@ fn priority_arbitration_and_non_finite_defense() {
             manual_override_value: None,
         },
         10.0,
-    ));
+    )?;
     assert_eq!(from_macro.source, AutomationEvalSource::Macro);
     assert!((from_macro.value - 0.5).abs() < 1e-6);
 
-    let from_static = must_ok(fsm.step_eval(
+    let from_static = fsm.step_eval(
         AutomationEvalInput {
             tick: 10,
             base_lane_value: None,
@@ -344,11 +323,11 @@ fn priority_arbitration_and_non_finite_defense() {
             manual_override_value: Some(f64::INFINITY),
         },
         10.0,
-    ));
+    )?;
     assert_eq!(from_static.source, AutomationEvalSource::StaticParam);
     assert!((from_static.value - 0.2).abs() < 1e-6);
 
-    let flushed = must_ok(fsm.step_eval(
+    let flushed = fsm.step_eval(
         AutomationEvalInput {
             tick: 20,
             base_lane_value: None,
@@ -358,21 +337,22 @@ fn priority_arbitration_and_non_finite_defense() {
             manual_override_value: None,
         },
         10.0,
-    ));
+    )?;
     assert!(flushed.value.is_finite());
     assert_eq!(flushed.value, 0.0);
+    Ok(())
 }
 
 #[test]
-fn bounded_pass_buffer_drops_without_failure() {
+fn bounded_pass_buffer_drops_without_failure() -> Result<(), AutomationFsmError> {
     let mut cfg = AutomationFsmConfig::default();
     cfg.max_pass_points = 4;
-    let mut fsm = must_ok(AutomationLaneFsm::new(make_target(8), cfg, 0.5));
+    let mut fsm = AutomationLaneFsm::new(make_target(8), cfg, 0.5)?;
     fsm.set_mode(AutomationMode::Write);
     fsm.on_transport_start(0);
 
     for i in 1..=10 {
-        must_ok(fsm.step_eval(
+        fsm.step_eval(
             AutomationEvalInput {
                 tick: i * 10,
                 base_lane_value: Some(0.1),
@@ -382,16 +362,17 @@ fn bounded_pass_buffer_drops_without_failure() {
                 manual_override_value: Some(0.5),
             },
             1.0,
-        ));
+        )?;
     }
 
     let snap = fsm.snapshot();
     assert!(snap.dropped_points > 0);
-    let commit = must_ok(fsm.on_transport_stop());
+    let commit = fsm.on_transport_stop()?;
     assert!(commit.is_some());
     if let Some(c) = commit {
         assert!(c.dropped_points > 0);
     }
+    Ok(())
 }
 
 #[test]
@@ -416,32 +397,24 @@ fn rdp_thinning_meets_compression_and_error_gates() {
 }
 
 #[test]
-fn loop_wrap_abort_and_mode_bank_lifecycle() {
+fn loop_wrap_abort_and_mode_bank_lifecycle() -> Result<(), AutomationFsmError> {
     let mut bank = AutomationModeBank::new();
-    let lane_a = must_ok(AutomationLaneFsm::new(
-        make_target(10),
-        AutomationFsmConfig::default(),
-        0.3,
-    ));
-    let lane_b = must_ok(AutomationLaneFsm::new(
-        make_target(20),
-        AutomationFsmConfig::default(),
-        0.7,
-    ));
-    must_ok(bank.insert_lane(lane_a));
-    must_ok(bank.insert_lane(lane_b));
+    let lane_a = AutomationLaneFsm::new(make_target(10), AutomationFsmConfig::default(), 0.3)?;
+    let lane_b = AutomationLaneFsm::new(make_target(20), AutomationFsmConfig::default(), 0.7)?;
+    bank.insert_lane(lane_a)?;
+    bank.insert_lane(lane_b)?;
     assert_eq!(bank.lane_count(), 2);
 
-    let dup = bank.insert_lane(must_ok(AutomationLaneFsm::new(
+    let dup = bank.insert_lane(AutomationLaneFsm::new(
         make_target(10),
         AutomationFsmConfig::default(),
         0.5,
-    )));
+    )?);
     assert!(matches!(dup, Err(AutomationFsmError::DuplicateLane(10))));
 
     bank.set_all_mode(AutomationMode::Write);
     bank.on_transport_start(0);
-    let wrap_commits = must_ok(bank.on_loop_wrap(480));
+    let wrap_commits = bank.on_loop_wrap(480)?;
     assert_eq!(wrap_commits.len(), 2);
 
     if let Some(lane) = bank.get_mut(20) {
@@ -449,7 +422,7 @@ fn loop_wrap_abort_and_mode_bank_lifecycle() {
         assert_eq!(lane.pass_state(), AutomationPassState::Aborted);
     }
 
-    let stop_commits = must_ok(bank.on_transport_stop());
+    let stop_commits = bank.on_transport_stop()?;
     assert_eq!(stop_commits.len(), 1);
     assert_eq!(stop_commits[0].lane_id, 10);
 
@@ -460,9 +433,10 @@ fn loop_wrap_abort_and_mode_bank_lifecycle() {
 
     bank.disarm_all();
     assert!(bank.get(10).is_some_and(|l| !l.armed()));
-    assert!(must_ok(bank.remove_lane(20)).target().lane_id == 20);
+    assert!(bank.remove_lane(20)?.target().lane_id == 20);
     assert!(matches!(
         bank.remove_lane(99),
         Err(AutomationFsmError::LaneNotFound(99))
     ));
+    Ok(())
 }

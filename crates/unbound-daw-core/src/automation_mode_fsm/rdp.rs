@@ -1,4 +1,4 @@
-use crate::types::AutomationRecordedPoint;
+use super::types::AutomationRecordedPoint;
 
 pub fn thin_recorded_points(
     points: &[AutomationRecordedPoint],
