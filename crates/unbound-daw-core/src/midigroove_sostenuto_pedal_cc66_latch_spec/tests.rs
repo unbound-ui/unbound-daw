@@ -4,6 +4,13 @@ use super::{
     sostenuto_cc_number,
 };
 
+fn actions_or_empty(result: Result<Vec<SostenutoAction>, SostenutoError>) -> Vec<SostenutoAction> {
+    match result {
+        Ok(items) => items,
+        Err(_) => Vec::new(),
+    }
+}
+
 #[test]
 fn latch_held_notes_exempt_new_notes_and_release_on_pedal_up() {
     let mut engine = SostenutoEngine::with_default_policy();
@@ -44,9 +51,9 @@ fn latch_held_notes_exempt_new_notes_and_release_on_pedal_up() {
         },
     ];
 
-    let actions = engine.apply_batch(&events).ok();
-    assert!(actions.is_some());
-    let actions = actions.unwrap_or_default();
+    let batch_res = engine.apply_batch(&events);
+    assert!(batch_res.is_ok());
+    let actions = actions_or_empty(batch_res);
 
     assert!(actions.contains(&SostenutoAction::NoteLatched {
         tick: 20,
@@ -101,15 +108,12 @@ fn latch_held_notes_exempt_new_notes_and_release_on_pedal_up() {
     let note_60 = engine.active_note_state(0, 60).ok().flatten();
     assert_eq!(note_60.map(|n| n.phase), Some(NotePhase::LatchedSustaining));
 
-    let release_actions = engine
-        .apply(SostenutoEvent::ControlChange {
-            tick: 60,
-            channel: 0,
-            controller: 66,
-            value: 0,
-        })
-        .ok()
-        .unwrap_or_default();
+    let release_actions = actions_or_empty(engine.apply(SostenutoEvent::ControlChange {
+        tick: 60,
+        channel: 0,
+        controller: 66,
+        value: 0,
+    }));
 
     assert!(release_actions.contains(&SostenutoAction::ReleaseVoice {
         tick: 60,
@@ -154,15 +158,12 @@ fn repeated_pedal_on_does_not_latch_exempt_notes() {
         pitch: 55,
         velocity: 90,
     });
-    let dup = engine
-        .apply(SostenutoEvent::ControlChange {
-            tick: 30,
-            channel: 1,
-            controller: 66,
-            value: 127,
-        })
-        .ok()
-        .unwrap_or_default();
+    let dup = actions_or_empty(engine.apply(SostenutoEvent::ControlChange {
+        tick: 30,
+        channel: 1,
+        controller: 66,
+        value: 127,
+    }));
     assert!(dup.is_empty());
     assert_eq!(engine.is_note_latched(1, 48), Ok(true));
     assert_eq!(engine.is_note_latched(1, 55), Ok(false));
@@ -203,15 +204,12 @@ fn retriggering_latched_note_keeps_it_latched() {
         channel: 2,
         pitch: 62,
     });
-    let retrigger = engine
-        .apply(SostenutoEvent::NoteOn {
-            tick: 15,
-            channel: 2,
-            pitch: 62,
-            velocity: 115,
-        })
-        .ok()
-        .unwrap_or_default();
+    let retrigger = actions_or_empty(engine.apply(SostenutoEvent::NoteOn {
+        tick: 15,
+        channel: 2,
+        pitch: 62,
+        velocity: 115,
+    }));
 
     let key = NoteKey {
         channel: 2,
@@ -262,9 +260,10 @@ fn strict_mode_and_validation_return_chinese_errors() {
         reject_zero_velocity_note_on: true,
         ..PedalPolicy::default()
     };
-    let mut engine = SostenutoEngine::new(strict_policy)
-        .ok()
-        .unwrap_or_else(SostenutoEngine::with_default_policy);
+    let mut engine = match SostenutoEngine::new(strict_policy) {
+        Ok(item) => item,
+        Err(_) => SostenutoEngine::with_default_policy(),
+    };
     assert_eq!(
         engine.apply(SostenutoEvent::NoteOff {
             tick: 1,
@@ -288,7 +287,7 @@ fn strict_mode_and_validation_return_chinese_errors() {
             pitch: 60,
         })
     );
-    assert_eq!(
+    assert!(
         engine
             .apply(SostenutoEvent::NoteOn {
                 tick: 10,
@@ -296,8 +295,7 @@ fn strict_mode_and_validation_return_chinese_errors() {
                 pitch: 60,
                 velocity: 80,
             })
-            .is_ok(),
-        true
+            .is_ok()
     );
     assert_eq!(
         engine.apply(SostenutoEvent::NoteOn {
@@ -357,13 +355,10 @@ fn channel_isolation_and_reset_all_controllers() {
     assert_eq!(engine.is_note_sounding(0, 60), Ok(true));
     assert_eq!(engine.is_note_sounding(3, 60), Ok(false));
 
-    let reset = engine
-        .apply(SostenutoEvent::ResetAllControllers {
-            tick: 20,
-            channel: 0,
-        })
-        .ok()
-        .unwrap_or_default();
+    let reset = actions_or_empty(engine.apply(SostenutoEvent::ResetAllControllers {
+        tick: 20,
+        channel: 0,
+    }));
     assert!(reset.contains(&SostenutoAction::ReleaseVoice {
         tick: 20,
         key: NoteKey {
@@ -396,15 +391,12 @@ fn zero_velocity_note_on_acts_as_note_off_by_default_and_all_notes_off() {
         controller: 66,
         value: 127,
     });
-    let deferred = engine
-        .apply(SostenutoEvent::NoteOn {
-            tick: 20,
-            channel: 4,
-            pitch: 72,
-            velocity: 0,
-        })
-        .ok()
-        .unwrap_or_default();
+    let deferred = actions_or_empty(engine.apply(SostenutoEvent::NoteOn {
+        tick: 20,
+        channel: 4,
+        pitch: 72,
+        velocity: 0,
+    }));
     assert_eq!(
         deferred,
         vec![SostenutoAction::NoteDeferredByLatch {
@@ -416,13 +408,10 @@ fn zero_velocity_note_on_acts_as_note_off_by_default_and_all_notes_off() {
         }]
     );
 
-    let all_off = engine
-        .apply(SostenutoEvent::AllNotesOff {
-            tick: 30,
-            channel: 4,
-        })
-        .ok()
-        .unwrap_or_default();
+    let all_off = actions_or_empty(engine.apply(SostenutoEvent::AllNotesOff {
+        tick: 30,
+        channel: 4,
+    }));
     assert_eq!(
         all_off,
         vec![SostenutoAction::ReleaseVoice {
